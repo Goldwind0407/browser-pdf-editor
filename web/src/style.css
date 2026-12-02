@@ -1,0 +1,7 @@
+:root {
+  font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  color: #1f2328;
+  background: #f6f7f9;
+}
+body { margin: 0; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px; }

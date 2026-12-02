@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.log
+
+# spike 產出與大型字型檔（可重新產生 / 下載）
+spike/fonts/
+spike/*.png
+spike/out.pdf
+spike/test.pdf
+
+# 使用者貼上的暫存檔
+diagram.svg
