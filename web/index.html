@@ -30,7 +30,7 @@
         "mainEntity": [
           { "@type": "Question", "name": "我的 PDF 會被上傳嗎？", "acceptedAnswer": { "@type": "Answer", "text": "不會。PDF 從開啟到下載都只在你的瀏覽器裡處理，網站伺服器只提供網頁程式與字型檔，收不到你的檔案。" } },
           { "@type": "Question", "name": "真的免費嗎？下載要付錢嗎？", "acceptedAnswer": { "@type": "Answer", "text": "完全免費，下載不用付費、不用註冊，也沒有次數限制。" } },
-          { "@type": "Question", "name": "改完的文字會跟原本的字型一樣嗎？", "acceptedAnswer": { "@type": "Answer", "text": "新文字的字原本 PDF 裡就有時，會直接用原本的字型，完全一致。若缺字，Chrome 與 Edge 可在你同意後使用你電腦上的同名字型補字；否則改用思源黑體，並明確標示哪些字與原字型不同。" } },
+          { "@type": "Question", "name": "改完的文字會跟原本的字型一樣嗎？", "acceptedAnswer": { "@type": "Answer", "text": "新文字的字原本 PDF 裡就有時，會直接用原本的字型，完全一致。若缺字，會依序從同一份 PDF 的其他頁、網站提供的同名開源字型、你電腦上的同名字型或你選的字型檔補字；都沒有時改用思源黑體，並明確標示哪些字與原字型不同。" } },
           { "@type": "Question", "name": "舊的文字真的被刪掉了嗎？", "acceptedAnswer": { "@type": "Answer", "text": "是。舊文字會從 PDF 內容中真正移除，不是只用白色方塊蓋住，用其他閱讀器搜尋也找不到。" } },
           { "@type": "Question", "name": "掃描檔可以改嗎？", "acceptedAnswer": { "@type": "Answer", "text": "掃描檔是圖片，沒有文字層，目前無法直接修改文字。" } }
         ]
@@ -73,11 +73,15 @@
         </details>
         <details>
           <summary>改完的文字會跟原本的字型一樣嗎？</summary>
-          <p>新文字用到的字，原本 PDF 裡就有時，會直接沿用原本的字型，完全一致。PDF 通常只內嵌「原文用到的字」，如果你打了原文沒出現過的字：</p>
+          <p>新文字用到的字，原本 PDF 裡就有時，會直接沿用原本的字型，完全一致。PDF 通常只內嵌「原文用到的字」，如果你打了原文沒出現過的字，會依序嘗試：</p>
           <ul>
-            <li>使用 Chrome 或 Edge 時，可以在你同意後讀取你電腦上的同名字型補字，結果完全一致，字型檔不會上傳。</li>
-            <li>其他情況會改用思源黑體，編輯面板會標示哪些字與原字型不同。</li>
+            <li><strong>同一份 PDF 的其他頁</strong>：同一套字型在其他頁用過這個字，就直接借用，完全一致。</li>
+            <li><strong>網站提供的開源字型</strong>：原文用的是思源黑體、思源宋體、Roboto、Open Sans、Lato、Inter 等開源字型時，自動下載同一套補字。</li>
+            <li><strong>你電腦上的同名字型</strong>（Chrome、Edge）：在你同意後讀取，完全一致。</li>
+            <li><strong>自己選字型檔</strong>（所有瀏覽器）：例如從 C:\Windows\Fonts 選取；名稱與原字型相同才算完全一致。</li>
+            <li>以上都沒有時，改用思源黑體，編輯面板會標示哪些字與原字型不同。</li>
           </ul>
+          <p>字型只在你的瀏覽器裡使用，不會上傳。</p>
         </details>
         <details>
           <summary>舊的文字真的被刪掉了嗎？</summary>

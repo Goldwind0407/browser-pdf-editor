@@ -220,7 +220,8 @@ export class PdfEditorEngine {
         const gap = cur ? lo - cur.lastRight : 0;
         const across = (p: number[]) => -p[0] * lineDir[1] + p[1] * lineDir[0];
         const tol = Math.max(3, size * 0.6);
-        const same = cur && cur.fontName === name && Math.abs(cur.size - size) < 0.05 &&
+        // 同一套字型的不同子集（前綴 ABCDEF+ 不同）視為同一字型，否則從其他頁借字後同一句會被拆成好幾段
+        const same = cur && stripSubset(cur.fontName) === stripSubset(name) && Math.abs(cur.size - size) < 0.05 &&
           cur.color.every((v, k) => Math.abs(v - rgb[k]) < 0.01) &&
           Math.abs(across(cur.origin) - across(origin)) < 2 &&
           gap >= -1 && gap <= tol;

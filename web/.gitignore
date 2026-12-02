@@ -29,3 +29,4 @@ playwright-report/
 .venv/
 tests/fixtures/big.pdf
 tests/compare/*.pdf
+.font-cache/

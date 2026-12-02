@@ -55,3 +55,9 @@
   - 引擎改進：刪除範圍取「使用者範圍 ∪ 原始範圍」（沿用 Python 版），縮小範圍也不會殘留舊字。
   - Word 自動匯出卡在背景對話框，已只結束我啟動的那個 WINWORD 程序；改列待使用者決定。
   - 註：`npx vite-node` 第一次執行時把 vite-node 下載到 npm 的全域快取（AppData），只是快取，未安裝到系統。
+- 2026-12-02 補字方法 2/3/4（使用者要求）：
+  - 方法 2：缺字時翻遍整份文件同家族同樣式的內嵌子集；一句話可混用同一套字型的不同子集（分段 Tj），仍判定完全一致。區塊合併改為比對去掉子集前綴的名稱，借字後仍是同一個區塊。
+  - 方法 3：「選擇字型檔」（所有瀏覽器）。自己讀 OpenType name 表（TTF/OTF/TTC）挑出同名的 face；名稱不符時可用但標示不一致。發現 mupdf `Font.getName()` 只回傳呼叫端傳入的名稱，先前 .ttc 測試是碰巧通過，已修正。
+  - 方法 4：`scripts/build_fonts.py` 從 Google Fonts GitHub 產生 40 個開源字重（Noto Sans/Serif TC、Roboto、Open Sans、Lato、Montserrat、Inter、Source Sans 3、Noto Sans/Serif、Poppins；Regular/Bold，拉丁另有斜體）+ `catalog.json`，共約 46 MB，原字型相符時自動下載補字。source.zip 排除字型檔（另由 /fonts/ 提供，可重新產生）。
+  - 測試：單元 27/27、瀏覽器 9×4=36/36。FAQ 與隱私權政策同步更新。
+  - 方法 5（Google Fonts 即時下載）：使用者考慮中，未做。

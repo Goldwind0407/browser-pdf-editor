@@ -1,7 +1,7 @@
 import "./style.css";
 import { createEngineClient, EngineCallError } from "./core/client";
 import type { Span, Rect, RGB } from "./core/engine";
-import { matchLocalFont, type LocalFontLike } from "./core/fontname";
+import { matchLocalFont, matchCatalog, type LocalFontLike, type CatalogFace } from "./core/fontname";
 
 const FALLBACK_FONT_URL = `${import.meta.env.BASE_URL}fonts/NotoSansTC-Regular.ttf`;
 const MAX_BYTES = 30 * 1024 * 1024;
@@ -257,26 +257,65 @@ async function updatePlan() {
   if (!selected) return;
   const seq = ++planSeq;
   const text = $<HTMLTextAreaElement>("#eText").value;
+  const baseFont = selected.baseFont;
   let p = await engine.planEdit(pageIndex, selected.id, text);
+  if (!p.exact && (await loadCatalogFont(baseFont))) {
+    // 原文用的是網站有提供的開源字型 → 自動下載同一套來補字
+    p = await engine.planEdit(pageIndex, selected.id, text);
+  }
   if (!p.source && p.needFontFor) {
     // 原字型缺字 → 按需下載備援字型（第一次較久）
     await ensureFallbackFont();
     p = await engine.planEdit(pageIndex, selected.id, text);
   }
-  if (seq !== planSeq) return;
+  if (seq !== planSeq || !selected) return;
   const note = $("#planNote");
   if (!text.trim()) { note.className = "plan"; note.textContent = ""; return; }
+  const missing = p.missing.join("");
   if (p.exact) {
     note.className = "plan ok";
-    note.textContent = p.source === "original" ? "✓ 使用原本的字型，完全一致" : p.source === "standard" ? "✓ 使用 PDF 標準字型，完全一致" : "✓ 使用同名字型，完全一致";
+    note.textContent =
+      p.source === "original" ? (p.fromOtherSubset ? "✓ 使用原本的字型（部分字取自本文件其他頁），完全一致" : "✓ 使用原本的字型，完全一致")
+      : p.source === "standard" ? "✓ 使用 PDF 標準字型，完全一致"
+      : registeredFrom.get(baseFont) === "catalog" ? `✓ 使用網站提供的同一套開源字型「${baseFont}」，完全一致`
+      : "✓ 使用同名字型，完全一致";
+  } else if (p.source === "registered") {
+    note.className = "plan warn";
+    note.textContent = `⚠ 原字型沒有「${missing}」，這段將改用你選的字型檔，與原字型「${baseFont}」不同`;
   } else if (p.source === "fallback") {
     note.className = "plan warn";
-    note.textContent = `⚠ 原字型沒有「${p.missing.join("")}」，這段將改用思源黑體，與原字型不同`;
+    note.textContent = `⚠ 原字型沒有「${missing}」，這段將改用思源黑體，與原字型不同`;
   } else {
     note.className = "plan error";
-    note.textContent = `✕ 找不到可用的字型來寫入「${p.missing.join("")}」`;
+    note.textContent = `✕ 找不到可用的字型來寫入「${missing}」`;
   }
-  if (!p.exact) offerLocalFont(note, selected.baseFont);
+  if (!p.exact) offerFontOptions(note, baseFont);
+}
+
+// ---------------- 網站提供的開源字型（方法 4） ----------------
+const registeredFrom = new Map<string, "catalog" | "local" | "file">();
+let catalogPromise: Promise<CatalogFace[]> | null = null;
+const getCatalog = () => (catalogPromise ??= fetch(`${import.meta.env.BASE_URL}fonts/catalog.json`).then(r => (r.ok ? r.json() : [])).catch(() => []));
+const catalogTried = new Set<string>();
+/** 原字型在目錄裡有同一套 → 下載並註冊，回傳是否有載入 */
+async function loadCatalogFont(baseFont: string): Promise<boolean> {
+  if (catalogTried.has(baseFont)) return false;
+  catalogTried.add(baseFont);
+  const face = matchCatalog(baseFont, await getCatalog());
+  if (!face) return false;
+  try {
+    await withBusy(`下載開源字型 ${face.family} ${face.style}（${(face.bytes / 1048576).toFixed(1)} MB）…`, async () => {
+      const res = await fetch(`${import.meta.env.BASE_URL}fonts/${face.file}`);
+      if (!res.ok) throw new Error(`字型下載失敗（${res.status}）`);
+      await engine.registerFont(baseFont, new Uint8Array(await res.arrayBuffer()), { trustName: true });
+      registeredFrom.set(baseFont, "catalog");
+      status("");
+    });
+    return true;
+  } catch (err) {
+    status((err as Error).message, "error");
+    return false;
+  }
 }
 
 // ---------------- 本機同名字型（Local Font Access API，限 Chrome / Edge） ----------------
@@ -284,21 +323,41 @@ type LocalFontData = LocalFontLike & { blob(): Promise<Blob> };
 const localFontApi = (window as unknown as { queryLocalFonts?: () => Promise<LocalFontData[]> }).queryLocalFonts;
 const localFontTried = new Map<string, "missing" | "denied">();
 
-function offerLocalFont(note: HTMLElement, baseFont: string) {
+function offerFontOptions(note: HTMLElement, baseFont: string) {
   const tried = localFontTried.get(baseFont);
   const extra = h("div", { class: "plan-extra" });
-  if (!localFontApi) {
-    extra.textContent = `想要完全一致：請改用 Chrome 或 Edge，並在電腦上安裝「${baseFont}」字型。`;
-  } else if (tried === "missing") {
-    extra.textContent = `你的電腦沒有安裝「${baseFont}」，所以無法完全一致。`;
-  } else if (tried === "denied") {
-    extra.textContent = "沒有取得讀取本機字型的權限。可在瀏覽器網址列左側的網站設定中允許「字型」。";
-  } else {
-    const btn = h("button", { type: "button", class: "btn small" }, `用我電腦上的「${baseFont}」補字（完全一致）`);
+  extra.append(h("span", {}, `想要完全一致，可以提供原字型「${baseFont}」：`));
+  // 方法 1：本機同名字型（Chrome / Edge）
+  if (localFontApi && !tried) {
+    const btn = h("button", { type: "button", class: "btn small" }, "用我電腦上的同名字型");
     btn.addEventListener("click", () => useLocalFont(baseFont));
-    extra.append(btn, h("span", { class: "hint small" }, "字型只在你的瀏覽器裡使用，不會上傳。"));
+    extra.append(btn);
+  } else if (tried === "missing") {
+    extra.append(h("span", { class: "hint small" }, "你的電腦沒有安裝這個字型。"));
+  } else if (tried === "denied") {
+    extra.append(h("span", { class: "hint small" }, "沒有取得讀取本機字型的權限，可在網址列左側的網站設定中允許「字型」。"));
   }
+  // 方法 3：自己選字型檔（所有瀏覽器）
+  const label = h("label", { class: "btn small" }, "選擇字型檔（.ttf / .otf / .ttc）");
+  const input = h("input", { type: "file", accept: ".ttf,.otf,.ttc,.otc,font/ttf,font/otf,font/collection", hidden: "" }) as HTMLInputElement;
+  input.setAttribute("data-font-file", "");
+  input.addEventListener("change", () => { if (input.files?.[0]) useFontFile(baseFont, input.files[0]); });
+  label.append(input);
+  extra.append(label, h("span", { class: "hint small" }, "字型只在你的瀏覽器裡使用，不會上傳。Windows 的字型在 C:\\Windows\\Fonts。"));
   note.append(extra);
+}
+
+async function useFontFile(baseFont: string, file: File) {
+  try {
+    await withBusy("讀取字型檔…", async () => {
+      const r = await engine.registerFont(baseFont, new Uint8Array(await file.arrayBuffer()), {});
+      registeredFrom.set(baseFont, "file");
+      status(r.exact ? `已載入字型「${r.name}」，與原字型相同` : `已載入「${r.name}」，但與原字型「${baseFont}」名稱不同，補出的字會標示為不一致`, r.exact ? "ok" : "error");
+    });
+  } catch (err) {
+    status(`無法讀取這個字型檔：${(err as Error).message}`, "error");
+  }
+  await updatePlan();
 }
 
 async function useLocalFont(baseFont: string) {
@@ -311,7 +370,8 @@ async function useLocalFont(baseFont: string) {
       const match = matchLocalFont(baseFont, fonts);
       if (!match) { localFontTried.set(baseFont, "missing"); return; }
       const bytes = new Uint8Array(await (await match.blob()).arrayBuffer());
-      await engine.registerExactFont(baseFont, bytes);
+      await engine.registerFont(baseFont, bytes, { trustName: true });
+      registeredFrom.set(baseFont, "local");
       status(`已載入本機字型：${match.fullName}`, "ok");
     });
   } catch (err) {

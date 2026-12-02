@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as mupdf from "mupdf";
 import { PdfEditorEngine, EngineError, normalizeFontName, parseToUnicode } from "../src/core/engine";
-import { matchLocalFont, readFontNames, matchFontFace } from "../src/core/fontname";
+import { matchLocalFont, readFontNames, matchFontFace, matchCatalog } from "../src/core/fontname";
 
 const FIX = path.join(__dirname, "fixtures");
 const load = (name: string) => new Uint8Array(fs.readFileSync(path.join(FIX, name)));
@@ -54,6 +54,16 @@ describe("工具函式", () => {
     expect(ui.full).toBe("Microsoft JhengHei UI");
     expect(regular.index).not.toBe(ui.index);
     expect(matchFontFace("Arial", faces)).toBeNull();
+  });
+  it("matchCatalog：PDF 字型名稱對到網站提供的開源字型（含別名、粗斜體）", () => {
+    const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, "../public/fonts/catalog.json"), "utf8"));
+    expect(matchCatalog("ABCDEF+Roboto-Regular", catalog)?.file).toBe("Roboto-Regular.ttf");
+    expect(matchCatalog("Roboto-BoldItalic", catalog)?.file).toBe("Roboto-BoldItalic.ttf");
+    expect(matchCatalog("OpenSans-Bold", catalog)?.file).toBe("OpenSans-Bold.ttf");
+    expect(matchCatalog("SourceHanSansTC-Regular", catalog)?.file).toBe("NotoSansTC-Regular.ttf");
+    expect(matchCatalog("NotoSerifTC-Bold", catalog)?.file).toBe("NotoSerifTC-Bold.ttf");
+    expect(matchCatalog("Arial-BoldMT", catalog)).toBeNull();
+    for (const c of catalog) expect(fs.existsSync(path.join(__dirname, "../public/fonts", c.file))).toBe(true);
   });
   it("parseToUnicode 支援 bfchar / bfrange / 陣列 bfrange", () => {
     const m = parseToUnicode(`beginbfchar <0003> <0020> endbfchar
@@ -149,7 +159,8 @@ describe("字型決策", () => {
     const after = new PdfEditorEngine();
     after.open(out);
     const span = after.getSpans(0).find(x => x.text.includes("八"))!;
-    expect(span).toBeTruthy();
+    expect(span.text).toBe("交貨日期：十二月八日"); // 混用兩份子集仍是同一個區塊，下次可以整句選取
+    expect(e.getSpans(0).find(x => x.text.includes("八"))?.text).toBe("交貨日期：十二月八日");
   });
   it("所有子集都沒有的字 → 不是原字型", () => {
     const e = new PdfEditorEngine();

@@ -88,6 +88,39 @@ test("缺字時可改用本機同名字型補字，結果完全一致", async ({
   await expect(page.locator(".span-item", { hasText: "十二月八日" })).toHaveCount(1);
 });
 
+test("原文是網站有提供的開源字型（Roboto）→ 自動下載同一套補字，完全一致（方法 4）", async ({ page }) => {
+  await page.goto("/");
+  await page.setInputFiles("#file", path.join(FIX, "roboto.pdf"));
+  await page.locator(".span-item", { hasText: "Invoice" }).click();
+  await page.fill("#eText", "Invoice 2099");
+  await expect(page.locator("#planNote")).toContainText("網站提供的同一套開源字型", { timeout: 30_000 });
+  await page.click("#apply");
+  await expect(page.locator(".span-item", { hasText: "2099" })).toHaveCount(1);
+});
+
+test("缺的字在同份 PDF 其他頁 → 沿用原字型（方法 2）", async ({ page }) => {
+  await page.goto("/");
+  await page.setInputFiles("#file", path.join(FIX, "multisubset.pdf"));
+  await page.locator(".span-item", { hasText: "交貨" }).click();
+  await page.fill("#eText", "交貨日期：十二月八日");
+  await expect(page.locator("#planNote")).toContainText("取自本文件其他頁");
+  await page.click("#apply");
+  await expect(page.locator(".span-item", { hasText: "十二月八日" })).toHaveCount(1);
+});
+
+test("自選字型檔：同名 → 完全一致；不同名 → 標示不一致（方法 3）", async ({ page }) => {
+  test.skip(!fs.existsSync("C:/Windows/Fonts/kaiu.ttf") || !fs.existsSync("C:/Windows/Fonts/msjh.ttc"), "需要 Windows 字型");
+  await page.goto("/");
+  await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
+  await page.locator(".span-item", { hasText: "交貨" }).click();
+  await page.fill("#eText", "交貨日期：十二月八日");
+  await expect(page.locator("input[data-font-file]")).toHaveCount(1, { timeout: 30_000 });
+  await page.setInputFiles("input[data-font-file]", "C:/Windows/Fonts/kaiu.ttf");
+  await expect(page.locator("#planNote")).toContainText("你選的字型檔", { timeout: 30_000 });
+  await page.setInputFiles("input[data-font-file]", "C:/Windows/Fonts/msjh.ttc");
+  await expect(page.locator("#planNote")).toContainText("完全一致", { timeout: 30_000 });
+});
+
 test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {
   await page.goto("/");
   await page.setInputFiles("#file", path.join(FIX, "encrypted.pdf"));

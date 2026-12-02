@@ -1,0 +1,306 @@
+[
+ {
+  "file": "NotoSansTC-Regular.ttf",
+  "family": "Noto Sans TC",
+  "style": "Regular",
+  "aliases": [
+   "Noto Sans CJK TC Regular",
+   "Source Han Sans TC Regular",
+   "思源黑體 Regular"
+  ],
+  "bytes": 7149124
+ },
+ {
+  "file": "NotoSansTC-Bold.ttf",
+  "family": "Noto Sans TC",
+  "style": "Bold",
+  "aliases": [
+   "Noto Sans CJK TC Bold",
+   "Source Han Sans TC Bold",
+   "思源黑體 Bold"
+  ],
+  "bytes": 7143652
+ },
+ {
+  "file": "NotoSerifTC-Regular.ttf",
+  "family": "Noto Serif TC",
+  "style": "Regular",
+  "aliases": [
+   "Noto Serif CJK TC Regular",
+   "Source Han Serif TC Regular",
+   "思源宋體 Regular"
+  ],
+  "bytes": 10003576
+ },
+ {
+  "file": "NotoSerifTC-Bold.ttf",
+  "family": "Noto Serif TC",
+  "style": "Bold",
+  "aliases": [
+   "Noto Serif CJK TC Bold",
+   "Source Han Serif TC Bold",
+   "思源宋體 Bold"
+  ],
+  "bytes": 10006388
+ },
+ {
+  "file": "Roboto-Regular.ttf",
+  "family": "Roboto",
+  "style": "Regular",
+  "aliases": [],
+  "bytes": 157584
+ },
+ {
+  "file": "Roboto-Bold.ttf",
+  "family": "Roboto",
+  "style": "Bold",
+  "aliases": [],
+  "bytes": 158288
+ },
+ {
+  "file": "Roboto-Italic.ttf",
+  "family": "Roboto",
+  "style": "Italic",
+  "aliases": [],
+  "bytes": 163212
+ },
+ {
+  "file": "Roboto-BoldItalic.ttf",
+  "family": "Roboto",
+  "style": "Bold Italic",
+  "aliases": [],
+  "bytes": 164140
+ },
+ {
+  "file": "OpenSans-Regular.ttf",
+  "family": "Open Sans",
+  "style": "Regular",
+  "aliases": [],
+  "bytes": 130504
+ },
+ {
+  "file": "OpenSans-Bold.ttf",
+  "family": "Open Sans",
+  "style": "Bold",
+  "aliases": [],
+  "bytes": 130492
+ },
+ {
+  "file": "OpenSans-Italic.ttf",
+  "family": "Open Sans",
+  "style": "Italic",
+  "aliases": [],
+  "bytes": 136044
+ },
+ {
+  "file": "OpenSans-BoldItalic.ttf",
+  "family": "Open Sans",
+  "style": "Bold Italic",
+  "aliases": [],
+  "bytes": 135772
+ },
+ {
+  "file": "Lato-Regular.ttf",
+  "family": "Lato",
+  "style": "Regular",
+  "aliases": [],
+  "bytes": 656568
+ },
+ {
+  "file": "Lato-Bold.ttf",
+  "family": "Lato",
+  "style": "Bold",
+  "aliases": [],
+  "bytes": 656544
+ },
+ {
+  "file": "Lato-Italic.ttf",
+  "family": "Lato",
+  "style": "Italic",
+  "aliases": [],
+  "bytes": 722900
+ },
+ {
+  "file": "Lato-BoldItalic.ttf",
+  "family": "Lato",
+  "style": "Bold Italic",
+  "aliases": [],
+  "bytes": 698364
+ },
+ {
+  "file": "Montserrat-Regular.ttf",
+  "family": "Montserrat",
+  "style": "Regular",
+  "aliases": [],
+  "bytes": 374488
+ },
+ {
+  "file": "Montserrat-Bold.ttf",
+  "family": "Montserrat",
+  "style": "Bold",
+  "aliases": [],
+  "bytes": 374592
+ },
+ {
+  "file": "Montserrat-Italic.ttf",
+  "family": "Montserrat",
+  "style": "Italic",
+  "aliases": [],
+  "bytes": 384536
+ },
+ {
+  "file": "Montserrat-BoldItalic.ttf",
+  "family": "Montserrat",
+  "style": "Bold Italic",
+  "aliases": [],
+  "bytes": 384760
+ },
+ {
+  "file": "Inter-Regular.ttf",
+  "family": "Inter",
+  "style": "Regular",
+  "aliases": [],
+  "bytes": 341396
+ },
+ {
+  "file": "Inter-Bold.ttf",
+  "family": "Inter",
+  "style": "Bold",
+  "aliases": [],
+  "bytes": 343072
+ },
+ {
+  "file": "Inter-Italic.ttf",
+  "family": "Inter",
+  "style": "Italic",
+  "aliases": [],
+  "bytes": 344808
+ },
+ {
+  "file": "Inter-BoldItalic.ttf",
+  "family": "Inter",
+  "style": "Bold Italic",
+  "aliases": [],
+  "bytes": 346700
+ },
+ {
+  "file": "SourceSans3-Regular.ttf",
+  "family": "Source Sans 3",
+  "style": "Regular",
+  "aliases": [
+   "Source Sans Pro Regular"
+  ],
+  "bytes": 379548
+ },
+ {
+  "file": "SourceSans3-Bold.ttf",
+  "family": "Source Sans 3",
+  "style": "Bold",
+  "aliases": [
+   "Source Sans Pro Bold"
+  ],
+  "bytes": 379420
+ },
+ {
+  "file": "SourceSans3-Italic.ttf",
+  "family": "Source Sans 3",
+  "style": "Italic",
+  "aliases": [
+   "Source Sans Pro Italic"
+  ],
+  "bytes": 240332
+ },
+ {
+  "file": "SourceSans3-BoldItalic.ttf",
+  "family": "Source Sans 3",
+  "style": "Bold Italic",
+  "aliases": [
+   "Source Sans Pro Bold Italic"
+  ],
+  "bytes": 240316
+ },
+ {
+  "file": "NotoSans-Regular.ttf",
+  "family": "Noto Sans",
+  "style": "Regular",
+  "aliases": [],
+  "bytes": 646160
+ },
+ {
+  "file": "NotoSans-Bold.ttf",
+  "family": "Noto Sans",
+  "style": "Bold",
+  "aliases": [],
+  "bytes": 648284
+ },
+ {
+  "file": "NotoSans-Italic.ttf",
+  "family": "Noto Sans",
+  "style": "Italic",
+  "aliases": [],
+  "bytes": 663520
+ },
+ {
+  "file": "NotoSans-BoldItalic.ttf",
+  "family": "Noto Sans",
+  "style": "Bold Italic",
+  "aliases": [],
+  "bytes": 665508
+ },
+ {
+  "file": "NotoSerif-Regular.ttf",
+  "family": "Noto Serif",
+  "style": "Regular",
+  "aliases": [],
+  "bytes": 513124
+ },
+ {
+  "file": "NotoSerif-Bold.ttf",
+  "family": "Noto Serif",
+  "style": "Bold",
+  "aliases": [],
+  "bytes": 515000
+ },
+ {
+  "file": "NotoSerif-Italic.ttf",
+  "family": "Noto Serif",
+  "style": "Italic",
+  "aliases": [],
+  "bytes": 541996
+ },
+ {
+  "file": "NotoSerif-BoldItalic.ttf",
+  "family": "Noto Serif",
+  "style": "Bold Italic",
+  "aliases": [],
+  "bytes": 542500
+ },
+ {
+  "file": "Poppins-Regular.ttf",
+  "family": "Poppins",
+  "style": "Regular",
+  "aliases": [],
+  "bytes": 160316
+ },
+ {
+  "file": "Poppins-Bold.ttf",
+  "family": "Poppins",
+  "style": "Bold",
+  "aliases": [],
+  "bytes": 155996
+ },
+ {
+  "file": "Poppins-Italic.ttf",
+  "family": "Poppins",
+  "style": "Italic",
+  "aliases": [],
+  "bytes": 184544
+ },
+ {
+  "file": "Poppins-BoldItalic.ttf",
+  "family": "Poppins",
+  "style": "Bold Italic",
+  "aliases": [],
+  "bytes": 179108
+ }
+]

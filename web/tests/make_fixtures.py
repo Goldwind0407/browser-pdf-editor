@@ -89,6 +89,16 @@ def multisubset():
     doc.save(os.path.join(OUT, "multisubset.pdf"), deflate=True)
 
 
+def roboto():
+    """原文用開源字型 Roboto（網站有提供同一套）：驗證「方法 4」自動補字"""
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_font(fontname="rob", fontfile=os.path.join(os.path.dirname(__file__), "../public/fonts/Roboto-Regular.ttf"))
+    page.insert_text((72, 100), "Invoice 2024", fontname="rob", fontsize=16)
+    doc.subset_fonts()
+    doc.save(os.path.join(OUT, "roboto.pdf"), garbage=4, deflate=True)
+
+
 def big():
     """20 頁、約 10 MB（每頁一張難壓縮的雜訊圖片＋文字）：驗收第 7 項開檔速度。不放進 git。"""
     import random
@@ -104,6 +114,6 @@ def big():
     doc.save(os.path.join(OUT, "big.pdf"), deflate=True)
 
 
-for fn in (basic, multipage, encrypted, scanned, rotated, noto, multisubset, big):
+for fn in (basic, multipage, encrypted, scanned, rotated, noto, multisubset, roboto, big):
     fn()
 print("fixtures written to", OUT)

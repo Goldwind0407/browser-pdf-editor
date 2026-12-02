@@ -79,6 +79,16 @@ export function matchFontFace(pdfFontName: string, faces: FontFaceNames[]): Font
   return faces.find(f => keys(f).includes(target)) ?? null;
 }
 
+/** 網站提供的開源字型目錄（public/fonts/catalog.json，由 scripts/build_fonts.py 產生） */
+export interface CatalogFace { file: string; family: string; style: string; aliases: string[]; bytes: number }
+
+/** PDF 字型名稱對應到目錄裡同一套字型（含別名，例如 Source Han Sans TC = Noto Sans TC） */
+export function matchCatalog(pdfFontName: string, catalog: CatalogFace[]): CatalogFace | null {
+  const target = fontKey(pdfFontName);
+  if (!target) return null;
+  return catalog.find(c => [`${c.family} ${c.style}`, ...c.aliases].map(fontKey).includes(target)) ?? null;
+}
+
 export interface LocalFontLike { postscriptName: string; fullName: string; family: string; style: string }
 
 /** 從本機字型清單找出與 PDF 字型同一套的字型 */
