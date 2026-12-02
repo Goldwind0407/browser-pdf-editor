@@ -11,10 +11,11 @@
 ## 里程碑
 - [x] M0 技術驗證（spike/，6/6 通過）
 - [x] M1 專案骨架：`web/` Vite + TypeScript（不用框架）、AGPL LICENSE、README、git init
-- [ ] M2 核心引擎（Web Worker）：開檔檢查、文字區塊擷取＋同行合併、字型決策（原字型 ToUnicode＋字形墨跡檢查 → 思源黑體 → 標準字型）、背景色偵測、redaction＋寫字、復原/重做、下載（subsetFonts）
-- [ ] M3 Node 自動測試：把 spike 的關卡變成測試案例（多種測試 PDF：中文子集、英文、底色、密碼、掃描檔、多頁）
+- [x] M2 核心引擎（Web Worker）：開檔檢查、文字區塊擷取＋同行合併、字型決策（原字型 ToUnicode＋字形墨跡檢查 → 思源黑體 → 標準字型）、背景色偵測、redaction＋寫字、復原/重做、下載（subsetFonts）
+- [x] M3 Node 自動測試：把 spike 的關卡變成測試案例（多種測試 PDF：中文子集、英文、底色、密碼、掃描檔、多頁）
 - [ ] M4 介面：拖放區、頁面渲染與縮放/換頁、文字方框、左側清單、編輯面板、即時預覽、範圍調整、下載與未存提醒
 - [ ] M5 字型：思源黑體 Regular（靜態字重）按需載入＋快取；評估精簡字集＋完整字型備援
+- [ ] M5b 同字型補字（使用者 2026-12-02 要求「完全一致」）：字型決策改為 原內嵌字型 → 使用者本機同名字型（Local Font Access API，限 Chrome/Edge，需授權，字型不離開電腦）→ 網站提供的同名開源字型（思源/Noto 等）→ 思源黑體並明確提示「這些字與原字型不同」。不得在網站上提供商用字型。
 - [ ] M6 瀏覽器自動測試（Playwright）：開檔→改字→下載→驗證；確認零上傳請求
 - [ ] M7 網站內容：繁中說明/FAQ/隱私權/使用條款（含禁止變造文件）、頁尾原始碼連結、SEO meta
 - [ ] M8 驗收：規格書 10 項逐條檢查，寫驗收報告
@@ -27,3 +28,5 @@
 ## 紀錄
 - 2026-12-02 M0 完成。
 - 2026-12-02 M1 完成：web/（Vite 8 + TS、mupdf 1.28.6、vitest）、AGPL LICENSE（取自 mupdf 套件）、README、git init。gnu.org 連不上，授權全文改從 mupdf 套件複製。
+- 2026-12-02 M2+M3 完成：`web/src/core/engine.ts`（字型決策 4 層：原字型 → 註冊的同名字型 → 標準字型 → 思源備援並標 exact=false；旋轉頁面以文字方向計算寬度與文字矩陣；放不下丟 overflow 不寫入；復原/重做 30 步；save 在副本上 subsetFonts）、`worker.ts` + `client.ts`（Promise 介面）。測試：`tests/make_fixtures.py` 產生 5 種 PDF，`tests/engine.test.ts` 19 項全過。
+  - 已知限制：測試用思源字型暫時讀 `spike/fonts/NotoSansTC.ttf`（可變字型），M5 換成靜態 Regular 並放到 `web/public/fonts/`。

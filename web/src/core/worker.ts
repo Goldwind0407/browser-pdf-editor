@@ -1,0 +1,41 @@
+/// <reference lib="webworker" />
+// 在 Web Worker 裡跑 MuPDF，避免大檔處理時畫面卡住。
+// 協定：{ id, method, args } → { id, ok: true, result } | { id, ok: false, code, message }
+import { PdfEditorEngine, EngineError } from "./engine";
+
+const engine = new PdfEditorEngine();
+
+const methods = {
+  open: (bytes: Uint8Array) => engine.open(bytes),
+  pageSize: (i: number) => engine.pageSize(i),
+  render: (i: number, scale: number) => engine.renderRGBA(i, scale),
+  getSpans: (i: number) => engine.getSpans(i),
+  planEdit: (i: number, spanId: number, text: string) => engine.planEdit(i, spanId, text),
+  detectBackground: (i: number, bbox: [number, number, number, number]) => engine.detectBackground(i, bbox),
+  applyEdit: (i: number, spanId: number, req: Parameters<PdfEditorEngine["applyEdit"]>[2]) => engine.applyEdit(i, spanId, req),
+  registerExactFont: (name: string, bytes: Uint8Array) => engine.registerExactFont(name, bytes),
+  setFallbackFont: (bytes: Uint8Array) => engine.setFallbackFont(bytes),
+  undo: () => engine.undo(),
+  redo: () => engine.redo(),
+  state: () => ({ canUndo: engine.canUndo, canRedo: engine.canRedo, dirty: engine.dirty, hasFallbackFont: engine.hasFallbackFont }),
+  save: () => engine.save(),
+};
+export type EngineMethods = typeof methods;
+
+self.onmessage = (ev: MessageEvent<{ id: number; method: keyof EngineMethods; args: unknown[] }>) => {
+  const { id, method, args } = ev.data;
+  try {
+    const fn = methods[method] as (...a: unknown[]) => unknown;
+    const result = fn(...args);
+    const transfer: Transferable[] = [];
+    if (result instanceof Uint8Array) transfer.push(result.buffer);
+    else if (result && typeof result === "object" && "data" in result && (result as { data: unknown }).data instanceof Uint8ClampedArray)
+      transfer.push((result as { data: Uint8ClampedArray }).data.buffer);
+    self.postMessage({ id, ok: true, result }, { transfer });
+  } catch (err) {
+    const code = err instanceof EngineError ? err.code : "internal";
+    const message = err instanceof Error ? err.message : String(err);
+    self.postMessage({ id, ok: false, code, message });
+  }
+};
+self.postMessage({ ready: true });

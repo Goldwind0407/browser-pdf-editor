@@ -1,0 +1,69 @@
+"""產生自動測試用的 PDF（用 PyMuPDF，只是測資產生器，不進入產品）。
+執行：python tests/make_fixtures.py   （在 web/ 底下）
+"""
+import os
+import fitz
+
+OUT = os.path.join(os.path.dirname(__file__), "fixtures")
+os.makedirs(OUT, exist_ok=True)
+MSJH = "C:/Windows/Fonts/msjh.ttc"
+
+
+def basic():
+    """中文子集字型 + 英文標準字型 + 有底色的中文 + 跨欄的同一行"""
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_font(fontname="msjh", fontfile=MSJH)
+    page.insert_text((72, 100), "報價單 編號 A123", fontname="msjh", fontsize=20)
+    page.insert_text((72, 150), "Total: 1,200 USD", fontname="helv", fontsize=14, color=(0.8, 0, 0))
+    page.draw_rect(fitz.Rect(60, 190, 400, 240), color=None, fill=(0.85, 0.92, 1.0))
+    page.insert_text((72, 222), "交貨日期：十二月五日", fontname="msjh", fontsize=16, color=(0, 0, 0.5))
+    # 同一行兩欄，間距很大 → 應拆成兩個區塊
+    page.insert_text((72, 300), "品名", fontname="msjh", fontsize=12)
+    page.insert_text((300, 300), "數量", fontname="msjh", fontsize=12)
+    page.insert_text((72, 340), "Bold Title", fontname="hebo", fontsize=14)
+    doc.subset_fonts()
+    doc.save(os.path.join(OUT, "basic.pdf"), garbage=4, deflate=True)
+
+
+def multipage():
+    doc = fitz.open()
+    for i in range(20):
+        page = doc.new_page(width=595, height=842)
+        page.insert_text((72, 100), f"Page {i + 1} heading", fontname="helv", fontsize=18)
+        for k in range(30):
+            page.insert_text((72, 140 + k * 20), f"Line {k + 1}: lorem ipsum dolor sit amet", fontname="helv", fontsize=11)
+    doc.save(os.path.join(OUT, "multipage.pdf"), garbage=4, deflate=True)
+
+
+def encrypted():
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "secret", fontname="helv", fontsize=14)
+    doc.save(os.path.join(OUT, "encrypted.pdf"), encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="1234", owner_pw="5678")
+
+
+def scanned():
+    """只有圖片、沒有文字層"""
+    src = fitz.open()
+    p = src.new_page(width=300, height=100)
+    p.insert_text((20, 60), "Scanned text", fontname="helv", fontsize=24)
+    pix = p.get_pixmap(dpi=72)
+    doc = fitz.open()
+    page = doc.new_page(width=300, height=100)
+    page.insert_image(page.rect, pixmap=pix)
+    doc.save(os.path.join(OUT, "scanned.pdf"), garbage=4, deflate=True)
+
+
+def rotated():
+    """頁面旋轉 90 度：座標轉換必須正確"""
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((72, 100), "Rotated page text", fontname="helv", fontsize=14)
+    page.set_rotation(90)
+    doc.save(os.path.join(OUT, "rotated.pdf"), garbage=4, deflate=True)
+
+
+for fn in (basic, multipage, encrypted, scanned, rotated):
+    fn()
+print("fixtures written to", OUT)
