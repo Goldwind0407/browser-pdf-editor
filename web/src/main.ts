@@ -81,6 +81,7 @@ app.innerHTML = `
     <div class="workspace">
       <aside class="panel list-panel">
         <h2>${esc(t.blocks)}</h2>
+        <label class="toggle" title="${esc(t.lineModeHint)}"><input type="checkbox" id="lineMode"> ${esc(t.lineMode)}</label>
         <input id="filter" class="field" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}">
         <ul id="spanList" class="span-list"></ul>
       </aside>
@@ -128,6 +129,11 @@ let spans: Span[] = [];
 let selected: Span | null = null;
 let dirty = false;
 let busy = 0;
+// 整行編輯（預設開啟，記住使用者選擇）
+const LINE_MODE_KEY = "pdfedit-line-mode";
+let lineMode = (() => { try { return localStorage.getItem(LINE_MODE_KEY) !== "0"; } catch { return true; } })();
+// 整行編輯時：使用者有動過字級／顏色才統一覆蓋，否則每段保留原樣式
+let sizeTouched = false, colorTouched = false;
 
 const status = (msg: string, kind: "info" | "ok" | "error" = "info") => {
   const el = $("#status");
@@ -186,7 +192,7 @@ async function loadPage() {
   canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
   const box = $("#pageBox");
   box.style.width = `${pageW * scale}px`; box.style.height = `${pageH * scale}px`;
-  spans = await engine.getSpans(pageIndex);
+  spans = lineMode ? await engine.getLines(pageIndex) : await engine.getSpans(pageIndex);
   if (selected) selected = spans.find(s => s.id === selected!.id && s.text === selected!.text) ?? null;
   $<HTMLSelectElement>("#page").value = String(pageIndex);
   $("#zoomLabel").textContent = `${Math.round(zoom * 100)}%`;
@@ -272,6 +278,7 @@ function showEditor(s: Span | null) {
   setColor("eColor", s.color);
   setRange(s.bbox);
   $("#overlapNote").textContent = "";
+  sizeTouched = colorTouched = false;
 }
 const rangeIds = ["eX0", "eY0", "eX1", "eY1"];
 function setRange(r: Rect) { rangeIds.forEach((id, k) => ($<HTMLInputElement>(`#${id}`).value = String(round1(r[k])))); }
@@ -286,40 +293,45 @@ async function updatePlan() {
   if (!selected) return;
   const seq = ++planSeq;
   const text = $<HTMLTextAreaElement>("#eText").value;
-  const baseFont = selected.baseFont;
-  // 比對本機字型、開源字型時用真實名稱（BaseFont 可能只是 CIDFont+F2 這種代號）
-  const label = selected.realName ?? baseFont;
+  const plan = (txt: string) => (lineMode ? engine.planLineEdit(pageIndex, selected!.id, txt) : engine.planEdit(pageIndex, selected!.id, txt));
   const bold = selected.bold;
-  let p = await engine.planEdit(pageIndex, selected.id, text);
+  let p = await plan(text);
+  // 字型提示用「結果最不一致的那一段」原本的字型（整行編輯時可能不是第一段）
+  const baseFont = p.font?.baseFont ?? selected.baseFont;
+  // 比對本機字型、開源字型時用真實名稱（BaseFont 可能只是 CIDFont+F2 這種代號）
+  const label = p.font?.realName ?? (p.font ? p.font.baseFont : selected.realName ?? baseFont);
   if (!p.exact && (await loadCatalogFont(baseFont, label))) {
     // 原文用的是網站有提供的開源字型 → 自動下載同一套來補字
-    p = await engine.planEdit(pageIndex, selected.id, text);
+    p = await plan(text);
   }
   if (!p.source && p.needFontFor && (await ensureFallbackFont(text, bold))) {
     // 原字型缺字 → 依文字的書寫系統下載對應的備援字型（第一次較久）
-    p = await engine.planEdit(pageIndex, selected.id, text);
+    p = await plan(text);
   }
   if (seq !== planSeq || !selected) return;
   const note = $("#planNote");
-  if (!text.trim()) { note.className = "plan"; note.textContent = ""; return; }
+  if (!text.trim()) { note.className = "plan"; note.textContent = ""; note.dataset.key = ""; return; }
   const missing = p.missing.join("");
+  let cls: string, msg: string;
   if (p.exact) {
-    note.className = "plan ok";
-    note.textContent =
-      p.source === "original" ? (p.fromOtherSubset ? t.okOriginalOther : t.okOriginal)
+    cls = "plan ok";
+    msg = p.source === "original" ? (p.fromOtherSubset ? t.okOriginalOther : t.okOriginal)
       : p.source === "standard" ? t.okStandard
       : registeredFrom.get(baseFont) === "catalog" ? t.okCatalog(label)
       : t.okSame;
   } else if (p.source === "registered") {
-    note.className = "plan warn";
-    note.textContent = t.warnUserFile(missing, label);
+    cls = "plan warn"; msg = t.warnUserFile(missing, label);
   } else if (p.source === "fallback") {
-    note.className = "plan warn";
-    note.textContent = t.warnFallback(missing, fallbackDisplayName(p.fallbackName ?? "Noto Sans"));
+    cls = "plan warn"; msg = t.warnFallback(missing, fallbackDisplayName(p.fallbackName ?? "Noto Sans"));
   } else {
-    note.className = "plan error";
-    note.textContent = "✕ " + t.errNoFont(missing);
+    cls = "plan error"; msg = "✕ " + t.errNoFont(missing);
   }
+  // 內容沒變就不要重建：重建會換掉「選擇字型檔」的 <input>，Safari 在 input 被移除後就讀不到已選的檔案
+  const key = [cls, msg, p.exact, baseFont, label, localFontTried.get(baseFont) ?? ""].join("|");
+  if (note.dataset.key === key) return;
+  note.dataset.key = key;
+  note.className = cls;
+  note.textContent = msg;
   if (!p.exact) offerFontOptions(note, baseFont, label);
 }
 
@@ -421,16 +433,17 @@ function offerFontOptions(note: HTMLElement, baseFont: string, label: string) {
   const pickBtn = h("label", { class: "btn small" }, t.pickFile);
   const input = h("input", { type: "file", accept: ".ttf,.otf,.ttc,.otc,font/ttf,font/otf,font/collection", hidden: "" }) as HTMLInputElement;
   input.setAttribute("data-font-file", "");
-  input.addEventListener("change", () => { if (input.files?.[0]) useFontFile(baseFont, label, input.files[0]); });
+  // 選到檔案就立刻開始讀：Safari 在 input 被移除後，已選的檔案就讀不到了
+  input.addEventListener("change", () => { const f = input.files?.[0]; if (f) useFontFile(baseFont, label, f.arrayBuffer()); });
   pickBtn.append(input);
   extra.append(pickBtn, h("span", { class: "hint small" }, t.fontPrivacy));
   note.append(extra);
 }
 
-async function useFontFile(baseFont: string, label: string, file: File) {
+async function useFontFile(baseFont: string, label: string, data: Promise<ArrayBuffer>) {
   try {
     await withBusy(t.readingFile, async () => {
-      const r = await engine.registerFont(baseFont, new Uint8Array(await file.arrayBuffer()), { matchName: label });
+      const r = await engine.registerFont(baseFont, new Uint8Array(await data), { matchName: label });
       registeredFrom.set(baseFont, "file");
       status(r.exact ? t.fileExact(r.name) : t.fileMismatch(r.name, label), r.exact ? "ok" : "error");
     });
@@ -478,7 +491,9 @@ async function apply(ev: Event) {
   try {
     await withBusy(t.applying, async () => {
       await updatePlan();
-      const used = await engine.applyEdit(pageIndex, selected!.id, { text, size, color, bg, bbox });
+      const used = lineMode
+        ? await engine.applyLineEdit(pageIndex, selected!.id, { text, bg, bbox, ...(sizeTouched ? { size } : {}), ...(colorTouched ? { color } : {}) })
+        : await engine.applyEdit(pageIndex, selected!.id, { text, size, color, bg, bbox });
       const keep = { origin: selected!.origin };
       selected = null;
       await loadPage();
@@ -608,6 +623,16 @@ function checkOverlap() {
   const names = hit.map(s => s.text.trim()).join("、");
   note.textContent = hit.length ? t.overlapWarn(names.length > 30 ? names.slice(0, 30) + "…" : names) : "";
 }
+$("#eSize").addEventListener("input", () => { sizeTouched = true; });
+for (const id of ["eColor", "eColorPick"]) $(`#${id}`).addEventListener("input", () => { colorTouched = true; });
+const lineToggle = $<HTMLInputElement>("#lineMode");
+lineToggle.checked = lineMode;
+lineToggle.addEventListener("change", () => {
+  lineMode = lineToggle.checked;
+  try { localStorage.setItem(LINE_MODE_KEY, lineMode ? "1" : "0"); } catch { /* 無痕模式等 */ }
+  selected = null;
+  if (pageCount) reload(t.loadingPage);
+});
 for (const id of ["eColor", "eBg"]) {
   $(`#${id}`).addEventListener("input", () => { const c = fromHex($<HTMLInputElement>(`#${id}`).value); if (c) $<HTMLInputElement>(`#${id}Pick`).value = toHex(c); renderOverlay(); });
   $(`#${id}Pick`).addEventListener("input", () => { $<HTMLInputElement>(`#${id}`).value = $<HTMLInputElement>(`#${id}Pick`).value; renderOverlay(); });

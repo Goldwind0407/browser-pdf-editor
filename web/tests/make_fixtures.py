@@ -114,6 +114,21 @@ def generic():
     doc.save(os.path.join(OUT, "generic.pdf"), garbage=4, deflate=True)
 
 
+def mixed():
+    """同一行混用中英文字型與不同顏色（像使用者的「保密 CONFIDENTIAL」），以及同一行但距離很遠的表格欄位"""
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_font(fontname="jh", fontfile=MSJH)
+    page.insert_text((72, 100), "保密", fontname="jh", fontsize=12)
+    page.insert_text((100, 100), "CONFIDENTIAL", fontname="hebo", fontsize=12, color=(0.1, 0.3, 0.8))
+    page.insert_text((72, 140), "被考評人姓名", fontname="jh", fontsize=11)
+    page.insert_text((138, 140), ":", fontname="helv", fontsize=11)
+    page.insert_text((142, 140), "李金峰", fontname="jh", fontsize=11, color=(0.1, 0.3, 0.8))
+    page.insert_text((360, 140), "開始日期", fontname="jh", fontsize=11)
+    doc.subset_fonts()
+    doc.save(os.path.join(OUT, "mixed.pdf"), garbage=4, deflate=True)
+
+
 def big():
     """20 頁、約 10 MB（每頁一張難壓縮的雜訊圖片＋文字）：驗收第 7 項開檔速度。不放進 git。"""
     import random
@@ -129,6 +144,6 @@ def big():
     doc.save(os.path.join(OUT, "big.pdf"), deflate=True)
 
 
-for fn in (basic, multipage, encrypted, scanned, rotated, noto, multisubset, roboto, generic, big):
+for fn in (basic, multipage, encrypted, scanned, rotated, noto, multisubset, roboto, generic, mixed, big):
     fn()
 print("fixtures written to", OUT)

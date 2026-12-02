@@ -47,6 +47,14 @@ export interface Span {
   italic: boolean;
 }
 
+/** 整行：同一行裡相鄰的區塊合併（欄位與 Span 相同，樣式取第一段） */
+export interface TextLine extends Span {
+  /** 組成這一行的區塊 id（依順序） */
+  spanIds: number[];
+  /** 每個字來自哪個區塊（兩段之間補的空白算前一段） */
+  chars: { ch: string; span: number }[];
+}
+
 export interface EditRequest {
   text: string;
   size?: number;
@@ -72,6 +80,8 @@ export interface EditPlan {
   fromOtherSubset?: boolean;
   /** source 為 fallback 時用的備援字型名稱 */
   fallbackName?: string;
+  /** 結果最不一致的那一段原本用的字型（整行編輯時可能不是第一段） */
+  font?: { baseFont: string; realName?: string };
   /** 原內嵌字型缺的字（source 不是 original 時才有） */
   missing: string[];
   /** 找不到任何可用字型時，需要呼叫端提供的字型名稱 */
@@ -149,6 +159,8 @@ interface RegisteredFont { font: mupdf.Font; exactFor: string | null; exact: boo
 
 /** 一段用同一個字型寫的文字（一句話可能由好幾段組成） */
 interface Run { makeRef: () => mupdf.PDFObject; hex: string; width: number }
+/** 帶樣式的一段（整行編輯時每段可有不同字級、顏色） */
+interface StyledRun extends Run { size: number; color: RGB }
 
 /** 文件裡某個字型子集：PDF 字型物件＋MuPDF 載入的字型 */
 interface SubsetCandidate { info: PdfFontInfo; font: mupdf.Font }
@@ -188,7 +200,7 @@ export class PdfEditorEngine {
     if (!this.doc) throw new EngineError("no-doc", "尚未開啟檔案");
     return this.doc;
   }
-  private invalidate() { this.bgCache.clear(); this.spanCache.clear(); this.familyCache.clear(); this.fontNameCache.clear(); }
+  private invalidate() { this.bgCache.clear(); this.spanCache.clear(); this.familyCache.clear(); this.fontNameCache.clear(); this.lineCache.clear(); }
 
   get pageCount() { return this.requireDoc().countPages(); }
 
@@ -514,15 +526,20 @@ export class PdfEditorEngine {
     const plan: EditPlan = {
       ...worst,
       exact: results.every(r => r.plan.exact),
-      missing: [...new Set(results.flatMap(r => r.plan.missing))],
+      missing: [...new Set(results.filter(r => r.plan.source !== "original" && r.plan.source !== "standard").flatMap(r => r.plan.missing))],
       fromOtherSubset: results.some(r => r.plan.fromOtherSubset) || undefined,
       fallbackName: results.find(r => r.plan.fallbackName)?.plan.fallbackName,
     };
     return { plan, lines: results.map(r => r.runs) };
   }
 
-  /** 決定一行文字的字型來源並組出要寫入的各段 */
+  /** 決定一行文字的字型來源並組出要寫入的各段；plan.font 記錄這段屬於哪個原字型（介面提示要提供哪個字型用） */
   private resolveLine(i: number, spanId: number, text: string, size: number): { plan: EditPlan; runs: Run[] } {
+    const r = this.resolveLineInner(i, spanId, text, size);
+    const s = this.loadSpans(i).spans[spanId];
+    return { plan: { ...r.plan, font: { baseFont: s.baseFont, realName: s.realName } }, runs: r.runs };
+  }
+  private resolveLineInner(i: number, spanId: number, text: string, size: number): { plan: EditPlan; runs: Run[] } {
     const { spans } = this.loadSpans(i);
     const s = spans[spanId];
     if (!s) throw new EngineError("no-span", "找不到這個文字區塊");
@@ -586,26 +603,37 @@ export class PdfEditorEngine {
     return [(best >> 16) / 255, ((best >> 8) & 255) / 255, (best & 255) / 255];
   }
 
-  /** 套用修改。回傳實際用的字型來源；放不下時丟 overflow，不寫入 */
+  /** 套用修改（單一區塊）。回傳實際用的字型來源；放不下時丟 overflow，不寫入 */
   applyEdit(i: number, spanId: number, req: EditRequest): EditPlan {
-    const doc = this.requireDoc();
     const { spans } = this.loadSpans(i);
     const s = spans[spanId];
     if (!s) throw new EngineError("no-span", "找不到這個文字區塊");
     const size = req.size ?? s.size;
-    const { plan, lines } = this.resolve(i, spanId, req.text, size);
-    if (!plan.source) throw new EngineError("no-font", `需要字型「${plan.needFontFor}」或備援字型才能寫入這些字：${plan.missing.join("")}`, { font: plan.needFontFor ?? "", missing: plan.missing.join("") });
-
     const color = req.color ?? s.color;
-    const bbox = req.bbox ?? s.bbox;
-    const bg = req.bg ?? this.detectBackground(i, bbox);
-    const pageNo = i;
-    const lineHeight = req.lineHeight ?? size * LINE_HEIGHT;
+    const { plan, lines } = this.resolve(i, spanId, req.text, size);
+    this.requireFonts(plan);
+    const styled = lines.map(runs => runs.map(r => ({ ...r, size, color })));
+    this.writeLines(i, { origin: s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size }, styled);
+    return plan;
+  }
+
+  private requireFonts(plan: EditPlan) {
+    if (!plan.source) throw new EngineError("no-font", `需要字型「${plan.needFontFor}」或備援字型才能寫入這些字：${plan.missing.join("")}`, { font: plan.needFontFor ?? "", missing: plan.missing.join("") });
+  }
+
+  /**
+   * 共用的寫入：檢查寬高 → redaction 刪除舊字 → 補底色 → 每行一個文字矩陣，每段各自的字型、字級、顏色。
+   * 放不下時丟 overflow / overflow-height，不會改動文件。
+   */
+  private writeLines(i: number, g: { origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; lineHeight: number; maxSize: number }, lines: StyledRun[][]) {
+    const doc = this.requireDoc();
+    const { origin, dir, bbox, lineHeight } = g;
+    const bg = g.bg ?? this.detectBackground(i, bbox);
     // 在頁面座標量範圍：沿文字方向（寬）與往下方向（高）；往下 = 文字方向轉 90°
     const corners: [number, number][] = [[bbox[0], bbox[1]], [bbox[2], bbox[1]], [bbox[0], bbox[3]], [bbox[2], bbox[3]]];
-    const down: [number, number] = [-s.dir[1], s.dir[0]];
+    const down: [number, number] = [-dir[1], dir[0]];
     const proj = (p: [number, number], v: [number, number]) => p[0] * v[0] + p[1] * v[1];
-    const available = Math.max(...corners.map(c => proj(c, s.dir))) - proj(s.origin, s.dir);
+    const available = Math.max(...corners.map(c => proj(c, dir))) - proj(origin, dir);
     const width = Math.max(...lines.map(runs => runs.reduce((w, r) => w + r.width, 0)));
     if (width > available + 0.5) {
       throw new EngineError("overflow", `新文字寬 ${width.toFixed(1)} pt，超過範圍 ${available.toFixed(1)} pt。請加大範圍或縮小字級`,
@@ -613,7 +641,7 @@ export class PdfEditorEngine {
     }
     // 多行：最後一行的下緣也要在範圍內，否則新行會蓋到範圍外、而那裡的舊內容不會被清掉
     if (lines.length > 1) {
-      const need = proj(s.origin, down) + (lines.length - 1) * lineHeight + size * DESCENT;
+      const need = proj(origin, down) + (lines.length - 1) * lineHeight + g.maxSize * DESCENT;
       const have = Math.max(...corners.map(c => proj(c, down)));
       if (need > have + 0.5) {
         throw new EngineError("overflow-height", `多行文字需要把範圍往下再加大 ${(need - have).toFixed(1)} pt`,
@@ -622,11 +650,11 @@ export class PdfEditorEngine {
     }
 
     this.pushUndo();
-    const page = doc.loadPage(pageNo) as mupdf.PDFPage;
+    const page = doc.loadPage(i) as mupdf.PDFPage;
     // 1. redaction：真正刪除範圍內的舊文字（不動圖片與線條）
     const annot = page.createAnnotation("Redact");
     // 刪除範圍 = 使用者調整的範圍 ∪ 原始偵測範圍：就算使用者把框縮小，原文字也一定清乾淨（沿用 Python 版做法）
-    annot.setRect([Math.min(bbox[0], s.bbox[0]), Math.min(bbox[1], s.bbox[1]), Math.max(bbox[2], s.bbox[2]), Math.max(bbox[3], s.bbox[3])]);
+    annot.setRect([Math.min(bbox[0], g.orig[0]), Math.min(bbox[1], g.orig[1]), Math.max(bbox[2], g.orig[2]), Math.max(bbox[3], g.orig[3])]);
     page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
 
     // 2. 字型掛回資源（redaction 可能把沒人用的原字型清掉）
@@ -648,18 +676,19 @@ export class PdfEditorEngine {
     const tp = (p: [number, number]): [number, number] => [p[0] * inv[0] + p[1] * inv[2] + inv[4], p[0] * inv[1] + p[1] * inv[3] + inv[5]];
     const [ax, ay] = tp([bbox[0], bbox[3]]), [bx, by] = tp([bbox[2], bbox[1]]);
     // 文字方向換到 PDF 座標（只取線性部分），組成文字矩陣
-    let dx = s.dir[0] * inv[0] + s.dir[1] * inv[2], dy = s.dir[0] * inv[1] + s.dir[1] * inv[3];
+    let dx = dir[0] * inv[0] + dir[1] * inv[2], dy = dir[0] * inv[1] + dir[1] * inv[3];
     const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
     const f = (v: number) => v.toFixed(3);
-    // 每一行一個文字矩陣：第 k 行的基線 = 原基線往下 k 個行距
+    // 每一行一個文字矩陣：第 k 行的基線 = 原基線往下 k 個行距；每段先設顏色與字型字級
     const lineOps = lines.map((runs, k) => {
       if (!runs.length) return "";
-      const [ox, oy] = tp([s.origin[0] + down[0] * lineHeight * k, s.origin[1] + down[1] * lineHeight * k]);
-      return `${f(dx)} ${f(dy)} ${f(-dy)} ${f(dx)} ${f(ox)} ${f(oy)} Tm ` + runs.map((r, j) => `/${keys[k][j]} ${f(size)} Tf <${r.hex}> Tj`).join(" ");
+      const [ox, oy] = tp([origin[0] + down[0] * lineHeight * k, origin[1] + down[1] * lineHeight * k]);
+      return `${f(dx)} ${f(dy)} ${f(-dy)} ${f(dx)} ${f(ox)} ${f(oy)} Tm ` +
+        runs.map((r, j) => `${r.color.map(f).join(" ")} rg /${keys[k][j]} ${f(r.size)} Tf <${r.hex}> Tj`).join(" ");
     }).filter(Boolean).join("\n");
     const ops =
       `Q\nq ${bg.map(f).join(" ")} rg ${f(Math.min(ax, bx))} ${f(Math.min(ay, by))} ${f(Math.abs(bx - ax))} ${f(Math.abs(by - ay))} re f Q\n` +
-      `BT ${color.map(f).join(" ")} rg\n${lineOps}\nET\n`;
+      `BT\n${lineOps}\nET\n`;
     const old = pageObj.get("Contents");
     const arr = doc.newArray();
     arr.push(doc.addStream("q\n", {}));
@@ -669,6 +698,137 @@ export class PdfEditorEngine {
 
     this.invalidate();
     this.dirty = true;
+  }
+
+  // ---------------- 整行編輯 ----------------
+  /**
+   * 把同一行、彼此很近的區塊合成一行（例如「保密 CONFIDENTIAL」中英文用不同字型被拆開）。
+   * 回傳的 TextLine 與 Span 欄位相同，介面可以共用；樣式欄位取第一段。
+   */
+  getLines(i: number): TextLine[] {
+    const cached = this.lineCache.get(i);
+    if (cached) return cached;
+    const { spans } = this.loadSpans(i);
+    const groups: Span[][] = [];
+    for (const s of spans) {
+      const g = groups.at(-1);
+      const last = g?.at(-1);
+      if (g && last && this.sameLine(last, s)) g.push(s);
+      else groups.push([s]);
+    }
+    const lines = groups.map((members, id): TextLine => {
+      const first = members[0];
+      const chars: { ch: string; span: number }[] = [];
+      members.forEach((m, k) => {
+        if (k > 0) {
+          // 兩段之間有明顯空隙、但都沒有空白字元 → 補一個空白，讓使用者看得出是分開的字
+          const prev = members[k - 1];
+          const along = (p: [number, number]) => p[0] * first.dir[0] + p[1] * first.dir[1];
+          const prevEnd = Math.max(along([prev.bbox[0], prev.bbox[1]]), along([prev.bbox[2], prev.bbox[1]]), along([prev.bbox[0], prev.bbox[3]]), along([prev.bbox[2], prev.bbox[3]]));
+          const gap = along(m.origin) - prevEnd;
+          if (gap > 0.25 * Math.max(prev.size, m.size) && !/\s$/.test(prev.text) && !/^\s/.test(m.text)) chars.push({ ch: " ", span: prev.id });
+        }
+        for (const ch of m.text) chars.push({ ch, span: m.id });
+      });
+      const bbox: Rect = [
+        Math.min(...members.map(m => m.bbox[0])), Math.min(...members.map(m => m.bbox[1])),
+        Math.max(...members.map(m => m.bbox[2])), Math.max(...members.map(m => m.bbox[3])),
+      ];
+      return { ...first, id, text: chars.map(c => c.ch).join(""), bbox, spanIds: members.map(m => m.id), chars };
+    });
+    this.lineCache.set(i, lines);
+    return lines;
+  }
+  private lineCache = new Map<number, TextLine[]>();
+
+  /** 兩個區塊是否在同一行而且靠得夠近（表格裡分開的欄位不算） */
+  private sameLine(a: Span, b: Span): boolean {
+    if (Math.abs(a.dir[0] - b.dir[0]) > 0.01 || Math.abs(a.dir[1] - b.dir[1]) > 0.01) return false;
+    const across = (p: [number, number]) => -p[0] * a.dir[1] + p[1] * a.dir[0];
+    const along = (p: [number, number]) => p[0] * a.dir[0] + p[1] * a.dir[1];
+    const size = Math.max(a.size, b.size);
+    if (Math.abs(across(a.origin) - across(b.origin)) > 0.35 * size) return false;
+    const aEnd = Math.max(along([a.bbox[0], a.bbox[1]]), along([a.bbox[2], a.bbox[3]]), along([a.bbox[2], a.bbox[1]]), along([a.bbox[0], a.bbox[3]]));
+    const gap = along(b.origin) - aEnd;
+    return gap >= -1 && gap <= Math.max(4, size * 1.2);
+  }
+
+  /** 修改後每個字沿用哪個原區塊的樣式：沒改到的字沿用原樣式，新插入的字沿用前一個字（開頭則用後一個字） */
+  private styleNewText(line: TextLine, text: string): number[] {
+    const a = line.chars.map(c => c.ch), b = [...text];
+    const n = a.length, m = b.length;
+    // 最長共同子序列（行內文字通常很短，O(n×m) 足夠）
+    const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let x = n - 1; x >= 0; x--) for (let y = m - 1; y >= 0; y--)
+      L[x][y] = a[x] === b[y] ? L[x + 1][y + 1] + 1 : Math.max(L[x + 1][y], L[x][y + 1]);
+    const style = new Array<number>(m).fill(-1);
+    for (let x = 0, y = 0; x < n && y < m;) {
+      if (a[x] === b[y]) { style[y] = line.chars[x].span; x++; y++; }
+      else if (L[x + 1][y] >= L[x][y + 1]) x++;
+      else y++;
+    }
+    // 新插入的字：優先沿用「同一種文字（中日韓 / 其他）」的鄰近區塊樣式，
+    // 例如在中文後面打「!」要用這一行裡英文字型的區塊，否則中文子集字型通常沒有半形標點
+    const cjk = (ch: string) => /[ᄀ-ᇿ⺀-鿿가-힣豈-﫿＀-￯]/.test(ch);
+    const scriptOf = new Map<number, boolean>();
+    for (const c of line.chars) if (!/\s/.test(c.ch) && !scriptOf.has(c.span)) scriptOf.set(c.span, cjk(c.ch));
+    const sameScript = (span: number, ch: string) => !scriptOf.has(span) || /\s/.test(ch) || scriptOf.get(span) === cjk(ch);
+    for (let y = 0; y < m; y++) {
+      if (style[y] >= 0) continue;
+      const prev = [...style.slice(0, y)].reverse().find(v => v >= 0);
+      const next = style.slice(y + 1).find(v => v >= 0);
+      const nearby = [prev, next].filter((v): v is number => v !== undefined);
+      style[y] = nearby.find(v => sameScript(v, b[y]))
+        ?? line.spanIds.find(v => scriptOf.has(v) && sameScript(v, b[y]))
+        ?? nearby[0] ?? line.spanIds[0];
+    }
+    return style;
+  }
+
+  /** 整行：依每個字沿用的樣式分段，各段用該區塊的字型邏輯決定字型 */
+  private resolveLineGroup(i: number, lineId: number, text: string, override: { size?: number; color?: RGB }) {
+    const line = this.getLines(i)[lineId];
+    if (!line) throw new EngineError("no-span", "找不到這一行");
+    const { spans } = this.loadSpans(i);
+    const style = this.styleNewText(line, text);
+    const chars = [...text];
+    const visual: StyledRun[][] = [[]];
+    const plans: EditPlan[] = [];
+    let k = 0;
+    while (k < chars.length) {
+      if (chars[k] === "\n" || chars[k] === "\r") { if (chars[k] === "\n") visual.push([]); k++; continue; }
+      let e = k;
+      while (e < chars.length && style[e] === style[k] && chars[e] !== "\n" && chars[e] !== "\r") e++;
+      const s = spans[style[k]];
+      const size = override.size ?? s.size, color = override.color ?? s.color;
+      const r = this.resolveLine(i, s.id, chars.slice(k, e).join(""), size);
+      plans.push(r.plan);
+      visual.at(-1)!.push(...r.runs.map(run => ({ ...run, size, color })));
+      k = e;
+    }
+    if (!plans.length) plans.push({ source: "original", exact: true, missing: [] });
+    const rank = (p: EditPlan) => (p.source === null ? 4 : p.source === "fallback" ? 3 : p.source === "registered" ? (p.exact ? 1 : 2) : 0);
+    const worst = plans.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+    const plan: EditPlan = {
+      ...worst,
+      exact: plans.every(p => p.exact),
+      missing: [...new Set(plans.filter(p => p.source !== "original" && p.source !== "standard").flatMap(p => p.missing))],
+      fromOtherSubset: plans.some(p => p.fromOtherSubset) || undefined,
+      fallbackName: plans.find(p => p.fallbackName)?.fallbackName,
+    };
+    return { line, plan, visual };
+  }
+
+  planLineEdit(i: number, lineId: number, text: string): EditPlan {
+    return this.resolveLineGroup(i, lineId, text, {}).plan;
+  }
+
+  /** 套用整行修改：req.size / req.color 有給才統一覆蓋，否則每段保留原本的字級與顏色 */
+  applyLineEdit(i: number, lineId: number, req: EditRequest): EditPlan {
+    const { line, plan, visual } = this.resolveLineGroup(i, lineId, req.text, { size: req.size, color: req.color });
+    this.requireFonts(plan);
+    const maxSize = Math.max(...visual.flat().map(r => r.size), line.size);
+    this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize }, visual);
     return plan;
   }
 

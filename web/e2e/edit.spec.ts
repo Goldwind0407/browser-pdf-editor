@@ -117,9 +117,11 @@ test("自選字型檔：同名 → 完全一致；不同名 → 標示不一致�
   // 等字型提示穩定（輸入後 0.25 秒會重新產生提示區），再選字型檔
   await expect(page.locator("#planNote")).toContainText("思源黑體", { timeout: 30_000 });
   await expect(page.locator("input[data-font-file]")).toHaveCount(1);
-  await page.setInputFiles("input[data-font-file]", "C:/Windows/Fonts/kaiu.ttf");
+  // 用記憶體中的檔案內容：Playwright 的 Windows 版 WebKit 直接讀系統字型資料夾的檔案偶爾會失敗（實際 Safari 不受影響）
+  const asFile = (p: string) => ({ name: path.basename(p), mimeType: "font/ttf", buffer: fs.readFileSync(p) });
+  await page.setInputFiles("input[data-font-file]", asFile("C:/Windows/Fonts/kaiu.ttf"));
   await expect(page.locator("#planNote")).toContainText("你選的字型檔", { timeout: 30_000 });
-  await page.setInputFiles("input[data-font-file]", "C:/Windows/Fonts/msjh.ttc");
+  await page.setInputFiles("input[data-font-file]", asFile("C:/Windows/Fonts/msjh.ttc"));
   await expect(page.locator("#planNote")).toContainText("完全一致", { timeout: 30_000 });
 });
 
@@ -137,6 +139,23 @@ test("使用者回報的情境：在「實施目的：」下面加一行 → 範
   await page.click("#apply");
   await expect(page.locator(".span-item", { hasText: "你好呀" })).toHaveCount(1);
   await expect(page.locator(".span-item", { hasText: "實施目的" })).toHaveCount(1);
+});
+
+test("整行編輯：中英混排的一行合在一起改，英文保留原樣式；可切回逐區塊", async ({ page }) => {
+  await page.goto("/zh-tw/");
+  await page.setInputFiles("#file", path.join(FIX, "mixed.pdf"));
+  await expect(page.locator("#lineMode")).toBeChecked();
+  await expect(page.locator(".span-item")).toHaveText(["保密 CONFIDENTIAL", "被考評人姓名:李金峰", "開始日期"]);
+  await page.locator(".span-item", { hasText: "CONFIDENTIAL" }).click();
+  await page.fill("#eText", "密保 CONFIDENTIAL");
+  await expect(page.locator("#planNote")).toContainText("完全一致");
+  await page.click("#apply");
+  await expect(page.locator(".span-item", { hasText: "密保 CONFIDENTIAL" })).toHaveCount(1);
+  // 切回逐區塊：同一行又拆回好幾塊，而且選擇會被記住
+  await page.locator("#lineMode").uncheck();
+  await expect(page.locator(".span-item")).toHaveCount(6);
+  await page.reload();
+  await expect(page.locator("#lineMode")).not.toBeChecked();
 });
 
 test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {

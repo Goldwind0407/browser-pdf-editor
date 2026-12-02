@@ -30,6 +30,7 @@ export interface UIStrings {
   readingFile: string; fileExact: (n: string) => string; fileMismatch: (n: string, f: string) => string; fileFailed: (m: string) => string;
   downloadingFont: (n: string, mb: string) => string; fontFailed: (s: number) => string;
   suggest: (lang: string) => string; suggestYes: string; suggestNo: string;
+  lineMode: string; lineModeHint: string;
 }
 
 const en: UIStrings = {
@@ -65,6 +66,7 @@ const en: UIStrings = {
   fileMismatch: (n, f) => `Loaded “${n}”, but its name differs from “${f}”. Text written with it will be marked as different.`, fileFailed: m => `Couldn’t read this font file: ${m}`,
   downloadingFont: (n, mb) => `Downloading font ${n} (${mb} MB)…`, fontFailed: s => `Font download failed (${s})`,
   suggest: l => `This page is also available in ${l}.`, suggestYes: "Switch", suggestNo: "No thanks",
+  lineMode: "Edit whole lines", lineModeHint: "Join pieces of the same line (e.g. mixed Chinese/English) into one block",
 };
 
 const zhTW: UIStrings = {
@@ -100,6 +102,7 @@ const zhTW: UIStrings = {
   fileMismatch: (n, f) => `已載入「${n}」，但與原字型「${f}」名稱不同，補出的字會標示為不一致`, fileFailed: m => `無法讀取這個字型檔：${m}`,
   downloadingFont: (n, mb) => `下載字型 ${n}（${mb} MB）…`, fontFailed: s => `字型下載失敗（${s}）`,
   suggest: l => `這個頁面也有${l}版本。`, suggestYes: "切換", suggestNo: "不用了",
+  lineMode: "整行編輯", lineModeHint: "把同一行被拆開的文字（例如中英文混排）合在一起改",
 };
 
 const zhCN: UIStrings = {
@@ -135,6 +138,7 @@ const zhCN: UIStrings = {
   fileMismatch: (n, f) => `已加载“${n}”，但与原字体“${f}”名称不同，补上的字会标记为不一致`, fileFailed: m => `无法读取这个字体文件：${m}`,
   downloadingFont: (n, mb) => `正在下载字体 ${n}（${mb} MB）…`, fontFailed: s => `字体下载失败（${s}）`,
   suggest: l => `这个页面也有${l}版本。`, suggestYes: "切换", suggestNo: "不用了",
+  lineMode: "整行编辑", lineModeHint: "把同一行被拆开的文字（例如中英文混排）合在一起改",
 };
 
 const ja: UIStrings = {
@@ -170,6 +174,7 @@ const ja: UIStrings = {
   fileMismatch: (n, f) => `「${n}」を読み込みましたが、元のフォント「${f}」と名前が異なります。補った文字は「異なる」と表示されます`, fileFailed: m => `このフォントファイルを読み込めません：${m}`,
   downloadingFont: (n, mb) => `フォント ${n}（${mb} MB）をダウンロード中…`, fontFailed: s => `フォントのダウンロードに失敗しました（${s}）`,
   suggest: l => `このページは${l}でもご覧いただけます。`, suggestYes: "切り替える", suggestNo: "今はしない",
+  lineMode: "行単位で編集", lineModeHint: "同じ行で分かれた文字（和文と欧文の混在など）をまとめて編集",
 };
 
 const ko: UIStrings = {
@@ -205,6 +210,7 @@ const ko: UIStrings = {
   fileMismatch: (n, f) => `“${n}”을(를) 불러왔지만 원래 글꼴 “${f}”와(과) 이름이 다릅니다. 이 글꼴로 쓴 글자는 ‘다름’으로 표시됩니다`, fileFailed: m => `이 글꼴 파일을 읽을 수 없습니다: ${m}`,
   downloadingFont: (n, mb) => `글꼴 ${n}(${mb}MB) 다운로드 중…`, fontFailed: s => `글꼴 다운로드 실패(${s})`,
   suggest: l => `이 페이지는 ${l}로도 볼 수 있습니다.`, suggestYes: "전환", suggestNo: "괜찮습니다",
+  lineMode: "줄 단위 편집", lineModeHint: "같은 줄에서 나뉜 텍스트(한글·영문 혼용 등)를 한 번에 편집",
 };
 
 const es: UIStrings = {
@@ -240,6 +246,7 @@ const es: UIStrings = {
   fileMismatch: (n, f) => `«${n}» cargada, pero su nombre es distinto de «${f}». El texto escrito con ella se marcará como distinto.`, fileFailed: m => `No se pudo leer este archivo de fuente: ${m}`,
   downloadingFont: (n, mb) => `Descargando la fuente ${n} (${mb} MB)…`, fontFailed: s => `Error al descargar la fuente (${s})`,
   suggest: l => `Esta página también está disponible en ${l}.`, suggestYes: "Cambiar", suggestNo: "No, gracias",
+  lineMode: "Editar líneas completas", lineModeHint: "Une las partes de una misma línea (p. ej., textos con distintas fuentes) en un solo bloque",
 };
 
 const ptBR: UIStrings = {
@@ -275,6 +282,7 @@ const ptBR: UIStrings = {
   fileMismatch: (n, f) => `“${n}” carregada, mas o nome é diferente de “${f}”. O texto escrito com ela será marcado como diferente.`, fileFailed: m => `Não foi possível ler este arquivo de fonte: ${m}`,
   downloadingFont: (n, mb) => `Baixando a fonte ${n} (${mb} MB)…`, fontFailed: s => `Falha ao baixar a fonte (${s})`,
   suggest: l => `Esta página também está disponível em ${l}.`, suggestYes: "Mudar", suggestNo: "Não, obrigado",
+  lineMode: "Editar linhas inteiras", lineModeHint: "Junta as partes de uma mesma linha (por ex., textos com fontes diferentes) em um só bloco",
 };
 
 const de: UIStrings = {
@@ -310,6 +318,7 @@ const de: UIStrings = {
   fileMismatch: (n, f) => `„${n}“ geladen, aber der Name weicht von „${f}“ ab. Damit geschriebener Text wird als abweichend markiert.`, fileFailed: m => `Diese Schriftdatei kann nicht gelesen werden: ${m}`,
   downloadingFont: (n, mb) => `Schrift ${n} wird geladen (${mb} MB)…`, fontFailed: s => `Download der Schrift fehlgeschlagen (${s})`,
   suggest: l => `Diese Seite gibt es auch auf ${l}.`, suggestYes: "Wechseln", suggestNo: "Nein, danke",
+  lineMode: "Ganze Zeilen bearbeiten", lineModeHint: "Teile derselben Zeile (z. B. mit verschiedenen Schriften) als einen Block bearbeiten",
 };
 
 const fr: UIStrings = {
@@ -345,6 +354,7 @@ const fr: UIStrings = {
   fileMismatch: (n, f) => `« ${n} » chargée, mais son nom diffère de « ${f} ». Le texte écrit avec elle sera signalé comme différent.`, fileFailed: m => `Impossible de lire ce fichier de police : ${m}`,
   downloadingFont: (n, mb) => `Téléchargement de la police ${n} (${mb} Mo)…`, fontFailed: s => `Échec du téléchargement de la police (${s})`,
   suggest: l => `Cette page existe aussi en ${l}.`, suggestYes: "Changer", suggestNo: "Non merci",
+  lineMode: "Modifier des lignes entières", lineModeHint: "Regrouper les morceaux d’une même ligne (par ex. polices différentes) en un seul bloc",
 };
 
 export const UI: Record<LocaleCode, UIStrings> = { en, "zh-TW": zhTW, "zh-CN": zhCN, ja, ko, es, "pt-BR": ptBR, de, fr };

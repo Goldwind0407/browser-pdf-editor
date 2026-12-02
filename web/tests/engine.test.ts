@@ -191,6 +191,47 @@ describe("字型決策", () => {
   });
 });
 
+describe("整行編輯", () => {
+  const openMixed = () => { const e = new PdfEditorEngine(); e.open(load("mixed.pdf")); return e; };
+  const line = (e: PdfEditorEngine, t: string) => e.getLines(0).find(l => l.text.includes(t))!;
+  it("同一行相鄰的區塊合成一行；距離很遠的欄位分開", () => {
+    const e = openMixed();
+    expect(e.getSpans(0).length).toBe(6);
+    const texts = e.getLines(0).map(l => l.text);
+    expect(texts).toContain("保密 CONFIDENTIAL");
+    expect(texts).toContain("被考評人姓名:李金峰");
+    expect(texts).toContain("開始日期");
+  });
+  it("只改中文部分：英文仍是原本的粗體字型與藍色，中文仍是原字型", () => {
+    const e = openMixed();
+    const l = line(e, "CONFIDENTIAL");
+    expect(e.planLineEdit(0, l.id, "密保 CONFIDENTIAL")).toMatchObject({ source: "original", exact: true });
+    e.applyLineEdit(0, l.id, { text: "密保 CONFIDENTIAL" });
+    const spans = e.getSpans(0);
+    const en = spans.find(s => s.text.includes("CONFIDENTIAL"))!;
+    const zh = spans.find(s => s.text.includes("密保"))!;
+    expect(en.bold).toBe(true);
+    expect(en.color[2]).toBeCloseTo(0.8, 1);
+    expect(zh.baseFont).toMatch(/JhengHei/);
+    expect(zh.color).toEqual([0, 0, 0]);
+    expect(textOf(e.save())).not.toContain("保密");
+  });
+  it("插入的字沿用前一個字的樣式；刪字不影響其他字", () => {
+    const e = openMixed();
+    const l = line(e, "李金峰");
+    e.applyLineEdit(0, l.id, { text: "被考評人姓名:李峰!" });
+    const after = e.getLines(0).find(x => x.text.includes("李峰"))!;
+    expect(after.text).toBe("被考評人姓名:李峰!");
+    expect(textOf(e.save())).not.toContain("金");
+  });
+  it("指定字級／顏色時整行統一覆蓋", () => {
+    const e = openMixed();
+    const l = line(e, "CONFIDENTIAL");
+    e.applyLineEdit(0, l.id, { text: "保密 CONFIDENTIAL", color: [1, 0, 0] });
+    for (const s of e.getSpans(0).filter(x => /保密|CONFIDENTIAL/.test(x.text))) expect(s.color).toEqual([1, 0, 0]);
+  });
+});
+
 describe("多行與真實字型名稱", () => {
   it("BaseFont 只是 CIDFont+F2 時，從嵌入字型檔讀出真實名稱", () => {
     const e = new PdfEditorEngine();

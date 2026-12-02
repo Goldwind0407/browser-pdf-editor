@@ -155,3 +155,5 @@ textarea.field { resize: vertical; }
   .list-panel .span-list { max-height: 240px; overflow: auto; }
   .canvas-wrap { max-height: 70vh; padding: 8px; }
 }
+.toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin: -4px 0 8px; cursor: pointer; }
+.toggle input { width: 16px; height: 16px; margin: 0; }
