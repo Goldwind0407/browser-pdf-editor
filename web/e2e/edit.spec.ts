@@ -13,7 +13,7 @@ test("開檔 → 改字（原字型 + 缺字備援）→ 下載，全程沒有�
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
 
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
   await expect(page.locator("#editor")).toBeVisible();
   await expect(page.locator(".span-item")).toHaveCount(6);
@@ -76,7 +76,7 @@ test("缺字時可改用本機同名字型補字，結果完全一致", async ({
         blob: async () => (await fetch("/__local_font__/msjh.ttc")).blob() },
     ];
   });
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
   await page.locator(".span-item", { hasText: "交貨" }).click();
   await page.fill("#eText", "交貨日期：十二月八日");
@@ -89,7 +89,7 @@ test("缺字時可改用本機同名字型補字，結果完全一致", async ({
 });
 
 test("原文是網站有提供的開源字型（Roboto）→ 自動下載同一套補字，完全一致（方法 4）", async ({ page }) => {
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "roboto.pdf"));
   await page.locator(".span-item", { hasText: "Invoice" }).click();
   await page.fill("#eText", "Invoice 2099");
@@ -99,7 +99,7 @@ test("原文是網站有提供的開源字型（Roboto）→ 自動下載同一�
 });
 
 test("缺的字在同份 PDF 其他頁 → 沿用原字型（方法 2）", async ({ page }) => {
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "multisubset.pdf"));
   await page.locator(".span-item", { hasText: "交貨" }).click();
   await page.fill("#eText", "交貨日期：十二月八日");
@@ -110,7 +110,7 @@ test("缺的字在同份 PDF 其他頁 → 沿用原字型（方法 2）", async
 
 test("自選字型檔：同名 → 完全一致；不同名 → 標示不一致（方法 3）", async ({ page }) => {
   test.skip(!fs.existsSync("C:/Windows/Fonts/kaiu.ttf") || !fs.existsSync("C:/Windows/Fonts/msjh.ttc"), "需要 Windows 字型");
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
   await page.locator(".span-item", { hasText: "交貨" }).click();
   await page.fill("#eText", "交貨日期：十二月八日");
@@ -126,7 +126,7 @@ test("自選字型檔：同名 → 完全一致；不同名 → 標示不一致�
 });
 
 test("使用者回報的情境：在「實施目的：」下面加一行 → 範圍自動延伸、警告會蓋到下一行、字型顯示真實名稱", async ({ page }) => {
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "generic.pdf"));
   await page.locator(".span-item", { hasText: "實施目的" }).click();
   const y1Before = Number(await page.inputValue("#eY1"));
@@ -143,7 +143,7 @@ test("使用者回報的情境：在「實施目的：」下面加一行 → 範
 });
 
 test("整行編輯：中英混排的一行合在一起改，英文保留原樣式；可切回逐區塊", async ({ page }) => {
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "mixed.pdf"));
   await expect(page.locator("#lineMode")).toBeChecked();
   await expect(page.locator(".span-item")).toHaveText(["保密 CONFIDENTIAL", "被考評人姓名:李金峰", "開始日期"]);
@@ -160,7 +160,7 @@ test("整行編輯：中英混排的一行合在一起改，英文保留原樣�
 });
 
 test("多行預設往下推：下一行保留並往下移，不會被刪", async ({ page }) => {
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "generic.pdf"));
   const nextLine = page.locator(".span-item", { hasText: "激勵雙向對話溝通" });
   await page.locator(".span-item", { hasText: "實施目的" }).click();
@@ -176,7 +176,7 @@ test("多行預設往下推：下一行保留並往下移，不會被刪", async
 
 test.describe("直接在頁面上編輯", () => {
   const openBasic = async (page: import("@playwright/test").Page) => {
-    await page.goto("/zh-tw/");
+    await page.goto("/zh-tw/edit-pdf/");
     await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
     await expect(page.locator(".box").first()).toBeVisible();
   };
@@ -214,7 +214,7 @@ test.describe("直接在頁面上編輯", () => {
     await boxFor(page, "Total").click();
     await page.locator(".inline-edit").press("End");
     await page.locator(".inline-edit").pressSequentially(" net");
-    await page.locator(".top h1").click();
+    await page.locator(".tool-hero h1").click();
     await expect(page.locator(".span-item", { hasText: "USD net" })).toHaveCount(1);
     // 編輯中點另一段：先套用再打開新的
     await boxFor(page, "報價單").click();
@@ -236,7 +236,7 @@ test.describe("直接在頁面上編輯", () => {
   });
 });
 
-test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {  await page.goto("/zh-tw/");
+test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {  await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "encrypted.pdf"));
   await expect(page.locator("#status")).toContainText("密碼");
   await page.setInputFiles("#file", path.join(FIX, "scanned.pdf"));
@@ -244,12 +244,12 @@ test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {  
 });
 
 test("頁尾連結：隱私權、條款、原始碼都能開啟", async ({ page, request }, info) => {
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.screenshot({ path: info.outputPath("home.png"), fullPage: true });
-  await expect(page.locator("details")).toHaveCount(7);
+  await expect(page.locator(".content details")).toHaveCount(7);
   await page.click("footer >> text=隱私權政策");
   await expect(page.locator("h1")).toHaveText("隱私權政策");
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.click("footer >> text=使用條款");
   await expect(page.locator("h1")).toHaveText("使用條款");
   const zip = await request.get("/source.zip");
@@ -260,7 +260,7 @@ test("頁尾連結：隱私權、條款、原始碼都能開啟", async ({ page,
 test("20 頁、約 10 MB 的檔案 5 秒內顯示第一頁（驗收第 7 項）", async ({ page }) => {
   const big = path.join(FIX, "big.pdf");
   test.skip(!fs.existsSync(big), "先執行 python tests/make_fixtures.py 產生 big.pdf");
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.waitForLoadState("networkidle");
   const t0 = Date.now();
   await page.setInputFiles("#file", big);
@@ -272,7 +272,7 @@ test("20 頁、約 10 MB 的檔案 5 秒內顯示第一頁（驗收第 7 項）"
 
 test("手機寬度沒有水平捲動", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
   await expect(page.locator("#editor")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

@@ -11,7 +11,7 @@ test("瀏覽器裡開 194 MB、1000 頁：開檔、跳到最後一頁改字、�
   test.setTimeout(240_000);
   const log: string[] = [];
   const t = () => Date.now();
-  await page.goto("/zh-tw/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.waitForLoadState("networkidle");
   await expect(page.locator(".drop-note")).toContainText("200 MB");
 

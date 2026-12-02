@@ -4,26 +4,30 @@ import fs from "node:fs";
 
 const FIX = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../tests/fixtures");
 
-const PAGES: [string, string, RegExp][] = [
-  ["/", "en", /Edit PDF Text/],
-  ["/zh-tw/", "zh-Hant-TW", /PDF 文字修改/],
-  ["/zh-cn/", "zh-Hans-CN", /PDF 文字修改/],
-  ["/ja/", "ja", /PDF テキスト編集/],
-  ["/ko/", "ko", /PDF 텍스트 편집/],
-  ["/es/", "es", /Editar texto de PDF/],
-  ["/pt-br/", "pt-BR", /Editar texto de PDF/],
-  ["/de/", "de", /PDF-Text bearbeiten/],
-  ["/fr/", "fr", /Modifier le texte/],
+// [首頁網址, html lang, 首頁標題, 編輯器標題]
+const PAGES: [string, string, RegExp, RegExp][] = [
+  ["/", "en", /in your browser/, /Edit PDF/],
+  ["/zh-tw/", "zh-Hant-TW", /瀏覽器/, /編輯 PDF/],
+  ["/zh-cn/", "zh-Hans-CN", /浏览器/, /编辑 PDF/],
+  ["/ja/", "ja", /ブラウザ/, /PDF 編集/],
+  ["/ko/", "ko", /브라우저/, /PDF 편집/],
+  ["/es/", "es", /navegador/, /Editar PDF/],
+  ["/pt-br/", "pt-BR", /navegador/, /Editar PDF/],
+  ["/de/", "de", /Browser/, /PDF bearbeiten/],
+  ["/fr/", "fr", /navigateur/, /Modifier un PDF/],
 ];
 
-for (const [url, lang, h1] of PAGES) {
-  test(`${url} 是 ${lang} 版本，標題、FAQ、頁尾都正確`, async ({ page }) => {
+for (const [url, lang, homeH1, editH1] of PAGES) {
+  test(`${url} 是 ${lang} 版本：首頁工具卡片、編輯器頁、頁尾都正確`, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", e => errors.push(e.message));
     await page.goto(url);
     await expect(page.locator("html")).toHaveAttribute("lang", lang);
-    await expect(page.locator("h1")).toHaveText(h1);
-    await expect(page.locator("details")).toHaveCount(7);
+    await expect(page.locator("h1")).toHaveText(homeH1);
+    await page.locator(".tool-card").first().click();
+    await expect(page).toHaveURL(new RegExp(`${url}edit-pdf/$`));
+    await expect(page.locator("h1")).toHaveText(editH1);
+    await expect(page.locator(".content details")).toHaveCount(7);
     await expect(page.locator(".langs a")).toHaveCount(8); // 其他 8 種語言
     await page.waitForLoadState("networkidle"); // 等引擎載完，跳頁時才不會中斷下載
     expect(errors).toEqual([]);
@@ -37,7 +41,7 @@ for (const [url, lang, h1] of PAGES) {
 test("英文版完整流程：缺中文字時自動用簡中備援字型，全程沒有上傳", async ({ page }) => {
   const requests: Request[] = [];
   page.on("request", r => requests.push(r));
-  await page.goto("/");
+  await page.goto("/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
   await expect(page.locator("#status")).toContainText("Opened basic.pdf");
   await page.locator(".span-item", { hasText: "交貨" }).click();
@@ -55,7 +59,7 @@ test("英文版完整流程：缺中文字時自動用簡中備援字型，全�
 });
 
 test("日文版：假名缺字時用日文備援字型", async ({ page }) => {
-  await page.goto("/ja/");
+  await page.goto("/ja/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
   await page.locator(".span-item", { hasText: "交貨" }).click();
   await page.fill("#eText", "納品日：十二月八日です");

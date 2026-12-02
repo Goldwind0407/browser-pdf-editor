@@ -46,3 +46,4 @@ tests/compare/*.pdf
 public/sitemap.xml
 public/robots.txt
 tests/fixtures/big200.pdf
+/edit-pdf/

@@ -1,18 +1,35 @@
-// 產生各語言的靜態頁面：/index.html（英文，預設）、/zh-tw/index.html …，以及各自的 privacy.html、terms.html。
-// 設定環境變數 SITE_URL（例如 https://example.com）時，另外輸出 hreflang、canonical、sitemap.xml、robots.txt。
+// 產生各語言的靜態頁面：
+//   /{語言}/                首頁（工具總覽）
+//   /{語言}/{工具}/          每個已完成工具的頁面（例：/zh-tw/edit-pdf/）
+//   /{語言}/privacy.html、terms.html
+// 英文在根目錄（/、/edit-pdf/ …）。設定 SITE_URL 時另外輸出 hreflang、canonical、sitemap.xml、robots.txt。
 // 執行：node scripts/gen-pages.mjs（npm run dev / build 會自動執行）
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LOCALES, CONTENT } from "./i18n/content.mjs";
+import { TOOLS, CATEGORIES, SHELL, icon, toolText } from "./i18n/tools.mjs";
+import { TOOL_CONTENT } from "./i18n/tool-content.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = (process.env.SITE_URL || "").replace(/\/$/, "");
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // 去掉 HTML 標籤；區塊結尾補空白，避免標題和內文黏在一起
 const strip = (s) => s.replace(/<\/(h\d|p|li)>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-const PAGES = { index: "", privacy: "privacy.html", terms: "terms.html" };
-const url = (loc, page) => `/${loc.dir}${PAGES[page]}`;
+const READY = TOOLS.filter(t => t.ready);
+
+/** 頁面代號 → 網址：index（首頁）、privacy、terms、或工具 slug */
+function url(loc, page) {
+  if (page === "index") return `/${loc.dir}`;
+  if (page === "privacy" || page === "terms") return `/${loc.dir}${page}.html`;
+  return `/${loc.dir}${page}/`;
+}
+/** 頁面代號 → 輸出檔案路徑 */
+function file(loc, page) {
+  if (page === "index") return path.join(ROOT, loc.dir, "index.html");
+  if (page === "privacy" || page === "terms") return path.join(ROOT, loc.dir, `${page}.html`);
+  return path.join(ROOT, loc.dir, page, "index.html");
+}
 
 function alternates(page) {
   if (!SITE) return "";
@@ -22,7 +39,6 @@ function alternates(page) {
 }
 
 function head(loc, page, title, desc, extra = "") {
-  const c = CONTENT[loc.code];
   return `<!doctype html>
 <html lang="${loc.html}" data-locale="${loc.code}" data-base="/${loc.dir}">
   <head>
@@ -33,62 +49,146 @@ function head(loc, page, title, desc, extra = "") {
     <meta name="description" content="${esc(desc)}" />
 ${SITE ? `    <link rel="canonical" href="${SITE}${url(loc, page)}" />\n` : ""}${alternates(page)}    <meta property="og:type" content="website" />
     <meta property="og:title" content="${esc(title)}" />
-    <meta property="og:description" content="${esc(page === "index" ? c.ogDesc : desc)}" />
+    <meta property="og:description" content="${esc(desc)}" />
     <meta property="og:locale" content="${loc.og}" />
 ${LOCALES.filter(l => l !== loc).map(l => `    <meta property="og:locale:alternate" content="${l.og}" />`).join("\n")}
-    <meta name="theme-color" content="#2563eb" />
+    <meta name="theme-color" content="#4f46e5" />
 ${extra}  </head>`;
+}
+
+const LOGO = `<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--primary)"/><path d="M10 8h8l5 5v11a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z" fill="#fff"/><path d="M18 8v5h5" fill="none" stroke="var(--primary)" stroke-width="1.6"/><path d="M11.5 19.5l3 3 6-6" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const GLOBE = `<svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>`;
+const SHIELD = `<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>`;
+
+function header(loc, page) {
+  const s = SHELL[loc.code];
+  const menu = CATEGORIES.map(cat => {
+    const items = READY.filter(t => t.cat === cat);
+    if (!items.length) return "";
+    return `<div class="menu-col"><p class="menu-cat">${s.cats[cat]}</p>${items.map(t => {
+      const tt = toolText(loc.code, t.slug);
+      return `<a href="${url(loc, t.slug)}"${t.slug === page ? ' aria-current="page"' : ""}>${icon(t.icon, 18)}<span>${tt.name}</span></a>`;
+    }).join("")}</div>`;
+  }).join("");
+  const langs = LOCALES.map(l => l === loc
+    ? `<li><span aria-current="true">${l.name}</span></li>`
+    : `<li><a href="${url(l, page)}" hreflang="${l.html}" lang="${l.html}">${l.name}</a></li>`).join("");
+  return `    <header class="site-header">
+      <div class="wrap header-in">
+        <a class="brand" href="${url(loc, "index")}">${LOGO}<span>${s.site}</span></a>
+        <details class="dropdown tools-menu"><summary>${s.allTools}<span class="caret"></span></summary><div class="dropdown-panel menu-panel">${menu}</div></details>
+        <span class="privacy-pill">${SHIELD}${s.badges[0]}</span>
+        <details class="dropdown lang-menu"><summary>${GLOBE}<span class="lang-name">${loc.name}</span><span class="caret"></span></summary><ul class="dropdown-panel langs">${langs}</ul></details>
+      </div>
+    </header>`;
 }
 
 function footer(loc, page) {
   const c = CONTENT[loc.code];
+  const s = SHELL[loc.code];
   const langs = LOCALES.map(l => l === loc
     ? `<span aria-current="true">${l.name}</span>`
     : `<a href="${url(l, page)}" hreflang="${l.html}" lang="${l.html}">${l.name}</a>`).join("");
   return `    <footer class="site-footer">
-      <nav aria-label="links">
-        <a href="${url(loc, "privacy")}">${c.privacy}</a>
-        <a href="${url(loc, "terms")}">${c.terms}</a>
-        <a href="/source.zip">${c.source}</a>
-      </nav>
-      <nav class="langs" aria-label="${esc(c.langLabel)}">${langs}</nav>
-      <p>${c.credits}</p>
+      <div class="wrap">
+        <div class="footer-brand">${LOGO}<span>${s.site}</span></div>
+        <nav aria-label="links">
+          <a href="${url(loc, "privacy")}">${c.privacy}</a>
+          <a href="${url(loc, "terms")}">${c.terms}</a>
+          <a href="/source.zip">${c.source}</a>
+        </nav>
+        <nav class="footer-langs" aria-label="${esc(c.langLabel)}">${langs}</nav>
+        <p class="credits">${c.credits}</p>
+      </div>
     </footer>`;
 }
 
-function indexPage(loc) {
-  const c = CONTENT[loc.code];
-  const ld = [
-    { "@context": "https://schema.org", "@type": "WebApplication", name: strip(c.metaTitle.split(" – ")[0]), applicationCategory: "UtilitiesApplication",
-      operatingSystem: "Any (Web browser)", offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, description: c.metaDesc, inLanguage: loc.html },
-    { "@context": "https://schema.org", "@type": "FAQPage", inLanguage: loc.html,
-      mainEntity: c.faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: strip(a) } })) },
-  ];
-  const extra = ld.map(o => `    <script type="application/ld+json">${JSON.stringify(o)}</script>\n`).join("");
-  return `${head(loc, "index", c.metaTitle, c.metaDesc, extra)}
-  <body>
-    <div id="app"></div>
+function toolCard(loc, t) {
+  const tt = toolText(loc.code, t.slug);
+  return `<a class="tool-card cat-${t.cat}" href="${url(loc, t.slug)}"><span class="tool-ico">${icon(t.icon)}</span><span class="tool-name">${tt.name}</span><span class="tool-desc">${tt.desc}</span></a>`;
+}
 
-    <article class="content">
-      <section>
-        <h2>${c.stepsTitle}</h2>
-        <ol class="steps">${c.steps.map(s => `<li>${s}</li>`).join("")}</ol>
+function homePage(loc) {
+  const s = SHELL[loc.code];
+  const ld = { "@context": "https://schema.org", "@type": "WebSite", name: s.site, description: s.metaDesc, inLanguage: loc.html };
+  const groups = CATEGORIES.map(cat => {
+    const items = READY.filter(t => t.cat === cat);
+    if (!items.length) return "";
+    return `      <section class="tool-group"><h2>${s.cats[cat]}</h2><div class="tool-grid">${items.map(t => toolCard(loc, t)).join("")}</div></section>`;
+  }).join("\n");
+  return `${head(loc, "index", s.metaTitle, s.metaDesc, `    <script type="application/ld+json">${JSON.stringify(ld)}</script>\n`)}
+  <body class="page-home">
+${header(loc, "index")}
+    <main>
+      <section class="hero">
+        <div class="wrap">
+          <h1>${s.homeTitle}</h1>
+          <p class="hero-sub">${s.homeSub}</p>
+          <ul class="badges">${s.badges.map(b => `<li>${SHIELD}${b}</li>`).join("")}</ul>
+        </div>
       </section>
-      <section>
-        <h2>${c.featuresTitle}</h2>
-        <ul class="features">${c.features.map(s => `<li>${s}</li>`).join("")}</ul>
-      </section>
-      <section>
-        <h2>${c.faqTitle}</h2>
-${c.faq.map(([q, a]) => `        <details><summary>${q}</summary><p>${a}</p></details>`).join("\n")}
-      </section>
-      <section class="notice">
-        <h2>${c.noticeTitle}</h2>
-        <p>${c.notice.replace("{terms}", url(loc, "terms"))}</p>
-      </section>
-    </article>
-
+      <div class="wrap tools-wrap">
+${groups}
+      </div>
+    </main>
 ${footer(loc, "index")}
+    <script type="module" src="/src/home.ts"></script>
+  </body>
+</html>
+`;
+}
+
+/** 工具頁的說明內容：編輯器沿用原本的長版內容，其他工具用 tool-content.mjs */
+function toolArticle(loc, slug) {
+  const c = CONTENT[loc.code];
+  if (slug === "edit-pdf") {
+    return {
+      title: c.metaTitle, desc: c.metaDesc,
+      stepsTitle: c.stepsTitle, steps: c.steps, featuresTitle: c.featuresTitle, features: c.features,
+      faqTitle: c.faqTitle, faq: c.faq, notice: { title: c.noticeTitle, body: c.notice.replace("{terms}", url(loc, "terms")) },
+    };
+  }
+  const tc = TOOL_CONTENT[loc.code]?.[slug];
+  const tt = toolText(loc.code, slug);
+  return {
+    title: tc?.title ?? `${tt.name} – ${SHELL[loc.code].site}`, desc: tc?.desc ?? tt.desc,
+    stepsTitle: tc?.stepsTitle, steps: tc?.steps ?? [], featuresTitle: null, features: [],
+    faqTitle: c.faqTitle, faq: tc?.faq ?? [], notice: null,
+  };
+}
+
+function toolPage(loc, t) {
+  const s = SHELL[loc.code];
+  const tt = toolText(loc.code, t.slug);
+  const a = toolArticle(loc, t.slug);
+  const ld = [{ "@context": "https://schema.org", "@type": "WebApplication", name: tt.name, applicationCategory: "UtilitiesApplication",
+    operatingSystem: "Any (Web browser)", offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, description: a.desc, inLanguage: loc.html }];
+  if (a.faq.length) ld.push({ "@context": "https://schema.org", "@type": "FAQPage", inLanguage: loc.html,
+    mainEntity: a.faq.map(([q, ans]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: strip(ans) } })) });
+  const related = READY.filter(x => x.slug !== t.slug).slice(0, 8);
+  const sections = [
+    a.steps.length ? `<section><h2>${a.stepsTitle}</h2><ol class="steps">${a.steps.map(x => `<li>${x}</li>`).join("")}</ol></section>` : "",
+    a.features.length ? `<section><h2>${a.featuresTitle}</h2><ul class="features">${a.features.map(x => `<li>${x}</li>`).join("")}</ul></section>` : "",
+    a.faq.length ? `<section><h2>${a.faqTitle}</h2>${a.faq.map(([q, ans]) => `<details><summary>${q}</summary><p>${ans}</p></details>`).join("")}</section>` : "",
+    a.notice ? `<section class="notice"><h2>${a.notice.title}</h2><p>${a.notice.body}</p></section>` : "",
+  ].filter(Boolean).join("\n        ");
+  return `${head(loc, t.slug, a.title, a.desc, ld.map(o => `    <script type="application/ld+json">${JSON.stringify(o)}</script>\n`).join(""))}
+  <body class="page-tool tool-${t.slug}">
+${header(loc, t.slug)}
+    <main>
+      <section class="tool-hero">
+        <div class="wrap">
+          <span class="tool-hero-ico cat-${t.cat}">${icon(t.icon, 28)}</span>
+          <div><h1>${tt.name}</h1><p>${tt.desc}</p></div>
+        </div>
+      </section>
+      <div class="wrap workspace-wrap"><div id="app" data-tool="${t.slug}"></div></div>
+      <article class="wrap content">
+        ${sections}
+      </article>
+      ${related.length ? `<section class="wrap related"><h2>${s.related}</h2><div class="tool-grid">${related.map(x => toolCard(loc, x)).join("")}</div></section>` : ""}
+    </main>
+${footer(loc, t.slug)}
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
@@ -99,43 +199,51 @@ function docPage(loc, page) {
   const c = CONTENT[loc.code];
   const title = page === "privacy" ? c.privacy : c.terms;
   const body = page === "privacy" ? c.privacyBody : c.termsBody;
-  return `${head(loc, page, `${title} – ${strip(c.metaTitle.split(" – ")[0])}`, strip(body).slice(0, 150).replace(/\s+/g, " ").trim(),
-    `    <link rel="stylesheet" href="/src/pages.css" />\n`)}
-  <body>
-    <main class="doc">
-      <p><a href="${url(loc, "index")}">${c.back}</a></p>
+  return `${head(loc, page, `${title} – ${SHELL[loc.code].site}`, strip(body).slice(0, 150))}
+  <body class="page-doc">
+${header(loc, page)}
+    <main class="wrap doc">
       <h1>${title}</h1>
       <p class="meta">${c.updated}</p>
       ${body}
     </main>
 ${footer(loc, page)}
+    <script type="module" src="/src/home.ts"></script>
   </body>
 </html>
 `;
 }
 
-const written = [];
-for (const loc of LOCALES) {
-  const dir = path.join(ROOT, loc.dir);
-  fs.mkdirSync(dir, { recursive: true });
-  for (const [page, html] of [["index.html", indexPage(loc)], ["privacy.html", docPage(loc, "privacy")], ["terms.html", docPage(loc, "terms")]]) {
-    fs.writeFileSync(path.join(dir, page), html);
-    written.push(path.join(loc.dir, page).replace(/\\/g, "/"));
-  }
-}
+/** 所有要產生的頁面代號（Vite 也用這份清單決定打包入口） */
+export const PAGES = ["index", "privacy", "terms", ...READY.map(t => t.slug)];
+export const pageFiles = () => LOCALES.flatMap(loc => PAGES.map(p => path.relative(ROOT, file(loc, p)).replace(/\\/g, "/")));
 
-if (SITE) {
-  const entries = Object.keys(PAGES).flatMap(page => LOCALES.map(loc => `  <url>
+function main() {
+  const written = [];
+  for (const loc of LOCALES) {
+    for (const page of PAGES) {
+      const html = page === "index" ? homePage(loc)
+        : page === "privacy" || page === "terms" ? docPage(loc, page)
+        : toolPage(loc, TOOLS.find(t => t.slug === page));
+      const f = file(loc, page);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, html);
+      written.push(f);
+    }
+  }
+  if (SITE) {
+    const entries = PAGES.flatMap(page => LOCALES.map(loc => `  <url>
     <loc>${SITE}${url(loc, page)}</loc>
 ${LOCALES.map(l => `    <xhtml:link rel="alternate" hreflang="${l.html}" href="${SITE}${url(l, page)}"/>`).join("\n")}
     <xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${url(LOCALES[0], page)}"/>
   </url>`));
-  fs.writeFileSync(path.join(ROOT, "public/sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
+    fs.writeFileSync(path.join(ROOT, "public/sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${entries.join("\n")}
 </urlset>
 `);
-  fs.writeFileSync(path.join(ROOT, "public/robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
+    fs.writeFileSync(path.join(ROOT, "public/robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
+  }
+  console.log(`generated ${written.length} pages${SITE ? ` + sitemap for ${SITE}` : " (set SITE_URL to add hreflang/canonical/sitemap)"}`);
 }
-console.log(`generated ${written.length} pages${SITE ? ` + sitemap for ${SITE}` : " (set SITE_URL to add hreflang/canonical/sitemap)"}`);
-export { written };
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
