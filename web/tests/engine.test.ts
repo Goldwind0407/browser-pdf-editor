@@ -191,6 +191,50 @@ describe("字型決策", () => {
   });
 });
 
+describe("多行與真實字型名稱", () => {
+  it("BaseFont 只是 CIDFont+F2 時，從嵌入字型檔讀出真實名稱", () => {
+    const e = new PdfEditorEngine();
+    e.open(load("generic.pdf"));
+    const s = e.getSpans(0).find(x => x.text.includes("實施"))!;
+    expect(s.baseFont).toBe("CIDFont+F2");
+    expect(s.realName).toMatch(/Microsoft JhengHei/);
+  });
+  it.skipIf(!fs.existsSync("C:/Windows/Fonts/msjh.ttc"))("用真實名稱比對使用者選的字型檔 → 完全一致", () => {
+    const e = new PdfEditorEngine();
+    e.open(load("generic.pdf"));
+    const s = e.getSpans(0).find(x => x.text.includes("實施"))!;
+    const r = e.registerFont(s.baseFont, new Uint8Array(fs.readFileSync("C:/Windows/Fonts/msjh.ttc")), { matchName: s.realName });
+    expect(r.exact).toBe(true);
+  });
+  it("換行不會被當成缺字", () => {
+    const e = openBasic();
+    const p = e.planEdit(0, find(e, "報價單").id, "報價單\n編號 A321");
+    expect(p.missing).toEqual([]);
+    expect(p).toMatchObject({ source: "original", exact: true });
+  });
+  it("多行：範圍不夠高 → overflow-height，並告訴需要加大多少", () => {
+    const e = openBasic();
+    const s = find(e, "Total");
+    try { e.applyEdit(0, s.id, { text: "Total: 2,100 USD\nTax: 210 USD" }); expect.fail(); }
+    catch (err) {
+      expect((err as EngineError).code).toBe("overflow-height");
+      expect(Number((err as EngineError).detail.extra)).toBeGreaterThan(10);
+    }
+  });
+  it("多行：範圍夠高 → 兩行都寫入，第二行在第一行下方一個行距", () => {
+    const e = openBasic();
+    const s = find(e, "Total");
+    const bbox: [number, number, number, number] = [s.bbox[0], s.bbox[1], s.bbox[2], s.bbox[3] + 20];
+    e.applyEdit(0, s.id, { text: "Total: 2,100 USD\nTax: 210 USD", bbox });
+    const out = textOf(e.save());
+    expect(out).toContain("Total: 2,100 USD");
+    expect(out).toContain("Tax: 210 USD");
+    const l1 = find(e, "2,100"), l2 = find(e, "Tax");
+    expect(l2.origin[1] - l1.origin[1]).toBeCloseTo(14 * 1.2, 1);
+    expect(l2.origin[0]).toBeCloseTo(l1.origin[0], 1);
+  });
+});
+
 describe("套用修改與輸出", () => {
   it.skipIf(!FALLBACK)("三種字型來源一起改，舊字刪除、新字可搜尋、背景色正確", () => {
     const e = openBasic();

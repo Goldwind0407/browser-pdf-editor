@@ -17,7 +17,8 @@ export interface UIStrings {
   tooLarge: (mb: string) => string; unsaved: string;
   loadingPage: string; zooming: string; applying: string; applied: string; appliedFallback: string;
   undoing: string; redoing: string; generating: string; downloaded: string;
-  errEmpty: string; errSize: string; errColor: string; errRange: string; errMultiline: string;
+  errEmpty: string; errSize: string; errColor: string; errRange: string;
+  errOverflowHeight: (extra: number) => string; overlapWarn: (t: string) => string;
   errOpen: (m: string) => string; errApply: (m: string) => string;
   errEncrypted: string; errNotPdf: string; errNoPages: string;
   errOverflow: (w: number, a: number) => string; errNoFont: (missing: string) => string;
@@ -47,7 +48,7 @@ const en: UIStrings = {
   loadingPage: "Loading page…", zooming: "Zooming…", applying: "Applying…", applied: "Change applied", appliedFallback: "Change applied (some text uses a substitute font)",
   undoing: "Undoing…", redoing: "Redoing…", generating: "Creating PDF…", downloaded: "Downloaded",
   errEmpty: "Text can’t be empty", errSize: "Font size must be greater than 0", errColor: "Colors must look like #FF0000",
-  errRange: "Invalid area (right must be greater than left, bottom greater than top)", errMultiline: "A block supports one line of text for now",
+  errRange: "Invalid area (right must be greater than left, bottom greater than top)", errOverflowHeight: x => `Multiple lines need more room: increase “Bottom” by ${x} pt.`, overlapWarn: t => `⚠ The area now covers “${t}” below. That text will be deleted — PDFs don’t push content down like a word processor.`,
   errOpen: m => `Couldn’t open the file: ${m}`, errApply: m => `Couldn’t apply the change: ${m}`,
   errEncrypted: "This PDF is password-protected and can’t be edited.", errNotPdf: "This isn’t a valid PDF file.", errNoPages: "This PDF has no pages.",
   errOverflow: (w, a) => `The new text is ${w} pt wide but the area is ${a} pt. Widen the area or use a smaller size.`,
@@ -82,7 +83,7 @@ const zhTW: UIStrings = {
   loadingPage: "載入頁面…", zooming: "縮放中…", applying: "套用中…", applied: "已套用修改", appliedFallback: "已套用修改（部分文字改用替代字型）",
   undoing: "復原中…", redoing: "重做中…", generating: "產生 PDF 中…", downloaded: "已下載",
   errEmpty: "文字內容不能空白", errSize: "字級要大於 0", errColor: "顏色格式要像 #FF0000",
-  errRange: "範圍數值不正確（右要大於左、下要大於上）", errMultiline: "目前一個區塊只支援一行文字",
+  errRange: "範圍數值不正確（右要大於左、下要大於上）", errOverflowHeight: x => `多行文字需要更多空間：請把範圍的「下」再加大 ${x} pt`, overlapWarn: t => `⚠ 範圍蓋到了下面的「${t}」，那段文字會被刪除。PDF 不會像 Word 一樣自動把下面的內容往下推。`,
   errOpen: m => `開啟失敗：${m}`, errApply: m => `套用失敗：${m}`,
   errEncrypted: "這份 PDF 有密碼保護，無法編輯", errNotPdf: "這不是有效的 PDF 檔", errNoPages: "這份 PDF 沒有任何頁面",
   errOverflow: (w, a) => `新文字寬 ${w} pt，超過範圍 ${a} pt。請加大範圍或縮小字級`,
@@ -117,7 +118,7 @@ const zhCN: UIStrings = {
   loadingPage: "加载页面…", zooming: "缩放中…", applying: "应用中…", applied: "已应用修改", appliedFallback: "已应用修改（部分文字使用替代字体）",
   undoing: "撤销中…", redoing: "重做中…", generating: "正在生成 PDF…", downloaded: "已下载",
   errEmpty: "文字内容不能为空", errSize: "字号必须大于 0", errColor: "颜色格式应类似 #FF0000",
-  errRange: "范围数值不正确（右要大于左、下要大于上）", errMultiline: "目前一个文字块只支持一行文字",
+  errRange: "范围数值不正确（右要大于左、下要大于上）", errOverflowHeight: x => `多行文字需要更多空间：请把范围的“下”再加大 ${x} pt`, overlapWarn: t => `⚠ 范围盖到了下面的“${t}”，那段文字会被删除。PDF 不会像 Word 一样自动把下面的内容往下推。`,
   errOpen: m => `打开失败：${m}`, errApply: m => `应用失败：${m}`,
   errEncrypted: "这个 PDF 有密码保护，无法编辑", errNotPdf: "这不是有效的 PDF 文件", errNoPages: "这个 PDF 没有任何页面",
   errOverflow: (w, a) => `新文字宽 ${w} pt，超出范围 ${a} pt。请加大范围或缩小字号`,
@@ -152,7 +153,7 @@ const ja: UIStrings = {
   loadingPage: "ページを読み込み中…", zooming: "拡大縮小中…", applying: "適用中…", applied: "変更を適用しました", appliedFallback: "変更を適用しました（一部の文字は代替フォント）",
   undoing: "元に戻しています…", redoing: "やり直しています…", generating: "PDF を作成中…", downloaded: "ダウンロードしました",
   errEmpty: "テキストを入力してください", errSize: "文字サイズは 0 より大きくしてください", errColor: "色は #FF0000 の形式で入力してください",
-  errRange: "範囲が正しくありません（右は左より、下は上より大きく）", errMultiline: "現在、1 つのブロックは 1 行のみ対応しています",
+  errRange: "範囲が正しくありません（右は左より、下は上より大きく）", errOverflowHeight: x => `複数行にはさらに余白が必要です。範囲の「下」を ${x} pt 大きくしてください`, overlapWarn: t => `⚠ 範囲が下の「${t}」に重なっています。この文字は削除されます。PDF は Word のように下の内容を自動で押し下げません。`,
   errOpen: m => `開けませんでした：${m}`, errApply: m => `適用できませんでした：${m}`,
   errEncrypted: "この PDF はパスワードで保護されているため編集できません", errNotPdf: "有効な PDF ファイルではありません", errNoPages: "この PDF にはページがありません",
   errOverflow: (w, a) => `新しいテキストの幅は ${w} pt で、範囲 ${a} pt を超えています。範囲を広げるか文字サイズを小さくしてください`,
@@ -187,7 +188,7 @@ const ko: UIStrings = {
   loadingPage: "페이지 불러오는 중…", zooming: "확대/축소 중…", applying: "적용 중…", applied: "변경 사항을 적용했습니다", appliedFallback: "변경 사항을 적용했습니다(일부 글자는 대체 글꼴)",
   undoing: "실행 취소 중…", redoing: "다시 실행 중…", generating: "PDF 만드는 중…", downloaded: "다운로드했습니다",
   errEmpty: "텍스트를 입력하세요", errSize: "글자 크기는 0보다 커야 합니다", errColor: "색상은 #FF0000 형식이어야 합니다",
-  errRange: "영역 값이 올바르지 않습니다(오른쪽 > 왼쪽, 아래 > 위)", errMultiline: "현재 한 블록에는 한 줄만 입력할 수 있습니다",
+  errRange: "영역 값이 올바르지 않습니다(오른쪽 > 왼쪽, 아래 > 위)", errOverflowHeight: x => `여러 줄에는 공간이 더 필요합니다. 영역의 ‘아래’를 ${x}pt 늘리세요`, overlapWarn: t => `⚠ 영역이 아래의 “${t}”까지 덮습니다. 이 텍스트는 삭제됩니다. PDF는 워드처럼 아래 내용을 자동으로 밀어 내리지 않습니다.`,
   errOpen: m => `열 수 없습니다: ${m}`, errApply: m => `적용할 수 없습니다: ${m}`,
   errEncrypted: "암호로 보호된 PDF라서 편집할 수 없습니다", errNotPdf: "올바른 PDF 파일이 아닙니다", errNoPages: "이 PDF에는 페이지가 없습니다",
   errOverflow: (w, a) => `새 텍스트 너비 ${w}pt가 영역 ${a}pt를 넘습니다. 영역을 넓히거나 글자 크기를 줄이세요`,
@@ -222,7 +223,7 @@ const es: UIStrings = {
   loadingPage: "Cargando página…", zooming: "Ajustando zoom…", applying: "Aplicando…", applied: "Cambio aplicado", appliedFallback: "Cambio aplicado (parte del texto usa una fuente sustituta)",
   undoing: "Deshaciendo…", redoing: "Rehaciendo…", generating: "Creando PDF…", downloaded: "Descargado",
   errEmpty: "El texto no puede estar vacío", errSize: "El tamaño debe ser mayor que 0", errColor: "Los colores deben tener el formato #FF0000",
-  errRange: "Área no válida (derecha mayor que izquierda, abajo mayor que arriba)", errMultiline: "Por ahora cada bloque admite una sola línea",
+  errRange: "Área no válida (derecha mayor que izquierda, abajo mayor que arriba)", errOverflowHeight: x => `Varias líneas necesitan más espacio: aumenta «Abajo» en ${x} pt.`, overlapWarn: t => `⚠ El área ahora cubre «${t}» debajo. Ese texto se borrará: un PDF no desplaza el contenido hacia abajo como un procesador de textos.`,
   errOpen: m => `No se pudo abrir el archivo: ${m}`, errApply: m => `No se pudo aplicar el cambio: ${m}`,
   errEncrypted: "Este PDF está protegido con contraseña y no se puede editar.", errNotPdf: "No es un archivo PDF válido.", errNoPages: "Este PDF no tiene páginas.",
   errOverflow: (w, a) => `El texto nuevo mide ${w} pt y el área ${a} pt. Amplía el área o usa un tamaño menor.`,
@@ -257,7 +258,7 @@ const ptBR: UIStrings = {
   loadingPage: "Carregando página…", zooming: "Ajustando zoom…", applying: "Aplicando…", applied: "Alteração aplicada", appliedFallback: "Alteração aplicada (parte do texto usa uma fonte substituta)",
   undoing: "Desfazendo…", redoing: "Refazendo…", generating: "Criando PDF…", downloaded: "Baixado",
   errEmpty: "O texto não pode ficar vazio", errSize: "O tamanho deve ser maior que 0", errColor: "As cores devem estar no formato #FF0000",
-  errRange: "Área inválida (direita maior que esquerda, base maior que topo)", errMultiline: "Por enquanto cada bloco aceita uma única linha",
+  errRange: "Área inválida (direita maior que esquerda, base maior que topo)", errOverflowHeight: x => `Várias linhas precisam de mais espaço: aumente “Base” em ${x} pt.`, overlapWarn: t => `⚠ A área agora cobre “${t}” logo abaixo. Esse texto será apagado: um PDF não empurra o conteúdo para baixo como um editor de texto.`,
   errOpen: m => `Não foi possível abrir o arquivo: ${m}`, errApply: m => `Não foi possível aplicar a alteração: ${m}`,
   errEncrypted: "Este PDF é protegido por senha e não pode ser editado.", errNotPdf: "Este não é um arquivo PDF válido.", errNoPages: "Este PDF não tem páginas.",
   errOverflow: (w, a) => `O novo texto tem ${w} pt de largura e a área tem ${a} pt. Aumente a área ou use um tamanho menor.`,
@@ -292,7 +293,7 @@ const de: UIStrings = {
   loadingPage: "Seite wird geladen…", zooming: "Zoom wird angepasst…", applying: "Wird übernommen…", applied: "Änderung übernommen", appliedFallback: "Änderung übernommen (ein Teil des Textes nutzt eine Ersatzschrift)",
   undoing: "Wird rückgängig gemacht…", redoing: "Wird wiederholt…", generating: "PDF wird erstellt…", downloaded: "Heruntergeladen",
   errEmpty: "Der Text darf nicht leer sein", errSize: "Die Schriftgröße muss größer als 0 sein", errColor: "Farben im Format #FF0000 angeben",
-  errRange: "Ungültiger Bereich (rechts größer als links, unten größer als oben)", errMultiline: "Ein Block unterstützt derzeit nur eine Zeile",
+  errRange: "Ungültiger Bereich (rechts größer als links, unten größer als oben)", errOverflowHeight: x => `Mehrere Zeilen brauchen mehr Platz: „Unten“ um ${x} pt vergrößern.`, overlapWarn: t => `⚠ Der Bereich überdeckt jetzt „${t}“ darunter. Dieser Text wird gelöscht – eine PDF schiebt Inhalte nicht wie ein Textprogramm nach unten.`,
   errOpen: m => `Datei konnte nicht geöffnet werden: ${m}`, errApply: m => `Änderung konnte nicht übernommen werden: ${m}`,
   errEncrypted: "Diese PDF ist passwortgeschützt und kann nicht bearbeitet werden.", errNotPdf: "Das ist keine gültige PDF-Datei.", errNoPages: "Diese PDF hat keine Seiten.",
   errOverflow: (w, a) => `Der neue Text ist ${w} pt breit, der Bereich nur ${a} pt. Bereich vergrößern oder kleinere Schrift wählen.`,
@@ -327,7 +328,7 @@ const fr: UIStrings = {
   loadingPage: "Chargement de la page…", zooming: "Zoom en cours…", applying: "Application…", applied: "Modification appliquée", appliedFallback: "Modification appliquée (une partie du texte utilise une police de remplacement)",
   undoing: "Annulation…", redoing: "Rétablissement…", generating: "Création du PDF…", downloaded: "Téléchargé",
   errEmpty: "Le texte ne peut pas être vide", errSize: "La taille doit être supérieure à 0", errColor: "Les couleurs doivent être au format #FF0000",
-  errRange: "Zone invalide (droite > gauche, bas > haut)", errMultiline: "Pour l’instant, un bloc ne prend qu’une seule ligne",
+  errRange: "Zone invalide (droite > gauche, bas > haut)", errOverflowHeight: x => `Plusieurs lignes demandent plus de place : augmentez « Bas » de ${x} pt.`, overlapWarn: t => `⚠ La zone recouvre maintenant « ${t} » en dessous. Ce texte sera supprimé : un PDF ne décale pas le contenu vers le bas comme un traitement de texte.`,
   errOpen: m => `Impossible d’ouvrir le fichier : ${m}`, errApply: m => `Impossible d’appliquer la modification : ${m}`,
   errEncrypted: "Ce PDF est protégé par un mot de passe et ne peut pas être modifié.", errNotPdf: "Ce n’est pas un fichier PDF valide.", errNoPages: "Ce PDF ne contient aucune page.",
   errOverflow: (w, a) => `Le nouveau texte fait ${w} pt de large pour une zone de ${a} pt. Agrandissez la zone ou réduisez la taille.`,

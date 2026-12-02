@@ -29,6 +29,9 @@ export function readFontNames(bytes: Uint8Array): FontFaceNames[] {
   const tag = (o: number) => String.fromCharCode(bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
   const offsets: number[] = [];
   if (bytes.length < 12) return [];
+  // 只處理 sfnt（TrueType / OpenType / 集合）；純 CFF、Type1 沒有 name 表
+  const sfnt = (o: number) => dv.getUint32(o) === 0x00010000 || ["OTTO", "true", "typ1"].includes(tag(o));
+  if (tag(0) !== "ttcf" && !sfnt(0)) return [];
   if (tag(0) === "ttcf") {
     const n = dv.getUint32(8);
     for (let k = 0; k < n && k < 64; k++) offsets.push(dv.getUint32(12 + 4 * k));

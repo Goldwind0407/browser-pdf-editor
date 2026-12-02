@@ -99,6 +99,21 @@ def roboto():
     doc.save(os.path.join(OUT, "roboto.pdf"), garbage=4, deflate=True)
 
 
+def generic():
+    """BaseFont 只寫代號「CIDFont+F2」（瀏覽器列印成 PDF 常見），真實名稱只存在嵌入字型檔裡；
+    第二段緊接在下方，用來測試多行文字會不會蓋到下一行"""
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_font(fontname="jh", fontfile=MSJH)
+    page.insert_text((72, 100), "實施目的：", fontname="jh", fontsize=12)
+    page.insert_text((90, 116), "激勵雙向對話溝通", fontname="jh", fontsize=12)
+    doc.subset_fonts()
+    for xref in range(1, doc.xref_length()):
+        if doc.xref_get_key(xref, "BaseFont")[0] == "name":
+            doc.xref_set_key(xref, "BaseFont", "/CIDFont+F2")
+    doc.save(os.path.join(OUT, "generic.pdf"), garbage=4, deflate=True)
+
+
 def big():
     """20 頁、約 10 MB（每頁一張難壓縮的雜訊圖片＋文字）：驗收第 7 項開檔速度。不放進 git。"""
     import random
@@ -114,6 +129,6 @@ def big():
     doc.save(os.path.join(OUT, "big.pdf"), deflate=True)
 
 
-for fn in (basic, multipage, encrypted, scanned, rotated, noto, multisubset, roboto, big):
+for fn in (basic, multipage, encrypted, scanned, rotated, noto, multisubset, roboto, generic, big):
     fn()
 print("fixtures written to", OUT)

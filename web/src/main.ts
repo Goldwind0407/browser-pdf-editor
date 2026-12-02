@@ -1,6 +1,9 @@
 import "./style.css";
 import { createEngineClient, EngineCallError } from "./core/client";
 import type { Span, Rect, RGB } from "./core/engine";
+
+/** 多行文字行距倍數（與引擎一致） */
+const LINE_HEIGHT = 1.2;
 import { matchLocalFont, matchCatalog, type LocalFontLike, type CatalogFace } from "./core/fontname";
 import { UI, HAN_FALLBACK, type LocaleCode } from "./i18n/ui";
 
@@ -39,6 +42,7 @@ function errText(err: unknown): string {
       case "not-pdf": return t.errNotPdf;
       case "no-pages": return t.errNoPages;
       case "overflow": return t.errOverflow(Number(d.width), Number(d.available));
+      case "overflow-height": return t.errOverflowHeight(Number(d.extra));
       case "no-font": return t.errNoFont(String(d.missing ?? ""));
     }
   }
@@ -92,6 +96,7 @@ app.innerHTML = `
         <form id="editForm" hidden>
           <label class="lbl">${esc(t.text)}<textarea id="eText" class="field" rows="3"></textarea></label>
           <div id="planNote" class="plan"></div>
+          <div id="overlapNote" class="plan warn"></div>
           <div class="row">
             <label class="lbl">${esc(t.size)}<input id="eSize" class="field" type="number" step="any" min="1"></label>
             <label class="lbl">${esc(t.textColor)}<span class="color"><input id="eColorPick" type="color"><input id="eColor" class="field"></span></label>
@@ -214,8 +219,8 @@ function renderOverlay() {
     });
     const txt = h("span", { class: "preview-text" }, $<HTMLTextAreaElement>("#eText").value);
     Object.assign(txt.style, {
-      left: `${(selected.origin[0] - r[0]) * scale}px`, top: `${(selected.origin[1] - r[1] - size * 0.88) * scale}px`,
-      fontSize: `${size * scale}px`, color: fg ? toHex(fg) : "#000", fontWeight: selected.bold ? "700" : "400",
+      left: `${(selected.origin[0] - r[0]) * scale}px`, top: `${(selected.origin[1] - r[1] - size * (0.88 + (LINE_HEIGHT - 1) / 2)) * scale}px`,
+      fontSize: `${size * scale}px`, lineHeight: `${size * LINE_HEIGHT * scale}px`, color: fg ? toHex(fg) : "#000", fontWeight: selected.bold ? "700" : "400",
     });
     pv.append(txt);
     overlay.append(pv);
@@ -266,6 +271,7 @@ function showEditor(s: Span | null) {
   $<HTMLInputElement>("#eSize").value = String(round1(s.size));
   setColor("eColor", s.color);
   setRange(s.bbox);
+  $("#overlapNote").textContent = "";
 }
 const rangeIds = ["eX0", "eY0", "eX1", "eY1"];
 function setRange(r: Rect) { rangeIds.forEach((id, k) => ($<HTMLInputElement>(`#${id}`).value = String(round1(r[k])))); }
@@ -281,9 +287,11 @@ async function updatePlan() {
   const seq = ++planSeq;
   const text = $<HTMLTextAreaElement>("#eText").value;
   const baseFont = selected.baseFont;
+  // 比對本機字型、開源字型時用真實名稱（BaseFont 可能只是 CIDFont+F2 這種代號）
+  const label = selected.realName ?? baseFont;
   const bold = selected.bold;
   let p = await engine.planEdit(pageIndex, selected.id, text);
-  if (!p.exact && (await loadCatalogFont(baseFont))) {
+  if (!p.exact && (await loadCatalogFont(baseFont, label))) {
     // 原文用的是網站有提供的開源字型 → 自動下載同一套來補字
     p = await engine.planEdit(pageIndex, selected.id, text);
   }
@@ -300,11 +308,11 @@ async function updatePlan() {
     note.textContent =
       p.source === "original" ? (p.fromOtherSubset ? t.okOriginalOther : t.okOriginal)
       : p.source === "standard" ? t.okStandard
-      : registeredFrom.get(baseFont) === "catalog" ? t.okCatalog(baseFont)
+      : registeredFrom.get(baseFont) === "catalog" ? t.okCatalog(label)
       : t.okSame;
   } else if (p.source === "registered") {
     note.className = "plan warn";
-    note.textContent = t.warnUserFile(missing, baseFont);
+    note.textContent = t.warnUserFile(missing, label);
   } else if (p.source === "fallback") {
     note.className = "plan warn";
     note.textContent = t.warnFallback(missing, fallbackDisplayName(p.fallbackName ?? "Noto Sans"));
@@ -312,7 +320,7 @@ async function updatePlan() {
     note.className = "plan error";
     note.textContent = "✕ " + t.errNoFont(missing);
   }
-  if (!p.exact) offerFontOptions(note, baseFont);
+  if (!p.exact) offerFontOptions(note, baseFont, label);
 }
 
 // ---------------- 網站提供的開源字型（方法 4） ----------------
@@ -321,16 +329,16 @@ let catalogPromise: Promise<CatalogFace[]> | null = null;
 const getCatalog = () => (catalogPromise ??= fetch(`${FONT_BASE}catalog.json`).then(r => (r.ok ? r.json() : [])).catch(() => []));
 const catalogTried = new Set<string>();
 /** 原字型在目錄裡有同一套 → 下載並註冊，回傳是否有載入 */
-async function loadCatalogFont(baseFont: string): Promise<boolean> {
+async function loadCatalogFont(baseFont: string, label: string): Promise<boolean> {
   if (catalogTried.has(baseFont)) return false;
   catalogTried.add(baseFont);
-  const face = matchCatalog(baseFont, await getCatalog());
+  const face = matchCatalog(label, await getCatalog()) ?? matchCatalog(baseFont, await getCatalog());
   if (!face) return false;
   try {
     await withBusy(t.downloadingFont(`${face.family} ${face.style}`, mb(face.bytes)), async () => {
       const res = await fetch(`${FONT_BASE}${face.file}`);
       if (!res.ok) throw new Error(t.fontFailed(res.status));
-      await engine.registerFont(baseFont, new Uint8Array(await res.arrayBuffer()), { trustName: true });
+      await engine.registerFont(baseFont, new Uint8Array(await res.arrayBuffer()), { trustName: true, matchName: label });
       registeredFrom.set(baseFont, "catalog");
       status("");
     });
@@ -395,14 +403,14 @@ type LocalFontData = LocalFontLike & { blob(): Promise<Blob> };
 const localFontApi = (window as unknown as { queryLocalFonts?: () => Promise<LocalFontData[]> }).queryLocalFonts;
 const localFontTried = new Map<string, "missing" | "denied">();
 
-function offerFontOptions(note: HTMLElement, baseFont: string) {
+function offerFontOptions(note: HTMLElement, baseFont: string, label: string) {
   const tried = localFontTried.get(baseFont);
   const extra = h("div", { class: "plan-extra" });
-  extra.append(h("span", {}, t.offerIntro(baseFont)));
+  extra.append(h("span", {}, t.offerIntro(label)));
   // 方法 1：本機同名字型（Chrome / Edge）
   if (localFontApi && !tried) {
     const btn = h("button", { type: "button", class: "btn small" }, t.useLocal);
-    btn.addEventListener("click", () => useLocalFont(baseFont));
+    btn.addEventListener("click", () => useLocalFont(baseFont, label));
     extra.append(btn);
   } else if (tried === "missing") {
     extra.append(h("span", { class: "hint small" }, t.localMissing));
@@ -410,21 +418,21 @@ function offerFontOptions(note: HTMLElement, baseFont: string) {
     extra.append(h("span", { class: "hint small" }, t.localDenied));
   }
   // 方法 3：自己選字型檔（所有瀏覽器）
-  const label = h("label", { class: "btn small" }, t.pickFile);
+  const pickBtn = h("label", { class: "btn small" }, t.pickFile);
   const input = h("input", { type: "file", accept: ".ttf,.otf,.ttc,.otc,font/ttf,font/otf,font/collection", hidden: "" }) as HTMLInputElement;
   input.setAttribute("data-font-file", "");
-  input.addEventListener("change", () => { if (input.files?.[0]) useFontFile(baseFont, input.files[0]); });
-  label.append(input);
-  extra.append(label, h("span", { class: "hint small" }, t.fontPrivacy));
+  input.addEventListener("change", () => { if (input.files?.[0]) useFontFile(baseFont, label, input.files[0]); });
+  pickBtn.append(input);
+  extra.append(pickBtn, h("span", { class: "hint small" }, t.fontPrivacy));
   note.append(extra);
 }
 
-async function useFontFile(baseFont: string, file: File) {
+async function useFontFile(baseFont: string, label: string, file: File) {
   try {
     await withBusy(t.readingFile, async () => {
-      const r = await engine.registerFont(baseFont, new Uint8Array(await file.arrayBuffer()), {});
+      const r = await engine.registerFont(baseFont, new Uint8Array(await file.arrayBuffer()), { matchName: label });
       registeredFrom.set(baseFont, "file");
-      status(r.exact ? t.fileExact(r.name) : t.fileMismatch(r.name, baseFont), r.exact ? "ok" : "error");
+      status(r.exact ? t.fileExact(r.name) : t.fileMismatch(r.name, label), r.exact ? "ok" : "error");
     });
   } catch (err) {
     status(t.fileFailed(errText(err)), "error");
@@ -432,17 +440,17 @@ async function useFontFile(baseFont: string, file: File) {
   await updatePlan();
 }
 
-async function useLocalFont(baseFont: string) {
+async function useLocalFont(baseFont: string, label: string) {
   try {
     await withBusy(t.readingLocal, async () => {
       let fonts: LocalFontData[];
       try { fonts = await localFontApi!(); }
       catch { localFontTried.set(baseFont, "denied"); return; }
       if (!fonts.length) { localFontTried.set(baseFont, "denied"); return; }
-      const match = matchLocalFont(baseFont, fonts);
+      const match = matchLocalFont(label, fonts);
       if (!match) { localFontTried.set(baseFont, "missing"); return; }
       const bytes = new Uint8Array(await (await match.blob()).arrayBuffer());
-      await engine.registerFont(baseFont, bytes, { trustName: true });
+      await engine.registerFont(baseFont, bytes, { trustName: true, matchName: label });
       registeredFrom.set(baseFont, "local");
       status(t.localLoaded(match.fullName), "ok");
     });
@@ -467,7 +475,6 @@ async function apply(ev: Event) {
   if (!(size > 0)) { errEl.textContent = t.errSize; return; }
   if (!color || !bg) { errEl.textContent = t.errColor; return; }
   if (!bbox) { errEl.textContent = t.errRange; return; }
-  if (/\n/.test(text)) { errEl.textContent = t.errMultiline; return; }
   try {
     await withBusy(t.applying, async () => {
       await updatePlan();
@@ -573,11 +580,34 @@ $("#redo").addEventListener("click", () => undoRedo("redo"));
 $("#download").addEventListener("click", download);
 $("#filter").addEventListener("input", renderList);
 $("#editForm").addEventListener("submit", apply);
-$("#resetRange").addEventListener("click", () => { if (selected) { setRange(selected.bbox); renderOverlay(); } });
+$("#resetRange").addEventListener("click", () => { if (selected) { setRange(selected.bbox); fitLines(); renderOverlay(); } });
 
 let planTimer = 0;
-$("#eText").addEventListener("input", () => { renderOverlay(); clearTimeout(planTimer); planTimer = window.setTimeout(updatePlan, 250); });
-for (const id of ["eSize", "eX0", "eY0", "eX1", "eY1"]) $(`#${id}`).addEventListener("input", renderOverlay);
+$("#eText").addEventListener("input", () => { fitLines(); renderOverlay(); clearTimeout(planTimer); planTimer = window.setTimeout(updatePlan, 250); });
+for (const id of ["eSize", "eX0", "eY0", "eX1", "eY1"]) $(`#${id}`).addEventListener("input", () => { if (id === "eSize") fitLines(); else checkOverlap(); renderOverlay(); });
+
+/** 多行時把範圍的「下」自動延伸到放得下所有行（只延伸、不縮小），再檢查會不會蓋到其他文字 */
+function fitLines() {
+  if (!selected) return;
+  const lines = $<HTMLTextAreaElement>("#eText").value.split(/\r?\n/).length;
+  const size = parseFloat($<HTMLInputElement>("#eSize").value) || selected.size;
+  const r = readRange();
+  if (r && lines > 1 && selected.dir[0] > 0.99) {
+    const need = selected.origin[1] + (lines - 1) * size * LINE_HEIGHT + size * 0.25;
+    if (need > r[3]) $<HTMLInputElement>("#eY1").value = String(Math.ceil(need * 2) / 2);
+  }
+  checkOverlap();
+}
+/** 範圍裡有其他文字區塊 → 警告那些字會被刪除 */
+function checkOverlap() {
+  const note = $("#overlapNote");
+  const r = readRange();
+  if (!selected || !r) { note.textContent = ""; return; }
+  const hit = spans.filter(s => s.id !== selected!.id &&
+    Math.min(r[2], s.bbox[2]) - Math.max(r[0], s.bbox[0]) > 1 && Math.min(r[3], s.bbox[3]) - Math.max(r[1], s.bbox[1]) > 1);
+  const names = hit.map(s => s.text.trim()).join("、");
+  note.textContent = hit.length ? t.overlapWarn(names.length > 30 ? names.slice(0, 30) + "…" : names) : "";
+}
 for (const id of ["eColor", "eBg"]) {
   $(`#${id}`).addEventListener("input", () => { const c = fromHex($<HTMLInputElement>(`#${id}`).value); if (c) $<HTMLInputElement>(`#${id}Pick`).value = toHex(c); renderOverlay(); });
   $(`#${id}Pick`).addEventListener("input", () => { $<HTMLInputElement>(`#${id}`).value = $<HTMLInputElement>(`#${id}Pick`).value; renderOverlay(); });

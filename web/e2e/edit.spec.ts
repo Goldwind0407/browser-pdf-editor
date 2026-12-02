@@ -123,6 +123,22 @@ test("自選字型檔：同名 → 完全一致；不同名 → 標示不一致�
   await expect(page.locator("#planNote")).toContainText("完全一致", { timeout: 30_000 });
 });
 
+test("使用者回報的情境：在「實施目的：」下面加一行 → 範圍自動延伸、警告會蓋到下一行、字型顯示真實名稱", async ({ page }) => {
+  await page.goto("/zh-tw/");
+  await page.setInputFiles("#file", path.join(FIX, "generic.pdf"));
+  await page.locator(".span-item", { hasText: "實施目的" }).click();
+  const y1Before = Number(await page.inputValue("#eY1"));
+  await page.fill("#eText", "實施目的：\n你好呀");
+  // 換行不是缺字；「你好呀」原字型沒有 → 提示提供原字型，名稱是真實名稱而不是 CIDFont+F2
+  await expect(page.locator("#planNote")).toContainText("Microsoft JhengHei", { timeout: 30_000 });
+  await expect(page.locator("#planNote")).not.toContainText("「\n」");
+  expect(Number(await page.inputValue("#eY1"))).toBeGreaterThan(y1Before + 10);
+  await expect(page.locator("#overlapNote")).toContainText("激勵雙向對話溝通");
+  await page.click("#apply");
+  await expect(page.locator(".span-item", { hasText: "你好呀" })).toHaveCount(1);
+  await expect(page.locator(".span-item", { hasText: "實施目的" })).toHaveCount(1);
+});
+
 test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {
   await page.goto("/zh-tw/");
   await page.setInputFiles("#file", path.join(FIX, "encrypted.pdf"));

@@ -13,7 +13,7 @@ import * as mupdf from "mupdf";
 export type Rect = [number, number, number, number];
 export type RGB = [number, number, number];
 
-export type EngineErrorCode = "not-pdf" | "encrypted" | "no-pages" | "no-span" | "overflow" | "no-font" | "no-doc";
+export type EngineErrorCode = "not-pdf" | "encrypted" | "no-pages" | "no-span" | "overflow" | "overflow-height" | "no-font" | "no-doc";
 export class EngineError extends Error {
   code: EngineErrorCode;
   /** 給介面組多語系訊息用的數值（例如 overflow 的寬度、no-font 的缺字） */
@@ -33,6 +33,11 @@ export interface Span {
   fontName: string;
   /** PDF 字型物件的完整 BaseFont（去掉子集前綴），找不到則同 fontName */
   baseFont: string;
+  /**
+   * 嵌入字型檔內部記錄的真實名稱（例如 BaseFont 只是「CIDFont+F2」這種代號時，這裡會是「Microsoft JhengHei」）。
+   * 比對本機字型與開源字型時優先用它。
+   */
+  realName?: string;
   size: number;
   color: RGB;
   origin: [number, number];
@@ -50,7 +55,14 @@ export interface EditRequest {
   bg?: RGB;
   /** 塗掉舊字的範圍；省略則用區塊外框 */
   bbox?: Rect;
+  /** 多行時的行距（pt）；省略為字級 × 1.2 */
+  lineHeight?: number;
 }
+
+/** 多行文字預設行距倍數 */
+export const LINE_HEIGHT = 1.2;
+/** 基線以下要留給字母下緣的空間（字級倍數） */
+const DESCENT = 0.25;
 
 export type FontSource = "original" | "registered" | "standard" | "fallback";
 export interface EditPlan {
@@ -125,6 +137,8 @@ function glyphHasInk(font: mupdf.Font, gid: number): boolean {
 interface PdfFontInfo {
   ref: mupdf.PDFObject;
   baseFont: string;
+  /** 嵌入字型檔內部的真實名稱 */
+  realName?: string;
   embedded: boolean;
   type0: boolean;
   toUnicode: Map<string, string>;
@@ -174,7 +188,7 @@ export class PdfEditorEngine {
     if (!this.doc) throw new EngineError("no-doc", "尚未開啟檔案");
     return this.doc;
   }
-  private invalidate() { this.bgCache.clear(); this.spanCache.clear(); this.familyCache.clear(); }
+  private invalidate() { this.bgCache.clear(); this.spanCache.clear(); this.familyCache.clear(); this.fontNameCache.clear(); }
 
   get pageCount() { return this.requireDoc().countPages(); }
 
@@ -252,6 +266,7 @@ export class PdfEditorEngine {
       const { lastRight: _drop, ...clean } = s as Span & { lastRight: number };
       const info = this.matchPdfFont(pdfFonts, s.fontName);
       clean.baseFont = info ? info.baseFont : s.fontName;
+      if (info?.realName && fontKey(info.realName) !== fontKey(info.baseFont)) clean.realName = info.realName;
       clean.id = out.length;
       out.push(clean);
       outFonts.push(fonts[k]);
@@ -285,12 +300,13 @@ export class PdfEditorEngine {
       const descendant = type0 ? obj.get("DescendantFonts").get(0).resolve() : obj;
       const fd = descendant.get("FontDescriptor");
       const embedded = !fd.isNull() && ["FontFile", "FontFile2", "FontFile3"].some(k => !fd.resolve().get(k).isNull());
+      const realName = embedded ? this.embeddedFontName(fd.resolve()) : undefined;
       const tu = obj.get("ToUnicode");
       const toUnicode = tu.isNull() || !tu.isStream() ? new Map<string, string>() : parseToUnicode(tu.readStream().asString());
       const c2g = type0 ? descendant.get("CIDToGIDMap") : null;
       const c2gBytes = c2g && c2g.isStream() ? c2g.readStream().asUint8Array() : null;
       list.push({
-        ref, baseFont: stripSubset(base.asName()), embedded, type0, toUnicode,
+        ref, baseFont: stripSubset(base.asName()), realName, embedded, type0, toUnicode,
         gidOf: (code) => {
           const cid = parseInt(code, 16);
           return c2gBytes ? (c2gBytes[cid * 2] << 8) | c2gBytes[cid * 2 + 1] : cid;
@@ -298,6 +314,26 @@ export class PdfEditorEngine {
       });
     });
     return list;
+  }
+
+  /** 讀嵌入字型檔（TrueType / OpenType）的 name 表，取得真實字型名稱；結果依字型檔物件編號快取 */
+  private fontNameCache = new Map<number, string>();
+  private embeddedFontName(fd: mupdf.PDFObject): string | undefined {
+    for (const k of ["FontFile2", "FontFile3", "FontFile"]) {
+      const ff = fd.get(k);
+      if (ff.isNull()) continue;
+      const id = ff.isIndirect() ? ff.asIndirect() : -1;
+      if (id >= 0 && this.fontNameCache.has(id)) return this.fontNameCache.get(id) || undefined;
+      let name = "";
+      try {
+        // readStream 要在間接參照上呼叫；resolve() 之後只剩字典，讀不到串流
+        const face = readFontNames(Uint8Array.from(ff.readStream().asUint8Array()))[0];
+        name = stripSubset(face?.full || face?.postscript || face?.family || "");
+      } catch { /* 非 sfnt 格式（例如純 CFF、Type1）：沒有 name 表 */ }
+      if (id >= 0) this.fontNameCache.set(id, name);
+      return name || undefined;
+    }
+    return undefined;
   }
 
   private matchPdfFont(list: PdfFontInfo[], stextName: string): PdfFontInfo | null {
@@ -314,10 +350,11 @@ export class PdfEditorEngine {
    * trustName：呼叫端已確認是同一套字型（例如本機字型清單的名稱比對過）。
    * 否則只有字型檔內部名稱與 PDF 字型名稱相符時才算「完全一致」。
    */
-  registerFont(pdfFontName: string, bytes: Uint8Array, opts: { trustName?: boolean } = {}): { name: string; exact: boolean } {
-    // 讀字型檔內部名稱，挑出同名的那一套（.ttc 集合有好幾套）
+  registerFont(pdfFontName: string, bytes: Uint8Array, opts: { trustName?: boolean; matchName?: string } = {}): { name: string; exact: boolean } {
+    // 讀字型檔內部名稱，挑出同名的那一套（.ttc 集合有好幾套）。
+    // matchName：PDF 字型的真實名稱（BaseFont 只是 CIDFont+F2 這類代號時用它比對）
     const faces = readFontNames(bytes);
-    const face = matchFontFace(pdfFontName, faces);
+    const face = matchFontFace(opts.matchName ?? pdfFontName, faces) ?? (opts.matchName ? matchFontFace(pdfFontName, faces) : null);
     const index = face?.index ?? 0;
     let font: mupdf.Font;
     try { font = new mupdf.Font(pdfFontName, bytes, index); }
@@ -467,8 +504,25 @@ export class PdfEditorEngine {
     return this.resolve(i, spanId, text, 1).plan;
   }
 
-  /** 決定字型來源並組出要寫入的各段文字 */
-  private resolve(i: number, spanId: number, text: string, size: number): { plan: EditPlan; runs: Run[] } {
+  /** 多行：每一行各自決定字型，合併成一個計畫（最不一致的那一行決定整體結果） */
+  private resolve(i: number, spanId: number, text: string, size: number): { plan: EditPlan; lines: Run[][] } {
+    const results = text.split(/\r?\n/).map(line => line.length
+      ? this.resolveLine(i, spanId, line, size)
+      : { plan: { source: "original" as FontSource, exact: true, missing: [] as string[] }, runs: [] as Run[] });
+    const rank = (p: EditPlan) => (p.source === null ? 4 : p.source === "fallback" ? 3 : p.source === "registered" ? (p.exact ? 1 : 2) : 0);
+    const worst = results.reduce((a, b) => (rank(b.plan) > rank(a.plan) ? b : a)).plan;
+    const plan: EditPlan = {
+      ...worst,
+      exact: results.every(r => r.plan.exact),
+      missing: [...new Set(results.flatMap(r => r.plan.missing))],
+      fromOtherSubset: results.some(r => r.plan.fromOtherSubset) || undefined,
+      fallbackName: results.find(r => r.plan.fallbackName)?.plan.fallbackName,
+    };
+    return { plan, lines: results.map(r => r.runs) };
+  }
+
+  /** 決定一行文字的字型來源並組出要寫入的各段 */
+  private resolveLine(i: number, spanId: number, text: string, size: number): { plan: EditPlan; runs: Run[] } {
     const { spans } = this.loadSpans(i);
     const s = spans[spanId];
     if (!s) throw new EngineError("no-span", "找不到這個文字區塊");
@@ -501,7 +555,7 @@ export class PdfEditorEngine {
     // 4. 備援字型（思源黑體）；原文本來就是思源黑體 Regular → 同一套字，完全一致
     const fb = this.fallbacks.find(f => this.fontCovers(f.font, text.replace(/\s/g, "")));
     if (fb) {
-      const same = !s.bold && !s.italic && fb.aliases.has(fontKey(s.baseFont));
+      const same = !s.bold && !s.italic && (fb.aliases.has(fontKey(s.baseFont)) || (!!s.realName && fb.aliases.has(fontKey(s.realName))));
       return { plan: { source: same ? "registered" : "fallback", exact: same, missing, fallbackName: fb.name }, runs: [this.fullFontRun(fb.font, text, size)] };
     }
     return { plan: { source: null, exact: false, missing, needFontFor: s.baseFont }, runs: [] };
@@ -539,21 +593,32 @@ export class PdfEditorEngine {
     const s = spans[spanId];
     if (!s) throw new EngineError("no-span", "找不到這個文字區塊");
     const size = req.size ?? s.size;
-    const { plan, runs } = this.resolve(i, spanId, req.text, size);
+    const { plan, lines } = this.resolve(i, spanId, req.text, size);
     if (!plan.source) throw new EngineError("no-font", `需要字型「${plan.needFontFor}」或備援字型才能寫入這些字：${plan.missing.join("")}`, { font: plan.needFontFor ?? "", missing: plan.missing.join("") });
 
     const color = req.color ?? s.color;
     const bbox = req.bbox ?? s.bbox;
     const bg = req.bg ?? this.detectBackground(i, bbox);
     const pageNo = i;
-    const width = runs.reduce((w, r) => w + r.width, 0);
-    // 在頁面座標沿文字方向量可用寬度：範圍外框最遠的角 − 基線起點
+    const lineHeight = req.lineHeight ?? size * LINE_HEIGHT;
+    // 在頁面座標量範圍：沿文字方向（寬）與往下方向（高）；往下 = 文字方向轉 90°
     const corners: [number, number][] = [[bbox[0], bbox[1]], [bbox[2], bbox[1]], [bbox[0], bbox[3]], [bbox[2], bbox[3]]];
-    const proj = (p: [number, number]) => p[0] * s.dir[0] + p[1] * s.dir[1];
-    const available = Math.max(...corners.map(proj)) - proj(s.origin);
+    const down: [number, number] = [-s.dir[1], s.dir[0]];
+    const proj = (p: [number, number], v: [number, number]) => p[0] * v[0] + p[1] * v[1];
+    const available = Math.max(...corners.map(c => proj(c, s.dir))) - proj(s.origin, s.dir);
+    const width = Math.max(...lines.map(runs => runs.reduce((w, r) => w + r.width, 0)));
     if (width > available + 0.5) {
       throw new EngineError("overflow", `新文字寬 ${width.toFixed(1)} pt，超過範圍 ${available.toFixed(1)} pt。請加大範圍或縮小字級`,
         { width: Math.round(width * 10) / 10, available: Math.round(available * 10) / 10 });
+    }
+    // 多行：最後一行的下緣也要在範圍內，否則新行會蓋到範圍外、而那裡的舊內容不會被清掉
+    if (lines.length > 1) {
+      const need = proj(s.origin, down) + (lines.length - 1) * lineHeight + size * DESCENT;
+      const have = Math.max(...corners.map(c => proj(c, down)));
+      if (need > have + 0.5) {
+        throw new EngineError("overflow-height", `多行文字需要把範圍往下再加大 ${(need - have).toFixed(1)} pt`,
+          { extra: Math.ceil((need - have) * 10) / 10, bottom: Math.ceil(need * 10) / 10 });
+      }
     }
 
     this.pushUndo();
@@ -571,26 +636,30 @@ export class PdfEditorEngine {
     let fontDict = res.get("Font");
     if (fontDict.isNull()) { fontDict = doc.newDictionary(); res.put("Font", fontDict); }
     let n = 0;
-    const keys = runs.map(r => {
+    const keys = lines.map(runs => runs.map(r => {
       let key = `EdF${n}`;
       while (!fontDict.get(key).isNull()) key = `EdF${++n}`;
       fontDict.put(key, r.makeRef());
       return key;
-    });
+    }));
 
     // 3. 內容串流：舊內容包在 q/Q，接著補底色、寫字（座標換回 PDF 空間）
     const inv = mupdf.Matrix.invert(page.getTransform());
     const tp = (p: [number, number]): [number, number] => [p[0] * inv[0] + p[1] * inv[2] + inv[4], p[0] * inv[1] + p[1] * inv[3] + inv[5]];
     const [ax, ay] = tp([bbox[0], bbox[3]]), [bx, by] = tp([bbox[2], bbox[1]]);
-    const [ox, oy] = tp(s.origin);
     // 文字方向換到 PDF 座標（只取線性部分），組成文字矩陣
     let dx = s.dir[0] * inv[0] + s.dir[1] * inv[2], dy = s.dir[0] * inv[1] + s.dir[1] * inv[3];
     const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
     const f = (v: number) => v.toFixed(3);
+    // 每一行一個文字矩陣：第 k 行的基線 = 原基線往下 k 個行距
+    const lineOps = lines.map((runs, k) => {
+      if (!runs.length) return "";
+      const [ox, oy] = tp([s.origin[0] + down[0] * lineHeight * k, s.origin[1] + down[1] * lineHeight * k]);
+      return `${f(dx)} ${f(dy)} ${f(-dy)} ${f(dx)} ${f(ox)} ${f(oy)} Tm ` + runs.map((r, j) => `/${keys[k][j]} ${f(size)} Tf <${r.hex}> Tj`).join(" ");
+    }).filter(Boolean).join("\n");
     const ops =
       `Q\nq ${bg.map(f).join(" ")} rg ${f(Math.min(ax, bx))} ${f(Math.min(ay, by))} ${f(Math.abs(bx - ax))} ${f(Math.abs(by - ay))} re f Q\n` +
-      `BT ${color.map(f).join(" ")} rg ${f(dx)} ${f(dy)} ${f(-dy)} ${f(dx)} ${f(ox)} ${f(oy)} Tm ` +
-      runs.map((r, k) => `/${keys[k]} ${f(size)} Tf <${r.hex}> Tj`).join(" ") + " ET\n";
+      `BT ${color.map(f).join(" ")} rg\n${lineOps}\nET\n`;
     const old = pageObj.get("Contents");
     const arr = doc.newArray();
     arr.push(doc.addStream("q\n", {}));
