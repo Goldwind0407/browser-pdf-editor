@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 // 在 Web Worker 裡跑 MuPDF，避免大檔處理時畫面卡住。
 // 協定：{ id, method, args } → { id, ok: true, result } | { id, ok: false, code, message }
-import { PdfEditorEngine, EngineError } from "./engine";
+import { PdfEditorEngine, EngineError, type NewObject } from "./engine";
 
 const engine = new PdfEditorEngine();
 
@@ -21,6 +21,9 @@ const methods = {
   hasExactFontFor: (name: string) => engine.hasExactFontFor(name),
   setFallbackFont: (bytes: Uint8Array) => engine.setFallbackFont(bytes),
   addFallbackFont: (name: string, bytes: Uint8Array, aliases: string[]) => engine.addFallbackFont(name, bytes, aliases),
+  addObject: (i: number, obj: NewObject) => engine.addObject(i, obj),
+  planTextBox: (text: string, bold: boolean) => engine.planTextBox(text, bold),
+  measureTextBox: (text: string, size: number, bold: boolean) => engine.measureTextBox(text, size, bold),
   undo: () => engine.undo(),
   redo: () => engine.redo(),
   state: () => ({ canUndo: engine.canUndo, canRedo: engine.canRedo, dirty: engine.dirty, hasFallbackFont: engine.hasFallbackFont }),

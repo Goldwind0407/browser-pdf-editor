@@ -1,0 +1,141 @@
+import { describe, it, expect } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import * as mupdf from "mupdf";
+import { PdfEditorEngine } from "../src/core/engine";
+
+const FIX = path.join(__dirname, "fixtures");
+const load = (name: string) => new Uint8Array(fs.readFileSync(path.join(FIX, name)));
+const FALLBACK = path.join(__dirname, "../public/fonts/NotoSansTC-Regular.ttf");
+
+const open = (name: string, fallback = false) => {
+  const e = new PdfEditorEngine();
+  e.open(load(name));
+  if (fallback && fs.existsSync(FALLBACK)) e.addFallbackFont("Noto Sans TC", new Uint8Array(fs.readFileSync(FALLBACK)));
+  return e;
+};
+const docOf = (b: Uint8Array) => mupdf.Document.openDocument(b, "application/pdf");
+const textOf = (b: Uint8Array, page = 0) => docOf(b).loadPage(page).toStructuredText().asText();
+type Line = { text: string; bbox: { x: number; y: number; w: number; h: number } };
+const lines = (b: Uint8Array, page = 0): Line[] =>
+  JSON.parse(docOf(b).loadPage(page).toStructuredText().asJSON()).blocks.flatMap((x: { lines?: Line[] }) => x.lines ?? []);
+/** 頁面座標 (x,y) 的顏色（72 dpi） */
+function colorAt(b: Uint8Array, x: number, y: number, page = 0) {
+  const pix = docOf(b).loadPage(page).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false);
+  const o = (Math.floor(y) * pix.getWidth() + Math.floor(x)) * 3, px = pix.getPixels();
+  const c = [px[o], px[o + 1], px[o + 2]];
+  pix.destroy();
+  return c;
+}
+const near = (a: number[], b: number[], tol = 25) => a.every((v, k) => Math.abs(v - b[k]) <= tol);
+
+describe("文字方塊", () => {
+  it("拉丁字：內建 Helvetica、位置正確", () => {
+    const e = open("basic.pdf");
+    e.addObject(0, { kind: "text", x: 300, y: 400, text: "Hello World\nSecond line", size: 14, color: [0, 0, 1] });
+    const out = e.save();
+    const ls = lines(out);
+    const l1 = ls.find(l => l.text.includes("Hello World"))!;
+    const l2 = ls.find(l => l.text.includes("Second line"))!;
+    expect(Math.abs(l1.bbox.x - 300)).toBeLessThan(2);
+    expect(l1.bbox.y).toBeGreaterThan(395); expect(l1.bbox.y).toBeLessThan(405);
+    expect(Math.abs(l2.bbox.y - l1.bbox.y - 17.5)).toBeLessThan(1);
+    expect(textOf(out)).toContain("報價單"); // 原內容還在
+  });
+
+  it("中文：沒有備援字型 → no-font；有 → 寫入", () => {
+    const e = open("basic.pdf");
+    expect(e.planTextBox("備註：已付款")).toEqual({ missing: "備註：已付款" });
+    expect(() => e.addObject(0, { kind: "text", x: 72, y: 500, text: "備註：已付款", size: 12, color: [0, 0, 0] })).toThrow(expect.objectContaining({ code: "no-font" }));
+    expect(e.canUndo).toBe(false);
+    if (!fs.existsSync(FALLBACK)) return;
+    const f = open("basic.pdf", true);
+    expect(f.planTextBox("備註：已付款").font).toBe("Noto Sans TC");
+    f.addObject(0, { kind: "text", x: 72, y: 500, text: "備註：已付款 OK", size: 12, color: [0, 0, 0] });
+    expect(textOf(f.save())).toContain("備註：已付款 OK");
+  });
+
+  it("旋轉 90 度的頁面：文字在畫面上是橫的、在點的位置", () => {
+    const e = open("rotated.pdf");
+    e.addObject(0, { kind: "text", x: 50, y: 60, text: "Stamp", size: 20, color: [1, 0, 0] });
+    const l = lines(e.save()).find(x => x.text.includes("Stamp"))!;
+    expect(l.bbox.w).toBeGreaterThan(l.bbox.h);
+    expect(Math.abs(l.bbox.x - 50)).toBeLessThan(2);
+    expect(Math.abs(l.bbox.y - 60)).toBeLessThan(6);
+  });
+
+  it("量文字方塊大小", () => {
+    const e = open("basic.pdf");
+    const m = e.measureTextBox("AB\nABCD", 10);
+    expect(m.width).toBeGreaterThan(20); expect(m.width).toBeLessThan(35);
+    expect(m.height).toBeCloseTo(10 * 1.25 + 11.5, 1);
+  });
+});
+
+describe("圖形與圖片", () => {
+  it("白底遮蓋、半透明螢光筆、畫筆", () => {
+    const e = open("basic.pdf");
+    const s = e.getSpans(0).find(x => x.text.includes("報價單"))!;
+    const [x0, y0, x1, y1] = s.bbox;
+    e.addObject(0, { kind: "rect", rect: [x0 - 1, y0 - 1, x1 + 1, y1 + 1], color: [1, 1, 1] });
+    e.addObject(0, { kind: "rect", rect: [300, 600, 400, 620], color: [1, 0.9, 0], opacity: 0.4, multiply: true });
+    e.addObject(0, { kind: "ink", paths: [[[100, 700], [200, 700]], [[150, 680]]], color: [0, 0.5, 0], width: 4 });
+    const out = e.save();
+    expect(colorAt(out, (x0 + x1) / 2, (y0 + y1) / 2)).toEqual([255, 255, 255]);
+    const hl = colorAt(out, 350, 610);
+    expect(hl[2]).toBeLessThan(200); expect(hl[0]).toBeGreaterThan(230); // 淡黃色
+    expect(near(colorAt(out, 150, 700), [0, 128, 0], 40)).toBe(true);
+    expect(near(colorAt(out, 150, 680), [0, 128, 0], 60)).toBe(true); // 單點也畫得出來
+  });
+
+  it("塗黑：底下的文字真的被刪掉", () => {
+    const e = open("basic.pdf");
+    const s = e.getSpans(0).find(x => x.text.includes("報價單"))!;
+    e.addObject(0, { kind: "redact", rects: [s.bbox] });
+    const out = e.save();
+    expect(textOf(out)).not.toContain("報價單");
+    const [x0, y0, x1, y1] = s.bbox;
+    expect(near(colorAt(out, (x0 + x1) / 2, (y0 + y1) / 2), [0, 0, 0], 10)).toBe(true);
+  });
+
+  it("插入圖片（簽名）：位置與方向正確", () => {
+    // 上半紅、下半藍
+    const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 40, 40], false);
+    const px = pix.getPixels();
+    for (let i = 0; i < 1600; i++) { const top = i < 800; px[i * 3] = top ? 255 : 0; px[i * 3 + 1] = 0; px[i * 3 + 2] = top ? 0 : 255; }
+    const png = pix.asPNG().slice(); pix.destroy();
+    for (const f of ["basic.pdf", "rotated.pdf"]) {
+      const e = open(f);
+      e.addObject(0, { kind: "image", rect: [100, 100, 200, 200], bytes: png });
+      const out = e.save();
+      expect(near(colorAt(out, 150, 120), [255, 0, 0])).toBe(true);
+      expect(near(colorAt(out, 150, 180), [0, 0, 255])).toBe(true);
+      expect(colorAt(out, 90, 150)).not.toEqual([255, 0, 0]);
+    }
+  });
+
+  it("不是圖片 → 錯誤且不改文件", () => {
+    const e = open("basic.pdf");
+    expect(() => e.addObject(0, { kind: "image", rect: [0, 0, 10, 10], bytes: new Uint8Array([1, 2, 3]) })).toThrow();
+    expect(e.canUndo).toBe(false);
+  });
+});
+
+describe("復原／重做", () => {
+  it("存檔前後都能復原新物件，並與改字混用", () => {
+    const e = open("basic.pdf");
+    e.addObject(0, { kind: "text", x: 300, y: 400, text: "First", size: 12, color: [0, 0, 0] });
+    e.addObject(0, { kind: "text", x: 300, y: 450, text: "Second", size: 12, color: [0, 0, 0] });
+    let out = e.save();
+    expect(textOf(out)).toContain("Second");
+    e.undo();
+    out = e.save();
+    expect(textOf(out)).toContain("First");
+    expect(textOf(out)).not.toContain("Second");
+    e.redo();
+    expect(textOf(e.save())).toContain("Second");
+    e.undo(); e.undo();
+    expect(textOf(e.save())).not.toContain("First");
+    expect(e.canUndo).toBe(false);
+  });
+});

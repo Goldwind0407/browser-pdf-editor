@@ -12,6 +12,13 @@ import * as mupdf from "mupdf";
 
 export type Rect = [number, number, number, number];
 export type RGB = [number, number, number];
+/** 加到頁面上的新物件（頁面座標：左上原點、y 向下） */
+export type NewObject =
+  | { kind: "text"; x: number; y: number; text: string; size: number; color: RGB; bold?: boolean; lineHeight?: number }
+  | { kind: "image"; rect: Rect; bytes: Uint8Array }
+  | { kind: "ink"; paths: [number, number][][]; color: RGB; width: number; opacity?: number; multiply?: boolean }
+  | { kind: "rect"; rect: Rect; color: RGB; opacity?: number; multiply?: boolean }
+  | { kind: "redact"; rects: Rect[] };
 
 export type EngineErrorCode = "not-pdf" | "encrypted" | "no-pages" | "no-span" | "overflow" | "overflow-height" | "push-overflow" | "push-unsupported" | "no-font" | "no-doc";
 export class EngineError extends Error {
@@ -974,11 +981,139 @@ export class PdfEditorEngine {
     return plan;
   }
 
+  // ---------------- 加入新物件（文字方塊、圖片、簽名、畫筆、螢光筆、白底遮蓋、塗黑） ----------------
+  // 全部直接寫進頁面內容（不是註解），任何閱讀器看起來都一樣。座標用頁面座標（左上原點、y 向下，與 getSpans 相同）。
+
+  /** 文字方塊要用的字型：全部是 Latin-1 → 內建 Helvetica；否則找能寫出全部字的備援字型 */
+  private textBoxRuns(text: string, size: number, bold: boolean): { lines: Run[]; font: string } {
+    const doc = this.requireDoc();
+    const lines = text.split("\n");
+    if (/^[\x20-\x7e\xa0-\xff\n]*$/.test(text)) {
+      const name = bold ? "Helvetica-Bold" : "Helvetica";
+      const font = new mupdf.Font(name);
+      let ref: mupdf.PDFObject | null = null;
+      const runs = lines.map(l => ({
+        makeRef: () => (ref ??= doc.addSimpleFont(font, "Latin")),
+        hex: [...l].map(ch => ch.charCodeAt(0).toString(16).padStart(2, "0")).join(""),
+        width: [...l].reduce((w, ch) => w + font.advanceGlyph(font.encodeCharacter(ch)) * size, 0),
+      }));
+      return { lines: runs, font: name };
+    }
+    const chars = text.replace(/\s/g, "");
+    const fb = this.fallbacks.find(f => this.fontCovers(f.font, chars));
+    if (!fb) {
+      const missing = [...new Set([...chars].filter(ch => !this.fallbacks.some(f => this.fontCovers(f.font, ch))))];
+      throw new EngineError("no-font", `需要備援字型才能寫入這些字：${missing.join("")}`, { font: "", missing: missing.join("") });
+    }
+    // 同一次加入裡同一套字型只嵌入一次
+    let ref: mupdf.PDFObject | null = null;
+    return {
+      lines: lines.map(l => { const r = this.fullFontRun(fb.font, l, size); return { ...r, makeRef: () => (ref ??= r.makeRef()) }; }),
+      font: fb.name,
+    };
+  }
+
+  /** 檢查文字方塊需要的字型（給介面先下載備援字型） */
+  planTextBox(text: string, bold = false): { font?: string; missing?: string } {
+    try { return { font: this.textBoxRuns(text, 12, bold).font }; }
+    catch (e) { if (e instanceof EngineError && e.code === "no-font") return { missing: String(e.detail.missing) }; throw e; }
+  }
+
+  /** 文字方塊的寬高（給介面畫外框） */
+  measureTextBox(text: string, size: number, bold = false, lineHeight = 1.25): { width: number; height: number } {
+    const { lines } = this.textBoxRuns(text, size, bold);
+    return { width: Math.max(0, ...lines.map(l => l.width)), height: size * lineHeight * (lines.length - 1) + size * 1.15 };
+  }
+
+  addObject(i: number, obj: NewObject) {
+    const doc = this.requireDoc();
+    if (i < 0 || i >= doc.countPages()) throw new EngineError("no-span", "頁碼超出範圍");
+    // 會失敗的準備工作（字型、圖片）先做，失敗就不動文件
+    let image: mupdf.Image | null = null;
+    let textRuns: Run[] = [];
+    if (obj.kind === "text") {
+      if (!obj.text.trim()) throw new EngineError("no-span", "沒有文字");
+      textRuns = this.textBoxRuns(obj.text, obj.size, !!obj.bold).lines;
+    }
+    if (obj.kind === "image") {
+      try { image = new mupdf.Image(obj.bytes); } catch { throw new EngineError("not-pdf", "無法讀取這張圖片", { kind: "image" }); }
+    }
+    doc.beginOperation(obj.kind);
+    try {
+      const page = doc.loadPage(i) as mupdf.PDFPage;
+      if (obj.kind === "redact") {
+        // 真正刪除底下的文字、圖片像素與線條，再畫黑框
+        for (const r of obj.rects) page.createAnnotation("Redact").setRect(r);
+        page.applyRedactions(true, mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_REMOVE);
+      } else {
+        const inv = mupdf.Matrix.invert(page.getTransform());
+        const f = (v: number) => (+v.toFixed(3)).toString();
+        const cm = inv.map(f).join(" ");
+        const pageObj = page.getObject();
+        let res = pageObj.get("Resources");
+        if (res.isNull()) { res = doc.newDictionary(); pageObj.put("Resources", res); }
+        const dictOf = (name: string) => { let d = res.get(name); if (d.isNull()) { d = doc.newDictionary(); res.put(name, d); } return d; };
+        const put = (cat: string, prefix: string, ref: mupdf.PDFObject) => {
+          const d = dictOf(cat);
+          let k = 0;
+          while (!d.get(`${prefix}${k}`).isNull()) k++;
+          d.put(`${prefix}${k}`, ref);
+          return `${prefix}${k}`;
+        };
+        const gs = (opacity: number, multiply: boolean) => {
+          const g = doc.newDictionary();
+          g.put("Type", doc.newName("ExtGState"));
+          g.put("ca", opacity); g.put("CA", opacity);
+          if (multiply) g.put("BM", doc.newName("Multiply"));
+          return put("ExtGState", "EdGs", doc.addObject(g));
+        };
+        const col = (c: RGB) => c.map(f).join(" ");
+        const alpha = (o?: { opacity?: number; multiply?: boolean }) => o?.opacity !== undefined && o.opacity < 1 ? `/${gs(o.opacity, !!o.multiply)} gs ` : "";
+        let ops = "";
+        // 外層一次 cm（頁面座標 → PDF 座標），裡面都用頁面座標畫；y 向下，所以文字與圖片要上下翻
+        if (obj.kind === "rect") {
+          const [x0, y0, x1, y1] = obj.rect;
+          ops = `q ${cm} cm ${alpha(obj)}${col(obj.color)} rg ${f(x0)} ${f(y0)} ${f(x1 - x0)} ${f(y1 - y0)} re f Q`;
+        } else if (obj.kind === "ink") {
+          const paths = obj.paths.filter(p => p.length).map(p => {
+            const pts = p.length === 1 ? [p[0], [p[0][0] + 0.01, p[0][1]] as [number, number]] : p;
+            return `${f(pts[0][0])} ${f(pts[0][1])} m ` + pts.slice(1).map(q => `${f(q[0])} ${f(q[1])} l`).join(" ");
+          }).join("\n");
+          ops = `q ${cm} cm ${alpha(obj)}${col(obj.color)} RG ${f(obj.width)} w 1 J 1 j\n${paths} S Q`;
+        } else if (obj.kind === "image") {
+          const [x0, y0, x1, y1] = obj.rect;
+          const key = put("XObject", "EdImg", doc.addImage(image!));
+          ops = `q ${cm} cm ${f(x1 - x0)} 0 0 ${f(-(y1 - y0))} ${f(x0)} ${f(y1)} cm /${key} Do Q`;
+        } else if (obj.kind === "text") {
+          const lh = obj.size * (obj.lineHeight ?? 1.25);
+          const keys = textRuns.map(r => (r.hex ? put("Font", "EdTx", r.makeRef()) : ""));
+          const body = textRuns.map((r, k) => r.hex
+            ? `1 0 0 -1 ${f(obj.x)} ${f(obj.y + obj.size * 0.88 + lh * k)} Tm /${keys[k]} ${f(obj.size)} Tf <${r.hex}> Tj` : "").filter(Boolean).join("\n");
+          ops = `q ${cm} cm ${col(obj.color)} rg BT\n${body}\nET Q`;
+        }
+        const old = pageObj.get("Contents");
+        const arr = doc.newArray();
+        arr.push(doc.addStream("q\n", {}));
+        if (old.isArray()) old.forEach(v => arr.push(v)); else if (!old.isNull()) arr.push(old);
+        arr.push(doc.addStream(`\nQ\n${ops}\n`, {}));
+        pageObj.put("Contents", arr);
+      }
+      doc.endOperation();
+    } catch (err) {
+      doc.abandonOperation();
+      this.invalidate();
+      throw err;
+    } finally { image?.destroy(); }
+    this.invalidate();
+    this.dirty = true;
+    this.recordObject(i, obj);
+  }
+
   // ---------------- 復原 / 重做 ----------------
   // 平常用 mupdf journal（只記錄變動的物件）。但「存檔」會改寫文件內部物件，之後 journal 會還原錯版本，
   // 所以另外保留「原始檔一份 ＋ 修改指令清單」：存過檔後要復原／重做，就重開原始檔、重放前 n 個修改。
   private original: Uint8Array | null = null;
-  private log: { line: boolean; page: number; id: number; req: EditRequest }[] = [];
+  private log: ({ line: boolean; page: number; id: number; req: EditRequest; obj?: undefined } | { obj: NewObject; page: number })[] = [];
   private pos = 0;
   private journalValid = true;
   private replaying = false;
@@ -990,6 +1125,12 @@ export class PdfEditorEngine {
     this.log.push({ line, page, id, req: structuredClone(req) });
     this.pos = this.log.length;
   }
+  private recordObject(page: number, obj: NewObject) {
+    if (this.replaying) return;
+    this.log = this.log.slice(0, this.pos);
+    this.log.push({ obj: structuredClone(obj), page });
+    this.pos = this.log.length;
+  }
   /** 重開原始檔、重放前 n 個修改（之後 journal 又可以用） */
   private rebuild(n: number) {
     this.doc?.destroy();
@@ -999,7 +1140,8 @@ export class PdfEditorEngine {
     this.replaying = true;
     try {
       for (const op of this.log.slice(0, n)) {
-        if (op.line) this.applyLineEdit(op.page, op.id, op.req);
+        if (op.obj) this.addObject(op.page, op.obj);
+        else if (op.line) this.applyLineEdit(op.page, op.id, op.req);
         else this.applyEdit(op.page, op.id, op.req);
       }
     } finally {
