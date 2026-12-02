@@ -12,5 +12,10 @@ const loaders: Record<string, () => Promise<unknown>> = {
   "delete-pages": () => import("./tools/page-tools").then(m => m.deletePages()),
   "jpg-to-pdf": () => import("./tools/convert-tools").then(m => m.imagesToPdf()),
   "pdf-to-jpg": () => import("./tools/convert-tools").then(m => m.pdfToImages()),
+  "compress-pdf": () => import("./tools/process-tools").then(m => m.compress()),
+  "watermark-pdf": () => import("./tools/process-tools").then(m => m.watermark()),
+  "add-page-numbers": () => import("./tools/process-tools").then(m => m.pageNumbers()),
+  "protect-pdf": () => import("./tools/process-tools").then(m => m.protect()),
+  "unlock-pdf": () => import("./tools/process-tools").then(m => m.unlock()),
 };
 loaders[tool ?? ""]?.();

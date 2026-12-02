@@ -6,8 +6,8 @@ export const CATEGORIES = ["edit", "pages", "convert", "secure"];
 export const TOOLS = [
   { slug: "edit-pdf", cat: "edit", icon: "edit", ready: true },
   { slug: "sign-pdf", cat: "edit", icon: "sign", ready: false },
-  { slug: "watermark-pdf", cat: "edit", icon: "drop", ready: false },
-  { slug: "add-page-numbers", cat: "edit", icon: "hash", ready: false },
+  { slug: "watermark-pdf", cat: "edit", icon: "drop", ready: true },
+  { slug: "add-page-numbers", cat: "edit", icon: "hash", ready: true },
   { slug: "merge-pdf", cat: "pages", icon: "merge", ready: true },
   { slug: "split-pdf", cat: "pages", icon: "split", ready: true },
   { slug: "organize-pdf", cat: "pages", icon: "grid", ready: true },
@@ -16,9 +16,9 @@ export const TOOLS = [
   { slug: "jpg-to-pdf", cat: "convert", icon: "image", ready: true },
   { slug: "pdf-to-jpg", cat: "convert", icon: "photo", ready: true },
   { slug: "pdf-to-word", cat: "convert", icon: "doc", ready: false },
-  { slug: "compress-pdf", cat: "secure", icon: "compress", ready: false },
-  { slug: "protect-pdf", cat: "secure", icon: "lock", ready: false },
-  { slug: "unlock-pdf", cat: "secure", icon: "unlock", ready: false },
+  { slug: "compress-pdf", cat: "secure", icon: "compress", ready: true },
+  { slug: "protect-pdf", cat: "secure", icon: "lock", ready: true },
+  { slug: "unlock-pdf", cat: "secure", icon: "unlock", ready: true },
 ];
 
 // 線條圖示（24×24，stroke），自行繪製

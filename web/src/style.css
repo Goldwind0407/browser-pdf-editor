@@ -320,3 +320,12 @@ textarea.field { resize: vertical; }
 .file-card.bad { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2); }
 .file-card img.thumb { object-fit: contain; pointer-events: none; }
 .tool-side select.field { min-height: 38px; }
+.preview-box { display: flex; justify-content: center; align-items: flex-start; padding: 8px; }
+.thumb.big { max-width: 100%; max-height: 70vh; }
+.slider { display: flex; align-items: center; gap: 10px; }
+.slider input[type="range"] { flex: 1; accent-color: var(--primary); }
+.slider output { min-width: 42px; text-align: right; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+.check input { width: 16px; height: 16px; accent-color: var(--primary); }
+.lock-art { display: flex; justify-content: center; padding: 60px 0; color: var(--muted); }
+.tool-side .error:empty { display: none; }

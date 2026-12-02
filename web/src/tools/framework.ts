@@ -4,11 +4,13 @@ import { createOpsClient, EngineCallError } from "../core/client";
 import { TOOLS_UI } from "../i18n/tools-ui";
 import { UI, type LocaleCode } from "../i18n/ui";
 import { CONVERT_UI } from "../i18n/convert-ui";
+import { PROCESS_UI } from "../i18n/process-ui";
 
 export const locale = ((document.documentElement.dataset.locale as LocaleCode) in UI ? document.documentElement.dataset.locale : "en") as LocaleCode;
 export const t = TOOLS_UI[locale];
 export const ui = UI[locale];
 export const c = CONVERT_UI[locale];
+export const pr = PROCESS_UI[locale];
 export const ops = createOpsClient();
 
 // 檔案上限與編輯器相同：電腦 200 MB，手機 60–100 MB
@@ -35,6 +37,9 @@ export function errMessage(err: unknown): string {
       case "need-files": return t.errNeedFiles;
       case "bad-range": return t.errBadRange(String(err.detail?.part ?? ""));
       case "not-image": return c.errNotImage(name);
+      case "bad-password": return pr.errBadPassword;
+      case "not-encrypted": return pr.errNotEncrypted;
+      case "bad-input": return err.detail?.field === "password-chars" ? pr.badChars : t.errGeneric(err.message);
     }
   }
   return t.errGeneric((err as Error)?.message ?? String(err));
