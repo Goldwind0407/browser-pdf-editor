@@ -282,7 +282,8 @@ textarea.field { resize: vertical; }
 .page-card.dragging, .file-card.dragging { opacity: 0.4; }
 .thumb-box { width: 120px; height: 150px; display: flex; align-items: center; justify-content: center; transition: transform .2s; }
 .thumb { max-width: 100%; max-height: 100%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
-.thumb:not([width]), .thumb[width="0"] { width: 100px; height: 130px; }
+.thumb:not([data-loaded]) { width: 100px; height: 130px; }
+.page-card .thumb:not([data-loaded]) { background: linear-gradient(90deg, #f3f4f6, #fff, #f3f4f6); }
 .pg-num { font-size: 12px; color: var(--muted); }
 .pg-tools { display: flex; gap: 4px; position: absolute; top: 6px; right: 6px; opacity: 0; transition: opacity .15s; }
 .page-card:hover .pg-tools, .page-card:focus-within .pg-tools { opacity: 1; }
@@ -365,3 +366,4 @@ textarea.field { resize: vertical; }
 .next-tools { margin-top: 28px; text-align: left; }
 .next-tools h3 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-align: center; }
 .next-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.page[data-mode]:not([data-mode="edit"]) .overlay { display: none; }

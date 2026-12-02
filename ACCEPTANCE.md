@@ -29,3 +29,44 @@ Python 版判斷「原字型有沒有這個字」用的是 `has_glyph`，對子�
 ## 尚待使用者處理
 
 見 `PROGRESS.md`「待使用者決定」。
+
+---
+
+# 第二階段驗收（全部功能＋UI 重新設計）
+
+日期：2026-12-02　對照：PROGRESS.md「第二階段」P1–P9
+
+**結論：P1–P9 全部完成。單元測試 98 過（1 個 200 MB 大檔測試需 BIG=1 才跑）、瀏覽器端到端測試 198 過（Chromium／Edge／Firefox／WebKit 各 4 輪全過）。**
+
+| 工具 | 網址 | 端到端測試（4 瀏覽器） | 主要驗證點 |
+|---|---|---|---|
+| 編輯 PDF（改字＋加文字／圖片／簽名／螢光筆／畫筆／白底／塗黑） | /edit-pdf/ | edit、annot | 原字型改字、缺字備援、往下推、塗黑真的刪字、復原／重做 |
+| 簽署 PDF | /sign-pdf/ | page-tools、annot | 開檔直接進簽名模式；手寫／打字／上傳 |
+| 加浮水印 | /watermark-pdf/ | process | 文字浮水印、指定頁、即時預覽 |
+| 加頁碼 | /add-page-numbers/ | process | 格式、跳過封面、旋轉頁面方向 |
+| 合併 PDF | /merge-pdf/ | page-tools | 拖曳排序、保留第一個檔書籤、非 PDF 錯誤 |
+| 分割 PDF | /split-pdf/ | page-tools | 自訂範圍、每頁一檔 ZIP、範圍錯誤 |
+| 整理頁面 | /organize-pdf/ | page-tools | 拖曳排序＋旋轉＋刪除、縮圖真的畫出 |
+| 旋轉 PDF | /rotate-pdf/ | page-tools | 已旋轉頁面累加、結果畫面「接著處理」 |
+| 刪除頁面 | /delete-pages/ | page-tools | 點選／鍵盤選取、全刪不可執行 |
+| JPG 轉 PDF | /jpg-to-pdf/ | convert | JPEG 不重壓、EXIF 轉正、WebP 由瀏覽器解碼 |
+| PDF 轉 JPG | /pdf-to-jpg/ | convert | JPG／PNG、dpi、指定頁、ZIP |
+| PDF 轉 Word | /pdf-to-word/ | convert | .docx 可被 python-docx 開啟、掃描檔提示 |
+| 壓縮 PDF | /compress-pdf/ | process | 照片 PDF 縮小 > 50%、文字不變 |
+| 加密 PDF | /protect-pdf/ | process | AES-256、禁止複製、兩次密碼確認 |
+| 解除密碼 | /unlock-pdf/ | process | 錯誤密碼提示、沒加密的檔提示 |
+
+## 版面檢查（自動）
+- 9 種語言 × 16 頁（首頁＋15 工具）× 桌面 1280 px／手機 375 px：**沒有橫向捲動、沒有被截斷的按鈕或標題、沒有 JavaScript 錯誤**。
+- 繁中 15 個工具開檔後的工作畫面：桌面、手機、深色模式各截圖人工檢視。
+
+## 這一輪檢查找到並修正的問題
+1. **整理／分割頁面的縮圖一直是空白**：新 canvas 預設寬 300，「沒畫過」的判斷用寬度 = 0 永遠不成立；舊測試也用寬度判斷所以沒抓到。改用 `data-loaded` 標記，測試改成確認縮圖真的畫出來。
+2. 語言提示列中文版「也有English版本」缺空格 → 拉丁字母語言名稱前後加空格。
+3. 編輯器在非「改文字」模式時仍顯示文字區塊藍框，容易誤會 → 其他模式隱藏。
+
+## 已知限制（不影響驗收，已在 PROGRESS.md 記錄）
+- 頁碼只支援拉丁字元格式；文字浮水印是圖片（任何語言都能用，但不能選取文字）。
+- PDF 轉 Word 為重新排版的流動文字，複雜表格／多欄可能不同；掃描檔需要 OCR（暫緩，待使用者決定）。
+- Safari 以 WebKit 引擎測試，未在實體 Mac／iPhone 上測。
+- 外語內容為自行撰寫，上線前建議母語者校對。

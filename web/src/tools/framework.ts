@@ -96,6 +96,7 @@ export function dropZone(opts: { multiple: boolean; accept?: string; label?: str
 /** 把 RGBA 縮圖畫到 canvas */
 export function drawThumb(canvas: HTMLCanvasElement, th: { width: number; height: number; data: Uint8ClampedArray }) {
   canvas.width = th.width; canvas.height = th.height;
+  canvas.dataset.loaded = "1";
   canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(th.data), th.width, th.height), 0, 0);
 }
 
@@ -199,7 +200,8 @@ export function pageGrid(file: Loaded, features: { reorder?: boolean; rotate?: b
   const io = new IntersectionObserver((entries) => {
     for (const en of entries) if (en.isIntersecting) {
       const p = Number((en.target as HTMLElement).dataset.page);
-      if (!canvases.get(p)!.width) queue.add(p);
+      // 注意：新的 canvas 預設寬 300，不能用 width 判斷有沒有畫過
+      if (!canvases.get(p)!.dataset.loaded) queue.add(p);
       io.unobserve(en.target);
     }
     pump();

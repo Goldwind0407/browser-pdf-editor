@@ -62,6 +62,7 @@ test("分割：自訂範圍與每頁一檔（ZIP）", async ({ page }, info) => 
   await page.goto("/zh-tw/split-pdf/");
   await page.setInputFiles("#file", pdf("multipage.pdf"));
   await expect(page.locator(".page-card")).toHaveCount(20);
+  await expect(page.locator('.page-card canvas[data-loaded="1"]').first()).toBeVisible();
   await page.fill("#ranges", "1-3, 20, 5-");
   await page.click("#run");
   await expect(page.locator(".result")).toBeVisible();
@@ -94,7 +95,8 @@ test("整理：拖曳排序、旋轉、刪除", async ({ page }, info) => {
   await page.goto("/zh-tw/organize-pdf/");
   await page.setInputFiles("#file", pdf("outline.pdf"));
   await expect(page.locator(".page-card")).toHaveCount(3);
-  await expect.poll(() => page.locator(".page-card canvas").first().evaluate(c => (c as HTMLCanvasElement).width)).toBeGreaterThan(0);
+  // 縮圖真的畫出來了（不是空白的預設 canvas）
+  await expect(page.locator('.page-card canvas[data-loaded="1"]')).toHaveCount(3);
   const card = (n: number) => page.locator(`.page-card[data-page="${n}"]`);
   await card(2).dragTo(card(0), { targetPosition: { x: 5, y: 60 } });       // 3,1,2
   await card(0).hover();

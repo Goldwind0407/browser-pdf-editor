@@ -49,7 +49,7 @@ test("浮水印：文字、預覽、只加在指定頁", async ({ page }, info) 
   page.on("pageerror", e => errors.push(e.message));
   await page.goto("/zh-tw/watermark-pdf/");
   await page.setInputFiles("#file", pdf("multipage.pdf"));
-  await expect.poll(() => page.locator("#wmPreview").evaluate(c => (c as HTMLCanvasElement).width)).toBeGreaterThan(0);
+  await expect(page.locator('#wmPreview[data-loaded="1"]')).toBeVisible();
   await page.fill("#wmText", "草稿 DRAFT");
   await page.selectOption("#wmPos", "tile");
   await page.fill("#pages", "2-3");
