@@ -122,6 +122,20 @@ textarea.field { resize: vertical; }
 .status.error { background: var(--danger); color: #fff; }
 .status.ok { background: var(--ok); color: #fff; }
 
+.content { max-width: 860px; margin: 32px auto 0; padding: 0 16px; line-height: 1.7; }
+.content section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; }
+.content h2 { font-size: 18px; margin-bottom: 8px; }
+.content ol, .content ul { padding-left: 1.4em; margin: 0; }
+.content li { margin: 4px 0; }
+.content details { border-top: 1px solid var(--border); padding: 10px 0; }
+.content details:first-of-type { border-top: 0; }
+.content summary { cursor: pointer; font-weight: 600; }
+.content details p, .content details ul { margin: 8px 0 0; color: var(--muted); }
+.content .notice { border-color: var(--warn); }
+.content a, .site-footer a { color: var(--primary); }
+.site-footer { max-width: 860px; margin: 24px auto 40px; padding: 0 16px; color: var(--muted); font-size: 13px; text-align: center; }
+.site-footer nav { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin-bottom: 6px; font-size: 14px; }
+
 @media (max-width: 1000px) {
   .workspace { grid-template-columns: 1fr; }
   .list-panel, .edit-panel { position: static; max-height: none; }

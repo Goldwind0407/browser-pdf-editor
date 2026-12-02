@@ -96,6 +96,20 @@ test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {
   await expect(page.locator("#status")).toContainText("掃描檔");
 });
 
+test("頁尾連結：隱私權、條款、原始碼都能開啟", async ({ page, request }, info) => {
+  await page.goto("/");
+  await page.screenshot({ path: info.outputPath("home.png"), fullPage: true });
+  await expect(page.locator("details")).toHaveCount(7);
+  await page.click("text=隱私權政策");
+  await expect(page.locator("h1")).toHaveText("隱私權政策");
+  await page.goto("/");
+  await page.click("footer >> text=使用條款");
+  await expect(page.locator("h1")).toHaveText("使用條款");
+  const zip = await request.get("/source.zip");
+  expect(zip.status()).toBe(200);
+  expect((await zip.body()).subarray(0, 2).toString()).toBe("PK");
+});
+
 test("手機寬度沒有水平捲動", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/");

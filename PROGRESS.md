@@ -17,7 +17,7 @@
 - [x] M5 字型：思源黑體 Regular（靜態字重）按需載入＋快取；評估精簡字集＋完整字型備援
 - [x] M5b 同字型補字（使用者 2026-12-02 要求「完全一致」）：字型決策改為 原內嵌字型 → 使用者本機同名字型（Local Font Access API，限 Chrome/Edge，需授權，字型不離開電腦）→ 網站提供的同名開源字型（思源/Noto 等）→ 思源黑體並明確提示「這些字與原字型不同」。不得在網站上提供商用字型。
 - [x] M6 瀏覽器自動測試（Playwright）：開檔→改字→下載→驗證；確認零上傳請求
-- [ ] M7 網站內容：繁中說明/FAQ/隱私權/使用條款（含禁止變造文件）、頁尾原始碼連結、SEO meta
+- [x] M7 網站內容：繁中說明/FAQ/隱私權/使用條款（含禁止變造文件）、頁尾原始碼連結、SEO meta
 - [ ] M8 驗收：規格書 10 項逐條檢查，寫驗收報告
 
 ## 待使用者決定
@@ -41,3 +41,6 @@
   - 原文本來就是思源黑體 Regular（Noto Sans TC / Source Han Sans TC 等別名）→ 網站字型即同一套，判定完全一致。
   - 介面：字型不一致時顯示「用我電腦上的『X』補字（完全一致）」按鈕（Local Font Access API，Chrome/Edge，需授權，字型不上傳）；沒裝該字型、沒給權限、不支援的瀏覽器各有說明。
   - `src/core/fontname.ts` 拆出名稱比對，主執行緒不會打包 mupdf。測試：單元 21/21、瀏覽器 4/4（含模擬本機字型流程）。
+- 2026-12-02 M7 完成：首頁加入使用步驟、特色、7 題 FAQ、使用須知（禁止變造文件）；`privacy.html`、`terms.html`；SEO meta、Open Graph、JSON-LD（WebApplication + FAQPage）；Vite 多頁輸出。
+  - AGPL 合規：`scripts/pack-source.mjs` 在建置時用 `git archive` 產生 `dist/source.zip`（目前 commit 的完整原始碼，約 4 MB），頁尾直接提供下載，不必先有 GitHub。部署前要先 commit。
+  - 瀏覽器測試 5/5（新增頁尾連結與 source.zip 檢查）。
