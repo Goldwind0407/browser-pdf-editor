@@ -7,7 +7,12 @@ const LINE_HEIGHT = 1.2;
 import { matchLocalFont, matchCatalog, type LocalFontLike, type CatalogFace } from "./core/fontname";
 import { UI, HAN_FALLBACK, type LocaleCode } from "./i18n/ui";
 
-const MAX_BYTES = 30 * 1024 * 1024;
+// 檔案上限：全部在瀏覽器裡處理，受裝置記憶體限制。
+// 實測 194 MB、1000 頁：開檔 0.15 秒、改字 0.04 秒、下載時暫時多用約 0.7 GB → 電腦 200 MB；手機保守一點。
+const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+const DEVICE_GB = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+const MAX_MB = IS_MOBILE ? (DEVICE_GB && DEVICE_GB >= 6 ? 100 : 60) : 200;
+const MAX_BYTES = MAX_MB * 1024 * 1024;
 const FONT_BASE = "/fonts/";
 
 // ---------------- 語言 ----------------
@@ -62,7 +67,7 @@ app.innerHTML = `
   <section id="drop" class="drop">
     <p class="drop-title">${esc(t.dropTitle)}</p>
     <label class="btn primary">${esc(t.choose)}<input id="file" type="file" accept="application/pdf,.pdf" hidden></label>
-    <p class="drop-note">${esc(t.dropNote)}</p>
+    <p class="drop-note">${esc(t.dropNote(MAX_MB))}</p>
   </section>
   <section id="editor" class="editor" hidden>
     <div class="toolbar">
@@ -159,7 +164,7 @@ async function openFile(file: File) {
   await settle();
   closeInline(false);
   if (dirty && !confirm(t.unsaved)) return;
-  if (file.size > MAX_BYTES) { status(t.tooLarge(mb(file.size)), "error"); return; }
+  if (file.size > MAX_BYTES) { status(t.tooLarge(mb(file.size), MAX_MB), "error"); return; }
   try {
     await withBusy(t.opening(file.name), async () => {
       await engine.ready;

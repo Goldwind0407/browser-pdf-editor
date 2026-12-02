@@ -392,6 +392,18 @@ describe("套用修改與輸出", () => {
     expect(after).toBeTruthy();
     expect(Math.abs(after.origin[0] - s.origin[0]) + Math.abs(after.origin[1] - s.origin[1])).toBeLessThan(1);
   });
+  it("連續改 5 次再全部復原 → 回到原文；下載（存檔）後仍可復原", () => {
+    const e = openBasic();
+    for (let k = 0; k < 5; k++) e.applyEdit(0, find(e, "Total").id, { text: `Total: ${k},000 USD` });
+    expect(find(e, "Total").text).toBe("Total: 4,000 USD");
+    e.save();
+    expect(e.canUndo).toBe(true);
+    for (let k = 0; k < 5; k++) e.undo();
+    expect(e.canUndo).toBe(false);
+    expect(find(e, "Total").text).toBe("Total: 1,200 USD");
+    e.redo();
+    expect(find(e, "Total").text).toBe("Total: 0,000 USD");
+  });
   it("復原 / 重做", () => {
     const e = openBasic();
     e.applyEdit(0, find(e, "Total").id, { text: "Total: 2,100 USD" });

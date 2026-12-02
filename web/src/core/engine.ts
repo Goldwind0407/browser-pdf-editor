@@ -90,7 +90,6 @@ export interface EditPlan {
   needFontFor?: string;
 }
 
-const MAX_UNDO = 30;
 const BG_SCALE = 2;
 
 import { normalizeFontName, fontKey, FALLBACK_ALIASES, readFontNames, matchFontFace } from "./fontname";
@@ -179,8 +178,6 @@ interface SubsetCandidate { info: PdfFontInfo; font: mupdf.Font }
 
 export class PdfEditorEngine {
   private doc: mupdf.PDFDocument | null = null;
-  private undoStack: Uint8Array[] = [];
-  private redoStack: Uint8Array[] = [];
   private bgCache = new Map<number, { w: number; h: number; stride: number; n: number; px: Uint8Array }>();
   private spanCache = new Map<number, { spans: Span[]; fonts: mupdf.Font[] }>();
   private fonts: RegisteredFont[] = [];
@@ -199,8 +196,11 @@ export class PdfEditorEngine {
     if (pdf.needsPassword()) throw new EngineError("encrypted", "這份 PDF 有密碼保護，無法編輯");
     const pageCount = pdf.countPages();
     if (pageCount === 0) throw new EngineError("no-pages", "這份 PDF 沒有任何頁面");
+    this.doc?.destroy();
     this.doc = pdf;
-    this.undoStack = []; this.redoStack = [];
+    pdf.enableJournal();
+    this.original = bytes;
+    this.log = []; this.pos = 0; this.journalValid = true;
     this.invalidate();
     this.dirty = false;
     let hasText = false;
@@ -224,11 +224,12 @@ export class PdfEditorEngine {
   /** 渲染成 RGBA（給 canvas 用） */
   renderRGBA(i: number, scale: number): { width: number; height: number; data: Uint8ClampedArray } {
     const pix = this.requireDoc().loadPage(i).toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, true);
-    return { width: pix.getWidth(), height: pix.getHeight(), data: new Uint8ClampedArray(pix.getPixels()) };
+    try { return { width: pix.getWidth(), height: pix.getHeight(), data: new Uint8ClampedArray(pix.getPixels()) }; }
+    finally { pix.destroy(); } // 立刻釋放 WASM 記憶體，不等垃圾回收
   }
   renderPNG(i: number, scale: number): Uint8Array {
     const pix = this.requireDoc().loadPage(i).toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, false);
-    return Uint8Array.from(pix.asPNG());
+    try { return Uint8Array.from(pix.asPNG()); } finally { pix.destroy(); }
   }
 
   // ---------------- 文字區塊 ----------------
@@ -597,6 +598,7 @@ export class PdfEditorEngine {
       const pix = this.requireDoc().loadPage(i).toPixmap(mupdf.Matrix.scale(BG_SCALE, BG_SCALE), mupdf.ColorSpace.DeviceRGB, false);
       // getPixels() 是 WASM 記憶體視圖，記憶體擴充後會失效 → 複製
       c = { w: pix.getWidth(), h: pix.getHeight(), stride: pix.getStride(), n: pix.getNumberOfComponents(), px: Uint8Array.from(pix.getPixels()) };
+      pix.destroy();
       this.bgCache.set(i, c);
     }
     const x0 = Math.max(0, Math.floor((bbox[0] - pad) * BG_SCALE)), y0 = Math.max(0, Math.floor((bbox[1] - pad) * BG_SCALE));
@@ -626,6 +628,7 @@ export class PdfEditorEngine {
     this.requireFonts(plan);
     const styled = lines.map(runs => runs.map(r => ({ ...r, size, color })));
     this.writeLines(i, { origin: s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown }, styled);
+    this.record(false, i, spanId, req);
     return plan;
   }
 
@@ -665,7 +668,9 @@ export class PdfEditorEngine {
     // 先記錄下方要搬的內容（任何做不到的情況在動文件之前就丟錯）
     const moved = pushBy > 0 ? this.captureBelow(i, g.orig[3], pushBy, dir) : null;
 
-    this.pushUndo();
+    // 一次修改 = 一個 journal 操作：上一步只記錄變動的物件，不再複製整份文件
+    doc.beginOperation("edit");
+    try {
     const page = doc.loadPage(i) as mupdf.PDFPage;
     const pageBox = page.getBounds();
     if (moved) {
@@ -747,6 +752,12 @@ export class PdfEditorEngine {
     if (old.isArray()) old.forEach(v => arr.push(v)); else if (!old.isNull()) arr.push(old);
     arr.push(doc.addStream(ops, {}));
     pageObj.put("Contents", arr);
+    doc.endOperation();
+    } catch (err) {
+      doc.abandonOperation();
+      this.invalidate();
+      throw err;
+    }
 
     this.invalidate();
     this.dirty = true;
@@ -959,45 +970,82 @@ export class PdfEditorEngine {
     this.requireFonts(plan);
     const maxSize = Math.max(...visual.flat().map(r => r.size), line.size);
     this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown }, visual);
+    this.record(true, i, lineId, req);
     return plan;
   }
 
   // ---------------- 復原 / 重做 ----------------
-  private snapshot(): Uint8Array {
-    return Uint8Array.from(this.requireDoc().saveToBuffer("").asUint8Array());
+  // 平常用 mupdf journal（只記錄變動的物件）。但「存檔」會改寫文件內部物件，之後 journal 會還原錯版本，
+  // 所以另外保留「原始檔一份 ＋ 修改指令清單」：存過檔後要復原／重做，就重開原始檔、重放前 n 個修改。
+  private original: Uint8Array | null = null;
+  private log: { line: boolean; page: number; id: number; req: EditRequest }[] = [];
+  private pos = 0;
+  private journalValid = true;
+  private replaying = false;
+
+  /** 每次修改成功後記下指令（重放時不記） */
+  private record(line: boolean, page: number, id: number, req: EditRequest) {
+    if (this.replaying) return;
+    this.log = this.log.slice(0, this.pos);
+    this.log.push({ line, page, id, req: structuredClone(req) });
+    this.pos = this.log.length;
   }
-  private restore(bytes: Uint8Array) {
-    this.doc = mupdf.Document.openDocument(bytes, "application/pdf").asPDF();
+  /** 重開原始檔、重放前 n 個修改（之後 journal 又可以用） */
+  private rebuild(n: number) {
+    this.doc?.destroy();
+    this.doc = mupdf.Document.openDocument(this.original!, "application/pdf").asPDF()!;
+    this.doc.enableJournal();
     this.invalidate();
+    this.replaying = true;
+    try {
+      for (const op of this.log.slice(0, n)) {
+        if (op.line) this.applyLineEdit(op.page, op.id, op.req);
+        else this.applyEdit(op.page, op.id, op.req);
+      }
+    } finally {
+      this.replaying = false;
+    }
+    this.pos = n;
+    this.journalValid = true;
   }
-  private pushUndo() {
-    this.undoStack.push(this.snapshot());
-    if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
-    this.redoStack = [];
-  }
-  get canUndo() { return this.undoStack.length > 0; }
-  get canRedo() { return this.redoStack.length > 0; }
+  get canUndo() { return this.pos > 0; }
+  get canRedo() { return this.pos < this.log.length; }
   undo() {
-    if (!this.undoStack.length) return;
-    this.redoStack.push(this.snapshot());
-    this.restore(this.undoStack.pop()!);
+    if (!this.canUndo) return;
+    if (this.journalValid && this.requireDoc().canUndo()) { this.requireDoc().undo(); this.pos--; }
+    else this.rebuild(this.pos - 1);
+    this.invalidate();
     this.dirty = true;
   }
   redo() {
-    if (!this.redoStack.length) return;
-    this.undoStack.push(this.snapshot());
-    this.restore(this.redoStack.pop()!);
+    if (!this.canRedo) return;
+    if (this.journalValid && this.requireDoc().canRedo()) { this.requireDoc().redo(); this.pos++; }
+    else this.rebuild(this.pos + 1);
+    this.invalidate();
     this.dirty = true;
   }
 
   // ---------------- 存檔 ----------------
-  /** 輸出最終 PDF：在副本上做字型子集化與清理，不影響目前編輯狀態 */
+  /** 輸出最終 PDF：在另外開的副本上做字型子集化與清理 */
   save(): Uint8Array {
-    const copy = mupdf.Document.openDocument(this.snapshot(), "application/pdf").asPDF()!;
-    copy.subsetFonts();
-    const out = Uint8Array.from(copy.saveToBuffer("garbage=4,compress=yes").asUint8Array());
-    this.dirty = false;
-    return out;
+    // 存目前的文件會改寫它的內部物件（journal 之後不可靠），重活在副本上做。
+    // 大檔時記憶體很吃緊：副本直接讀 WASM 裡的緩衝區、不另外複製，用完立刻釋放。
+    const raw = this.requireDoc().saveToBuffer("");
+    this.journalValid = false;
+    let copy: mupdf.PDFDocument | null = null;
+    let outBuf: mupdf.Buffer | null = null;
+    try {
+      copy = mupdf.Document.openDocument(raw, "application/pdf").asPDF()!;
+      copy.subsetFonts();
+      outBuf = copy.saveToBuffer("garbage=4,compress=yes");
+      const out = outBuf.asUint8Array().slice(); // 從 WASM 記憶體複製出來（之後要傳給主執行緒）
+      this.dirty = false;
+      return out;
+    } finally {
+      outBuf?.destroy();
+      copy?.destroy();
+      raw.destroy();
+    }
   }
 }
 

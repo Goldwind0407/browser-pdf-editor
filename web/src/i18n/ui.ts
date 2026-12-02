@@ -5,7 +5,7 @@ export type LocaleCode = "en" | "zh-TW" | "zh-CN" | "ja" | "ko" | "es" | "pt-BR"
 
 export interface UIStrings {
   title: string; tagline: string;
-  dropTitle: string; choose: string; dropNote: string;
+  dropTitle: string; choose: string; dropNote: (limitMb: number) => string;
   openOther: string; download: string; undo: string; redo: string; prevPage: string; nextPage: string; pageLabel: string;
   zoomIn: string; zoomOut: string;
   blocks: string; search: string; editTitle: string; editHint: string;
@@ -14,7 +14,7 @@ export interface UIStrings {
   editBlock: (t: string) => string;
   noMatch: string; noTextOnPage: string;
   opening: (name: string) => string; opened: (name: string, pages: number) => string; scanned: string;
-  tooLarge: (mb: string) => string; unsaved: string;
+  tooLarge: (mb: string, limitMb: number) => string; unsaved: string;
   loadingPage: string; zooming: string; applying: string; applied: string; appliedFallback: string;
   undoing: string; redoing: string; generating: string; downloaded: string;
   errEmpty: string; errSize: string; errColor: string; errRange: string;
@@ -37,7 +37,7 @@ export interface UIStrings {
 
 const en: UIStrings = {
   title: "Edit PDF Text", tagline: "Free · No upload · Keeps the original font",
-  dropTitle: "Drop a PDF here, or", choose: "Choose PDF", dropNote: "Your file is processed only in your browser and never uploaded. Max 30 MB.",
+  dropTitle: "Drop a PDF here, or", choose: "Choose PDF", dropNote: n => `Your file is processed only in your browser and never uploaded. Max ${n} MB.`,
   openOther: "Open another file", download: "Download PDF", undo: "Undo", redo: "Redo", prevPage: "Previous page", nextPage: "Next page", pageLabel: "Page",
   zoomIn: "Zoom in", zoomOut: "Zoom out",
   blocks: "Text blocks", search: "Search text…", editTitle: "Edit text", editHint: "Click a blue box on the page, or a line in the list.",
@@ -47,7 +47,7 @@ const en: UIStrings = {
   noMatch: "No matching text", noTextOnPage: "No editable text on this page",
   opening: n => `Opening ${n}…`, opened: (n, p) => `Opened ${n} (${p} page${p === 1 ? "" : "s"})`,
   scanned: "This PDF looks like a scan (no text layer), so its text can’t be edited directly.",
-  tooLarge: mb => `File is too large (${mb} MB). The limit is 30 MB.`, unsaved: "You have changes you haven’t downloaded. Opening a new file will discard them. Continue?",
+  tooLarge: (mb, n) => `File is too large (${mb} MB). The limit is ${n} MB.`, unsaved: "You have changes you haven’t downloaded. Opening a new file will discard them. Continue?",
   loadingPage: "Loading page…", zooming: "Zooming…", applying: "Applying…", applied: "Change applied", appliedFallback: "Change applied (some text uses a substitute font)",
   undoing: "Undoing…", redoing: "Redoing…", generating: "Creating PDF…", downloaded: "Downloaded",
   errEmpty: "Text can’t be empty", errSize: "Font size must be greater than 0", errColor: "Colors must look like #FF0000",
@@ -77,7 +77,7 @@ const en: UIStrings = {
 
 const zhTW: UIStrings = {
   title: "PDF 文字修改", tagline: "免費・檔案不上傳・改字保留原字型",
-  dropTitle: "把 PDF 拖到這裡，或", choose: "選擇 PDF", dropNote: "檔案只在你的瀏覽器裡處理，不會上傳。上限 30 MB。",
+  dropTitle: "把 PDF 拖到這裡，或", choose: "選擇 PDF", dropNote: n => `檔案只在你的瀏覽器裡處理，不會上傳。上限 ${n} MB。`,
   openOther: "開啟其他檔案", download: "下載 PDF", undo: "上一步", redo: "下一步", prevPage: "上一頁", nextPage: "下一頁", pageLabel: "頁面",
   zoomIn: "放大", zoomOut: "縮小",
   blocks: "文字區塊", search: "搜尋文字…", editTitle: "編輯文字", editHint: "點選頁面上的藍框，或左側清單中的文字。",
@@ -87,7 +87,7 @@ const zhTW: UIStrings = {
   noMatch: "沒有符合的文字", noTextOnPage: "這一頁沒有可編輯的文字",
   opening: n => `開啟中：${n}…`, opened: (n, p) => `已開啟：${n}（${p} 頁）`,
   scanned: "這份 PDF 看起來是掃描檔（沒有文字層），無法直接修改文字。",
-  tooLarge: mb => `檔案太大（${mb} MB），上限 30 MB`, unsaved: "目前有尚未下載的修改，開啟新檔案會捨棄這些修改。確定要繼續嗎？",
+  tooLarge: (mb, n) => `檔案太大（${mb} MB），上限 ${n} MB`, unsaved: "目前有尚未下載的修改，開啟新檔案會捨棄這些修改。確定要繼續嗎？",
   loadingPage: "載入頁面…", zooming: "縮放中…", applying: "套用中…", applied: "已套用修改", appliedFallback: "已套用修改（部分文字改用替代字型）",
   undoing: "復原中…", redoing: "重做中…", generating: "產生 PDF 中…", downloaded: "已下載",
   errEmpty: "文字內容不能空白", errSize: "字級要大於 0", errColor: "顏色格式要像 #FF0000",
@@ -117,7 +117,7 @@ const zhTW: UIStrings = {
 
 const zhCN: UIStrings = {
   title: "PDF 文字修改", tagline: "免费・文件不上传・改字保留原字体",
-  dropTitle: "把 PDF 拖到这里，或", choose: "选择 PDF", dropNote: "文件只在你的浏览器里处理，不会上传。上限 30 MB。",
+  dropTitle: "把 PDF 拖到这里，或", choose: "选择 PDF", dropNote: n => `文件只在你的浏览器里处理，不会上传。上限 ${n} MB。`,
   openOther: "打开其他文件", download: "下载 PDF", undo: "撤销", redo: "重做", prevPage: "上一页", nextPage: "下一页", pageLabel: "页面",
   zoomIn: "放大", zoomOut: "缩小",
   blocks: "文字块", search: "搜索文字…", editTitle: "编辑文字", editHint: "点击页面上的蓝框，或左侧列表中的文字。",
@@ -127,7 +127,7 @@ const zhCN: UIStrings = {
   noMatch: "没有匹配的文字", noTextOnPage: "这一页没有可编辑的文字",
   opening: n => `正在打开：${n}…`, opened: (n, p) => `已打开：${n}（${p} 页）`,
   scanned: "这个 PDF 看起来是扫描件（没有文字层），无法直接修改文字。",
-  tooLarge: mb => `文件太大（${mb} MB），上限 30 MB`, unsaved: "还有未下载的修改，打开新文件会丢弃这些修改。确定继续吗？",
+  tooLarge: (mb, n) => `文件太大（${mb} MB），上限 ${n} MB`, unsaved: "还有未下载的修改，打开新文件会丢弃这些修改。确定继续吗？",
   loadingPage: "加载页面…", zooming: "缩放中…", applying: "应用中…", applied: "已应用修改", appliedFallback: "已应用修改（部分文字使用替代字体）",
   undoing: "撤销中…", redoing: "重做中…", generating: "正在生成 PDF…", downloaded: "已下载",
   errEmpty: "文字内容不能为空", errSize: "字号必须大于 0", errColor: "颜色格式应类似 #FF0000",
@@ -157,7 +157,7 @@ const zhCN: UIStrings = {
 
 const ja: UIStrings = {
   title: "PDF テキスト編集", tagline: "無料・アップロード不要・元のフォントのまま",
-  dropTitle: "PDF をここにドロップ、または", choose: "PDF を選択", dropNote: "ファイルはブラウザ内だけで処理され、アップロードされません。最大 30 MB。",
+  dropTitle: "PDF をここにドロップ、または", choose: "PDF を選択", dropNote: n => `ファイルはブラウザ内だけで処理され、アップロードされません。最大 ${n} MB。`,
   openOther: "別のファイルを開く", download: "PDF をダウンロード", undo: "元に戻す", redo: "やり直す", prevPage: "前のページ", nextPage: "次のページ", pageLabel: "ページ",
   zoomIn: "拡大", zoomOut: "縮小",
   blocks: "テキストブロック", search: "テキストを検索…", editTitle: "テキストを編集", editHint: "ページ上の青い枠、または一覧のテキストをクリックしてください。",
@@ -167,7 +167,7 @@ const ja: UIStrings = {
   noMatch: "一致するテキストはありません", noTextOnPage: "このページに編集できるテキストはありません",
   opening: n => `${n} を開いています…`, opened: (n, p) => `${n} を開きました（${p} ページ）`,
   scanned: "この PDF はスキャン画像のようです（テキストレイヤーなし）。文字を直接編集できません。",
-  tooLarge: mb => `ファイルが大きすぎます（${mb} MB）。上限は 30 MB です。`, unsaved: "ダウンロードしていない変更があります。新しいファイルを開くと破棄されます。続けますか？",
+  tooLarge: (mb, n) => `ファイルが大きすぎます（${mb} MB）。上限は ${n} MB です。`, unsaved: "ダウンロードしていない変更があります。新しいファイルを開くと破棄されます。続けますか？",
   loadingPage: "ページを読み込み中…", zooming: "拡大縮小中…", applying: "適用中…", applied: "変更を適用しました", appliedFallback: "変更を適用しました（一部の文字は代替フォント）",
   undoing: "元に戻しています…", redoing: "やり直しています…", generating: "PDF を作成中…", downloaded: "ダウンロードしました",
   errEmpty: "テキストを入力してください", errSize: "文字サイズは 0 より大きくしてください", errColor: "色は #FF0000 の形式で入力してください",
@@ -197,7 +197,7 @@ const ja: UIStrings = {
 
 const ko: UIStrings = {
   title: "PDF 텍스트 편집", tagline: "무료 · 업로드 없음 · 원래 글꼴 유지",
-  dropTitle: "PDF를 여기에 끌어다 놓거나", choose: "PDF 선택", dropNote: "파일은 브라우저 안에서만 처리되며 업로드되지 않습니다. 최대 30MB.",
+  dropTitle: "PDF를 여기에 끌어다 놓거나", choose: "PDF 선택", dropNote: n => `파일은 브라우저 안에서만 처리되며 업로드되지 않습니다. 최대 ${n}MB.`,
   openOther: "다른 파일 열기", download: "PDF 다운로드", undo: "실행 취소", redo: "다시 실행", prevPage: "이전 페이지", nextPage: "다음 페이지", pageLabel: "페이지",
   zoomIn: "확대", zoomOut: "축소",
   blocks: "텍스트 블록", search: "텍스트 검색…", editTitle: "텍스트 편집", editHint: "페이지의 파란 상자나 목록의 텍스트를 클릭하세요.",
@@ -207,7 +207,7 @@ const ko: UIStrings = {
   noMatch: "일치하는 텍스트가 없습니다", noTextOnPage: "이 페이지에는 편집할 수 있는 텍스트가 없습니다",
   opening: n => `${n} 여는 중…`, opened: (n, p) => `${n} 열림(${p}페이지)`,
   scanned: "이 PDF는 스캔본(텍스트 레이어 없음)으로 보여 텍스트를 직접 편집할 수 없습니다.",
-  tooLarge: mb => `파일이 너무 큽니다(${mb}MB). 최대 30MB입니다.`, unsaved: "다운로드하지 않은 변경 사항이 있습니다. 새 파일을 열면 삭제됩니다. 계속할까요?",
+  tooLarge: (mb, n) => `파일이 너무 큽니다(${mb}MB). 최대 ${n}MB입니다.`, unsaved: "다운로드하지 않은 변경 사항이 있습니다. 새 파일을 열면 삭제됩니다. 계속할까요?",
   loadingPage: "페이지 불러오는 중…", zooming: "확대/축소 중…", applying: "적용 중…", applied: "변경 사항을 적용했습니다", appliedFallback: "변경 사항을 적용했습니다(일부 글자는 대체 글꼴)",
   undoing: "실행 취소 중…", redoing: "다시 실행 중…", generating: "PDF 만드는 중…", downloaded: "다운로드했습니다",
   errEmpty: "텍스트를 입력하세요", errSize: "글자 크기는 0보다 커야 합니다", errColor: "색상은 #FF0000 형식이어야 합니다",
@@ -237,7 +237,7 @@ const ko: UIStrings = {
 
 const es: UIStrings = {
   title: "Editar texto de PDF", tagline: "Gratis · Sin subir archivos · Conserva la fuente original",
-  dropTitle: "Arrastra un PDF aquí, o", choose: "Elegir PDF", dropNote: "Tu archivo se procesa solo en tu navegador y nunca se sube. Máximo 30 MB.",
+  dropTitle: "Arrastra un PDF aquí, o", choose: "Elegir PDF", dropNote: n => `Tu archivo se procesa solo en tu navegador y nunca se sube. Máximo ${n} MB.`,
   openOther: "Abrir otro archivo", download: "Descargar PDF", undo: "Deshacer", redo: "Rehacer", prevPage: "Página anterior", nextPage: "Página siguiente", pageLabel: "Página",
   zoomIn: "Acercar", zoomOut: "Alejar",
   blocks: "Bloques de texto", search: "Buscar texto…", editTitle: "Editar texto", editHint: "Haz clic en un recuadro azul de la página o en una línea de la lista.",
@@ -247,7 +247,7 @@ const es: UIStrings = {
   noMatch: "No hay texto que coincida", noTextOnPage: "No hay texto editable en esta página",
   opening: n => `Abriendo ${n}…`, opened: (n, p) => `${n} abierto (${p} página${p === 1 ? "" : "s"})`,
   scanned: "Este PDF parece escaneado (sin capa de texto), así que su texto no se puede editar directamente.",
-  tooLarge: mb => `El archivo es demasiado grande (${mb} MB). El límite es 30 MB.`, unsaved: "Tienes cambios sin descargar. Si abres otro archivo se perderán. ¿Continuar?",
+  tooLarge: (mb, n) => `El archivo es demasiado grande (${mb} MB). El límite es ${n} MB.`, unsaved: "Tienes cambios sin descargar. Si abres otro archivo se perderán. ¿Continuar?",
   loadingPage: "Cargando página…", zooming: "Ajustando zoom…", applying: "Aplicando…", applied: "Cambio aplicado", appliedFallback: "Cambio aplicado (parte del texto usa una fuente sustituta)",
   undoing: "Deshaciendo…", redoing: "Rehaciendo…", generating: "Creando PDF…", downloaded: "Descargado",
   errEmpty: "El texto no puede estar vacío", errSize: "El tamaño debe ser mayor que 0", errColor: "Los colores deben tener el formato #FF0000",
@@ -277,7 +277,7 @@ const es: UIStrings = {
 
 const ptBR: UIStrings = {
   title: "Editar texto de PDF", tagline: "Grátis · Sem upload · Mantém a fonte original",
-  dropTitle: "Arraste um PDF para cá, ou", choose: "Escolher PDF", dropNote: "Seu arquivo é processado só no seu navegador e nunca é enviado. Máximo de 30 MB.",
+  dropTitle: "Arraste um PDF para cá, ou", choose: "Escolher PDF", dropNote: n => `Seu arquivo é processado só no seu navegador e nunca é enviado. Máximo de ${n} MB.`,
   openOther: "Abrir outro arquivo", download: "Baixar PDF", undo: "Desfazer", redo: "Refazer", prevPage: "Página anterior", nextPage: "Próxima página", pageLabel: "Página",
   zoomIn: "Aumentar zoom", zoomOut: "Diminuir zoom",
   blocks: "Blocos de texto", search: "Buscar texto…", editTitle: "Editar texto", editHint: "Clique em uma caixa azul na página ou em uma linha da lista.",
@@ -287,7 +287,7 @@ const ptBR: UIStrings = {
   noMatch: "Nenhum texto encontrado", noTextOnPage: "Não há texto editável nesta página",
   opening: n => `Abrindo ${n}…`, opened: (n, p) => `${n} aberto (${p} página${p === 1 ? "" : "s"})`,
   scanned: "Este PDF parece digitalizado (sem camada de texto), então o texto não pode ser editado diretamente.",
-  tooLarge: mb => `Arquivo grande demais (${mb} MB). O limite é 30 MB.`, unsaved: "Há alterações não baixadas. Abrir outro arquivo vai descartá-las. Continuar?",
+  tooLarge: (mb, n) => `Arquivo grande demais (${mb} MB). O limite é ${n} MB.`, unsaved: "Há alterações não baixadas. Abrir outro arquivo vai descartá-las. Continuar?",
   loadingPage: "Carregando página…", zooming: "Ajustando zoom…", applying: "Aplicando…", applied: "Alteração aplicada", appliedFallback: "Alteração aplicada (parte do texto usa uma fonte substituta)",
   undoing: "Desfazendo…", redoing: "Refazendo…", generating: "Criando PDF…", downloaded: "Baixado",
   errEmpty: "O texto não pode ficar vazio", errSize: "O tamanho deve ser maior que 0", errColor: "As cores devem estar no formato #FF0000",
@@ -317,7 +317,7 @@ const ptBR: UIStrings = {
 
 const de: UIStrings = {
   title: "PDF-Text bearbeiten", tagline: "Kostenlos · Kein Upload · Originalschrift bleibt erhalten",
-  dropTitle: "PDF hierher ziehen oder", choose: "PDF auswählen", dropNote: "Die Datei wird nur in deinem Browser verarbeitet und nie hochgeladen. Max. 30 MB.",
+  dropTitle: "PDF hierher ziehen oder", choose: "PDF auswählen", dropNote: n => `Die Datei wird nur in deinem Browser verarbeitet und nie hochgeladen. Max. ${n} MB.`,
   openOther: "Andere Datei öffnen", download: "PDF herunterladen", undo: "Rückgängig", redo: "Wiederholen", prevPage: "Vorherige Seite", nextPage: "Nächste Seite", pageLabel: "Seite",
   zoomIn: "Vergrößern", zoomOut: "Verkleinern",
   blocks: "Textblöcke", search: "Text suchen…", editTitle: "Text bearbeiten", editHint: "Klicke auf einen blauen Rahmen auf der Seite oder auf eine Zeile in der Liste.",
@@ -327,7 +327,7 @@ const de: UIStrings = {
   noMatch: "Kein passender Text", noTextOnPage: "Auf dieser Seite gibt es keinen bearbeitbaren Text",
   opening: n => `${n} wird geöffnet…`, opened: (n, p) => `${n} geöffnet (${p} Seite${p === 1 ? "" : "n"})`,
   scanned: "Diese PDF scheint ein Scan zu sein (keine Textebene), daher kann der Text nicht direkt bearbeitet werden.",
-  tooLarge: mb => `Datei zu groß (${mb} MB). Maximal 30 MB.`, unsaved: "Es gibt nicht heruntergeladene Änderungen. Beim Öffnen einer neuen Datei gehen sie verloren. Fortfahren?",
+  tooLarge: (mb, n) => `Datei zu groß (${mb} MB). Maximal ${n} MB.`, unsaved: "Es gibt nicht heruntergeladene Änderungen. Beim Öffnen einer neuen Datei gehen sie verloren. Fortfahren?",
   loadingPage: "Seite wird geladen…", zooming: "Zoom wird angepasst…", applying: "Wird übernommen…", applied: "Änderung übernommen", appliedFallback: "Änderung übernommen (ein Teil des Textes nutzt eine Ersatzschrift)",
   undoing: "Wird rückgängig gemacht…", redoing: "Wird wiederholt…", generating: "PDF wird erstellt…", downloaded: "Heruntergeladen",
   errEmpty: "Der Text darf nicht leer sein", errSize: "Die Schriftgröße muss größer als 0 sein", errColor: "Farben im Format #FF0000 angeben",
@@ -357,7 +357,7 @@ const de: UIStrings = {
 
 const fr: UIStrings = {
   title: "Modifier le texte d’un PDF", tagline: "Gratuit · Sans envoi de fichier · Police d’origine conservée",
-  dropTitle: "Déposez un PDF ici, ou", choose: "Choisir un PDF", dropNote: "Votre fichier est traité uniquement dans votre navigateur et n’est jamais envoyé. 30 Mo maximum.",
+  dropTitle: "Déposez un PDF ici, ou", choose: "Choisir un PDF", dropNote: n => `Votre fichier est traité uniquement dans votre navigateur et n’est jamais envoyé. ${n} Mo maximum.`,
   openOther: "Ouvrir un autre fichier", download: "Télécharger le PDF", undo: "Annuler", redo: "Rétablir", prevPage: "Page précédente", nextPage: "Page suivante", pageLabel: "Page",
   zoomIn: "Zoom avant", zoomOut: "Zoom arrière",
   blocks: "Blocs de texte", search: "Rechercher du texte…", editTitle: "Modifier le texte", editHint: "Cliquez sur un cadre bleu de la page ou sur une ligne de la liste.",
@@ -367,7 +367,7 @@ const fr: UIStrings = {
   noMatch: "Aucun texte correspondant", noTextOnPage: "Aucun texte modifiable sur cette page",
   opening: n => `Ouverture de ${n}…`, opened: (n, p) => `${n} ouvert (${p} page${p === 1 ? "" : "s"})`,
   scanned: "Ce PDF semble être un scan (pas de couche texte) : son texte ne peut pas être modifié directement.",
-  tooLarge: mb => `Fichier trop volumineux (${mb} Mo). La limite est de 30 Mo.`, unsaved: "Certaines modifications n’ont pas été téléchargées. Ouvrir un autre fichier les supprimera. Continuer ?",
+  tooLarge: (mb, n) => `Fichier trop volumineux (${mb} Mo). La limite est de ${n} Mo.`, unsaved: "Certaines modifications n’ont pas été téléchargées. Ouvrir un autre fichier les supprimera. Continuer ?",
   loadingPage: "Chargement de la page…", zooming: "Zoom en cours…", applying: "Application…", applied: "Modification appliquée", appliedFallback: "Modification appliquée (une partie du texte utilise une police de remplacement)",
   undoing: "Annulation…", redoing: "Rétablissement…", generating: "Création du PDF…", downloaded: "Téléchargé",
   errEmpty: "Le texte ne peut pas être vide", errSize: "La taille doit être supérieure à 0", errColor: "Les couleurs doivent être au format #FF0000",

@@ -45,3 +45,4 @@ tests/compare/*.pdf
 /fr/
 public/sitemap.xml
 public/robots.txt
+tests/fixtures/big200.pdf
