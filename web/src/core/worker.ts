@@ -14,6 +14,7 @@ const methods = {
   detectBackground: (i: number, bbox: [number, number, number, number]) => engine.detectBackground(i, bbox),
   applyEdit: (i: number, spanId: number, req: Parameters<PdfEditorEngine["applyEdit"]>[2]) => engine.applyEdit(i, spanId, req),
   registerExactFont: (name: string, bytes: Uint8Array) => engine.registerExactFont(name, bytes),
+  hasExactFontFor: (name: string) => engine.hasExactFontFor(name),
   setFallbackFont: (bytes: Uint8Array) => engine.setFallbackFont(bytes),
   undo: () => engine.undo(),
   redo: () => engine.redo(),

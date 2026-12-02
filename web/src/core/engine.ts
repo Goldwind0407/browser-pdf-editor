@@ -62,12 +62,9 @@ export interface EditPlan {
 const MAX_UNDO = 30;
 const BG_SCALE = 2;
 
-/** 去掉子集前綴（ABCDEF+），統一大小寫與符號，用來比對字型名稱 */
-export function normalizeFontName(name: string): string {
-  if (!name) return "";
-  if (name.length > 7 && name[6] === "+" && /^[A-Z]{6}$/.test(name.slice(0, 6))) name = name.slice(7);
-  return name.toLowerCase().replace(/[\s\-,_]/g, "");
-}
+import { normalizeFontName, fontKey, FALLBACK_ALIASES } from "./fontname";
+export { normalizeFontName, fontKey, FALLBACK_ALIASES };
+
 const stripSubset = (name: string) =>
   name.length > 7 && name[6] === "+" && /^[A-Z]{6}$/.test(name.slice(0, 6)) ? name.slice(7) : name;
 
@@ -136,6 +133,8 @@ export class PdfEditorEngine {
   private bgCache = new Map<number, { w: number; h: number; stride: number; n: number; px: Uint8Array }>();
   private spanCache = new Map<number, { spans: Span[]; fonts: mupdf.Font[] }>();
   private fonts: RegisteredFont[] = [];
+  /** 已註冊同名字型的 PDF 字型名稱（normalize 後） */
+  hasExactFontFor(pdfFontName: string) { return this.fonts.some(f => f.exactFor === normalizeFontName(stripSubset(pdfFontName))); }
   private fallback: mupdf.Font | null = null;
   private inkCache = new WeakMap<mupdf.Font, Map<number, boolean>>();
   dirty = false;
@@ -297,14 +296,33 @@ export class PdfEditorEngine {
 
   // ---------------- 字型註冊 ----------------
   /** 註冊一個「與某個 PDF 字型同名」的完整字型（本機字型或網站提供的同名開源字型） */
-  registerExactFont(pdfFontName: string, bytes: Uint8Array) {
-    const font = new mupdf.Font(pdfFontName, bytes);
-    this.fonts.push({ font, exactFor: normalizeFontName(stripSubset(pdfFontName)) });
+  /**
+   * 註冊一個「與某個 PDF 字型同名」的完整字型（本機字型或網站提供的同名開源字型）。
+   * bytes 可以是字型集合（.ttc），會挑出名稱最接近的那一套。回傳實際使用的字型名稱。
+   */
+  registerExactFont(pdfFontName: string, bytes: Uint8Array): string {
+    const target = fontKey(pdfFontName);
+    let chosen: mupdf.Font | null = null;
+    for (let k = 0; k < 16; k++) {
+      let f: mupdf.Font;
+      try { f = new mupdf.Font(pdfFontName, bytes, k); } catch { break; }
+      if (!chosen) chosen = f;
+      if (fontKey(f.getName()) === target) { chosen = f; break; }
+      if (k > 0 && f.getName() === chosen.getName()) break; // 不是集合檔：每個索引都回同一套
+    }
+    if (!chosen) throw new EngineError("no-font", "無法讀取這個字型檔");
+    this.fonts.push({ font: chosen, exactFor: normalizeFontName(stripSubset(pdfFontName)) });
+    return chosen.getName();
   }
-  /** 註冊備援字型（思源黑體），與原字型不一致時使用 */
-  setFallbackFont(bytes: Uint8Array) {
+  /**
+   * 註冊備援字型（思源黑體）。aliases：與這套字型「完全相同」的 PDF 字型名稱，
+   * 原文就是用這些字型時，補字算完全一致。
+   */
+  setFallbackFont(bytes: Uint8Array, aliases: string[] = FALLBACK_ALIASES) {
     this.fallback = new mupdf.Font("Fallback", bytes);
+    this.fallbackAliases = new Set(aliases.map(fontKey));
   }
+  private fallbackAliases = new Set<string>();
   get hasFallbackFont() { return this.fallback !== null; }
 
   private hasInk(font: mupdf.Font, gid: number): boolean {
@@ -351,8 +369,11 @@ export class PdfEditorEngine {
     if (reg) return { source: "registered-exact", exact: true, missing };
     if (info && !info.embedded && this.standardFontFor(s.baseFont, s.bold, s.italic) && isLatin1(text))
       return { source: "standard", exact: true, missing };
-    if (this.fallback && this.fontCovers(this.fallback, text.replace(/\s/g, "")))
-      return { source: "fallback", exact: false, missing };
+    if (this.fallback && this.fontCovers(this.fallback, text.replace(/\s/g, ""))) {
+      // 原文本來就是思源黑體 Regular → 網站提供的就是同一套字，完全一致
+      const same = !s.bold && !s.italic && this.fallbackAliases.has(fontKey(s.baseFont));
+      return { source: same ? "registered-exact" : "fallback", exact: same, missing };
+    }
     return { source: null, exact: false, missing, needFontFor: s.baseFont };
   }
 
@@ -413,7 +434,7 @@ export class PdfEditorEngine {
       width = [...text].reduce((w, ch) => w + font.advanceGlyph(font.encodeCharacter(ch)) * size, 0);
     } else {
       const font = plan.source === "registered-exact"
-        ? this.fonts.find(f => f.exactFor === normalizeFontName(s.baseFont) && this.fontCovers(f.font, text))!.font
+        ? this.fonts.find(f => f.exactFor === normalizeFontName(s.baseFont) && this.fontCovers(f.font, text))?.font ?? this.fallback!
         : this.fallback!;
       fontRef = doc.addFont(font);
       const gids = [...text].map(ch => font.encodeCharacter(ch));

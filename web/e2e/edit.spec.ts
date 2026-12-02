@@ -66,6 +66,28 @@ test("開檔 → 改字（原字型 + 缺字備援）→ 下載，全程沒有�
   expect(errors).toEqual([]);
 });
 
+test("缺字時可改用本機同名字型補字，結果完全一致", async ({ page }) => {
+  test.skip(!fs.existsSync("C:/Windows/Fonts/msjh.ttc"), "需要 Windows 的微軟正黑體");
+  // 模擬 Local Font Access API：回傳本機的微軟正黑體（真實瀏覽器會先跳出授權詢問）
+  await page.route("**/__local_font__/msjh.ttc", r => r.fulfill({ body: fs.readFileSync("C:/Windows/Fonts/msjh.ttc") }));
+  await page.addInitScript(() => {
+    (window as unknown as { queryLocalFonts: unknown }).queryLocalFonts = async () => [
+      { postscriptName: "MicrosoftJhengHeiRegular", fullName: "Microsoft JhengHei", family: "Microsoft JhengHei", style: "Regular",
+        blob: async () => (await fetch("/__local_font__/msjh.ttc")).blob() },
+    ];
+  });
+  await page.goto("/");
+  await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
+  await page.locator(".span-item", { hasText: "交貨" }).click();
+  await page.fill("#eText", "交貨日期：十二月八日");
+  const btn = page.getByRole("button", { name: /用我電腦上的/ });
+  await expect(btn).toBeVisible({ timeout: 30_000 });
+  await btn.click();
+  await expect(page.locator("#planNote")).toContainText("同名字型，完全一致", { timeout: 30_000 });
+  await page.click("#apply");
+  await expect(page.locator(".span-item", { hasText: "十二月八日" })).toHaveCount(1);
+});
+
 test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {
   await page.goto("/");
   await page.setInputFiles("#file", path.join(FIX, "encrypted.pdf"));

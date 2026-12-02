@@ -89,6 +89,9 @@ textarea.field { resize: vertical; }
 .plan.ok { color: var(--ok); }
 .plan.warn { color: var(--warn); }
 .plan.error, .error { color: var(--danger); }
+.plan-extra { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; color: var(--muted); }
+.btn.small { min-height: 30px; padding: 0 10px; font-size: 13px; white-space: normal; text-align: left; }
+.hint.small { font-size: 12px; }
 .error { font-size: 13px; margin: 8px 0 0; min-height: 1em; }
 
 .span-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }

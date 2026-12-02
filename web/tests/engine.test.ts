@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as mupdf from "mupdf";
 import { PdfEditorEngine, EngineError, normalizeFontName, parseToUnicode } from "../src/core/engine";
+import { matchLocalFont } from "../src/core/fontname";
 
 const FIX = path.join(__dirname, "fixtures");
 const load = (name: string) => new Uint8Array(fs.readFileSync(path.join(FIX, name)));
@@ -31,6 +32,18 @@ describe("工具函式", () => {
   it("normalizeFontName 去掉子集前綴與符號", () => {
     expect(normalizeFontName("ABCDEF+Microsoft JhengHei")).toBe("microsoftjhenghei");
     expect(normalizeFontName("Arial-BoldMT")).toBe("arialboldmt");
+  });
+  it("matchLocalFont 用 PostScript 名、全名、家族名比對本機字型", () => {
+    const fonts = [
+      { postscriptName: "MicrosoftJhengHeiUI-Regular", fullName: "Microsoft JhengHei UI", family: "Microsoft JhengHei UI", style: "Regular" },
+      { postscriptName: "MicrosoftJhengHeiRegular", fullName: "Microsoft JhengHei", family: "Microsoft JhengHei", style: "Regular" },
+      { postscriptName: "MicrosoftJhengHeiBold", fullName: "Microsoft JhengHei Bold", family: "Microsoft JhengHei", style: "Bold" },
+      { postscriptName: "ArialMT", fullName: "Arial", family: "Arial", style: "Regular" },
+    ];
+    expect(matchLocalFont("ABCDEF+Microsoft JhengHei Regular", fonts)?.postscriptName).toBe("MicrosoftJhengHeiRegular");
+    expect(matchLocalFont("MicrosoftJhengHei,Bold", fonts)?.postscriptName).toBe("MicrosoftJhengHeiBold");
+    expect(matchLocalFont("ArialMT", fonts)?.fullName).toBe("Arial");
+    expect(matchLocalFont("Helvetica", fonts)).toBeNull();
   });
   it("parseToUnicode 支援 bfchar / bfrange / 陣列 bfrange", () => {
     const m = parseToUnicode(`beginbfchar <0003> <0020> endbfchar
@@ -101,13 +114,27 @@ describe("字型決策", () => {
     const e = openBasic();
     expect(e.planEdit(0, find(e, "Total").id, "Total: 2,100 USD")).toMatchObject({ source: "standard", exact: true });
   });
-  it("有註冊同名字型 → registered-exact、完全一致", () => {
-    const local = "C:/Windows/Fonts/msjh.ttc";
-    if (!fs.existsSync(local)) return;
+  it.skipIf(!fs.existsSync("C:/Windows/Fonts/msjh.ttc"))("本機同名字型（.ttc 集合）→ 挑對字型、完全一致、輸出仍有子集化", () => {
     const e = openBasic();
     const s = find(e, "交貨");
-    e.registerExactFont(s.baseFont, new Uint8Array(fs.readFileSync(local)));
+    const used = e.registerExactFont(s.baseFont, new Uint8Array(fs.readFileSync("C:/Windows/Fonts/msjh.ttc")));
+    expect(used).toMatch(/JhengHei/);
+    expect(used).not.toMatch(/UI/); // 集合裡第二套是 JhengHei UI，不能挑錯
     expect(e.planEdit(0, s.id, "交貨日期：十二月八日")).toMatchObject({ source: "registered-exact", exact: true });
+    e.applyEdit(0, s.id, { text: "交貨日期：十二月八日" });
+    const out = e.save();
+    expect(textOf(out)).toContain("十二月八日");
+    expect(out.length).toBeLessThan(400_000);
+  });
+  it.skipIf(!FALLBACK)("原文就是思源黑體 → 網站提供的同一套字，算完全一致", () => {
+    const e = new PdfEditorEngine();
+    e.open(load("noto.pdf"));
+    e.setFallbackFont(new Uint8Array(fs.readFileSync(FALLBACK!)));
+    const s = e.getSpans(0)[0];
+    expect(s.baseFont).toMatch(/Noto ?Sans ?TC/);
+    const p = e.planEdit(0, s.id, "會議時間：週二下午");
+    expect(p.missing.length).toBeGreaterThan(0);
+    expect(p).toMatchObject({ source: "registered-exact", exact: true });
   });
 });
 

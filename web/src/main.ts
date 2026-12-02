@@ -1,6 +1,7 @@
 import "./style.css";
 import { createEngineClient, EngineCallError } from "./core/client";
 import type { Span, Rect, RGB } from "./core/engine";
+import { matchLocalFont, type LocalFontLike } from "./core/fontname";
 
 const FALLBACK_FONT_URL = `${import.meta.env.BASE_URL}fonts/NotoSansTC-Regular.ttf`;
 const MAX_BYTES = 30 * 1024 * 1024;
@@ -275,6 +276,48 @@ async function updatePlan() {
     note.className = "plan error";
     note.textContent = `✕ 找不到可用的字型來寫入「${p.missing.join("")}」`;
   }
+  if (!p.exact) offerLocalFont(note, selected.baseFont);
+}
+
+// ---------------- 本機同名字型（Local Font Access API，限 Chrome / Edge） ----------------
+type LocalFontData = LocalFontLike & { blob(): Promise<Blob> };
+const localFontApi = (window as unknown as { queryLocalFonts?: () => Promise<LocalFontData[]> }).queryLocalFonts;
+const localFontTried = new Map<string, "missing" | "denied">();
+
+function offerLocalFont(note: HTMLElement, baseFont: string) {
+  const tried = localFontTried.get(baseFont);
+  const extra = h("div", { class: "plan-extra" });
+  if (!localFontApi) {
+    extra.textContent = `想要完全一致：請改用 Chrome 或 Edge，並在電腦上安裝「${baseFont}」字型。`;
+  } else if (tried === "missing") {
+    extra.textContent = `你的電腦沒有安裝「${baseFont}」，所以無法完全一致。`;
+  } else if (tried === "denied") {
+    extra.textContent = "沒有取得讀取本機字型的權限。可在瀏覽器網址列左側的網站設定中允許「字型」。";
+  } else {
+    const btn = h("button", { type: "button", class: "btn small" }, `用我電腦上的「${baseFont}」補字（完全一致）`);
+    btn.addEventListener("click", () => useLocalFont(baseFont));
+    extra.append(btn, h("span", { class: "hint small" }, "字型只在你的瀏覽器裡使用，不會上傳。"));
+  }
+  note.append(extra);
+}
+
+async function useLocalFont(baseFont: string) {
+  try {
+    await withBusy("讀取本機字型…", async () => {
+      let fonts: LocalFontData[];
+      try { fonts = await localFontApi!(); }
+      catch { localFontTried.set(baseFont, "denied"); return; }
+      if (!fonts.length) { localFontTried.set(baseFont, "denied"); return; }
+      const match = matchLocalFont(baseFont, fonts);
+      if (!match) { localFontTried.set(baseFont, "missing"); return; }
+      const bytes = new Uint8Array(await (await match.blob()).arrayBuffer());
+      await engine.registerExactFont(baseFont, bytes);
+      status(`已載入本機字型：${match.fullName}`, "ok");
+    });
+  } catch (err) {
+    status(`讀取本機字型失敗：${(err as Error).message}`, "error");
+  }
+  await updatePlan();
 }
 
 let fallbackLoading: Promise<void> | null = null;

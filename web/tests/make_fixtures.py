@@ -64,6 +64,16 @@ def rotated():
     doc.save(os.path.join(OUT, "rotated.pdf"), garbage=4, deflate=True)
 
 
-for fn in (basic, multipage, encrypted, scanned, rotated):
+def noto():
+    """原文就是用思源黑體 Regular（網站提供的同一套字型）"""
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_font(fontname="noto", fontfile=os.path.join(os.path.dirname(__file__), "../public/fonts/NotoSansTC-Regular.ttf"))
+    page.insert_text((72, 100), "會議時間：週一上午", fontname="noto", fontsize=16)
+    doc.subset_fonts()
+    doc.save(os.path.join(OUT, "noto.pdf"), garbage=4, deflate=True)
+
+
+for fn in (basic, multipage, encrypted, scanned, rotated, noto):
     fn()
 print("fixtures written to", OUT)
