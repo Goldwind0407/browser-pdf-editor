@@ -11,8 +11,8 @@ import { ANNOT_UI } from "../src/i18n/annot-ui";
 type Tool = { slug: string; ready: boolean };
 type Content = { stepsTitle: (n: string) => string; common: [string, string][]; tools: Record<string, { title: string; desc: string; steps: string[]; faq: [string, string][] }> };
 const ready = (TOOLS as Tool[]).filter(t => t.ready && t.slug !== "edit-pdf").map(t => t.slug);
-// 已完成翻譯的語言（其餘語言補完後加進來）
-const DONE = ["en", "zh-TW", "zh-CN", "ja", "ko"];
+// 9 種語言全部
+const DONE = ["en", "zh-TW", "zh-CN", "ja", "ko", "es", "pt-BR", "de", "fr"];
 
 describe("工具頁內容", () => {
   for (const code of DONE) it(`${code}：每個工具都有標題、描述、3 個步驟、FAQ`, () => {
@@ -29,6 +29,10 @@ describe("工具頁內容", () => {
       expect(t.faq.length).toBeGreaterThanOrEqual(2);
       for (const [q, a] of t.faq) { expect(q.trim()).not.toBe(""); expect(a.trim()).not.toBe(""); }
     }
+  });
+
+  it("9 種語言都有內容（沒有漏掉的語言）", () => {
+    expect(Object.keys(TOOL_CONTENT).sort()).toEqual([...DONE].sort());
   });
 
   it("「接著處理」只指向存在的工具，且不指向自己", () => {
