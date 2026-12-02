@@ -1,28 +1,11 @@
 // 轉換工具：圖片轉 PDF、PDF 轉 JPG／PNG。
 import { jpegOrientation } from "../core/exif";
+import { nativeFormat, toPng } from "./img-util";
 import { EngineCallError } from "../core/client";
 import { app, c, dropZone, h, makeSortable, MAX_MB, mb, ops, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Output } from "./framework";
 
 // ---------- 圖片轉 PDF ----------
 interface Picked { id: number; name: string; bytes: Uint8Array; orientation: number; url: string }
-
-/** PDF 引擎能直接讀的格式（JPEG 直接放入不重新壓縮） */
-export function nativeFormat(b: Uint8Array): boolean {
-  const s = (o: number, ...v: number[]) => v.every((x, k) => b[o + k] === x);
-  return s(0, 0xff, 0xd8) || s(0, 0x89, 0x50, 0x4e, 0x47) || s(0, 0x47, 0x49, 0x46) || s(0, 0x42, 0x4d) || s(0, 0x49, 0x49, 0x2a, 0) || s(0, 0x4d, 0x4d, 0, 0x2a);
-}
-
-/** 其他格式（WebP、HEIC、AVIF…）交給瀏覽器解碼，轉成 PNG */
-export async function toPng(file: File): Promise<Uint8Array> {
-  const bmp = await createImageBitmap(file);
-  const canvas = document.createElement("canvas");
-  canvas.width = bmp.width; canvas.height = bmp.height;
-  canvas.getContext("2d")!.drawImage(bmp, 0, 0);
-  bmp.close();
-  const blob = await new Promise<Blob | null>(r => canvas.toBlob(r, "image/png"));
-  if (!blob) throw new Error("encode");
-  return new Uint8Array(await blob.arrayBuffer());
-}
 
 export function imagesToPdf() {
   let items: Picked[] = [];

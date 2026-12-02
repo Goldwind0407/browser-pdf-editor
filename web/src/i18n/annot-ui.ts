@@ -1,0 +1,142 @@
+// 編輯器新增工具（文字方塊、圖片、簽名、螢光筆、畫筆、白底遮蓋、塗黑）的介面文字，9 種語言。
+import type { LocaleCode } from "./ui";
+
+export type Mode = "edit" | "text" | "image" | "sign" | "highlight" | "draw" | "whiteout" | "redact";
+
+export interface AnnotStrings {
+  modes: Record<Mode, string>;
+  hints: Record<Mode, string>;
+  tools: string; color: string; size: string; width: string; bold: string;
+  pickImage: string; changeImage: string; sigDraw: string; sigType: string; sigUpload: string; sigClear: string;
+  sigName: string; sigReady: string; needImage: string; needSignature: string;
+  whiteoutNote: string; redactNote: string; added: string; errImage: string;
+}
+
+export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
+  en: {
+    modes: { edit: "Edit text", text: "Add text", image: "Image", sign: "Sign", highlight: "Highlight", draw: "Draw", whiteout: "White-out", redact: "Redact" },
+    hints: {
+      edit: "Click any text on the page to edit it.", text: "Click on the page where you want to add text. Ctrl+Enter or click outside to finish.",
+      image: "Choose an image, then click or drag on the page to place it.", sign: "Create your signature, then click or drag on the page to place it.",
+      highlight: "Drag over the area you want to highlight.", draw: "Draw on the page with your mouse, finger or pen.",
+      whiteout: "Drag over the area you want to cover with white.", redact: "Drag over the area you want to black out.",
+    },
+    tools: "Tools", color: "Color", size: "Font size", width: "Line width", bold: "Bold",
+    pickImage: "Choose image", changeImage: "Change image", sigDraw: "Draw", sigType: "Type", sigUpload: "Upload", sigClear: "Clear",
+    sigName: "Type your name", sigReady: "Now click or drag on the page to place it.", needImage: "Choose an image first.", needSignature: "Create your signature first.",
+    whiteoutNote: "White-out only covers what’s underneath — the text can still be copied. Use Redact to delete it for good.",
+    redactNote: "Redact permanently deletes the text, images and lines under the black box.", added: "Added.", errImage: "This image can’t be read.",
+  },
+  "zh-TW": {
+    modes: { edit: "改文字", text: "加文字", image: "圖片", sign: "簽名", highlight: "螢光筆", draw: "畫筆", whiteout: "白底遮蓋", redact: "塗黑" },
+    hints: {
+      edit: "點頁面上的任何文字就能修改。", text: "在頁面上點要加文字的位置。Ctrl+Enter 或點旁邊完成。",
+      image: "先選圖片，再到頁面上點一下或拖拉出大小放置。", sign: "先做好簽名，再到頁面上點一下或拖拉出大小放置。",
+      highlight: "拖拉框出要標記的範圍。", draw: "用滑鼠、手指或觸控筆在頁面上畫。",
+      whiteout: "拖拉框出要用白色蓋住的範圍。", redact: "拖拉框出要塗黑的範圍。",
+    },
+    tools: "工具", color: "顏色", size: "字級", width: "粗細", bold: "粗體",
+    pickImage: "選擇圖片", changeImage: "換一張圖片", sigDraw: "手寫", sigType: "打字", sigUpload: "上傳", sigClear: "清除",
+    sigName: "輸入你的名字", sigReady: "到頁面上點一下或拖拉出大小放置。", needImage: "請先選擇圖片。", needSignature: "請先做好簽名。",
+    whiteoutNote: "白底遮蓋只是蓋住，底下的文字仍可被複製；要真正刪除請用「塗黑」。",
+    redactNote: "塗黑會永久刪除黑框底下的文字、圖片與線條。", added: "已加入。", errImage: "這張圖片無法讀取。",
+  },
+  "zh-CN": {
+    modes: { edit: "改文字", text: "加文字", image: "图片", sign: "签名", highlight: "荧光笔", draw: "画笔", whiteout: "白底遮盖", redact: "涂黑" },
+    hints: {
+      edit: "点击页面上的任何文字即可修改。", text: "在页面上点击要添加文字的位置。Ctrl+Enter 或点击旁边完成。",
+      image: "先选择图片，再在页面上点击或拖出大小放置。", sign: "先制作签名，再在页面上点击或拖出大小放置。",
+      highlight: "拖动框出要标记的范围。", draw: "用鼠标、手指或触控笔在页面上画。",
+      whiteout: "拖动框出要用白色盖住的范围。", redact: "拖动框出要涂黑的范围。",
+    },
+    tools: "工具", color: "颜色", size: "字号", width: "粗细", bold: "粗体",
+    pickImage: "选择图片", changeImage: "换一张图片", sigDraw: "手写", sigType: "打字", sigUpload: "上传", sigClear: "清除",
+    sigName: "输入你的名字", sigReady: "在页面上点击或拖出大小放置。", needImage: "请先选择图片。", needSignature: "请先制作签名。",
+    whiteoutNote: "白底遮盖只是盖住，下面的文字仍可被复制；要真正删除请用“涂黑”。",
+    redactNote: "涂黑会永久删除黑框下面的文字、图片和线条。", added: "已添加。", errImage: "这张图片无法读取。",
+  },
+  ja: {
+    modes: { edit: "文字を編集", text: "文字を追加", image: "画像", sign: "署名", highlight: "マーカー", draw: "ペン", whiteout: "白塗り", redact: "墨消し" },
+    hints: {
+      edit: "ページ上の文字をクリックすると編集できます。", text: "文字を追加したい位置をクリック。Ctrl+Enter または外側をクリックで確定。",
+      image: "画像を選んでから、ページをクリックまたはドラッグして配置します。", sign: "署名を作成してから、ページをクリックまたはドラッグして配置します。",
+      highlight: "マーカーを引きたい範囲をドラッグします。", draw: "マウス、指、ペンでページに書き込みます。",
+      whiteout: "白で隠したい範囲をドラッグします。", redact: "墨消ししたい範囲をドラッグします。",
+    },
+    tools: "ツール", color: "色", size: "文字サイズ", width: "太さ", bold: "太字",
+    pickImage: "画像を選択", changeImage: "画像を変更", sigDraw: "手書き", sigType: "入力", sigUpload: "アップロード", sigClear: "クリア",
+    sigName: "名前を入力", sigReady: "ページをクリックまたはドラッグして配置してください。", needImage: "先に画像を選んでください。", needSignature: "先に署名を作成してください。",
+    whiteoutNote: "白塗りは上から隠すだけで、下の文字はコピーできます。完全に削除するには「墨消し」を使ってください。",
+    redactNote: "墨消しは黒い枠の下の文字・画像・線を完全に削除します。", added: "追加しました。", errImage: "この画像は読み込めません。",
+  },
+  ko: {
+    modes: { edit: "텍스트 수정", text: "텍스트 추가", image: "이미지", sign: "서명", highlight: "형광펜", draw: "펜", whiteout: "흰색 가리기", redact: "검게 지우기" },
+    hints: {
+      edit: "페이지의 텍스트를 클릭하면 수정할 수 있습니다.", text: "텍스트를 추가할 위치를 클릭하세요. Ctrl+Enter 또는 바깥을 클릭하면 완료됩니다.",
+      image: "이미지를 선택한 뒤 페이지를 클릭하거나 끌어서 배치하세요.", sign: "서명을 만든 뒤 페이지를 클릭하거나 끌어서 배치하세요.",
+      highlight: "표시할 영역을 끌어서 지정하세요.", draw: "마우스, 손가락, 펜으로 페이지에 그리세요.",
+      whiteout: "흰색으로 가릴 영역을 끌어서 지정하세요.", redact: "검게 지울 영역을 끌어서 지정하세요.",
+    },
+    tools: "도구", color: "색상", size: "글자 크기", width: "굵기", bold: "굵게",
+    pickImage: "이미지 선택", changeImage: "이미지 변경", sigDraw: "손글씨", sigType: "입력", sigUpload: "업로드", sigClear: "지우기",
+    sigName: "이름 입력", sigReady: "페이지를 클릭하거나 끌어서 배치하세요.", needImage: "먼저 이미지를 선택하세요.", needSignature: "먼저 서명을 만드세요.",
+    whiteoutNote: "흰색 가리기는 덮기만 하므로 아래 텍스트는 복사될 수 있습니다. 완전히 지우려면 ‘검게 지우기’를 사용하세요.",
+    redactNote: "검게 지우기는 검은 상자 아래의 텍스트, 이미지, 선을 영구 삭제합니다.", added: "추가했습니다.", errImage: "이 이미지를 읽을 수 없습니다.",
+  },
+  es: {
+    modes: { edit: "Editar texto", text: "Añadir texto", image: "Imagen", sign: "Firmar", highlight: "Resaltar", draw: "Dibujar", whiteout: "Tapar en blanco", redact: "Censurar" },
+    hints: {
+      edit: "Haz clic en cualquier texto de la página para editarlo.", text: "Haz clic donde quieras añadir texto. Ctrl+Intro o clic fuera para terminar.",
+      image: "Elige una imagen y luego haz clic o arrastra en la página para colocarla.", sign: "Crea tu firma y luego haz clic o arrastra en la página para colocarla.",
+      highlight: "Arrastra sobre la zona que quieres resaltar.", draw: "Dibuja en la página con el ratón, el dedo o un lápiz.",
+      whiteout: "Arrastra sobre la zona que quieres tapar en blanco.", redact: "Arrastra sobre la zona que quieres censurar.",
+    },
+    tools: "Herramientas", color: "Color", size: "Tamaño de letra", width: "Grosor", bold: "Negrita",
+    pickImage: "Elegir imagen", changeImage: "Cambiar imagen", sigDraw: "Dibujar", sigType: "Escribir", sigUpload: "Subir", sigClear: "Borrar",
+    sigName: "Escribe tu nombre", sigReady: "Ahora haz clic o arrastra en la página para colocarla.", needImage: "Primero elige una imagen.", needSignature: "Primero crea tu firma.",
+    whiteoutNote: "Tapar en blanco solo cubre el contenido: el texto aún se puede copiar. Usa Censurar para borrarlo definitivamente.",
+    redactNote: "Censurar elimina para siempre el texto, las imágenes y las líneas bajo el recuadro negro.", added: "Añadido.", errImage: "No se puede leer esta imagen.",
+  },
+  "pt-BR": {
+    modes: { edit: "Editar texto", text: "Adicionar texto", image: "Imagem", sign: "Assinar", highlight: "Destacar", draw: "Desenhar", whiteout: "Cobrir de branco", redact: "Tarjar" },
+    hints: {
+      edit: "Clique em qualquer texto da página para editá-lo.", text: "Clique onde quer adicionar texto. Ctrl+Enter ou clique fora para concluir.",
+      image: "Escolha uma imagem e clique ou arraste na página para posicioná-la.", sign: "Crie sua assinatura e clique ou arraste na página para posicioná-la.",
+      highlight: "Arraste sobre a área que quer destacar.", draw: "Desenhe na página com o mouse, o dedo ou uma caneta.",
+      whiteout: "Arraste sobre a área que quer cobrir de branco.", redact: "Arraste sobre a área que quer tarjar.",
+    },
+    tools: "Ferramentas", color: "Cor", size: "Tamanho da fonte", width: "Espessura", bold: "Negrito",
+    pickImage: "Escolher imagem", changeImage: "Trocar imagem", sigDraw: "Desenhar", sigType: "Digitar", sigUpload: "Enviar", sigClear: "Limpar",
+    sigName: "Digite seu nome", sigReady: "Agora clique ou arraste na página para posicioná-la.", needImage: "Escolha uma imagem primeiro.", needSignature: "Crie sua assinatura primeiro.",
+    whiteoutNote: "Cobrir de branco apenas esconde o conteúdo: o texto ainda pode ser copiado. Use Tarjar para apagá-lo de vez.",
+    redactNote: "Tarjar apaga para sempre o texto, as imagens e as linhas sob a tarja preta.", added: "Adicionado.", errImage: "Não foi possível ler esta imagem.",
+  },
+  de: {
+    modes: { edit: "Text bearbeiten", text: "Text hinzufügen", image: "Bild", sign: "Unterschreiben", highlight: "Markieren", draw: "Zeichnen", whiteout: "Weiß abdecken", redact: "Schwärzen" },
+    hints: {
+      edit: "Klicken Sie auf einen Text, um ihn zu bearbeiten.", text: "Klicken Sie dorthin, wo Text hinzugefügt werden soll. Strg+Enter oder außerhalb klicken zum Abschließen.",
+      image: "Wählen Sie ein Bild und klicken oder ziehen Sie dann auf der Seite, um es zu platzieren.", sign: "Erstellen Sie Ihre Unterschrift und klicken oder ziehen Sie dann auf der Seite.",
+      highlight: "Ziehen Sie über den Bereich, den Sie markieren möchten.", draw: "Zeichnen Sie mit Maus, Finger oder Stift auf der Seite.",
+      whiteout: "Ziehen Sie über den Bereich, der weiß abgedeckt werden soll.", redact: "Ziehen Sie über den Bereich, der geschwärzt werden soll.",
+    },
+    tools: "Werkzeuge", color: "Farbe", size: "Schriftgröße", width: "Strichstärke", bold: "Fett",
+    pickImage: "Bild auswählen", changeImage: "Anderes Bild", sigDraw: "Zeichnen", sigType: "Tippen", sigUpload: "Hochladen", sigClear: "Löschen",
+    sigName: "Namen eingeben", sigReady: "Klicken oder ziehen Sie jetzt auf der Seite, um sie zu platzieren.", needImage: "Wählen Sie zuerst ein Bild.", needSignature: "Erstellen Sie zuerst Ihre Unterschrift.",
+    whiteoutNote: "Weiß abdecken verdeckt nur – der Text lässt sich weiterhin kopieren. Zum endgültigen Entfernen „Schwärzen“ verwenden.",
+    redactNote: "Schwärzen löscht Text, Bilder und Linien unter dem schwarzen Balken dauerhaft.", added: "Hinzugefügt.", errImage: "Dieses Bild kann nicht gelesen werden.",
+  },
+  fr: {
+    modes: { edit: "Modifier le texte", text: "Ajouter du texte", image: "Image", sign: "Signer", highlight: "Surligner", draw: "Dessiner", whiteout: "Masquer en blanc", redact: "Caviarder" },
+    hints: {
+      edit: "Cliquez sur un texte de la page pour le modifier.", text: "Cliquez à l’endroit où ajouter du texte. Ctrl+Entrée ou clic à l’extérieur pour terminer.",
+      image: "Choisissez une image, puis cliquez ou faites glisser sur la page pour la placer.", sign: "Créez votre signature, puis cliquez ou faites glisser sur la page pour la placer.",
+      highlight: "Faites glisser sur la zone à surligner.", draw: "Dessinez sur la page avec la souris, le doigt ou un stylet.",
+      whiteout: "Faites glisser sur la zone à masquer en blanc.", redact: "Faites glisser sur la zone à caviarder.",
+    },
+    tools: "Outils", color: "Couleur", size: "Taille du texte", width: "Épaisseur", bold: "Gras",
+    pickImage: "Choisir une image", changeImage: "Changer d’image", sigDraw: "Dessiner", sigType: "Saisir", sigUpload: "Importer", sigClear: "Effacer",
+    sigName: "Saisissez votre nom", sigReady: "Cliquez ou faites glisser sur la page pour la placer.", needImage: "Choisissez d’abord une image.", needSignature: "Créez d’abord votre signature.",
+    whiteoutNote: "Masquer en blanc ne fait que recouvrir : le texte reste copiable. Utilisez Caviarder pour le supprimer définitivement.",
+    redactNote: "Caviarder supprime définitivement le texte, les images et les traits sous le rectangle noir.", added: "Ajouté.", errImage: "Impossible de lire cette image.",
+  },
+};

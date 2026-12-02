@@ -1,5 +1,7 @@
 import { createEngineClient, EngineCallError } from "../core/client";
-import type { Span, Rect, RGB } from "../core/engine";
+import type { Span, Rect, RGB, NewObject } from "../core/engine";
+import { ANNOT_UI, type Mode } from "../i18n/annot-ui";
+import { readImage, trimCanvas } from "./img-util";
 
 /** 多行文字行距倍數（與引擎一致） */
 const LINE_HEIGHT = 1.2;
@@ -56,6 +58,17 @@ function errText(err: unknown): string {
 }
 
 // ---------------- 畫面骨架 ----------------
+const ico = (d: string) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const MODE_ICONS: Record<Mode, string> = {
+  edit: ico('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/>'),
+  text: ico('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'),
+  image: ico('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>'),
+  sign: ico('<path d="M3 17c3-1 4-9 7-9 2 0 0 8 3 8 1.5 0 2.5-3 4-3 1 0 1 2 4 2"/><path d="M3 21h18"/>'),
+  highlight: ico('<path d="M15 4l5 5-9 9H6v-5z"/><path d="M4 21h16"/>'),
+  draw: ico('<path d="M3 17c4-6 7-9 9-9s1 5 3 5 3-3 6-5"/>'),
+  whiteout: ico('<rect x="4" y="6" width="16" height="12" rx="1"/><path d="M8 10h8M8 14h5" opacity=".35"/>'),
+  redact: ico('<rect x="4" y="6" width="16" height="12" rx="1" fill="currentColor"/>'),
+};
 const app = $<HTMLDivElement>("#app");
 app.innerHTML = `
   <section id="drop" class="drop">
@@ -79,6 +92,10 @@ app.innerHTML = `
       <span id="zoomLabel" class="zoom">100%</span>
       <button id="zoomIn" class="btn icon" aria-label="${esc(t.zoomIn)}">＋</button>
     </div>
+    <div class="modebar" id="modebar" role="toolbar" aria-label="${esc(ANNOT_UI[locale].tools)}">
+      ${(["edit", "text", "image", "sign", "highlight", "draw", "whiteout", "redact"] as Mode[]).map(m =>
+        `<button type="button" class="mode-btn" data-mode="${m}" aria-pressed="${m === "edit"}">${MODE_ICONS[m]}<span>${esc(ANNOT_UI[locale].modes[m])}</span></button>`).join("")}
+    </div>
     <div class="workspace">
       <aside class="panel list-panel">
         <h2>${esc(t.blocks)}</h2>
@@ -91,11 +108,13 @@ app.innerHTML = `
           <canvas id="canvas"></canvas>
           <div id="overlay" class="overlay"></div>
           <div id="inlineLayer" class="inline-layer"></div>
+          <div id="drawLayer" class="draw-layer" hidden></div>
         </div>
       </div>
       <aside class="panel edit-panel" id="editPanel">
-        <h2>${esc(t.editTitle)}</h2>
+        <h2 id="editTitle">${esc(t.editTitle)}</h2>
         <p id="editHint" class="hint">${esc(t.editHint)}</p>
+        <div id="modePanel" class="mode-panel" hidden></div>
         <form id="editForm" hidden>
           <label class="lbl">${esc(t.text)}<textarea id="eText" class="field" rows="3"></textarea></label>
           <div id="planNote" class="plan"></div>
@@ -448,7 +467,7 @@ function setColor(id: string, c: RGB) {
 
 function showEditor(s: Span | null) {
   $("#editForm").hidden = !s;
-  $("#editHint").hidden = !!s;
+  $("#editHint").hidden = !!s || mode !== "edit";
   $("#editError").textContent = "";
   if (!s) { renderOverlay(); renderList(); return; }
   $<HTMLTextAreaElement>("#eText").value = s.text;
@@ -721,6 +740,305 @@ async function download() {
   });
 }
 
+
+// ---------------- 新增物件：文字方塊、圖片、簽名、螢光筆、畫筆、白底遮蓋、塗黑 ----------------
+const a = ANNOT_UI[locale];
+let mode: Mode = "edit";
+const modePanel = $("#modePanel");
+const layer = $("#drawLayer");
+
+/** 目前模式的選項（切換模式時保留） */
+const opts = {
+  textSize: 14, textColor: "#000000", textBold: false,
+  hlColor: "#ffe14d", penColor: "#d32f2f", penWidth: 2, sigColor: "#1a237e",
+  sigTab: "draw" as "draw" | "type" | "upload", sigName: "",
+};
+let image: { bytes: Uint8Array; width: number; height: number; url: string } | null = null;
+let upload: { bytes: Uint8Array; width: number; height: number; url: string } | null = null;
+let sigPad: HTMLCanvasElement | null = null;
+
+const rgb = (hex: string): RGB => fromHex(hex) ?? [0, 0, 0];
+/** 畫面座標 → 頁面座標 */
+function toPage(e: PointerEvent): [number, number] {
+  const r = layer.getBoundingClientRect(), s = displayScale();
+  return [Math.max(0, Math.min(pageW, (e.clientX - r.left) / s)), Math.max(0, Math.min(pageH, (e.clientY - r.top) / s))];
+}
+
+async function addObj(obj: NewObject) {
+  try {
+    await withBusy(t.applying, async () => {
+      await engine.addObject(pageIndex, obj);
+      await loadPage();
+      status(a.added, "ok");
+    });
+    return true;
+  } catch (err) {
+    status(errText(err), "error");
+    return false;
+  }
+}
+
+async function setMode(m: Mode) {
+  if (m === mode) return;
+  await settle();
+  closeInline(false);
+  await commitText();
+  mode = m;
+  selected = null;
+  showEditor(null);
+  $("#pageBox").dataset.mode = m;
+  layer.hidden = m === "edit";
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#modebar [data-mode]")) b.setAttribute("aria-pressed", String(b.dataset.mode === m));
+  $("#editTitle").textContent = m === "edit" ? t.editTitle : a.modes[m];
+  $("#editHint").hidden = m !== "edit";
+  modePanel.hidden = m === "edit";
+  renderModePanel();
+  status(a.hints[m]);
+}
+
+function colorField(label: string, value: string, onInput: (v: string) => void, id: string) {
+  const input = h("input", { type: "color", id, value }) as HTMLInputElement;
+  input.addEventListener("input", () => onInput(input.value));
+  const l = h("label", { class: "lbl" });
+  l.append(label, input);
+  return l;
+}
+
+function renderModePanel() {
+  modePanel.innerHTML = "";
+  modePanel.append(h("p", { class: "hint" }, a.hints[mode]));
+  if (mode === "text") {
+    const size = h("input", { type: "number", class: "field", id: "tbSize", min: "4", max: "200", step: "any", value: String(opts.textSize) }) as HTMLInputElement;
+    size.addEventListener("input", () => { opts.textSize = Math.max(4, Math.min(200, parseFloat(size.value) || 14)); styleTextBox(); });
+    const sl = h("label", { class: "lbl" }); sl.append(a.size, size);
+    const bold = h("input", { type: "checkbox", id: "tbBold" }) as HTMLInputElement;
+    bold.checked = opts.textBold;
+    bold.addEventListener("change", () => { opts.textBold = bold.checked; styleTextBox(); });
+    const bl = h("label", { class: "toggle" }); bl.append(bold, ` ${a.bold}`);
+    modePanel.append(h("div", { class: "row" }), sl, colorField(a.color, opts.textColor, v => { opts.textColor = v; styleTextBox(); }, "tbColor"), bl);
+  } else if (mode === "image") {
+    const input = h("input", { type: "file", id: "annotImage", accept: "image/*", hidden: "" }) as HTMLInputElement;
+    const btn = h("label", { class: "btn wide" }, image ? a.changeImage : a.pickImage); btn.append(input);
+    input.addEventListener("change", async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      try {
+        const img = await readImage(f);
+        if (image) URL.revokeObjectURL(image.url);
+        image = { ...img, url: URL.createObjectURL(new Blob([img.bytes as Uint8Array<ArrayBuffer>])) };
+        status(a.sigReady);
+      } catch { status(a.errImage, "error"); }
+      renderModePanel();
+    });
+    modePanel.append(btn);
+    if (image) modePanel.append(h("img", { class: "annot-preview", src: image.url, alt: "" }));
+  } else if (mode === "sign") {
+    renderSignPanel();
+  } else if (mode === "highlight") {
+    modePanel.append(colorField(a.color, opts.hlColor, v => (opts.hlColor = v), "hlColor"));
+  } else if (mode === "draw") {
+    modePanel.append(colorField(a.color, opts.penColor, v => (opts.penColor = v), "penColor"));
+    const w = h("input", { type: "range", id: "penWidth", min: "0.5", max: "12", step: "0.5", value: String(opts.penWidth) }) as HTMLInputElement;
+    w.addEventListener("input", () => (opts.penWidth = Number(w.value)));
+    const wl = h("label", { class: "lbl" }); wl.append(a.width, w);
+    modePanel.append(wl);
+  } else if (mode === "whiteout") {
+    modePanel.append(h("p", { class: "plan warn" }, a.whiteoutNote));
+  } else if (mode === "redact") {
+    modePanel.append(h("p", { class: "plan info" }, a.redactNote));
+  }
+}
+
+// ----- 簽名板 -----
+function renderSignPanel() {
+  const tabs = h("div", { class: "seg", role: "tablist" });
+  for (const k of ["draw", "type", "upload"] as const) {
+    const b = h("button", { type: "button", class: "seg-btn", role: "tab", "aria-selected": String(opts.sigTab === k), id: `sig-${k}` },
+      k === "draw" ? a.sigDraw : k === "type" ? a.sigType : a.sigUpload);
+    b.addEventListener("click", () => { opts.sigTab = k; renderModePanel(); });
+    tabs.append(b);
+  }
+  modePanel.append(tabs);
+  if (opts.sigTab === "draw") {
+    // 簽名板：保留上一次畫的內容
+    if (!sigPad) {
+      sigPad = h("canvas", { class: "sig-pad", id: "sigPad", width: "720", height: "260" }) as HTMLCanvasElement;
+      let last: [number, number] | null = null;
+      const pos = (e: PointerEvent): [number, number] => { const r = sigPad!.getBoundingClientRect(); return [(e.clientX - r.left) * sigPad!.width / r.width, (e.clientY - r.top) * sigPad!.height / r.height]; };
+      sigPad.addEventListener("pointerdown", (e) => { sigPad!.setPointerCapture(e.pointerId); last = pos(e); const c = sigPad!.getContext("2d")!; c.fillStyle = opts.sigColor; c.beginPath(); c.arc(last[0], last[1], 2.5, 0, 7); c.fill(); });
+      sigPad.addEventListener("pointermove", (e) => {
+        if (!last) return;
+        const p = pos(e), c = sigPad!.getContext("2d")!;
+        c.strokeStyle = opts.sigColor; c.lineWidth = 5; c.lineCap = "round"; c.lineJoin = "round";
+        c.beginPath(); c.moveTo(last[0], last[1]); c.lineTo(p[0], p[1]); c.stroke();
+        last = p;
+      });
+      const end = () => { last = null; };
+      sigPad.addEventListener("pointerup", end); sigPad.addEventListener("pointercancel", end);
+    }
+    const clear = h("button", { type: "button", class: "btn small", id: "sigClear" }, a.sigClear);
+    clear.addEventListener("click", () => sigPad!.getContext("2d")!.clearRect(0, 0, sigPad!.width, sigPad!.height));
+    modePanel.append(sigPad, h("div", { class: "row" }), colorField(a.color, opts.sigColor, v => (opts.sigColor = v), "sigColor"), clear);
+  } else if (opts.sigTab === "type") {
+    const name = h("input", { type: "text", class: "field", id: "sigName", value: opts.sigName, placeholder: a.sigName }) as HTMLInputElement;
+    const preview = h("div", { class: "sig-typed" }, opts.sigName || a.sigName);
+    preview.style.color = opts.sigColor;
+    name.addEventListener("input", () => { opts.sigName = name.value; preview.textContent = name.value || a.sigName; });
+    modePanel.append(name, preview, colorField(a.color, opts.sigColor, v => { opts.sigColor = v; preview.style.color = v; }, "sigColor"));
+  } else {
+    const input = h("input", { type: "file", id: "sigUpload", accept: "image/*", hidden: "" }) as HTMLInputElement;
+    const btn = h("label", { class: "btn wide" }, upload ? a.changeImage : a.pickImage); btn.append(input);
+    input.addEventListener("change", async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      try {
+        const img = await readImage(f);
+        if (upload) URL.revokeObjectURL(upload.url);
+        upload = { ...img, url: URL.createObjectURL(new Blob([img.bytes as Uint8Array<ArrayBuffer>])) };
+        status(a.sigReady);
+      } catch { status(a.errImage, "error"); }
+      renderModePanel();
+    });
+    modePanel.append(btn);
+    if (upload) modePanel.append(h("img", { class: "annot-preview", src: upload.url, alt: "" }));
+  }
+}
+const SIG_FONT = `"Segoe Script", "Brush Script MT", "Snell Roundhand", "Apple Chancery", "Lucida Handwriting", "Kaiti TC", "KaiTi", cursive`;
+/** 目前的簽名圖（透明背景 PNG） */
+async function signatureImage(): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
+  if (opts.sigTab === "draw") return sigPad ? trimCanvas(sigPad) : null;
+  if (opts.sigTab === "upload") return upload;
+  const text = opts.sigName.trim();
+  if (!text) return null;
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d")!;
+  ctx.font = `120px ${SIG_FONT}`;
+  c.width = Math.ceil(ctx.measureText(text).width) + 40; c.height = 200;
+  ctx.font = `120px ${SIG_FONT}`;
+  ctx.fillStyle = opts.sigColor; ctx.textBaseline = "middle";
+  ctx.fillText(text, 20, 100);
+  return trimCanvas(c);
+}
+
+// ----- 新增文字方塊 -----
+let textBox: { el: HTMLTextAreaElement; x: number; y: number } | null = null;
+function styleTextBox() {
+  if (!textBox) return;
+  const s = displayScale(), size = opts.textSize;
+  Object.assign(textBox.el.style, {
+    left: `${textBox.x * s}px`, top: `${(textBox.y - size * 0.06) * s}px`,
+    fontSize: `${size * s}px`, lineHeight: `${size * 1.25 * s}px`, color: opts.textColor,
+    fontWeight: opts.textBold ? "700" : "400", fontFamily: "Helvetica, Arial, 'Noto Sans', 'Microsoft JhengHei', sans-serif",
+  });
+  textBox.el.style.width = "0px";
+  textBox.el.style.width = `${Math.max(40, textBox.el.scrollWidth + 6)}px`;
+  textBox.el.style.height = `${textBox.el.value.split("\n").length * size * 1.25 * s}px`;
+}
+function openTextBox(x: number, y: number) {
+  const el = h("textarea", { class: "inline-edit text-new", id: "newText", "aria-label": a.modes.text, spellcheck: "false", wrap: "off" }) as HTMLTextAreaElement;
+  textBox = { el, x, y };
+  layer.append(el);
+  styleTextBox();
+  el.focus();
+  el.addEventListener("input", styleTextBox);
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); el.remove(); textBox = null; }
+    else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(); }
+  });
+}
+let textCommitting: Promise<void> | null = null;
+function commitText(): Promise<void> {
+  if (!textBox) return Promise.resolve();
+  if (textCommitting) return textCommitting;
+  const { el, x, y } = textBox;
+  const text = el.value.replace(/\s+$/, "");
+  if (!text.trim()) { el.remove(); textBox = null; return Promise.resolve(); }
+  textCommitting = (async () => {
+    const p = await engine.planTextBox(text, opts.textBold);
+    if (p.missing) await ensureFallbackFont(text, opts.textBold);
+    const ok = await addObj({ kind: "text", x, y, text, size: opts.textSize, color: rgb(opts.textColor), bold: opts.textBold });
+    if (ok) { el.remove(); textBox = null; } else { el.classList.add("error"); el.focus(); }
+  })().finally(() => { textCommitting = null; });
+  return textCommitting;
+}
+// 點文字方塊以外的地方 = 完成
+document.addEventListener("pointerdown", (e) => {
+  const target = e.target as HTMLElement;
+  if (!textBox || textBox.el.contains(target) || modePanel.contains(target)) return;
+  commitText();
+}, true);
+
+// ----- 在頁面上拖拉 -----
+let drag: { start: [number, number]; box?: HTMLElement; path?: [number, number][]; svg?: SVGPolylineElement } | null = null;
+layer.addEventListener("pointerdown", (e) => {
+  if (mode === "edit" || e.button > 0 || textBox || textCommitting) return;
+  e.preventDefault();
+  layer.setPointerCapture(e.pointerId);
+  const start = toPage(e);
+  drag = { start };
+  const s = displayScale();
+  if (mode === "draw") {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ink-preview");
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    line.setAttribute("fill", "none"); line.setAttribute("stroke", opts.penColor);
+    line.setAttribute("stroke-width", String(opts.penWidth * s)); line.setAttribute("stroke-linecap", "round"); line.setAttribute("stroke-linejoin", "round");
+    svg.append(line); layer.append(svg);
+    drag.path = [start]; drag.svg = line;
+    line.setAttribute("points", `${start[0] * s},${start[1] * s}`);
+  } else if (mode !== "text") {
+    drag.box = h("div", { class: `drag-rect ${mode}` });
+    layer.append(drag.box);
+  }
+});
+layer.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const p = toPage(e), s = displayScale();
+  if (drag.path && drag.svg) {
+    const last = drag.path[drag.path.length - 1];
+    if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.8) return;
+    drag.path.push(p);
+    drag.svg.setAttribute("points", drag.path.map(q => `${q[0] * s},${q[1] * s}`).join(" "));
+  } else if (drag.box) {
+    const [x0, y0] = drag.start;
+    Object.assign(drag.box.style, { left: `${Math.min(x0, p[0]) * s}px`, top: `${Math.min(y0, p[1]) * s}px`, width: `${Math.abs(p[0] - x0) * s}px`, height: `${Math.abs(p[1] - y0) * s}px` });
+  }
+});
+layer.addEventListener("pointercancel", () => { drag?.box?.remove(); drag?.svg?.parentElement?.remove(); drag = null; });
+layer.addEventListener("pointerup", async (e) => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  const end = toPage(e);
+  const rect: Rect = [Math.min(d.start[0], end[0]), Math.min(d.start[1], end[1]), Math.max(d.start[0], end[0]), Math.max(d.start[1], end[1])];
+  const isClick = rect[2] - rect[0] < 4 && rect[3] - rect[1] < 4;
+  const cleanup = () => { d.box?.remove(); d.svg?.parentElement?.remove(); };
+  if (mode === "text") { openTextBox(d.start[0], d.start[1]); return; }
+  if (mode === "draw") { await addObj({ kind: "ink", paths: [d.path!], color: rgb(opts.penColor), width: opts.penWidth }); cleanup(); return; }
+  if (mode === "image" || mode === "sign") {
+    const img = mode === "image" ? image : await signatureImage();
+    if (!img) { cleanup(); status(mode === "image" ? a.needImage : a.needSignature, "error"); return; }
+    const ar = img.height / img.width;
+    let r: Rect;
+    if (isClick) {
+      const w = Math.min(mode === "sign" ? 160 : 220, pageW * 0.6), hh = w * ar;
+      r = [d.start[0] - w / 2, d.start[1] - hh / 2, d.start[0] + w / 2, d.start[1] + hh / 2];
+    } else {
+      // 拖出來的框裡等比例放入
+      const bw = rect[2] - rect[0], bh = rect[3] - rect[1];
+      const w = Math.min(bw, bh / ar), hh = w * ar;
+      r = [rect[0], rect[1], rect[0] + w, rect[1] + hh];
+    }
+    await addObj({ kind: "image", rect: r, bytes: img.bytes });
+    cleanup();
+    return;
+  }
+  if (isClick) { cleanup(); return; }
+  if (mode === "highlight") await addObj({ kind: "rect", rect, color: rgb(opts.hlColor), opacity: 0.45, multiply: true });
+  else if (mode === "whiteout") await addObj({ kind: "rect", rect, color: [1, 1, 1] });
+  else if (mode === "redact") await addObj({ kind: "redact", rects: [rect] });
+  cleanup();
+});
+for (const b of document.querySelectorAll<HTMLButtonElement>("#modebar [data-mode]")) b.addEventListener("click", () => setMode(b.dataset.mode as Mode));
 
 // ---------------- 事件 ----------------
 const pick = (input: HTMLInputElement) => input.addEventListener("change", () => { if (input.files?.[0]) openFile(input.files[0]); input.value = ""; });

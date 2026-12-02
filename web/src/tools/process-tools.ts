@@ -1,6 +1,6 @@
 // 處理工具：壓縮、浮水印、頁碼、加密、解除密碼。
 import { app, c, drawThumb, dropZone, errMessage, h, MAX_MB, mb, ops, outName, pr, run, showResult, singleFile, status, t, ui, workspace, type Loaded } from "./framework";
-import { nativeFormat, toPng } from "./convert-tools";
+import { nativeFormat, toPng } from "./img-util";
 
 // ---------- 小元件 ----------
 function radios(name: string, options: [string, string][], value: string) {

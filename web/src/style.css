@@ -329,3 +329,36 @@ textarea.field { resize: vertical; }
 .check input { width: 16px; height: 16px; accent-color: var(--primary); }
 .lock-art { display: flex; justify-content: center; padding: 60px 0; color: var(--muted); }
 .tool-side .error:empty { display: none; }
+
+/* ============ 編輯器：新增物件工具 ============ */
+.modebar {
+  display: flex; gap: 4px; margin-top: 8px; padding: 6px; overflow-x: auto; scrollbar-width: thin;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.mode-btn {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px; border-radius: var(--radius-sm);
+  border: 1px solid transparent; background: none; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap;
+}
+.mode-btn:hover { background: var(--surface-alt); }
+.mode-btn[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.mode-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.draw-layer { position: absolute; inset: 0; z-index: 4; touch-action: none; cursor: crosshair; }
+.page[data-mode="text"] .draw-layer { cursor: text; }
+.page[data-mode="image"] .draw-layer, .page[data-mode="sign"] .draw-layer { cursor: copy; }
+.drag-rect { position: absolute; pointer-events: none; border: 1.5px dashed var(--primary); background: rgba(79, 70, 229, 0.08); }
+.drag-rect.highlight { background: rgba(255, 225, 77, 0.45); border-color: #d4a800; }
+.drag-rect.whiteout { background: #fff; border-color: #999; }
+.drag-rect.redact { background: #000; border-color: #000; }
+.ink-preview { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.text-new { background: rgba(255, 255, 255, 0.85); min-width: 40px; }
+.mode-panel { display: flex; flex-direction: column; gap: 10px; }
+.mode-panel .lbl { margin: 0; }
+.mode-panel input[type="color"] { width: 48px; height: 34px; padding: 0; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: none; }
+.mode-panel input[type="range"] { accent-color: var(--primary); }
+.annot-preview { max-width: 100%; max-height: 160px; object-fit: contain; align-self: center; border: 1px solid var(--border); border-radius: var(--radius-sm); background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+.seg { display: flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+.seg-btn { flex: 1; border: 0; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; padding: 8px 4px; cursor: pointer; }
+.seg-btn + .seg-btn { border-left: 1px solid var(--border-strong); }
+.seg-btn[aria-selected="true"] { background: var(--primary); color: var(--primary-ink); }
+.sig-pad { width: 100%; aspect-ratio: 72 / 26; background: #fff; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); touch-action: none; cursor: crosshair; }
+.sig-typed { font: 34px "Segoe Script", "Brush Script MT", "Snell Roundhand", "Apple Chancery", "Lucida Handwriting", cursive; background: #fff; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: 8px 12px; min-height: 64px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
