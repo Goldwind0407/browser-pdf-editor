@@ -208,3 +208,8 @@
 - 新增 `web/public/_headers`（Cloudflare Pages／Netlify）：/assets/* 快取一年（檔名含雜湊）、/fonts/* 快取 30 天，加 nosniff 與 Referrer-Policy。
 - 測試：單元 101 過；e2e 206 過（4 種瀏覽器）。
 
+### 2026-12-03 多語系實測與修正
+- 網路下載 15 份 12 種語言的公開 PDF＋7 份使用者檔案實測；修正 Type1/CFF 字寬、零寬字元、相容表意字 ToUnicode、複雜排版文字明確拒絕、換檔記憶體釋放。詳見 ACCEPTANCE.md「多語系實測」。
+- 測試：單元 103 過；e2e 206 過（4 種瀏覽器）。
+- 待決定（新增）：是否支援阿拉伯文／印度系／泰文等的改字（需要加入排版引擎，例如 HarfBuzz WASM，約 +1 MB，工作量大）。
+

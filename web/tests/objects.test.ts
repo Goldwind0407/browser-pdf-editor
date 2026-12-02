@@ -190,3 +190,34 @@ describe("Word 的外框粗體（2 Tr + 線寬）改字後不變粗", () => {
     expect(textOf(out)).toContain("First line ereh");
   });
 });
+
+describe("備援字型寫入的字，複製／搜尋時是原本的字（不是相容表意字）", () => {
+  it("改字與文字方塊：利、金、年 讀回來是標準字碼", () => {
+    if (!fs.existsSync(FALLBACK)) return;
+    const e = open("basic.pdf", true);
+    const line = e.getLines(0).find(l => l.text.includes("交貨"))!;
+    e.applyLineEdit(0, line.id, { text: "交貨利金年" });
+    e.addObject(0, { kind: "text", x: 300, y: 600, text: "利率\n金年", size: 14, color: [0, 0, 0] });
+    const t = textOf(e.save());
+    expect(t).toContain("交貨利金年");
+    expect(t).toContain("利率");
+    expect(t).toContain("金年");
+    expect(t).not.toMatch(/[\uf900-\ufaff]/);
+  });
+});
+
+describe("需要複雜排版的文字：明確拒絕，不畫出錯的字", () => {
+  it("改成阿拉伯文、泰文、印地文 → unsupported-script；文字方塊同樣", () => {
+    const e = open("basic.pdf", true);
+    const line = e.getLines(0).find(l => l.text.includes("Total"))!;
+    for (const text of ["Total: مرحبا", "Total: สวัสดี", "Total: नमस्ते"]) {
+      expect(e.planLineEdit(0, line.id, text).unsupported).toBe("script");
+      expect(() => e.applyLineEdit(0, line.id, { text })).toThrow(expect.objectContaining({ code: "unsupported-script" }));
+    }
+    expect(e.planTextBox("שלום").unsupported).toBe("script");
+    expect(() => e.addObject(0, { kind: "text", x: 50, y: 50, text: "שלום", size: 12, color: [0, 0, 0] })).toThrow(expect.objectContaining({ code: "unsupported-script" }));
+    expect(e.canUndo).toBe(false);
+    // 越南文（拉丁字母＋附加符號）不受影響
+    expect(e.planLineEdit(0, line.id, "Tổng: 1,200 USD").unsupported).toBeUndefined();
+  });
+});

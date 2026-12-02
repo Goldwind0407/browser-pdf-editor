@@ -20,7 +20,7 @@ export type NewObject =
   | { kind: "rect"; rect: Rect; color: RGB; opacity?: number; multiply?: boolean }
   | { kind: "redact"; rects: Rect[] };
 
-export type EngineErrorCode = "not-pdf" | "encrypted" | "no-pages" | "no-span" | "overflow" | "overflow-height" | "push-overflow" | "push-unsupported" | "no-font" | "no-doc";
+export type EngineErrorCode = "not-pdf" | "encrypted" | "no-pages" | "no-span" | "overflow" | "overflow-height" | "push-overflow" | "push-unsupported" | "no-font" | "no-doc" | "unsupported-script";
 export class EngineError extends Error {
   code: EngineErrorCode;
   /** 給介面組多語系訊息用的數值（例如 overflow 的寬度、no-font 的缺字） */
@@ -85,6 +85,8 @@ export type FontSource = "original" | "registered" | "standard" | "fallback";
 export interface EditPlan {
   source: FontSource | null;
   exact: boolean;
+  /** 需要複雜排版的文字（阿拉伯文、印度系文字、泰文…）：目前不支援修改 */
+  unsupported?: "script";
   /** 原字型：有些字取自同一份文件其他頁的同名子集 */
   fromOtherSubset?: boolean;
   /** source 為 fallback 時用的備援字型名稱 */
@@ -180,7 +182,23 @@ interface PdfFontInfo {
   type0: boolean;
   toUnicode: Map<string, string>;
   gidOf: (code: string) => number;
+  /** 簡單字型：PDF 裡記錄的每個字碼寬度（1/1000 em） */
+  widths?: Map<number, number>;
+  /** ToUnicode 來自 PDF 本身（不是由 WinAnsi 編碼表推出來的） */
+  tuFromPdf?: boolean;
 }
+/**
+ * 需要複雜排版（字形依前後文變形、重排或疊加）的文字：希伯來文、阿拉伯文、敘利亞文、印度系文字、
+ * 泰文、寮文、藏文、緬甸文、高棉文、阿拉伯文表現形式。沒有排版引擎時改字會畫錯，所以明確拒絕。
+ */
+const COMPLEX_SCRIPT = /[\u0590-\u08ff\u0900-\u0dff\u0e00-\u0eff\u0f00-\u0fff\u1000-\u109f\u1780-\u17ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+const unsupportedPlan = (): EditPlan => ({ source: null, exact: false, missing: [], unsupported: "script" });
+const scriptError = () => new EngineError("unsupported-script", "這種文字需要複雜排版，目前不支援修改");
+/** 新文字有複雜排版文字、而且和原文不同時才拒絕（原樣不改沒有風險） */
+const needsShaping = (text: string, original: string) => COMPLEX_SCRIPT.test(text) && text !== original;
+
+/** 不佔寬度的格式字元（零寬空白、零寬連接符、BOM；軟連字號常畫成行尾的連字號，不算）：原字型通常沒有，直接略過不算缺字 */
+const ZERO_WIDTH = /[\u200b-\u200d\u2060\ufeff]/;
 
 interface RegisteredFont { font: mupdf.Font; exactFor: string | null; exact: boolean }
 
@@ -238,7 +256,7 @@ export class PdfEditorEngine {
     this.doc = pdf;
     pdf.enableJournal();
     this.original = bytes;
-    this.log = []; this.pos = 0; this.journalValid = true; this.extraFonts.clear();
+    this.log = []; this.pos = 0; this.journalValid = true; this.freeExtraFonts();
     this.invalidate();
     this.dirty = false;
     let hasText = false;
@@ -374,6 +392,17 @@ export class PdfEditorEngine {
       const realName = embedded ? this.embeddedFontName(fd.resolve()) : undefined;
       const tu = obj.get("ToUnicode");
       let toUnicode = tu.isNull() || !tu.isStream() ? new Map<string, string>() : parseToUnicode(tu.readStream().asString());
+      const tuFromPdf = toUnicode.size > 0;
+      // 簡單字型的 /FirstChar ＋ /Widths：Type1（CFF）子集沒有 cmap，靠這個算寬度與判斷字形存在
+      let widths: Map<number, number> | undefined;
+      if (!type0) {
+        const fc = obj.get("FirstChar"), ws = obj.get("Widths");
+        if (!fc.isNull() && !ws.isNull()) {
+          const arr = ws.resolve();
+          widths = new Map();
+          for (let k = 0; k < arr.length; k++) widths.set(fc.asNumber() + k, arr.get(k).asNumber());
+        }
+      }
       // 簡單字型沒有 ToUnicode、但用 WinAnsi 編碼（Word 匯出的英數字常見）：直接由編碼表對應
       if (!type0 && !toUnicode.size) {
         const enc = obj.get("Encoding");
@@ -385,7 +414,7 @@ export class PdfEditorEngine {
       const c2g = type0 ? descendant.get("CIDToGIDMap") : null;
       const c2gBytes = c2g && c2g.isStream() ? c2g.readStream().asUint8Array() : null;
       list.push({
-        ref, baseFont: stripSubset(base.asName()), realName, embedded, type0, toUnicode,
+        ref, baseFont: stripSubset(base.asName()), realName, embedded, type0, toUnicode, widths, tuFromPdf,
         gidOf: (code) => {
           const cid = parseInt(code, 16);
           return c2gBytes ? (c2gBytes[cid * 2] << 8) | c2gBytes[cid * 2 + 1] : cid;
@@ -465,6 +494,36 @@ export class PdfEditorEngine {
     this.fallbacks.push({ name, font: new mupdf.Font(name, bytes), aliases: new Set([name, ...aliases].map(fontKey)) });
   }
   private fallbacks: { name: string; font: mupdf.Font; aliases: Set<string> }[] = [];
+  /** 完整字型寫過的字形 → 字（用來產生正確的 ToUnicode） */
+  private glyphNotes = new Map<mupdf.Font, Map<number, string>>();
+  /** 這次修改用到、需要更新 ToUnicode 的字型物件 */
+  private dirtyFonts = new Map<number, mupdf.Font>();
+
+  /** 把記下的「字形 → 字」寫成字型的 ToUnicode（在同一個 journal 操作裡呼叫） */
+  private fixToUnicode() {
+    const doc = this.requireDoc();
+    for (const [num, font] of this.dirtyFonts) {
+      const notes = this.glyphNotes.get(font);
+      if (!notes?.size) continue;
+      const hex16 = (ch: string) => [...ch].map(c => {
+        const cp = c.codePointAt(0)!;
+        if (cp < 0x10000) return cp.toString(16).padStart(4, "0");
+        const v = cp - 0x10000;
+        return ((0xd800 + (v >> 10)).toString(16) + (0xdc00 + (v & 0x3ff)).toString(16));
+      }).join("").toUpperCase();
+      const entries = [...notes].sort((a, b) => a[0] - b[0]);
+      const chunks: string[] = [];
+      for (let k = 0; k < entries.length; k += 100) {
+        const part = entries.slice(k, k + 100);
+        chunks.push(`${part.length} beginbfchar\n${part.map(([g, ch]) => `<${g.toString(16).padStart(4, "0").toUpperCase()}> <${hex16(ch)}>`).join("\n")}\nendbfchar`);
+      }
+      const cmap = `/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${chunks.join("\n")}\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n`;
+      const fontObj = doc.newIndirect(num).resolve();
+      if (fontObj.get("Subtype").asName?.() !== "Type0") continue;
+      fontObj.put("ToUnicode", doc.addStream(cmap, {}));
+    }
+    this.dirtyFonts.clear();
+  }
   get hasFallbackFont() { return this.fallbacks.length > 0; }
   get fallbackNames() { return this.fallbacks.map(f => f.name); }
 
@@ -477,7 +536,7 @@ export class PdfEditorEngine {
   /** 一般字型（非子集）是否涵蓋所有字 */
   private fontCovers(font: mupdf.Font, text: string): boolean {
     return [...text].every(ch => {
-      if (ch === " ") return font.encodeCharacter(ch) > 0 || true;
+      if (ch === " " || ZERO_WIDTH.test(ch)) return true;
       const gid = font.encodeCharacter(ch);
       return gid > 0 && (/\s/.test(ch) || this.hasInk(font, gid));
     });
@@ -491,12 +550,30 @@ export class PdfEditorEngine {
     const n = parseInt(code, 16);
     return c.font.encodeCharacter(ch) || c.font.encodeCharacter(0xf000 + n) || n;
   }
+  /** 簡單字型找不到字形編號（例如 Type1／CFF 子集沒有 cmap）時回傳 null */
+  private simpleGid(c: SubsetCandidate, code: string, ch: string): number | null {
+    const n = parseInt(code, 16);
+    return c.font.encodeCharacter(ch) || c.font.encodeCharacter(0xf000 + n) || null;
+  }
+  /** 一個字的寬度：簡單字型優先用 PDF 記錄的寬度（與原檔排版一致），否則用字型本身的寬度 */
+  private charWidth(c: SubsetCandidate, code: string, ch: string, size: number): number {
+    if (!c.info.type0) {
+      const w = c.info.widths?.get(parseInt(code, 16));
+      if (w !== undefined) return (w / 1000) * size;
+    }
+    return c.font.advanceGlyph(this.gidFor(c, code, ch)) * size;
+  }
 
   /** 這個子集字型能不能寫出這個字（ToUnicode 有對應、且字形真的有筆畫） */
   private subsetHas(c: SubsetCandidate, ch: string): boolean {
     const code = c.info.toUnicode.get(ch);
     if (code === undefined) return false;
-    return /\s/.test(ch) || this.hasInk(c.font, this.gidFor(c, code, ch));
+    if (/\s/.test(ch)) return true;
+    if (c.info.type0) return this.hasInk(c.font, this.gidFor(c, code, ch));
+    // 簡單字型：找得到字形就檢查筆畫；找不到（CFF 子集）時，ToUnicode 來自 PDF 且 /Widths 有寬度就表示子集裡有這個字
+    const gid = this.simpleGid(c, code, ch);
+    if (gid !== null) return this.hasInk(c.font, gid);
+    return !!c.info.tuFromPdf && (c.info.widths?.get(parseInt(code, 16)) ?? 0) > 0;
   }
 
   /**
@@ -559,6 +636,21 @@ export class PdfEditorEngine {
     this.extraFonts.set(id, null);
     return null;
   }
+  /** 換檔時釋放上一份文件讀進來的字型（WASM 記憶體不會自己回收） */
+  private freeExtraFonts() {
+    for (const f of this.extraFonts.values()) f?.destroy();
+    this.extraFonts.clear();
+  }
+  /** 釋放這個引擎佔用的全部 WASM 記憶體（文件、備援字型、額外字型） */
+  destroy() {
+    this.freeExtraFonts();
+    for (const f of this.fallbacks) f.font.destroy();
+    this.fallbacks = [];
+    this.glyphNotes.clear();
+    this.doc?.destroy();
+    this.doc = null;
+    this.invalidate();
+  }
   /** 依字型物件編號快取（每次修改後 familyCache 會清掉，字型檔不必重讀） */
   private extraFonts = new Map<number, mupdf.Font | null>();
 
@@ -575,7 +667,7 @@ export class PdfEditorEngine {
     const chars = [...text];
     // 空白：子集裡有就照用；沒有就當成位移（不算缺字，才不會整行被換成備援字型）
     const pick = (cs: SubsetCandidate[]): (SubsetCandidate | typeof GAP | null)[] =>
-      chars.map(ch => cs.find(c => this.subsetHas(c, ch)) ?? (/\s/.test(ch) ? GAP : null));
+      chars.map(ch => (ZERO_WIDTH.test(ch) ? GAP : cs.find(c => this.subsetHas(c, ch)) ?? (/\s/.test(ch) ? GAP : null)));
     let chosen = pick(cands);
     let missing = [...new Set(chars.filter((_, k) => !chosen[k]))];
     let usedOther = false;
@@ -598,12 +690,13 @@ export class PdfEditorEngine {
     chars.forEach((ch, k) => {
       const c = chosen[k]!;
       if (c === GAP) {
+        if (ZERO_WIDTH.test(ch)) return;
         if (cur) { cur.parts.push(-Math.round(gapW / size * 1000)); cur.width += gapW; cur.gaps = true; }
         else pendingGap += gapW;
         return;
       }
       const code = c.info.toUnicode.get(ch)!;
-      const w = c.font.advanceGlyph(this.gidFor(c, code, ch)) * size;
+      const w = this.charWidth(c, code, ch, size);
       if (cur && cur.c === c) {
         cur.hex += code; cur.width += w;
         const last = cur.parts[cur.parts.length - 1];
@@ -624,9 +717,18 @@ export class PdfEditorEngine {
 
   /** 用一套完整字型（Type0 / Identity-H）寫整段 */
   private fullFontRun(font: mupdf.Font, text: string, size: number): Run {
-    const gids = [...text].map(ch => font.encodeCharacter(ch));
+    const chars = [...text].filter(ch => !ZERO_WIDTH.test(ch));
+    const gids = chars.map(ch => font.encodeCharacter(ch));
+    // 記下每個字形是為了哪個字寫的：MuPDF 自動產生的 ToUnicode 可能把 利 對應成相容表意字 U+F9DD，複製／搜尋會錯
+    let notes = this.glyphNotes.get(font);
+    if (!notes) { notes = new Map(); this.glyphNotes.set(font, notes); }
+    gids.forEach((g, k) => { if (g > 0) notes!.set(g, chars[k]); });
     return {
-      makeRef: () => this.requireDoc().addFont(font),
+      makeRef: () => {
+        const ref = this.requireDoc().addFont(font);
+        if (ref.isIndirect()) this.dirtyFonts.set(ref.asIndirect(), font);
+        return ref;
+      },
       hex: gids.map(g => g.toString(16).padStart(4, "0")).join(""),
       width: gids.reduce((w, g) => w + font.advanceGlyph(g) * size, 0),
     };
@@ -641,6 +743,7 @@ export class PdfEditorEngine {
 
   // ---------------- 規劃與套用修改 ----------------
   planEdit(i: number, spanId: number, text: string): EditPlan {
+    if (needsShaping(text, this.loadSpans(i).spans[spanId]?.text ?? "")) return unsupportedPlan();
     return this.resolve(i, spanId, text, 1).plan;
   }
 
@@ -737,6 +840,7 @@ export class PdfEditorEngine {
     const { spans } = this.loadSpans(i);
     const s = spans[spanId];
     if (!s) throw new EngineError("no-span", "找不到這個文字區塊");
+    if (needsShaping(req.text, s.text)) throw scriptError();
     const size = req.size ?? s.size;
     const color = req.color ?? s.color;
     const { plan, lines } = this.resolve(i, spanId, req.text, size);
@@ -892,9 +996,11 @@ export class PdfEditorEngine {
     if (old.isArray()) old.forEach(v => arr.push(v)); else if (!old.isNull()) arr.push(old);
     arr.push(doc.addStream(ops, {}));
     pageObj.put("Contents", arr);
+    this.fixToUnicode();
     doc.endOperation();
     } catch (err) {
       doc.abandonOperation();
+      this.dirtyFonts.clear();
       this.invalidate();
       throw err;
     }
@@ -1228,11 +1334,13 @@ export class PdfEditorEngine {
   }
 
   planLineEdit(i: number, lineId: number, text: string): EditPlan {
+    if (needsShaping(text, this.getLines(i)[lineId]?.text ?? "")) return unsupportedPlan();
     return this.resolveLineGroup(i, lineId, text, {}).plan;
   }
 
   /** 套用整行修改：req.size / req.color 有給才統一覆蓋，否則每段保留原本的字級與顏色 */
   applyLineEdit(i: number, lineId: number, req: EditRequest): EditPlan {
+    if (needsShaping(req.text, this.getLines(i)[lineId]?.text ?? "")) throw scriptError();
     const { line, plan, visual } = this.resolveLineGroup(i, lineId, req.text, { size: req.size, color: req.color });
     this.requireFonts(plan);
     const maxSize = Math.max(...visual.flat().map(r => r.size), line.size);
@@ -1274,7 +1382,8 @@ export class PdfEditorEngine {
   }
 
   /** 檢查文字方塊需要的字型（給介面先下載備援字型） */
-  planTextBox(text: string, bold = false): { font?: string; missing?: string } {
+  planTextBox(text: string, bold = false): { font?: string; missing?: string; unsupported?: "script" } {
+    if (COMPLEX_SCRIPT.test(text)) return { unsupported: "script" };
     try { return { font: this.textBoxRuns(text, 12, bold).font }; }
     catch (e) { if (e instanceof EngineError && e.code === "no-font") return { missing: String(e.detail.missing) }; throw e; }
   }
@@ -1293,6 +1402,7 @@ export class PdfEditorEngine {
     let textRuns: Run[] = [];
     if (obj.kind === "text") {
       if (!obj.text.trim()) throw new EngineError("no-span", "沒有文字");
+      if (COMPLEX_SCRIPT.test(obj.text)) throw scriptError();
       textRuns = this.textBoxRuns(obj.text, obj.size, !!obj.bold).lines;
     }
     if (obj.kind === "image") {
@@ -1359,6 +1469,7 @@ export class PdfEditorEngine {
         arr.push(doc.addStream(`\nQ\n${ops}\n`, {}));
         pageObj.put("Contents", arr);
       }
+      this.fixToUnicode();
       doc.endOperation();
     } catch (err) {
       doc.abandonOperation();

@@ -52,6 +52,7 @@ function errText(err: unknown): string {
       case "push-overflow": return t.errPushOverflow(Number(d.extra));
       case "push-unsupported": return t.errPushUnsupported;
       case "no-font": return t.errNoFont(String(d.missing ?? ""));
+      case "unsupported-script": return t.errScript;
     }
   }
   return (err as Error)?.message ?? String(err);
@@ -516,7 +517,9 @@ async function updatePlan() {
   if (!text.trim()) { note.className = "plan"; note.textContent = ""; note.dataset.key = ""; return; }
   const missing = p.missing.join("");
   let cls: string, msg: string;
-  if (p.exact) {
+  if (p.unsupported) {
+    cls = "plan error"; msg = "✕ " + t.errScript;
+  } else if (p.exact) {
     cls = "plan ok";
     msg = p.source === "original" ? (p.fromOtherSubset ? t.okOriginalOther : t.okOriginal)
       : p.source === "standard" ? t.okStandard
@@ -987,6 +990,7 @@ function commitText(): Promise<void> {
   if (!text.trim()) { el.remove(); textBox = null; return Promise.resolve(); }
   textCommitting = (async () => {
     const p = await engine.planTextBox(text, opts.textBold);
+    if (p.unsupported) { status(t.errScript, "error"); el.classList.add("error"); el.focus(); return; }
     if (p.missing) await ensureFallbackFont(text, opts.textBold);
     const ok = await addObj({ kind: "text", x, y, text, size: opts.textSize, color: rgb(opts.textColor), bold: opts.textBold });
     if (ok) { el.remove(); textBox = null; } else { el.classList.add("error"); el.focus(); }

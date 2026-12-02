@@ -21,7 +21,7 @@ export interface UIStrings {
   errOverflowHeight: (extra: number) => string; overlapWarn: (t: string) => string;
   errOpen: (m: string) => string; errApply: (m: string) => string;
   errEncrypted: string; errNotPdf: string; errNoPages: string;
-  errOverflow: (w: number, a: number) => string; errNoFont: (missing: string) => string;
+  errOverflow: (w: number, a: number) => string; errNoFont: (missing: string) => string; errScript: string;
   okOriginal: string; okOriginalOther: string; okStandard: string; okCatalog: (f: string) => string; okSame: string;
   warnUserFile: (missing: string, f: string) => string; warnFallback: (missing: string, fb: string) => string;
   offerIntro: (f: string) => string; useLocal: string; localMissing: string; localDenied: string;
@@ -56,6 +56,7 @@ const en: UIStrings = {
   errEncrypted: "This PDF is password-protected and can’t be edited.", errNotPdf: "This isn’t a valid PDF file.", errNoPages: "This PDF has no pages.",
   errOverflow: (w, a) => `The new text is ${w} pt wide but the area is ${a} pt. Widen the area or use a smaller size.`,
   errNoFont: m => `No font available to write “${m}”.`,
+  errScript: "Editing text in this script (Arabic, Hebrew, Hindi and other Indic scripts, Thai, Khmer, Myanmar…) needs complex text layout, which isn’t supported yet. The other tools work normally.",
   okOriginal: "✓ Uses the original font — identical", okOriginalOther: "✓ Uses the original font (some characters from other pages) — identical",
   okStandard: "✓ Uses the standard PDF font — identical", okCatalog: f => `✓ Uses the same open-source font “${f}” provided by this site — identical`, okSame: "✓ Uses the same font — identical",
   warnUserFile: (m, f) => `⚠ The original font has no “${m}”. This line will use the font file you chose, which differs from “${f}”.`,
@@ -96,6 +97,7 @@ const zhTW: UIStrings = {
   errEncrypted: "這份 PDF 有密碼保護，無法編輯", errNotPdf: "這不是有效的 PDF 檔", errNoPages: "這份 PDF 沒有任何頁面",
   errOverflow: (w, a) => `新文字寬 ${w} pt，超過範圍 ${a} pt。請加大範圍或縮小字級`,
   errNoFont: m => `找不到可用的字型來寫入「${m}」`,
+  errScript: "這種文字（阿拉伯文、希伯來文、印地文等印度系文字、泰文、高棉文、緬甸文…）需要複雜排版，目前還不支援改字；其他工具都可以正常使用。",
   okOriginal: "✓ 使用原本的字型，完全一致", okOriginalOther: "✓ 使用原本的字型（部分字取自本文件其他頁），完全一致",
   okStandard: "✓ 使用 PDF 標準字型，完全一致", okCatalog: f => `✓ 使用網站提供的同一套開源字型「${f}」，完全一致`, okSame: "✓ 使用同名字型，完全一致",
   warnUserFile: (m, f) => `⚠ 原字型沒有「${m}」，這段將改用你選的字型檔，與原字型「${f}」不同`,
@@ -136,6 +138,7 @@ const zhCN: UIStrings = {
   errEncrypted: "这个 PDF 有密码保护，无法编辑", errNotPdf: "这不是有效的 PDF 文件", errNoPages: "这个 PDF 没有任何页面",
   errOverflow: (w, a) => `新文字宽 ${w} pt，超出范围 ${a} pt。请加大范围或缩小字号`,
   errNoFont: m => `找不到可用的字体来写入“${m}”`,
+  errScript: "这种文字（阿拉伯文、希伯来文、印地文等印度系文字、泰文、高棉文、缅甸文…）需要复杂排版，目前还不支持改字；其他工具都可以正常使用。",
   okOriginal: "✓ 使用原来的字体，完全一致", okOriginalOther: "✓ 使用原来的字体（部分字取自本文件其他页），完全一致",
   okStandard: "✓ 使用 PDF 标准字体，完全一致", okCatalog: f => `✓ 使用本站提供的同一款开源字体“${f}”，完全一致`, okSame: "✓ 使用同名字体，完全一致",
   warnUserFile: (m, f) => `⚠ 原字体没有“${m}”，这段将改用你选择的字体文件，与原字体“${f}”不同`,
@@ -176,6 +179,7 @@ const ja: UIStrings = {
   errEncrypted: "この PDF はパスワードで保護されているため編集できません", errNotPdf: "有効な PDF ファイルではありません", errNoPages: "この PDF にはページがありません",
   errOverflow: (w, a) => `新しいテキストの幅は ${w} pt で、範囲 ${a} pt を超えています。範囲を広げるか文字サイズを小さくしてください`,
   errNoFont: m => `「${m}」を書き込めるフォントがありません`,
+  errScript: "この文字（アラビア語、ヘブライ語、ヒンディー語などのインド系文字、タイ語、クメール語、ミャンマー語など）は複雑な組版が必要なため、文字の編集にはまだ対応していません。ほかのツールは通常どおり使えます。",
   okOriginal: "✓ 元のフォントを使用 — 完全に一致", okOriginalOther: "✓ 元のフォントを使用（一部の文字は他のページから）— 完全に一致",
   okStandard: "✓ PDF 標準フォントを使用 — 完全に一致", okCatalog: f => `✓ 当サイトが提供する同じオープンソースフォント「${f}」を使用 — 完全に一致`, okSame: "✓ 同名のフォントを使用 — 完全に一致",
   warnUserFile: (m, f) => `⚠ 元のフォントに「${m}」がありません。選択したフォントファイルを使用しますが、「${f}」とは異なります`,
@@ -216,6 +220,7 @@ const ko: UIStrings = {
   errEncrypted: "암호로 보호된 PDF라서 편집할 수 없습니다", errNotPdf: "올바른 PDF 파일이 아닙니다", errNoPages: "이 PDF에는 페이지가 없습니다",
   errOverflow: (w, a) => `새 텍스트 너비 ${w}pt가 영역 ${a}pt를 넘습니다. 영역을 넓히거나 글자 크기를 줄이세요`,
   errNoFont: m => `“${m}”을(를) 쓸 수 있는 글꼴이 없습니다`,
+  errScript: "이 문자(아랍어, 히브리어, 힌디어 등 인도계 문자, 태국어, 크메르어, 미얀마어 등)는 복잡한 조판이 필요해 아직 텍스트 수정을 지원하지 않습니다. 다른 도구는 정상적으로 사용할 수 있습니다.",
   okOriginal: "✓ 원래 글꼴 사용 — 완전히 동일", okOriginalOther: "✓ 원래 글꼴 사용(일부 글자는 다른 페이지에서) — 완전히 동일",
   okStandard: "✓ PDF 표준 글꼴 사용 — 완전히 동일", okCatalog: f => `✓ 이 사이트가 제공하는 같은 오픈 소스 글꼴 “${f}” 사용 — 완전히 동일`, okSame: "✓ 같은 이름의 글꼴 사용 — 완전히 동일",
   warnUserFile: (m, f) => `⚠ 원래 글꼴에 “${m}”이(가) 없습니다. 선택한 글꼴 파일을 사용하며 “${f}”와(과) 다릅니다`,
@@ -256,6 +261,7 @@ const es: UIStrings = {
   errEncrypted: "Este PDF está protegido con contraseña y no se puede editar.", errNotPdf: "No es un archivo PDF válido.", errNoPages: "Este PDF no tiene páginas.",
   errOverflow: (w, a) => `El texto nuevo mide ${w} pt y el área ${a} pt. Amplía el área o usa un tamaño menor.`,
   errNoFont: m => `No hay ninguna fuente disponible para escribir «${m}».`,
+  errScript: "Editar texto en esta escritura (árabe, hebreo, hindi y otras escrituras índicas, tailandés, jemer, birmano…) requiere composición compleja, que aún no es compatible. Las demás herramientas funcionan con normalidad.",
   okOriginal: "✓ Usa la fuente original: idéntico", okOriginalOther: "✓ Usa la fuente original (algunos caracteres de otras páginas): idéntico",
   okStandard: "✓ Usa la fuente estándar de PDF: idéntico", okCatalog: f => `✓ Usa la misma fuente libre «${f}» que ofrece este sitio: idéntico`, okSame: "✓ Usa la misma fuente: idéntico",
   warnUserFile: (m, f) => `⚠ La fuente original no tiene «${m}». Se usará el archivo de fuente que elegiste, distinto de «${f}».`,
@@ -296,6 +302,7 @@ const ptBR: UIStrings = {
   errEncrypted: "Este PDF é protegido por senha e não pode ser editado.", errNotPdf: "Este não é um arquivo PDF válido.", errNoPages: "Este PDF não tem páginas.",
   errOverflow: (w, a) => `O novo texto tem ${w} pt de largura e a área tem ${a} pt. Aumente a área ou use um tamanho menor.`,
   errNoFont: m => `Nenhuma fonte disponível para escrever “${m}”.`,
+  errScript: "Editar texto nesta escrita (árabe, hebraico, hindi e outras escritas índicas, tailandês, khmer, birmanês…) exige composição complexa, que ainda não é suportada. As outras ferramentas funcionam normalmente.",
   okOriginal: "✓ Usa a fonte original — idêntico", okOriginalOther: "✓ Usa a fonte original (alguns caracteres de outras páginas) — idêntico",
   okStandard: "✓ Usa a fonte padrão do PDF — idêntico", okCatalog: f => `✓ Usa a mesma fonte livre “${f}” oferecida por este site — idêntico`, okSame: "✓ Usa a mesma fonte — idêntico",
   warnUserFile: (m, f) => `⚠ A fonte original não tem “${m}”. Será usado o arquivo de fonte que você escolheu, diferente de “${f}”.`,
@@ -336,6 +343,7 @@ const de: UIStrings = {
   errEncrypted: "Diese PDF ist passwortgeschützt und kann nicht bearbeitet werden.", errNotPdf: "Das ist keine gültige PDF-Datei.", errNoPages: "Diese PDF hat keine Seiten.",
   errOverflow: (w, a) => `Der neue Text ist ${w} pt breit, der Bereich nur ${a} pt. Bereich vergrößern oder kleinere Schrift wählen.`,
   errNoFont: m => `Keine Schrift verfügbar, um „${m}“ zu schreiben.`,
+  errScript: "Text in dieser Schrift (Arabisch, Hebräisch, Hindi und andere indische Schriften, Thai, Khmer, Birmanisch …) erfordert komplexen Textsatz und kann noch nicht bearbeitet werden. Die anderen Werkzeuge funktionieren normal.",
   okOriginal: "✓ Originalschrift – identisch", okOriginalOther: "✓ Originalschrift (einige Zeichen von anderen Seiten) – identisch",
   okStandard: "✓ PDF-Standardschrift – identisch", okCatalog: f => `✓ Dieselbe freie Schrift „${f}“ von dieser Website – identisch`, okSame: "✓ Gleichnamige Schrift – identisch",
   warnUserFile: (m, f) => `⚠ Der Originalschrift fehlt „${m}“. Es wird die von dir gewählte Schriftdatei verwendet, die sich von „${f}“ unterscheidet.`,
@@ -376,6 +384,7 @@ const fr: UIStrings = {
   errEncrypted: "Ce PDF est protégé par un mot de passe et ne peut pas être modifié.", errNotPdf: "Ce n’est pas un fichier PDF valide.", errNoPages: "Ce PDF ne contient aucune page.",
   errOverflow: (w, a) => `Le nouveau texte fait ${w} pt de large pour une zone de ${a} pt. Agrandissez la zone ou réduisez la taille.`,
   errNoFont: m => `Aucune police disponible pour écrire « ${m} ».`,
+  errScript: "Modifier du texte dans cette écriture (arabe, hébreu, hindi et autres écritures indiennes, thaï, khmer, birman…) nécessite une mise en forme complexe, pas encore prise en charge. Les autres outils fonctionnent normalement.",
   okOriginal: "✓ Police d’origine : identique", okOriginalOther: "✓ Police d’origine (certains caractères pris sur d’autres pages) : identique",
   okStandard: "✓ Police PDF standard : identique", okCatalog: f => `✓ Même police libre « ${f} » fournie par ce site : identique`, okSame: "✓ Police du même nom : identique",
   warnUserFile: (m, f) => `⚠ La police d’origine n’a pas « ${m} ». Le fichier de police choisi sera utilisé, différent de « ${f} ».`,

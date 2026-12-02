@@ -66,7 +66,7 @@ it.skipIf(!FILES.length)("真實 PDF 實測", () => {
     let t0 = performance.now();
     const info = e.open(bytes);
     r.open = { ms: ms(t0), pages: info.pageCount, hasText: info.hasText };
-    for (const f of ["NotoSansTC", "NotoSans", "NotoSansJP", "NotoSansKR"]) {
+    for (const f of ["NotoSansTC", "NotoSansSC", "NotoSans", "NotoSansJP", "NotoSansKR"]) {
       const p = path.join(FONTS, `${f}-Regular.ttf`);
       if (fs.existsSync(p)) e.addFallbackFont(f.replace(/([a-z])([A-Z])/g, "$1 $2").replace("Sans TC", "Sans TC"), new Uint8Array(fs.readFileSync(p)));
     }
@@ -88,7 +88,8 @@ it.skipIf(!FILES.length)("真實 PDF 實測", () => {
             e.applyLineEdit(p, l.id, { text: swapped });
             stat.applyMs.push(ms(t0));
             const after = e.save();
-            if (textOf(after, p).replace(/\s+/g, "").includes(swapped.replace(/\s+/g, ""))) stat.verified++;
+            const norm = (t: string) => t.replace(/[\s\u200b-\u200d\u2060\ufeff]+/g, "");
+            if (norm(textOf(after, p)).includes(norm(swapped))) stat.verified++;
             if (before && plan.exact) { sideBySide(before, after, p, l.bbox, path.join(OUT, `${tag}-edit.png`)); shown = true; }
             e.undo();
           } catch (err) {
