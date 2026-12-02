@@ -31,6 +31,7 @@ export interface UIStrings {
   downloadingFont: (n: string, mb: string) => string; fontFailed: (s: number) => string;
   suggest: (lang: string) => string; suggestYes: string; suggestNo: string;
   lineMode: string; lineModeHint: string;
+  pushDown: string; pushInfo: (pt: number) => string; errPushOverflow: (pt: number) => string; errPushUnsupported: string;
 }
 
 const en: UIStrings = {
@@ -67,6 +68,9 @@ const en: UIStrings = {
   downloadingFont: (n, mb) => `Downloading font ${n} (${mb} MB)…`, fontFailed: s => `Font download failed (${s})`,
   suggest: l => `This page is also available in ${l}.`, suggestYes: "Switch", suggestNo: "No thanks",
   lineMode: "Edit whole lines", lineModeHint: "Join pieces of the same line (e.g. mixed Chinese/English) into one block",
+  pushDown: "Push the content below down", pushInfo: pt => `Everything below this line will move down ${pt} pt.`,
+  errPushOverflow: pt => `Pushing down would run ${pt} pt past the bottom of the page. Remove a line or untick “Push the content below down”.`,
+  errPushUnsupported: "This page can’t be pushed down here (an image or text block crosses the line, or a font can’t be rewritten). Untick “Push the content below down” to overwrite instead.",
 };
 
 const zhTW: UIStrings = {
@@ -103,6 +107,9 @@ const zhTW: UIStrings = {
   downloadingFont: (n, mb) => `下載字型 ${n}（${mb} MB）…`, fontFailed: s => `字型下載失敗（${s}）`,
   suggest: l => `這個頁面也有${l}版本。`, suggestYes: "切換", suggestNo: "不用了",
   lineMode: "整行編輯", lineModeHint: "把同一行被拆開的文字（例如中英文混排）合在一起改",
+  pushDown: "下方內容往下推", pushInfo: pt => `這一行以下的內容會往下移 ${pt} pt。`,
+  errPushOverflow: pt => `往下推會超出頁面底部 ${pt} pt。請減少行數，或取消「下方內容往下推」。`,
+  errPushUnsupported: "這裡無法往下推（有圖片或文字跨在這一行上，或有字型無法原樣重寫）。可以取消「下方內容往下推」改為覆蓋。",
 };
 
 const zhCN: UIStrings = {
@@ -139,6 +146,9 @@ const zhCN: UIStrings = {
   downloadingFont: (n, mb) => `正在下载字体 ${n}（${mb} MB）…`, fontFailed: s => `字体下载失败（${s}）`,
   suggest: l => `这个页面也有${l}版本。`, suggestYes: "切换", suggestNo: "不用了",
   lineMode: "整行编辑", lineModeHint: "把同一行被拆开的文字（例如中英文混排）合在一起改",
+  pushDown: "下方内容往下推", pushInfo: pt => `这一行以下的内容会往下移 ${pt} pt。`,
+  errPushOverflow: pt => `往下推会超出页面底部 ${pt} pt。请减少行数，或取消“下方内容往下推”。`,
+  errPushUnsupported: "这里无法往下推（有图片或文字跨在这一行上，或有字体无法原样重写）。可以取消“下方内容往下推”改为覆盖。",
 };
 
 const ja: UIStrings = {
@@ -175,6 +185,9 @@ const ja: UIStrings = {
   downloadingFont: (n, mb) => `フォント ${n}（${mb} MB）をダウンロード中…`, fontFailed: s => `フォントのダウンロードに失敗しました（${s}）`,
   suggest: l => `このページは${l}でもご覧いただけます。`, suggestYes: "切り替える", suggestNo: "今はしない",
   lineMode: "行単位で編集", lineModeHint: "同じ行で分かれた文字（和文と欧文の混在など）をまとめて編集",
+  pushDown: "下の内容を押し下げる", pushInfo: pt => `この行より下の内容が ${pt} pt 下に移動します。`,
+  errPushOverflow: pt => `押し下げるとページ下端を ${pt} pt 超えます。行を減らすか「下の内容を押し下げる」をオフにしてください。`,
+  errPushUnsupported: "ここでは押し下げられません（画像や文字がこの行にまたがっている、またはフォントを再現できません）。「下の内容を押し下げる」をオフにすると上書きになります。",
 };
 
 const ko: UIStrings = {
@@ -211,6 +224,9 @@ const ko: UIStrings = {
   downloadingFont: (n, mb) => `글꼴 ${n}(${mb}MB) 다운로드 중…`, fontFailed: s => `글꼴 다운로드 실패(${s})`,
   suggest: l => `이 페이지는 ${l}로도 볼 수 있습니다.`, suggestYes: "전환", suggestNo: "괜찮습니다",
   lineMode: "줄 단위 편집", lineModeHint: "같은 줄에서 나뉜 텍스트(한글·영문 혼용 등)를 한 번에 편집",
+  pushDown: "아래 내용을 밀어 내리기", pushInfo: pt => `이 줄 아래의 내용이 ${pt}pt 아래로 이동합니다.`,
+  errPushOverflow: pt => `밀어 내리면 페이지 아래로 ${pt}pt 넘칩니다. 줄을 줄이거나 ‘아래 내용을 밀어 내리기’를 끄세요.`,
+  errPushUnsupported: "여기서는 밀어 내릴 수 없습니다(이미지나 텍스트가 이 줄에 걸쳐 있거나 글꼴을 다시 쓸 수 없음). ‘아래 내용을 밀어 내리기’를 끄면 덮어씁니다.",
 };
 
 const es: UIStrings = {
@@ -247,6 +263,9 @@ const es: UIStrings = {
   downloadingFont: (n, mb) => `Descargando la fuente ${n} (${mb} MB)…`, fontFailed: s => `Error al descargar la fuente (${s})`,
   suggest: l => `Esta página también está disponible en ${l}.`, suggestYes: "Cambiar", suggestNo: "No, gracias",
   lineMode: "Editar líneas completas", lineModeHint: "Une las partes de una misma línea (p. ej., textos con distintas fuentes) en un solo bloque",
+  pushDown: "Desplazar hacia abajo el contenido siguiente", pushInfo: pt => `Todo lo que está debajo de esta línea bajará ${pt} pt.`,
+  errPushOverflow: pt => `Al desplazar hacia abajo se saldría ${pt} pt del final de la página. Quita una línea o desmarca «Desplazar hacia abajo el contenido siguiente».`,
+  errPushUnsupported: "Aquí no se puede desplazar hacia abajo (una imagen o un bloque de texto cruza la línea, o una fuente no se puede reescribir). Desmarca la opción para sobrescribir.",
 };
 
 const ptBR: UIStrings = {
@@ -283,6 +302,9 @@ const ptBR: UIStrings = {
   downloadingFont: (n, mb) => `Baixando a fonte ${n} (${mb} MB)…`, fontFailed: s => `Falha ao baixar a fonte (${s})`,
   suggest: l => `Esta página também está disponível em ${l}.`, suggestYes: "Mudar", suggestNo: "Não, obrigado",
   lineMode: "Editar linhas inteiras", lineModeHint: "Junta as partes de uma mesma linha (por ex., textos com fontes diferentes) em um só bloco",
+  pushDown: "Empurrar o conteúdo abaixo para baixo", pushInfo: pt => `Tudo abaixo desta linha vai descer ${pt} pt.`,
+  errPushOverflow: pt => `Empurrar para baixo passaria ${pt} pt do fim da página. Remova uma linha ou desmarque “Empurrar o conteúdo abaixo para baixo”.`,
+  errPushUnsupported: "Não é possível empurrar aqui (uma imagem ou bloco de texto cruza a linha, ou uma fonte não pode ser reescrita). Desmarque a opção para sobrescrever.",
 };
 
 const de: UIStrings = {
@@ -319,6 +341,9 @@ const de: UIStrings = {
   downloadingFont: (n, mb) => `Schrift ${n} wird geladen (${mb} MB)…`, fontFailed: s => `Download der Schrift fehlgeschlagen (${s})`,
   suggest: l => `Diese Seite gibt es auch auf ${l}.`, suggestYes: "Wechseln", suggestNo: "Nein, danke",
   lineMode: "Ganze Zeilen bearbeiten", lineModeHint: "Teile derselben Zeile (z. B. mit verschiedenen Schriften) als einen Block bearbeiten",
+  pushDown: "Nachfolgenden Inhalt nach unten schieben", pushInfo: pt => `Alles unter dieser Zeile rückt ${pt} pt nach unten.`,
+  errPushOverflow: pt => `Beim Verschieben würde der Inhalt ${pt} pt über das Seitenende hinausragen. Zeile entfernen oder „Nachfolgenden Inhalt nach unten schieben“ abwählen.`,
+  errPushUnsupported: "Hier kann nicht nach unten geschoben werden (ein Bild oder Textblock kreuzt die Zeile oder eine Schrift lässt sich nicht neu schreiben). Option abwählen, um stattdessen zu überschreiben.",
 };
 
 const fr: UIStrings = {
@@ -355,6 +380,9 @@ const fr: UIStrings = {
   downloadingFont: (n, mb) => `Téléchargement de la police ${n} (${mb} Mo)…`, fontFailed: s => `Échec du téléchargement de la police (${s})`,
   suggest: l => `Cette page existe aussi en ${l}.`, suggestYes: "Changer", suggestNo: "Non merci",
   lineMode: "Modifier des lignes entières", lineModeHint: "Regrouper les morceaux d’une même ligne (par ex. polices différentes) en un seul bloc",
+  pushDown: "Décaler le contenu suivant vers le bas", pushInfo: pt => `Tout ce qui est sous cette ligne descendra de ${pt} pt.`,
+  errPushOverflow: pt => `Le décalage dépasserait le bas de la page de ${pt} pt. Retirez une ligne ou décochez « Décaler le contenu suivant vers le bas ».`,
+  errPushUnsupported: "Impossible de décaler ici (une image ou un bloc de texte chevauche la ligne, ou une police ne peut pas être réécrite). Décochez l’option pour écraser à la place.",
 };
 
 export const UI: Record<LocaleCode, UIStrings> = { en, "zh-TW": zhTW, "zh-CN": zhCN, ja, ko, es, "pt-BR": ptBR, de, fr };

@@ -13,7 +13,7 @@ import * as mupdf from "mupdf";
 export type Rect = [number, number, number, number];
 export type RGB = [number, number, number];
 
-export type EngineErrorCode = "not-pdf" | "encrypted" | "no-pages" | "no-span" | "overflow" | "overflow-height" | "no-font" | "no-doc";
+export type EngineErrorCode = "not-pdf" | "encrypted" | "no-pages" | "no-span" | "overflow" | "overflow-height" | "push-overflow" | "push-unsupported" | "no-font" | "no-doc";
 export class EngineError extends Error {
   code: EngineErrorCode;
   /** 給介面組多語系訊息用的數值（例如 overflow 的寬度、no-font 的缺字） */
@@ -65,6 +65,8 @@ export interface EditRequest {
   bbox?: Rect;
   /** 多行時的行距（pt）；省略為字級 × 1.2 */
   lineHeight?: number;
+  /** 多行時把下方內容往下推（像文書處理器），而不是覆蓋 */
+  pushDown?: boolean;
 }
 
 /** 多行文字預設行距倍數 */
@@ -161,6 +163,16 @@ interface RegisteredFont { font: mupdf.Font; exactFor: string | null; exact: boo
 interface Run { makeRef: () => mupdf.PDFObject; hex: string; width: number }
 /** 帶樣式的一段（整行編輯時每段可有不同字級、顏色） */
 interface StyledRun extends Run { size: number; color: RGB }
+/** 往下推時要搬的一條路徑（線條、框線、色塊） */
+interface MovedPath {
+  fill: boolean; ops: string; ctm: mupdf.Matrix; evenOdd: boolean; color: number[];
+  width: number; cap: number; join: number; miter: number; dashes: number[]; phase: number;
+}
+/** 矩陣相乘：先 a 再 b */
+function concat(a: mupdf.Matrix, b: mupdf.Matrix): mupdf.Matrix {
+  return [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3],
+    a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+}
 
 /** 文件裡某個字型子集：PDF 字型物件＋MuPDF 載入的字型 */
 interface SubsetCandidate { info: PdfFontInfo; font: mupdf.Font }
@@ -613,7 +625,7 @@ export class PdfEditorEngine {
     const { plan, lines } = this.resolve(i, spanId, req.text, size);
     this.requireFonts(plan);
     const styled = lines.map(runs => runs.map(r => ({ ...r, size, color })));
-    this.writeLines(i, { origin: s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size }, styled);
+    this.writeLines(i, { origin: s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown }, styled);
     return plan;
   }
 
@@ -625,7 +637,7 @@ export class PdfEditorEngine {
    * 共用的寫入：檢查寬高 → redaction 刪除舊字 → 補底色 → 每行一個文字矩陣，每段各自的字型、字級、顏色。
    * 放不下時丟 overflow / overflow-height，不會改動文件。
    */
-  private writeLines(i: number, g: { origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; lineHeight: number; maxSize: number }, lines: StyledRun[][]) {
+  private writeLines(i: number, g: { origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; lineHeight: number; maxSize: number; push?: boolean }, lines: StyledRun[][]) {
     const doc = this.requireDoc();
     const { origin, dir, bbox, lineHeight } = g;
     const bg = g.bg ?? this.detectBackground(i, bbox);
@@ -639,8 +651,10 @@ export class PdfEditorEngine {
       throw new EngineError("overflow", `新文字寬 ${width.toFixed(1)} pt，超過範圍 ${available.toFixed(1)} pt。請加大範圍或縮小字級`,
         { width: Math.round(width * 10) / 10, available: Math.round(available * 10) / 10 });
     }
-    // 多行：最後一行的下緣也要在範圍內，否則新行會蓋到範圍外、而那裡的舊內容不會被清掉
-    if (lines.length > 1) {
+    // 往下推：多出來的行把下方內容整片往下移，騰出空間
+    const pushBy = g.push && lines.length > 1 ? (lines.length - 1) * lineHeight : 0;
+    // 不往下推時，最後一行的下緣也要在範圍內，否則新行會蓋到範圍外、而那裡的舊內容不會被清掉
+    if (lines.length > 1 && !pushBy) {
       const need = proj(origin, down) + (lines.length - 1) * lineHeight + g.maxSize * DESCENT;
       const have = Math.max(...corners.map(c => proj(c, down)));
       if (need > have + 0.5) {
@@ -648,28 +662,38 @@ export class PdfEditorEngine {
           { extra: Math.ceil((need - have) * 10) / 10, bottom: Math.ceil(need * 10) / 10 });
       }
     }
+    // 先記錄下方要搬的內容（任何做不到的情況在動文件之前就丟錯）
+    const moved = pushBy > 0 ? this.captureBelow(i, g.orig[3], pushBy, dir) : null;
 
     this.pushUndo();
     const page = doc.loadPage(i) as mupdf.PDFPage;
+    const pageBox = page.getBounds();
+    if (moved) {
+      // 下方整片：刪掉文字、完全在範圍內的線條與圖片（之後原樣往下畫回去）
+      const area = page.createAnnotation("Redact");
+      area.setRect([pageBox[0] - 1, moved.cutY, pageBox[2] + 1, pageBox[3] + 1]);
+      page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_REMOVE, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_REMOVE);
+    }
     // 1. redaction：真正刪除範圍內的舊文字（不動圖片與線條）
     const annot = page.createAnnotation("Redact");
     // 刪除範圍 = 使用者調整的範圍 ∪ 原始偵測範圍：就算使用者把框縮小，原文字也一定清乾淨（沿用 Python 版做法）
     annot.setRect([Math.min(bbox[0], g.orig[0]), Math.min(bbox[1], g.orig[1]), Math.max(bbox[2], g.orig[2]), Math.max(bbox[3], g.orig[3])]);
     page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
 
-    // 2. 字型掛回資源（redaction 可能把沒人用的原字型清掉）
+    // 2. 字型、圖片掛回資源（redaction 可能把沒人用的原字型清掉）
     const pageObj = page.getObject();
     let res = pageObj.get("Resources");
     if (res.isNull()) { res = doc.newDictionary(); pageObj.put("Resources", res); }
-    let fontDict = res.get("Font");
-    if (fontDict.isNull()) { fontDict = doc.newDictionary(); res.put("Font", fontDict); }
+    const dictOf = (name: string) => { let d = res.get(name); if (d.isNull()) { d = doc.newDictionary(); res.put(name, d); } return d; };
+    const fontDict = dictOf("Font");
     let n = 0;
-    const keys = lines.map(runs => runs.map(r => {
+    const addFont = (r: Run) => {
       let key = `EdF${n}`;
       while (!fontDict.get(key).isNull()) key = `EdF${++n}`;
       fontDict.put(key, r.makeRef());
       return key;
-    }));
+    };
+    const keys = lines.map(runs => runs.map(addFont));
 
     // 3. 內容串流：舊內容包在 q/Q，接著補底色、寫字（座標換回 PDF 空間）
     const inv = mupdf.Matrix.invert(page.getTransform());
@@ -679,16 +703,44 @@ export class PdfEditorEngine {
     let dx = dir[0] * inv[0] + dir[1] * inv[2], dy = dir[0] * inv[1] + dir[1] * inv[3];
     const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
     const f = (v: number) => v.toFixed(3);
+    const tm = (o: [number, number]) => { const [ox, oy] = tp(o); return `${f(dx)} ${f(dy)} ${f(-dy)} ${f(dx)} ${f(ox)} ${f(oy)} Tm `; };
     // 每一行一個文字矩陣：第 k 行的基線 = 原基線往下 k 個行距；每段先設顏色與字型字級
-    const lineOps = lines.map((runs, k) => {
+    const textOps = lines.map((runs, k) => {
       if (!runs.length) return "";
-      const [ox, oy] = tp([origin[0] + down[0] * lineHeight * k, origin[1] + down[1] * lineHeight * k]);
-      return `${f(dx)} ${f(dy)} ${f(-dy)} ${f(dx)} ${f(ox)} ${f(oy)} Tm ` +
+      return tm([origin[0] + down[0] * lineHeight * k, origin[1] + down[1] * lineHeight * k]) +
         runs.map((r, j) => `${r.color.map(f).join(" ")} rg /${keys[k][j]} ${f(r.size)} Tf <${r.hex}> Tj`).join(" ");
-    }).filter(Boolean).join("\n");
+    });
+    let artOps = "";
+    if (moved) {
+      // 下方的文字：用原字型寫回，位置往下移
+      for (const m of moved.texts) {
+        const mk = m.runs.map(addFont);
+        textOps.push(tm([m.origin[0], m.origin[1] + pushBy]) + m.runs.map((r, j) => `${r.color.map(f).join(" ")} rg /${mk[j]} ${f(r.size)} Tf <${r.hex}> Tj`).join(" "));
+      }
+      // 線條與圖片：原本的座標轉換 × 往下平移 × 換回 PDF 座標
+      const shift: mupdf.Matrix = [1, 0, 0, 1, 0, pushBy];
+      const toPdf = (ctm: mupdf.Matrix) => concat(concat(ctm, shift), inv).map(f).join(" ");
+      const col = (c: number[], stroke: boolean) => {
+        const op = c.length === 1 ? "g" : c.length === 4 ? "k" : "rg";
+        const v = c.length === 1 || c.length === 4 ? c : toRGB(c);
+        return `${v.map(f).join(" ")} ${stroke ? op.toUpperCase() : op}`;
+      };
+      for (const p of moved.paths) {
+        if (p.fill) artOps += `q ${toPdf(p.ctm)} cm ${col(p.color, false)} ${p.ops}${p.evenOdd ? "f*" : "f"} Q\n`;
+        else artOps += `q ${toPdf(p.ctm)} cm ${col(p.color, true)} ${f(p.width)} w ${p.cap} J ${p.join} j ${f(p.miter)} M [${p.dashes.map(f).join(" ")}] ${f(p.phase)} d ${p.ops}S Q\n`;
+      }
+      const xobj = dictOf("XObject");
+      moved.images.forEach((im, k) => {
+        let key = `EdIm${k}`, j = k;
+        while (!xobj.get(key).isNull()) key = `EdIm${++j}`;
+        xobj.put(key, doc.addImage(im.image));
+        // MuPDF 回報的圖片矩陣以第一列像素在 y=0；PDF 的 Do 則在 y=1，要先上下翻轉，否則圖會倒過來、位置差一個圖高
+        artOps += `q ${toPdf(concat([1, 0, 0, -1, 0, 1], im.ctm))} cm /${key} Do Q\n`;
+      });
+    }
     const ops =
       `Q\nq ${bg.map(f).join(" ")} rg ${f(Math.min(ax, bx))} ${f(Math.min(ay, by))} ${f(Math.abs(bx - ax))} ${f(Math.abs(by - ay))} re f Q\n` +
-      `BT\n${lineOps}\nET\n`;
+      artOps + `BT\n${textOps.filter(Boolean).join("\n")}\nET\n`;
     const old = pageObj.get("Contents");
     const arr = doc.newArray();
     arr.push(doc.addStream("q\n", {}));
@@ -698,6 +750,84 @@ export class PdfEditorEngine {
 
     this.invalidate();
     this.dirty = true;
+  }
+
+  /**
+   * 記錄 cutY 以下要往下搬的內容：文字（用原字型重寫）、線條（路徑）、圖片。
+   * 做不到時丟錯、不動文件：內容會被推出頁面底部（push-overflow）、
+   * 有圖片或文字跨在切線上、或有字型無法原樣重寫（push-unsupported）。
+   */
+  private captureBelow(i: number, cutY: number, pushBy: number, dir: [number, number]) {
+    if (Math.abs(dir[0] - 1) > 0.01 || Math.abs(dir[1]) > 0.01) throw new EngineError("push-unsupported", "只支援橫排文字往下推", { reason: "direction" });
+    const page = this.requireDoc().loadPage(i) as mupdf.PDFPage;
+    const pageBox = page.getBounds();
+    const below = (b: Rect) => b[1] >= cutY - 0.5;
+    const crosses = (b: Rect) => b[1] < cutY - 0.5 && b[3] > cutY + 0.5;
+    const f = (v: number) => v.toFixed(3);
+    let bottom = -Infinity;
+    let problem = "";
+    const paths: MovedPath[] = [];
+    const images: { image: mupdf.Image; ctm: mupdf.Matrix }[] = [];
+    const walk = (path: mupdf.Path) => {
+      let s = "";
+      path.walk({
+        moveTo: (x, y) => { s += `${f(x)} ${f(y)} m `; },
+        lineTo: (x, y) => { s += `${f(x)} ${f(y)} l `; },
+        curveTo: (a, b, c, d, e, g) => { s += `${f(a)} ${f(b)} ${f(c)} ${f(d)} ${f(e)} ${f(g)} c `; },
+        closePath: () => { s += "h "; },
+      });
+      return s;
+    };
+    const hairline = new mupdf.StrokeState({ lineCap: "Butt", lineJoin: "Miter", lineWidth: 0, miterLimit: 10 });
+    const imageBox = (ctm: mupdf.Matrix): Rect => {
+      const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [x * ctm[0] + y * ctm[2] + ctm[4], x * ctm[1] + y * ctm[3] + ctm[5]]);
+      return [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
+    };
+    const dev = new mupdf.Device({
+      fillPath(path, evenOdd, ctm, _cs, color) {
+        const b = path.getBounds(hairline, ctm);
+        if (!below(b)) return;
+        bottom = Math.max(bottom, b[3]);
+        paths.push({ fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0 });
+      },
+      strokePath(path, stroke, ctm, _cs, color) {
+        const b = path.getBounds(stroke, ctm);
+        if (!below(b)) return;
+        bottom = Math.max(bottom, b[3]);
+        paths.push({
+          fill: false, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd: false, color: [...color],
+          width: stroke.getLineWidth(), cap: stroke.getLineCap(), join: stroke.getLineJoin(), miter: stroke.getMiterLimit(),
+          dashes: stroke.getDashes() ?? [], phase: stroke.getDashPhase(),
+        });
+      },
+      fillImage(image, ctm) {
+        const b = imageBox(ctm);
+        if (below(b)) { bottom = Math.max(bottom, b[3]); images.push({ image, ctm: [...ctm] as mupdf.Matrix }); }
+        else if (crosses(b)) problem ||= "image";
+      },
+      fillImageMask(_image, ctm) {
+        const b = imageBox(ctm);
+        if (below(b) || crosses(b)) problem ||= "image";
+      },
+    });
+    page.runPageContents(dev, mupdf.Matrix.identity);
+    dev.close();
+
+    const texts: { origin: [number, number]; runs: StyledRun[] }[] = [];
+    for (const s of this.loadSpans(i).spans) {
+      if (below(s.bbox)) {
+        const r = this.resolveLine(i, s.id, s.text, s.size);
+        if (r.plan.source !== "original" && r.plan.source !== "standard") { problem ||= "font"; continue; }
+        texts.push({ origin: s.origin, runs: r.runs.map(run => ({ ...run, size: s.size, color: s.color })) });
+        bottom = Math.max(bottom, s.bbox[3]);
+      } else if (crosses(s.bbox)) problem ||= "text";
+    }
+    if (problem) throw new EngineError("push-unsupported", `無法往下推（${problem}）`, { reason: problem });
+    if (bottom + pushBy > pageBox[3] + 0.5) {
+      throw new EngineError("push-overflow", `往下推會超出頁面底部 ${(bottom + pushBy - pageBox[3]).toFixed(1)} pt`,
+        { extra: Math.ceil((bottom + pushBy - pageBox[3]) * 10) / 10 });
+    }
+    return { cutY, paths, images, texts };
   }
 
   // ---------------- 整行編輯 ----------------
@@ -828,7 +958,7 @@ export class PdfEditorEngine {
     const { line, plan, visual } = this.resolveLineGroup(i, lineId, req.text, { size: req.size, color: req.color });
     this.requireFonts(plan);
     const maxSize = Math.max(...visual.flat().map(r => r.size), line.size);
-    this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize }, visual);
+    this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown }, visual);
     return plan;
   }
 

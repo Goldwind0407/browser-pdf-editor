@@ -43,6 +43,8 @@ function errText(err: unknown): string {
       case "no-pages": return t.errNoPages;
       case "overflow": return t.errOverflow(Number(d.width), Number(d.available));
       case "overflow-height": return t.errOverflowHeight(Number(d.extra));
+      case "push-overflow": return t.errPushOverflow(Number(d.extra));
+      case "push-unsupported": return t.errPushUnsupported;
       case "no-font": return t.errNoFont(String(d.missing ?? ""));
     }
   }
@@ -97,6 +99,7 @@ app.innerHTML = `
         <form id="editForm" hidden>
           <label class="lbl">${esc(t.text)}<textarea id="eText" class="field" rows="3"></textarea></label>
           <div id="planNote" class="plan"></div>
+          <label class="toggle" id="pushWrap" hidden><input type="checkbox" id="pushDown"> ${esc(t.pushDown)}</label>
           <div id="overlapNote" class="plan warn"></div>
           <div class="row">
             <label class="lbl">${esc(t.size)}<input id="eSize" class="field" type="number" step="any" min="1"></label>
@@ -134,6 +137,9 @@ const LINE_MODE_KEY = "pdfedit-line-mode";
 let lineMode = (() => { try { return localStorage.getItem(LINE_MODE_KEY) !== "0"; } catch { return true; } })();
 // 整行編輯時：使用者有動過字級／顏色才統一覆蓋，否則每段保留原樣式
 let sizeTouched = false, colorTouched = false;
+// 多行時把下方內容往下推（預設開啟，記住使用者選擇）
+const PUSH_KEY = "pdfedit-push-down";
+let pushDown = (() => { try { return localStorage.getItem(PUSH_KEY) !== "0"; } catch { return true; } })();
 
 const status = (msg: string, kind: "info" | "ok" | "error" = "info") => {
   const el = $("#status");
@@ -278,6 +284,7 @@ function showEditor(s: Span | null) {
   setColor("eColor", s.color);
   setRange(s.bbox);
   $("#overlapNote").textContent = "";
+  $("#pushWrap").hidden = true;
   sizeTouched = colorTouched = false;
 }
 const rangeIds = ["eX0", "eY0", "eX1", "eY1"];
@@ -488,12 +495,13 @@ async function apply(ev: Event) {
   if (!(size > 0)) { errEl.textContent = t.errSize; return; }
   if (!color || !bg) { errEl.textContent = t.errColor; return; }
   if (!bbox) { errEl.textContent = t.errRange; return; }
+  const multi = /\n/.test(text);
   try {
     await withBusy(t.applying, async () => {
       await updatePlan();
       const used = lineMode
-        ? await engine.applyLineEdit(pageIndex, selected!.id, { text, bg, bbox, ...(sizeTouched ? { size } : {}), ...(colorTouched ? { color } : {}) })
-        : await engine.applyEdit(pageIndex, selected!.id, { text, size, color, bg, bbox });
+        ? await engine.applyLineEdit(pageIndex, selected!.id, { text, bg, bbox, pushDown: multi && pushDown, ...(sizeTouched ? { size } : {}), ...(colorTouched ? { color } : {}) })
+        : await engine.applyEdit(pageIndex, selected!.id, { text, size, color, bg, bbox, pushDown: multi && pushDown });
       const keep = { origin: selected!.origin };
       selected = null;
       await loadPage();
@@ -607,6 +615,15 @@ function fitLines() {
   const lines = $<HTMLTextAreaElement>("#eText").value.split(/\r?\n/).length;
   const size = parseFloat($<HTMLInputElement>("#eSize").value) || selected.size;
   const r = readRange();
+  $("#pushWrap").hidden = lines < 2;
+  if (lines > 1 && pushDown) {
+    // 往下推：新行放進騰出來的空間，範圍不延伸（延伸會把下一行刪掉）
+    if (r && r[3] > selected.bbox[3]) $<HTMLInputElement>("#eY1").value = String(round1(selected.bbox[3]));
+    $("#overlapNote").className = "plan info";
+    $("#overlapNote").textContent = t.pushInfo(round1((lines - 1) * size * LINE_HEIGHT));
+    return;
+  }
+  $("#overlapNote").className = "plan warn";
   if (r && lines > 1 && selected.dir[0] > 0.99) {
     const need = selected.origin[1] + (lines - 1) * size * LINE_HEIGHT + size * 0.25;
     if (need > r[3]) $<HTMLInputElement>("#eY1").value = String(Math.ceil(need * 2) / 2);
@@ -625,6 +642,13 @@ function checkOverlap() {
 }
 $("#eSize").addEventListener("input", () => { sizeTouched = true; });
 for (const id of ["eColor", "eColorPick"]) $(`#${id}`).addEventListener("input", () => { colorTouched = true; });
+const pushToggle = $<HTMLInputElement>("#pushDown");
+pushToggle.checked = pushDown;
+pushToggle.addEventListener("change", () => {
+  pushDown = pushToggle.checked;
+  try { localStorage.setItem(PUSH_KEY, pushDown ? "1" : "0"); } catch { /* 無痕模式等 */ }
+  fitLines(); renderOverlay();
+});
 const lineToggle = $<HTMLInputElement>("#lineMode");
 lineToggle.checked = lineMode;
 lineToggle.addEventListener("change", () => {

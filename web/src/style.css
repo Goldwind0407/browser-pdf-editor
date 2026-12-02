@@ -157,3 +157,4 @@ textarea.field { resize: vertical; }
 }
 .toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin: -4px 0 8px; cursor: pointer; }
 .toggle input { width: 16px; height: 16px; margin: 0; }
+.plan.info { color: var(--primary); }

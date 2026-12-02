@@ -131,6 +131,7 @@ test("使用者回報的情境：在「實施目的：」下面加一行 → 範
   await page.locator(".span-item", { hasText: "實施目的" }).click();
   const y1Before = Number(await page.inputValue("#eY1"));
   await page.fill("#eText", "實施目的：\n你好呀");
+  await page.locator("#pushDown").uncheck(); // 這個情境測「覆蓋」模式
   // 換行不是缺字；「你好呀」原字型沒有 → 提示提供原字型，名稱是真實名稱而不是 CIDFont+F2
   await expect(page.locator("#planNote")).toContainText("Microsoft JhengHei", { timeout: 30_000 });
   await expect(page.locator("#planNote")).not.toContainText("「\n」");
@@ -158,8 +159,22 @@ test("整行編輯：中英混排的一行合在一起改，英文保留原樣�
   await expect(page.locator("#lineMode")).not.toBeChecked();
 });
 
-test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {
+test("多行預設往下推：下一行保留並往下移，不會被刪", async ({ page }) => {
   await page.goto("/zh-tw/");
+  await page.setInputFiles("#file", path.join(FIX, "generic.pdf"));
+  const nextLine = page.locator(".span-item", { hasText: "激勵雙向對話溝通" });
+  await page.locator(".span-item", { hasText: "實施目的" }).click();
+  const y1 = await page.inputValue("#eY1");
+  await page.fill("#eText", "實施目的：\n實施目的");
+  await expect(page.locator("#pushDown")).toBeChecked();
+  await expect(page.locator("#overlapNote")).toContainText("往下移");
+  expect(await page.inputValue("#eY1")).toBe(y1); // 範圍不延伸
+  await page.click("#apply");
+  await expect(page.locator(".span-item", { hasText: "實施目的" })).toHaveCount(2);
+  await expect(nextLine).toHaveCount(1);
+});
+
+test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {  await page.goto("/zh-tw/");
   await page.setInputFiles("#file", path.join(FIX, "encrypted.pdf"));
   await expect(page.locator("#status")).toContainText("密碼");
   await page.setInputFiles("#file", path.join(FIX, "scanned.pdf"));

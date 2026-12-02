@@ -232,6 +232,67 @@ describe("整行編輯", () => {
   });
 });
 
+describe("多行往下推", () => {
+  /** 用自訂 device 量出頁面上的線條與圖片位置 */
+  function art(bytes: Uint8Array) {
+    const page = mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0);
+    const hair = new mupdf.StrokeState({ lineCap: "Butt", lineJoin: "Miter", lineWidth: 0, miterLimit: 10 });
+    const strokes: number[][] = [], fills: number[][] = [], images: number[][] = [];
+    const dev = new mupdf.Device({
+      strokePath(p, s, ctm) { strokes.push(p.getBounds(s, ctm)); },
+      fillPath(p, _e, ctm) { fills.push(p.getBounds(hair, ctm)); },
+      fillImage(_i, ctm) { images.push([ctm[4], ctm[5]]); },
+    });
+    page.run(dev, mupdf.Matrix.identity);
+    dev.close();
+    return { strokes, fills, images };
+  }
+  const open = (f: string) => { const e = new PdfEditorEngine(); e.open(load(f)); return e; };
+
+  it("加一行：下方的文字、橫線、色塊、圖片、簽名線都往下移一個行距，沒有東西被刪", () => {
+    const e = open("pushdown.pdf");
+    const before = art(load("pushdown.pdf"));
+    const s = find(e, "Software");
+    const os = find(e, "OS Name");
+    e.applyEdit(0, s.id, { text: "Software Information\nKernel: Darwin", pushDown: true });
+    const shift = 12 * 1.2;
+    const out = e.save();
+    const t = textOf(out);
+    for (const w of ["Software Information", "Kernel: Darwin", "OS Name: macOS", "OPERATOR"]) expect(t).toContain(w);
+    expect(find(e, "OS Name").origin[1] - os.origin[1]).toBeCloseTo(shift, 1);
+    expect(find(e, "OPERATOR").origin[1]).toBeCloseTo(712 + shift, 0);
+    const after = art(out);
+    const ys = (a: number[][]) => a.map(b => Math.round(b[1])).sort((x, y) => x - y);
+    expect(ys(after.strokes)).toEqual(ys(before.strokes).map(y => y + Math.round(shift)));
+    expect(after.images.length).toBe(1);
+    expect(after.images[0][1] - before.images[0][1]).toBeCloseTo(shift, 0);
+    // 色塊（黃色矩形）也在：數量不變、位置往下
+    const yellow = (a: number[][]) => a.filter(b => Math.abs(b[2] - b[0] - 128) < 2 && Math.abs(b[3] - b[1] - 20) < 2).map(b => b[1]);
+    expect(yellow(after.fills)).toHaveLength(1);
+    expect(yellow(after.fills)[0] - yellow(before.fills)[0]).toBeCloseTo(shift, 0);
+  });
+  it("不往下推時維持原本行為：範圍不夠高就丟 overflow-height", () => {
+    const e = open("pushdown.pdf");
+    expect(() => e.applyEdit(0, find(e, "Software").id, { text: "Software Information\nKernel" })).toThrow(/往下再加大/);
+  });
+  it("會超出頁面底部 → push-overflow，文件完全沒被改", () => {
+    const e = open("pushdown-full.pdf");
+    try { e.applyEdit(0, find(e, "Software").id, { text: "Software Information\nKernel", pushDown: true }); expect.fail(); }
+    catch (err) {
+      expect((err as EngineError).code).toBe("push-overflow");
+      expect(Number((err as EngineError).detail.extra)).toBeGreaterThan(0);
+    }
+    expect(e.canUndo).toBe(false);
+  });
+  it("整行編輯也能往下推", () => {
+    const e = open("pushdown.pdf");
+    const l = e.getLines(0).find(x => x.text.includes("Software"))!;
+    const os = find(e, "OS Name");
+    e.applyLineEdit(0, l.id, { text: "Software Information\nKernel: Darwin", pushDown: true });
+    expect(find(e, "OS Name").origin[1] - os.origin[1]).toBeCloseTo(12 * 1.2, 1);
+  });
+});
+
 describe("多行與真實字型名稱", () => {
   it("BaseFont 只是 CIDFont+F2 時，從嵌入字型檔讀出真實名稱", () => {
     const e = new PdfEditorEngine();

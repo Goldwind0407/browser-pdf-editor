@@ -129,6 +129,25 @@ def mixed():
     doc.save(os.path.join(OUT, "mixed.pdf"), garbage=4, deflate=True)
 
 
+def pushdown():
+    """往下推：標題下方有文字、橫線、色塊、圖片、簽名線，全部都要一起往下移"""
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((72, 100), "Software Information", fontname="helv", fontsize=12)
+    page.insert_text((72, 118), "OS Name: macOS", fontname="helv", fontsize=10)
+    page.draw_line((72, 130), (520, 130), color=(0, 0, 0), width=1)
+    page.draw_rect(fitz.Rect(72, 140, 200, 160), color=None, fill=(0.9, 0.9, 0.2))
+    pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 8, 8), False)
+    pix.set_rect(pix.irect, (200, 30, 30))
+    page.insert_image(fitz.Rect(300, 140, 340, 180), pixmap=pix)
+    page.draw_line((72, 700), (250, 700), color=(0, 0, 0), width=0.5)
+    page.insert_text((120, 712), "OPERATOR", fontname="helv", fontsize=8)
+    doc.save(os.path.join(OUT, "pushdown.pdf"), garbage=4, deflate=True)
+    # 同一份，但最下面的內容貼近頁底：往下推會超出頁面
+    page.insert_text((72, 835), "Footer near the bottom", fontname="helv", fontsize=8)
+    doc.save(os.path.join(OUT, "pushdown-full.pdf"), garbage=4, deflate=True)
+
+
 def big():
     """20 頁、約 10 MB（每頁一張難壓縮的雜訊圖片＋文字）：驗收第 7 項開檔速度。不放進 git。"""
     import random
@@ -144,6 +163,6 @@ def big():
     doc.save(os.path.join(OUT, "big.pdf"), deflate=True)
 
 
-for fn in (basic, multipage, encrypted, scanned, rotated, noto, multisubset, roboto, generic, mixed, big):
+for fn in (basic, multipage, encrypted, scanned, rotated, noto, multisubset, roboto, generic, mixed, pushdown, big):
     fn()
 print("fixtures written to", OUT)
