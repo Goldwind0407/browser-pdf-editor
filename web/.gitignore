@@ -30,3 +30,18 @@ playwright-report/
 tests/fixtures/big.pdf
 tests/compare/*.pdf
 .font-cache/
+
+# ¥Ñ scripts/gen-pages.mjs ²£¥Í
+/index.html
+/privacy.html
+/terms.html
+/zh-tw/
+/zh-cn/
+/ja/
+/ko/
+/es/
+/pt-br/
+/de/
+/fr/
+public/sitemap.xml
+public/robots.txt

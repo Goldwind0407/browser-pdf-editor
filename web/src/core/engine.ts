@@ -16,9 +16,12 @@ export type RGB = [number, number, number];
 export type EngineErrorCode = "not-pdf" | "encrypted" | "no-pages" | "no-span" | "overflow" | "no-font" | "no-doc";
 export class EngineError extends Error {
   code: EngineErrorCode;
-  constructor(code: EngineErrorCode, message: string) {
+  /** 給介面組多語系訊息用的數值（例如 overflow 的寬度、no-font 的缺字） */
+  detail: Record<string, string | number>;
+  constructor(code: EngineErrorCode, message: string, detail: Record<string, string | number> = {}) {
     super(message);
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -55,6 +58,8 @@ export interface EditPlan {
   exact: boolean;
   /** 原字型：有些字取自同一份文件其他頁的同名子集 */
   fromOtherSubset?: boolean;
+  /** source 為 fallback 時用的備援字型名稱 */
+  fallbackName?: string;
   /** 原內嵌字型缺的字（source 不是 original 時才有） */
   missing: string[];
   /** 找不到任何可用字型時，需要呼叫端提供的字型名稱 */
@@ -143,7 +148,6 @@ export class PdfEditorEngine {
   private fonts: RegisteredFont[] = [];
   /** 已註冊同名字型的 PDF 字型名稱（normalize 後） */
   hasExactFontFor(pdfFontName: string) { return this.fonts.some(f => f.exactFor === normalizeFontName(stripSubset(pdfFontName))); }
-  private fallback: mupdf.Font | null = null;
   private inkCache = new WeakMap<mupdf.Font, Map<number, boolean>>();
   dirty = false;
 
@@ -334,11 +338,19 @@ export class PdfEditorEngine {
    * 原文就是用這些字型時，補字算完全一致。
    */
   setFallbackFont(bytes: Uint8Array, aliases: string[] = FALLBACK_ALIASES) {
-    this.fallback = new mupdf.Font("Fallback", bytes);
-    this.fallbackAliases = new Set(aliases.map(fontKey));
+    this.addFallbackFont("Noto Sans TC", bytes, aliases);
   }
-  private fallbackAliases = new Set<string>();
-  get hasFallbackFont() { return this.fallback !== null; }
+  /**
+   * 加入一套備援字型（可多套：思源黑體 TC / SC / JP / KR、Noto Sans 拉丁字型…）。
+   * 依加入順序嘗試，第一套能寫出全部文字的就用它。aliases 同 setFallbackFont。
+   */
+  addFallbackFont(name: string, bytes: Uint8Array, aliases: string[] = []) {
+    if (this.fallbacks.some(f => f.name === name)) return;
+    this.fallbacks.push({ name, font: new mupdf.Font(name, bytes), aliases: new Set([name, ...aliases].map(fontKey)) });
+  }
+  private fallbacks: { name: string; font: mupdf.Font; aliases: Set<string> }[] = [];
+  get hasFallbackFont() { return this.fallbacks.length > 0; }
+  get fallbackNames() { return this.fallbacks.map(f => f.name); }
 
   private hasInk(font: mupdf.Font, gid: number): boolean {
     let m = this.inkCache.get(font);
@@ -487,9 +499,10 @@ export class PdfEditorEngine {
     }
 
     // 4. 備援字型（思源黑體）；原文本來就是思源黑體 Regular → 同一套字，完全一致
-    if (this.fallback && this.fontCovers(this.fallback, text.replace(/\s/g, ""))) {
-      const same = !s.bold && !s.italic && this.fallbackAliases.has(fontKey(s.baseFont));
-      return { plan: { source: same ? "registered" : "fallback", exact: same, missing }, runs: [this.fullFontRun(this.fallback, text, size)] };
+    const fb = this.fallbacks.find(f => this.fontCovers(f.font, text.replace(/\s/g, "")));
+    if (fb) {
+      const same = !s.bold && !s.italic && fb.aliases.has(fontKey(s.baseFont));
+      return { plan: { source: same ? "registered" : "fallback", exact: same, missing, fallbackName: fb.name }, runs: [this.fullFontRun(fb.font, text, size)] };
     }
     return { plan: { source: null, exact: false, missing, needFontFor: s.baseFont }, runs: [] };
   }
@@ -527,7 +540,7 @@ export class PdfEditorEngine {
     if (!s) throw new EngineError("no-span", "找不到這個文字區塊");
     const size = req.size ?? s.size;
     const { plan, runs } = this.resolve(i, spanId, req.text, size);
-    if (!plan.source) throw new EngineError("no-font", `需要字型「${plan.needFontFor}」或備援字型才能寫入這些字：${plan.missing.join("")}`);
+    if (!plan.source) throw new EngineError("no-font", `需要字型「${plan.needFontFor}」或備援字型才能寫入這些字：${plan.missing.join("")}`, { font: plan.needFontFor ?? "", missing: plan.missing.join("") });
 
     const color = req.color ?? s.color;
     const bbox = req.bbox ?? s.bbox;
@@ -539,7 +552,8 @@ export class PdfEditorEngine {
     const proj = (p: [number, number]) => p[0] * s.dir[0] + p[1] * s.dir[1];
     const available = Math.max(...corners.map(proj)) - proj(s.origin);
     if (width > available + 0.5) {
-      throw new EngineError("overflow", `新文字寬 ${width.toFixed(1)} pt，超過範圍 ${available.toFixed(1)} pt。請加大範圍或縮小字級`);
+      throw new EngineError("overflow", `新文字寬 ${width.toFixed(1)} pt，超過範圍 ${available.toFixed(1)} pt。請加大範圍或縮小字級`,
+        { width: Math.round(width * 10) / 10, available: Math.round(available * 10) / 10 });
     }
 
     this.pushUndo();

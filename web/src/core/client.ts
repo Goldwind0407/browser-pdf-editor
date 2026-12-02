@@ -3,9 +3,11 @@ import type { EngineMethods } from "./worker";
 
 export class EngineCallError extends Error {
   code: string;
-  constructor(code: string, message: string) {
+  detail: Record<string, string | number>;
+  constructor(code: string, message: string, detail: Record<string, string | number> = {}) {
     super(message);
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -25,7 +27,7 @@ export function createEngineClient(): Async<EngineMethods> & { ready: Promise<vo
     if (!p) return;
     pending.delete(msg.id);
     if (msg.ok) p.resolve(msg.result);
-    else p.reject(new EngineCallError(msg.code, msg.message));
+    else p.reject(new EngineCallError(msg.code, msg.message, msg.detail));
   };
   worker.onerror = (ev) => {
     for (const p of pending.values()) p.reject(new EngineCallError("worker", ev.message || "PDF 引擎發生錯誤"));

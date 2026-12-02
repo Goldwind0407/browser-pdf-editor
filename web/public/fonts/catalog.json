@@ -44,6 +44,78 @@
   "bytes": 10006388
  },
  {
+  "file": "NotoSansSC-Regular.ttf",
+  "family": "Noto Sans SC",
+  "style": "Regular",
+  "aliases": [
+   "Noto Sans CJK SC Regular",
+   "Source Han Sans SC Regular",
+   "Source Han Sans CN Regular",
+   "思源黑体 Regular"
+  ],
+  "bytes": 10595876
+ },
+ {
+  "file": "NotoSansSC-Bold.ttf",
+  "family": "Noto Sans SC",
+  "style": "Bold",
+  "aliases": [
+   "Noto Sans CJK SC Bold",
+   "Source Han Sans SC Bold",
+   "Source Han Sans CN Bold",
+   "思源黑体 Bold"
+  ],
+  "bytes": 10585400
+ },
+ {
+  "file": "NotoSansJP-Regular.ttf",
+  "family": "Noto Sans JP",
+  "style": "Regular",
+  "aliases": [
+   "Noto Sans CJK JP Regular",
+   "Source Han Sans JP Regular",
+   "Source Han Sans Regular",
+   "源ノ角ゴシック Regular"
+  ],
+  "bytes": 5766828
+ },
+ {
+  "file": "NotoSansJP-Bold.ttf",
+  "family": "Noto Sans JP",
+  "style": "Bold",
+  "aliases": [
+   "Noto Sans CJK JP Bold",
+   "Source Han Sans JP Bold",
+   "Source Han Sans Bold",
+   "源ノ角ゴシック Bold"
+  ],
+  "bytes": 5761624
+ },
+ {
+  "file": "NotoSansKR-Regular.ttf",
+  "family": "Noto Sans KR",
+  "style": "Regular",
+  "aliases": [
+   "Noto Sans CJK KR Regular",
+   "Source Han Sans KR Regular",
+   "Source Han Sans K Regular",
+   "본고딕 Regular"
+  ],
+  "bytes": 6224812
+ },
+ {
+  "file": "NotoSansKR-Bold.ttf",
+  "family": "Noto Sans KR",
+  "style": "Bold",
+  "aliases": [
+   "Noto Sans CJK KR Bold",
+   "Source Han Sans KR Bold",
+   "Source Han Sans K Bold",
+   "본고딕 Bold"
+  ],
+  "bytes": 6222656
+ },
+ {
   "file": "Roboto-Regular.ttf",
   "family": "Roboto",
   "style": "Regular",

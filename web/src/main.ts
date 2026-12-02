@@ -2,9 +2,14 @@ import "./style.css";
 import { createEngineClient, EngineCallError } from "./core/client";
 import type { Span, Rect, RGB } from "./core/engine";
 import { matchLocalFont, matchCatalog, type LocalFontLike, type CatalogFace } from "./core/fontname";
+import { UI, HAN_FALLBACK, type LocaleCode } from "./i18n/ui";
 
-const FALLBACK_FONT_URL = `${import.meta.env.BASE_URL}fonts/NotoSansTC-Regular.ttf`;
 const MAX_BYTES = 30 * 1024 * 1024;
+const FONT_BASE = "/fonts/";
+
+// ---------------- 語言 ----------------
+const locale = ((document.documentElement.dataset.locale as LocaleCode) in UI ? document.documentElement.dataset.locale : "en") as LocaleCode;
+const t = UI[locale];
 
 // ---------------- 小工具 ----------------
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -14,6 +19,7 @@ const h = (tag: string, attrs: Record<string, string> = {}, text = "") => {
   if (text) el.textContent = text;
   return el;
 };
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const toHex = (c: RGB) => "#" + c.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("");
 const fromHex = (s: string): RGB | null => {
   const m = /^#?([0-9a-f]{6})$/i.exec(s.trim());
@@ -22,39 +28,56 @@ const fromHex = (s: string): RGB | null => {
   return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 };
 const round1 = (v: number) => Math.round(v * 10) / 10;
+const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
+
+/** 引擎錯誤 → 目前語言的訊息 */
+function errText(err: unknown): string {
+  if (err instanceof EngineCallError) {
+    const d = err.detail ?? {};
+    switch (err.code) {
+      case "encrypted": return t.errEncrypted;
+      case "not-pdf": return t.errNotPdf;
+      case "no-pages": return t.errNoPages;
+      case "overflow": return t.errOverflow(Number(d.width), Number(d.available));
+      case "no-font": return t.errNoFont(String(d.missing ?? ""));
+    }
+  }
+  return (err as Error)?.message ?? String(err);
+}
 
 // ---------------- 畫面骨架 ----------------
 const app = $<HTMLDivElement>("#app");
 app.innerHTML = `
+  <div id="langSuggest" class="lang-suggest" hidden></div>
   <header class="top">
-    <h1>PDF 文字修改</h1>
-    <p class="tagline">免費・檔案不上傳・改字保留原字型</p>
+    <h1>${esc(t.title)}</h1>
+    <p class="tagline">${esc(t.tagline)}</p>
   </header>
   <section id="drop" class="drop">
-    <p class="drop-title">把 PDF 拖到這裡，或</p>
-    <label class="btn primary">選擇 PDF<input id="file" type="file" accept="application/pdf,.pdf" hidden></label>
-    <p class="drop-note">檔案只在你的瀏覽器裡處理，不會上傳。上限 30 MB。</p>
+    <p class="drop-title">${esc(t.dropTitle)}</p>
+    <label class="btn primary">${esc(t.choose)}<input id="file" type="file" accept="application/pdf,.pdf" hidden></label>
+    <p class="drop-note">${esc(t.dropNote)}</p>
   </section>
   <section id="editor" class="editor" hidden>
     <div class="toolbar">
-      <label class="btn">開啟其他檔案<input id="file2" type="file" accept="application/pdf,.pdf" hidden></label>
-      <button id="download" class="btn primary">下載 PDF</button>
+      <label class="btn">${esc(t.openOther)}<input id="file2" type="file" accept="application/pdf,.pdf" hidden></label>
+      <button id="download" class="btn primary">${esc(t.download)}</button>
       <span class="sep"></span>
-      <button id="undo" class="btn icon" title="上一步" aria-label="上一步">↶</button>
-      <button id="redo" class="btn icon" title="下一步" aria-label="下一步">↷</button>
+      <button id="undo" class="btn icon" title="${esc(t.undo)}" aria-label="${esc(t.undo)}">↶</button>
+      <button id="redo" class="btn icon" title="${esc(t.redo)}" aria-label="${esc(t.redo)}">↷</button>
       <span class="sep"></span>
-      <button id="prev" class="btn icon" aria-label="上一頁">‹</button>
-      <select id="page" aria-label="頁面"></select>
-      <button id="next" class="btn icon" aria-label="下一頁">›</button>
+      <button id="prev" class="btn icon" aria-label="${esc(t.prevPage)}">‹</button>
+      <select id="page" aria-label="${esc(t.pageLabel)}"></select>
+      <button id="next" class="btn icon" aria-label="${esc(t.nextPage)}">›</button>
       <span class="sep"></span>
-      <button id="zoomOut" class="btn icon" aria-label="縮小">−</button>
+      <button id="zoomOut" class="btn icon" aria-label="${esc(t.zoomOut)}">−</button>
       <span id="zoomLabel" class="zoom">100%</span>
-      <button id="zoomIn" class="btn icon" aria-label="放大">＋</button>
+      <button id="zoomIn" class="btn icon" aria-label="${esc(t.zoomIn)}">＋</button>
     </div>
     <div class="workspace">
       <aside class="panel list-panel">
-        <h2>文字區塊</h2>
-        <input id="filter" class="field" placeholder="搜尋文字…" aria-label="搜尋文字區塊">
+        <h2>${esc(t.blocks)}</h2>
+        <input id="filter" class="field" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}">
         <ul id="spanList" class="span-list"></ul>
       </aside>
       <div class="canvas-wrap" id="canvasWrap">
@@ -64,24 +87,24 @@ app.innerHTML = `
         </div>
       </div>
       <aside class="panel edit-panel" id="editPanel">
-        <h2>編輯文字</h2>
-        <p id="editHint" class="hint">點選頁面上的藍框，或左側清單中的文字。</p>
+        <h2>${esc(t.editTitle)}</h2>
+        <p id="editHint" class="hint">${esc(t.editHint)}</p>
         <form id="editForm" hidden>
-          <label class="lbl">文字內容<textarea id="eText" class="field" rows="3"></textarea></label>
+          <label class="lbl">${esc(t.text)}<textarea id="eText" class="field" rows="3"></textarea></label>
           <div id="planNote" class="plan"></div>
           <div class="row">
-            <label class="lbl">字級<input id="eSize" class="field" type="number" step="any" min="1"></label>
-            <label class="lbl">文字顏色<span class="color"><input id="eColorPick" type="color"><input id="eColor" class="field"></span></label>
+            <label class="lbl">${esc(t.size)}<input id="eSize" class="field" type="number" step="any" min="1"></label>
+            <label class="lbl">${esc(t.textColor)}<span class="color"><input id="eColorPick" type="color"><input id="eColor" class="field"></span></label>
           </div>
-          <label class="lbl">背景色（自動偵測）<span class="color"><input id="eBgPick" type="color"><input id="eBg" class="field"></span></label>
+          <label class="lbl">${esc(t.bgColor)}<span class="color"><input id="eBgPick" type="color"><input id="eBg" class="field"></span></label>
           <fieldset class="range">
-            <legend>塗改範圍（pt）<button type="button" id="resetRange" class="link">還原</button></legend>
-            <label>左<input id="eX0" class="field" type="number" step="any"></label>
-            <label>上<input id="eY0" class="field" type="number" step="any"></label>
-            <label>右<input id="eX1" class="field" type="number" step="any"></label>
-            <label>下<input id="eY1" class="field" type="number" step="any"></label>
+            <legend>${esc(t.range)}<button type="button" id="resetRange" class="link">${esc(t.reset)}</button></legend>
+            <label>${esc(t.left)}<input id="eX0" class="field" type="number" step="any"></label>
+            <label>${esc(t.top)}<input id="eY0" class="field" type="number" step="any"></label>
+            <label>${esc(t.right)}<input id="eX1" class="field" type="number" step="any"></label>
+            <label>${esc(t.bottom)}<input id="eY1" class="field" type="number" step="any"></label>
           </fieldset>
-          <button id="apply" class="btn primary wide" type="submit">套用修改</button>
+          <button id="apply" class="btn primary wide" type="submit">${esc(t.apply)}</button>
           <p id="editError" class="error" role="alert"></p>
         </form>
       </aside>
@@ -115,10 +138,10 @@ async function withBusy<T>(msg: string, fn: () => Promise<T>): Promise<T> {
 
 // ---------------- 開檔 ----------------
 async function openFile(file: File) {
-  if (dirty && !confirm("目前有尚未下載的修改，開啟新檔案會捨棄這些修改。確定要繼續嗎？")) return;
-  if (file.size > MAX_BYTES) { status(`檔案太大（${(file.size / 1048576).toFixed(1)} MB），上限 30 MB`, "error"); return; }
+  if (dirty && !confirm(t.unsaved)) return;
+  if (file.size > MAX_BYTES) { status(t.tooLarge(mb(file.size)), "error"); return; }
   try {
-    await withBusy(`開啟中：${file.name}…`, async () => {
+    await withBusy(t.opening(file.name), async () => {
       await engine.ready;
       const bytes = new Uint8Array(await file.arrayBuffer());
       const info = await engine.open(bytes);
@@ -131,10 +154,10 @@ async function openFile(file: File) {
       $("#drop").hidden = true;
       $("#editor").hidden = false;
       await loadPage();
-      status(info.hasText ? `已開啟：${file.name}（${pageCount} 頁）` : "這份 PDF 看起來是掃描檔（沒有文字層），無法直接修改文字。", info.hasText ? "ok" : "error");
+      status(info.hasText ? t.opened(file.name, pageCount) : t.scanned, info.hasText ? "ok" : "error");
     });
   } catch (err) {
-    status(err instanceof EngineCallError ? err.message : `開啟失敗：${(err as Error).message}`, "error");
+    status(err instanceof EngineCallError ? errText(err) : t.errOpen(errText(err)), "error");
   }
 }
 
@@ -173,7 +196,7 @@ function renderOverlay() {
   const overlay = $("#overlay");
   overlay.innerHTML = "";
   for (const s of spans) {
-    const el = h("button", { class: "box" + (selected?.id === s.id ? " selected" : ""), title: s.text, "aria-label": `編輯「${s.text}」` });
+    const el = h("button", { class: "box" + (selected?.id === s.id ? " selected" : ""), title: s.text, "aria-label": t.editBlock(s.text) });
     Object.assign(el.style, { left: `${s.bbox[0] * scale}px`, top: `${s.bbox[1] * scale}px`, width: `${(s.bbox[2] - s.bbox[0]) * scale}px`, height: `${(s.bbox[3] - s.bbox[1]) * scale}px` });
     el.addEventListener("click", () => select(s));
     overlay.append(el);
@@ -211,7 +234,7 @@ function renderList() {
     li.append(b);
     list.append(li);
   }
-  if (!list.children.length) list.append(h("li", { class: "hint" }, spans.length ? "沒有符合的文字" : "這一頁沒有可編輯的文字"));
+  if (!list.children.length) list.append(h("li", { class: "hint" }, spans.length ? t.noMatch : t.noTextOnPage));
 }
 
 // ---------------- 選取與編輯 ----------------
@@ -258,14 +281,14 @@ async function updatePlan() {
   const seq = ++planSeq;
   const text = $<HTMLTextAreaElement>("#eText").value;
   const baseFont = selected.baseFont;
+  const bold = selected.bold;
   let p = await engine.planEdit(pageIndex, selected.id, text);
   if (!p.exact && (await loadCatalogFont(baseFont))) {
     // 原文用的是網站有提供的開源字型 → 自動下載同一套來補字
     p = await engine.planEdit(pageIndex, selected.id, text);
   }
-  if (!p.source && p.needFontFor) {
-    // 原字型缺字 → 按需下載備援字型（第一次較久）
-    await ensureFallbackFont();
+  if (!p.source && p.needFontFor && (await ensureFallbackFont(text, bold))) {
+    // 原字型缺字 → 依文字的書寫系統下載對應的備援字型（第一次較久）
     p = await engine.planEdit(pageIndex, selected.id, text);
   }
   if (seq !== planSeq || !selected) return;
@@ -275,19 +298,19 @@ async function updatePlan() {
   if (p.exact) {
     note.className = "plan ok";
     note.textContent =
-      p.source === "original" ? (p.fromOtherSubset ? "✓ 使用原本的字型（部分字取自本文件其他頁），完全一致" : "✓ 使用原本的字型，完全一致")
-      : p.source === "standard" ? "✓ 使用 PDF 標準字型，完全一致"
-      : registeredFrom.get(baseFont) === "catalog" ? `✓ 使用網站提供的同一套開源字型「${baseFont}」，完全一致`
-      : "✓ 使用同名字型，完全一致";
+      p.source === "original" ? (p.fromOtherSubset ? t.okOriginalOther : t.okOriginal)
+      : p.source === "standard" ? t.okStandard
+      : registeredFrom.get(baseFont) === "catalog" ? t.okCatalog(baseFont)
+      : t.okSame;
   } else if (p.source === "registered") {
     note.className = "plan warn";
-    note.textContent = `⚠ 原字型沒有「${missing}」，這段將改用你選的字型檔，與原字型「${baseFont}」不同`;
+    note.textContent = t.warnUserFile(missing, baseFont);
   } else if (p.source === "fallback") {
     note.className = "plan warn";
-    note.textContent = `⚠ 原字型沒有「${missing}」，這段將改用思源黑體，與原字型不同`;
+    note.textContent = t.warnFallback(missing, fallbackDisplayName(p.fallbackName ?? "Noto Sans"));
   } else {
     note.className = "plan error";
-    note.textContent = `✕ 找不到可用的字型來寫入「${missing}」`;
+    note.textContent = "✕ " + t.errNoFont(missing);
   }
   if (!p.exact) offerFontOptions(note, baseFont);
 }
@@ -295,7 +318,7 @@ async function updatePlan() {
 // ---------------- 網站提供的開源字型（方法 4） ----------------
 const registeredFrom = new Map<string, "catalog" | "local" | "file">();
 let catalogPromise: Promise<CatalogFace[]> | null = null;
-const getCatalog = () => (catalogPromise ??= fetch(`${import.meta.env.BASE_URL}fonts/catalog.json`).then(r => (r.ok ? r.json() : [])).catch(() => []));
+const getCatalog = () => (catalogPromise ??= fetch(`${FONT_BASE}catalog.json`).then(r => (r.ok ? r.json() : [])).catch(() => []));
 const catalogTried = new Set<string>();
 /** 原字型在目錄裡有同一套 → 下載並註冊，回傳是否有載入 */
 async function loadCatalogFont(baseFont: string): Promise<boolean> {
@@ -304,9 +327,9 @@ async function loadCatalogFont(baseFont: string): Promise<boolean> {
   const face = matchCatalog(baseFont, await getCatalog());
   if (!face) return false;
   try {
-    await withBusy(`下載開源字型 ${face.family} ${face.style}（${(face.bytes / 1048576).toFixed(1)} MB）…`, async () => {
-      const res = await fetch(`${import.meta.env.BASE_URL}fonts/${face.file}`);
-      if (!res.ok) throw new Error(`字型下載失敗（${res.status}）`);
+    await withBusy(t.downloadingFont(`${face.family} ${face.style}`, mb(face.bytes)), async () => {
+      const res = await fetch(`${FONT_BASE}${face.file}`);
+      if (!res.ok) throw new Error(t.fontFailed(res.status));
       await engine.registerFont(baseFont, new Uint8Array(await res.arrayBuffer()), { trustName: true });
       registeredFrom.set(baseFont, "catalog");
       status("");
@@ -318,7 +341,56 @@ async function loadCatalogFont(baseFont: string): Promise<boolean> {
   }
 }
 
-// ---------------- 本機同名字型（Local Font Access API，限 Chrome / Edge） ----------------
+// ---------------- 備援字型：依書寫系統挑選 ----------------
+const FALLBACKS = {
+  TC: { family: "Noto Sans TC", file: "NotoSansTC", aliases: ["Noto Sans CJK TC", "Source Han Sans TC", "思源黑體"] },
+  SC: { family: "Noto Sans SC", file: "NotoSansSC", aliases: ["Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "思源黑体"] },
+  JP: { family: "Noto Sans JP", file: "NotoSansJP", aliases: ["Noto Sans CJK JP", "Source Han Sans JP", "Source Han Sans"] },
+  KR: { family: "Noto Sans KR", file: "NotoSansKR", aliases: ["Noto Sans CJK KR", "Source Han Sans KR"] },
+  LATIN: { family: "Noto Sans", file: "NotoSans", aliases: [] as string[] },
+} as const;
+type FallbackKey = keyof typeof FALLBACKS;
+/** 備援字型在中日文介面用當地通稱，例如「思源黑體（Noto Sans TC）」 */
+const LOCAL_FONT_NAMES: Partial<Record<LocaleCode, Record<string, string>>> = {
+  "zh-TW": { "Noto Sans TC": "思源黑體", "Noto Sans SC": "思源黑體簡體", "Noto Sans JP": "思源黑體日文", "Noto Sans KR": "思源黑體韓文" },
+  "zh-CN": { "Noto Sans TC": "思源黑体繁体", "Noto Sans SC": "思源黑体", "Noto Sans JP": "思源黑体日文", "Noto Sans KR": "思源黑体韩文" },
+  ja: { "Noto Sans JP": "源ノ角ゴシック" },
+};
+function fallbackDisplayName(name: string): string {
+  const family = name.replace(/ Bold$/, "");
+  const local = LOCAL_FONT_NAMES[locale]?.[family];
+  return local ? `${local}（${name}）` : name;
+}
+/** 這段文字該用哪一套備援字型 */
+function fallbackFor(text: string): FallbackKey {
+  if (/[ᄀ-ᇿ㄰-㆏가-힣]/.test(text)) return "KR";
+  if (/[぀-ヿㇰ-ㇿ]/.test(text)) return "JP";
+  if (/[㐀-鿿豈-﫿　-〿＀-￯]/.test(text)) return HAN_FALLBACK[locale];
+  return "LATIN";
+}
+const fallbackLoading = new Map<string, Promise<boolean>>();
+function ensureFallbackFont(text: string, bold: boolean): Promise<boolean> {
+  const fb = FALLBACKS[fallbackFor(text)];
+  const file = `${fb.file}-${bold ? "Bold" : "Regular"}.ttf`;
+  const name = `${fb.family}${bold ? " Bold" : ""}`;
+  let job = fallbackLoading.get(file);
+  if (!job) {
+    job = getCatalog().then((cat: CatalogFace[]) => {
+      const size = cat.find(c => c.file === file)?.bytes ?? 0;
+      return withBusy(t.downloadingFont(name, mb(size)), async () => {
+        const res = await fetch(`${FONT_BASE}${file}`);
+        if (!res.ok) throw new Error(t.fontFailed(res.status));
+        await engine.addFallbackFont(name, new Uint8Array(await res.arrayBuffer()), bold ? [] : [...fb.aliases]);
+        status("");
+        return true;
+      });
+    }).catch(err => { fallbackLoading.delete(file); status((err as Error).message, "error"); return false; });
+    fallbackLoading.set(file, job);
+  }
+  return job;
+}
+
+// ---------------- 本機同名字型 / 自選字型檔 ----------------
 type LocalFontData = LocalFontLike & { blob(): Promise<Blob> };
 const localFontApi = (window as unknown as { queryLocalFonts?: () => Promise<LocalFontData[]> }).queryLocalFonts;
 const localFontTried = new Map<string, "missing" | "denied">();
@@ -326,43 +398,43 @@ const localFontTried = new Map<string, "missing" | "denied">();
 function offerFontOptions(note: HTMLElement, baseFont: string) {
   const tried = localFontTried.get(baseFont);
   const extra = h("div", { class: "plan-extra" });
-  extra.append(h("span", {}, `想要完全一致，可以提供原字型「${baseFont}」：`));
+  extra.append(h("span", {}, t.offerIntro(baseFont)));
   // 方法 1：本機同名字型（Chrome / Edge）
   if (localFontApi && !tried) {
-    const btn = h("button", { type: "button", class: "btn small" }, "用我電腦上的同名字型");
+    const btn = h("button", { type: "button", class: "btn small" }, t.useLocal);
     btn.addEventListener("click", () => useLocalFont(baseFont));
     extra.append(btn);
   } else if (tried === "missing") {
-    extra.append(h("span", { class: "hint small" }, "你的電腦沒有安裝這個字型。"));
+    extra.append(h("span", { class: "hint small" }, t.localMissing));
   } else if (tried === "denied") {
-    extra.append(h("span", { class: "hint small" }, "沒有取得讀取本機字型的權限，可在網址列左側的網站設定中允許「字型」。"));
+    extra.append(h("span", { class: "hint small" }, t.localDenied));
   }
   // 方法 3：自己選字型檔（所有瀏覽器）
-  const label = h("label", { class: "btn small" }, "選擇字型檔（.ttf / .otf / .ttc）");
+  const label = h("label", { class: "btn small" }, t.pickFile);
   const input = h("input", { type: "file", accept: ".ttf,.otf,.ttc,.otc,font/ttf,font/otf,font/collection", hidden: "" }) as HTMLInputElement;
   input.setAttribute("data-font-file", "");
   input.addEventListener("change", () => { if (input.files?.[0]) useFontFile(baseFont, input.files[0]); });
   label.append(input);
-  extra.append(label, h("span", { class: "hint small" }, "字型只在你的瀏覽器裡使用，不會上傳。Windows 的字型在 C:\\Windows\\Fonts。"));
+  extra.append(label, h("span", { class: "hint small" }, t.fontPrivacy));
   note.append(extra);
 }
 
 async function useFontFile(baseFont: string, file: File) {
   try {
-    await withBusy("讀取字型檔…", async () => {
+    await withBusy(t.readingFile, async () => {
       const r = await engine.registerFont(baseFont, new Uint8Array(await file.arrayBuffer()), {});
       registeredFrom.set(baseFont, "file");
-      status(r.exact ? `已載入字型「${r.name}」，與原字型相同` : `已載入「${r.name}」，但與原字型「${baseFont}」名稱不同，補出的字會標示為不一致`, r.exact ? "ok" : "error");
+      status(r.exact ? t.fileExact(r.name) : t.fileMismatch(r.name, baseFont), r.exact ? "ok" : "error");
     });
   } catch (err) {
-    status(`無法讀取這個字型檔：${(err as Error).message}`, "error");
+    status(t.fileFailed(errText(err)), "error");
   }
   await updatePlan();
 }
 
 async function useLocalFont(baseFont: string) {
   try {
-    await withBusy("讀取本機字型…", async () => {
+    await withBusy(t.readingLocal, async () => {
       let fonts: LocalFontData[];
       try { fonts = await localFontApi!(); }
       catch { localFontTried.set(baseFont, "denied"); return; }
@@ -372,27 +444,15 @@ async function useLocalFont(baseFont: string) {
       const bytes = new Uint8Array(await (await match.blob()).arrayBuffer());
       await engine.registerFont(baseFont, bytes, { trustName: true });
       registeredFrom.set(baseFont, "local");
-      status(`已載入本機字型：${match.fullName}`, "ok");
+      status(t.localLoaded(match.fullName), "ok");
     });
   } catch (err) {
-    status(`讀取本機字型失敗：${(err as Error).message}`, "error");
+    status(t.localFailed(errText(err)), "error");
   }
   await updatePlan();
 }
 
-let fallbackLoading: Promise<void> | null = null;
-function ensureFallbackFont(): Promise<void> {
-  if (!fallbackLoading) {
-    fallbackLoading = withBusy("第一次使用中文備援字型，下載中…", async () => {
-      const res = await fetch(FALLBACK_FONT_URL);
-      if (!res.ok) throw new Error(`字型下載失敗（${res.status}）`);
-      await engine.setFallbackFont(new Uint8Array(await res.arrayBuffer()));
-      status("");
-    }).catch(err => { fallbackLoading = null; status((err as Error).message, "error"); });
-  }
-  return fallbackLoading;
-}
-
+// ---------------- 套用 ----------------
 async function apply(ev: Event) {
   ev.preventDefault();
   if (!selected) return;
@@ -403,25 +463,25 @@ async function apply(ev: Event) {
   const color = fromHex($<HTMLInputElement>("#eColor").value);
   const bg = fromHex($<HTMLInputElement>("#eBg").value);
   const bbox = readRange();
-  if (!text.trim()) { errEl.textContent = "文字內容不能空白"; return; }
-  if (!(size > 0)) { errEl.textContent = "字級要大於 0"; return; }
-  if (!color || !bg) { errEl.textContent = "顏色格式要像 #FF0000"; return; }
-  if (!bbox) { errEl.textContent = "範圍數值不正確（右要大於左、下要大於上）"; return; }
-  if (/\n/.test(text)) { errEl.textContent = "目前一個區塊只支援一行文字"; return; }
+  if (!text.trim()) { errEl.textContent = t.errEmpty; return; }
+  if (!(size > 0)) { errEl.textContent = t.errSize; return; }
+  if (!color || !bg) { errEl.textContent = t.errColor; return; }
+  if (!bbox) { errEl.textContent = t.errRange; return; }
+  if (/\n/.test(text)) { errEl.textContent = t.errMultiline; return; }
   try {
-    await withBusy("套用中…", async () => {
+    await withBusy(t.applying, async () => {
       await updatePlan();
       const used = await engine.applyEdit(pageIndex, selected!.id, { text, size, color, bg, bbox });
-      const keep = { text, origin: selected!.origin };
+      const keep = { origin: selected!.origin };
       selected = null;
       await loadPage();
       // 套用後重新選回同一位置的新區塊，方便繼續微調
       const again = spans.find(s => Math.abs(s.origin[0] - keep.origin[0]) < 1 && Math.abs(s.origin[1] - keep.origin[1]) < 1);
       if (again) await select(again);
-      status(used.exact ? "已套用修改" : "已套用修改（部分文字改用思源黑體）", "ok");
+      status(used.exact ? t.applied : t.appliedFallback, "ok");
     });
   } catch (err) {
-    errEl.textContent = err instanceof EngineCallError ? err.message : `套用失敗：${(err as Error).message}`;
+    errEl.textContent = err instanceof EngineCallError ? errText(err) : t.errApply(errText(err));
     status("");
   }
 }
@@ -434,7 +494,7 @@ async function refreshState() {
   $<HTMLButtonElement>("#redo").disabled = !st.canRedo;
 }
 async function undoRedo(which: "undo" | "redo") {
-  await withBusy(which === "undo" ? "復原中…" : "重做中…", async () => {
+  await withBusy(which === "undo" ? t.undoing : t.redoing, async () => {
     await engine[which]();
     selected = null;
     await loadPage();
@@ -442,33 +502,72 @@ async function undoRedo(which: "undo" | "redo") {
   });
 }
 async function download() {
-  await withBusy("產生 PDF 中…", async () => {
+  await withBusy(t.generating, async () => {
     const bytes = await engine.save();
     const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
     const a = h("a", { href: URL.createObjectURL(blob), download: fileName.replace(/\.pdf$/i, "") + "_edited.pdf" }) as HTMLAnchorElement;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     await refreshState();
-    status("已下載", "ok");
+    status(t.downloaded, "ok");
   });
 }
+
+// ---------------- 語言建議（不自動轉址，對 SEO 友善） ----------------
+const LANG_KEY = "pdfedit-lang-choice";
+const store = {
+  get: () => { try { return localStorage.getItem(LANG_KEY); } catch { return null; } },
+  set: (v: string) => { try { localStorage.setItem(LANG_KEY, v); } catch { /* 無痕模式等 */ } },
+};
+/** 瀏覽器語言 → 本站頁面的 html lang */
+function siteLangFor(nav: string): string | null {
+  const n = nav.toLowerCase();
+  if (/^zh-(tw|hk|mo|hant)/.test(n)) return "zh-Hant-TW";
+  if (n.startsWith("zh")) return "zh-Hans-CN";
+  for (const p of ["ja", "ko", "es", "de", "fr", "en"]) if (n === p || n.startsWith(p + "-")) return p;
+  if (n.startsWith("pt")) return "pt-BR";
+  return null;
+}
+function suggestLanguage() {
+  if (store.get()) return;
+  const current = document.documentElement.lang;
+  for (const nav of navigator.languages ?? [navigator.language]) {
+    const want = siteLangFor(nav);
+    if (!want) continue;
+    if (want === current) return; // 已經是使用者的語言
+    const link = document.querySelector<HTMLAnchorElement>(`.langs a[hreflang="${want}"]`);
+    if (!link) return;
+    const bar = $("#langSuggest");
+    bar.innerHTML = "";
+    const yes = h("a", { href: link.getAttribute("href")!, class: "btn small primary", lang: want }, t.suggestYes);
+    const no = h("button", { type: "button", class: "btn small" }, t.suggestNo);
+    bar.append(h("span", { lang: want }, t.suggest(link.textContent ?? want)), yes, no);
+    yes.addEventListener("click", () => store.set(want));
+    no.addEventListener("click", () => { store.set(current); bar.hidden = true; });
+    bar.hidden = false;
+    return;
+  }
+}
+document.querySelectorAll<HTMLAnchorElement>(".langs a[hreflang]").forEach(a => a.addEventListener("click", () => store.set(a.hreflang)));
+suggestLanguage();
 
 // ---------------- 事件 ----------------
 const pick = (input: HTMLInputElement) => input.addEventListener("change", () => { if (input.files?.[0]) openFile(input.files[0]); input.value = ""; });
 pick($<HTMLInputElement>("#file"));
 pick($<HTMLInputElement>("#file2"));
-for (const t of ["dragover", "drop"]) window.addEventListener(t, (e) => e.preventDefault());
+for (const ev of ["dragover", "drop"]) window.addEventListener(ev, (e) => e.preventDefault());
 window.addEventListener("drop", (e) => { const f = (e as DragEvent).dataTransfer?.files[0]; if (f) openFile(f); });
 const drop = $("#drop");
 drop.addEventListener("dragenter", () => drop.classList.add("over"));
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", () => drop.classList.remove("over"));
 
-$("#page").addEventListener("change", (e) => { pageIndex = Number((e.target as HTMLSelectElement).value); selected = null; withBusy("載入頁面…", loadPage).then(() => status("")); });
-$("#prev").addEventListener("click", () => { if (pageIndex > 0) { pageIndex--; selected = null; withBusy("載入頁面…", loadPage).then(() => status("")); } });
-$("#next").addEventListener("click", () => { if (pageIndex < pageCount - 1) { pageIndex++; selected = null; withBusy("載入頁面…", loadPage).then(() => status("")); } });
-$("#zoomIn").addEventListener("click", () => { zoom = Math.min(3, zoom * 1.25); withBusy("縮放中…", loadPage).then(() => status("")); });
-$("#zoomOut").addEventListener("click", () => { zoom = Math.max(0.5, zoom / 1.25); withBusy("縮放中…", loadPage).then(() => status("")); });
+const reload = (msg: string) => withBusy(msg, loadPage).then(() => status(""));
+$("#page").addEventListener("change", (e) => { pageIndex = Number((e.target as HTMLSelectElement).value); selected = null; reload(t.loadingPage); });
+$("#prev").addEventListener("click", () => { if (pageIndex > 0) { pageIndex--; selected = null; reload(t.loadingPage); } });
+$("#next").addEventListener("click", () => { if (pageIndex < pageCount - 1) { pageIndex++; selected = null; reload(t.loadingPage); } });
+$("#zoomIn").addEventListener("click", () => { zoom = Math.min(3, zoom * 1.25); reload(t.zooming); });
+$("#zoomOut").addEventListener("click", () => { zoom = Math.max(0.5, zoom / 1.25); reload(t.zooming); });
 $("#undo").addEventListener("click", () => undoRedo("undo"));
 $("#redo").addEventListener("click", () => undoRedo("redo"));
 $("#download").addEventListener("click", download);

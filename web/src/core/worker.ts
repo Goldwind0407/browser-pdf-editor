@@ -17,6 +17,7 @@ const methods = {
   registerFont: (name: string, bytes: Uint8Array, opts: { trustName?: boolean }) => engine.registerFont(name, bytes, opts),
   hasExactFontFor: (name: string) => engine.hasExactFontFor(name),
   setFallbackFont: (bytes: Uint8Array) => engine.setFallbackFont(bytes),
+  addFallbackFont: (name: string, bytes: Uint8Array, aliases: string[]) => engine.addFallbackFont(name, bytes, aliases),
   undo: () => engine.undo(),
   redo: () => engine.redo(),
   state: () => ({ canUndo: engine.canUndo, canRedo: engine.canRedo, dirty: engine.dirty, hasFallbackFont: engine.hasFallbackFont }),
@@ -37,7 +38,8 @@ self.onmessage = (ev: MessageEvent<{ id: number; method: keyof EngineMethods; ar
   } catch (err) {
     const code = err instanceof EngineError ? err.code : "internal";
     const message = err instanceof Error ? err.message : String(err);
-    self.postMessage({ id, ok: false, code, message });
+    const detail = err instanceof EngineError ? err.detail : {};
+    self.postMessage({ id, ok: false, code, message, detail });
   }
 };
 self.postMessage({ ready: true });

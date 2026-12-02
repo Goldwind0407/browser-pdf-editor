@@ -1,8 +1,12 @@
 :root {
   --bg: #f4f5f7; --surface: #ffffff; --border: #d9dde3; --text: #1f2328; --muted: #5b636e; --primary: #2563eb;
-  font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   color: var(--text); background: var(--bg); line-height: 1.7;
 }
+:root:lang(zh-Hant) { font-family: system-ui, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; }
+:root:lang(zh-Hans) { font-family: system-ui, "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; }
+:root:lang(ja) { font-family: system-ui, "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+:root:lang(ko) { font-family: system-ui, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #15171a; --surface: #1d2024; --border: #363b43; --text: #e6e8eb; --muted: #a3abb6; --primary: #5b8def; }
 }
@@ -12,3 +16,6 @@ a { color: var(--primary); }
 .doc h1 { font-size: 26px; margin: 8px 0 4px; }
 .doc h2 { font-size: 18px; margin: 28px 0 8px; }
 .meta { color: var(--muted); font-size: 14px; margin: 0; }
+.site-footer { max-width: 760px; margin: 0 auto 40px; padding: 0 16px; color: var(--muted); font-size: 13px; text-align: center; }
+.site-footer nav { display: flex; gap: 6px 14px; justify-content: center; flex-wrap: wrap; margin-bottom: 6px; }
+.site-footer [aria-current] { font-weight: 600; color: var(--text); }

@@ -27,7 +27,9 @@
    - Cloudflare 帳號 → 部署 `web/dist`（免費，`*.pages.dev` 網址可先用）
    - 網域（約 NT$300–500/年）→ 申請 AdSense 必須要有
    - GitHub（選用）→ 原始碼已用 `source.zip` 滿足 AGPL，GitHub 只是方便
-4. **加廣告前**：隱私權政策要加上 Cookie／廣告說明，並依 AdSense 規定提供同意選項。
+4. **加廣告前**：隱私權政策要加上 Cookie／廣告說明，並依 AdSense 規定提供同意選項（9 種語言都要改）。
+5. **部署時設定 `SITE_URL`**（例如 `SITE_URL=https://你的網域 npm run build`）：才會輸出 hreflang、canonical、sitemap.xml、robots.txt，多語系 SEO 才完整。
+6. **翻譯審閱**：9 種語言的介面、FAQ、隱私權政策、使用條款是我翻的，正式上線前建議找母語者（至少法律頁面）看過。
 
 ## 紀錄
 - 2026-12-02 M0 完成。
@@ -61,3 +63,10 @@
   - 方法 4：`scripts/build_fonts.py` 從 Google Fonts GitHub 產生 40 個開源字重（Noto Sans/Serif TC、Roboto、Open Sans、Lato、Montserrat、Inter、Source Sans 3、Noto Sans/Serif、Poppins；Regular/Bold，拉丁另有斜體）+ `catalog.json`，共約 46 MB，原字型相符時自動下載補字。source.zip 排除字型檔（另由 /fonts/ 提供，可重新產生）。
   - 測試：單元 27/27、瀏覽器 9×4=36/36。FAQ 與隱私權政策同步更新。
   - 方法 5（Google Fonts 即時下載）：使用者考慮中，未做。
+- 2026-12-02 多語系（9 種）：en（/）、zh-TW、zh-CN、ja、ko、es、pt-BR、de、fr。
+  - `src/i18n/ui.ts` 介面字串（9×約 80 條）；`scripts/i18n/content.mjs` 頁面內容（步驟、特色、7 題 FAQ、隱私權、條款）；`scripts/gen-pages.mjs` 產生 27 個靜態頁＋JSON-LD（WebApplication、FAQPage），設 SITE_URL 時加 hreflang/canonical/sitemap/robots。產生的頁面不進 git。
+  - 依瀏覽器語言顯示「切換語言」提示條，不自動轉址（SEO 友善），選擇記在 localStorage。
+  - 備援字型依書寫系統挑選：韓文→Noto Sans KR、假名→JP、漢字→依頁面語言（繁中 TC、日文 JP、韓文 KR、其他 SC）、拉丁→Noto Sans；粗體用 Bold。新增 Noto Sans SC/JP/KR（Regular/Bold，約 43 MB）。中日文介面顯示當地通稱（思源黑體／源ノ角ゴシック）。
+  - 引擎：多套備援字型、錯誤帶 detail 讓介面翻譯（overflow 寬度、no-font 缺字）。
+  - 修正：字型順序依語言（英文版先用中文字型會讓引號變全形；日文頁用繁中字型會出現中文字形）。
+  - 測試：單元 31/31（含翻譯完整性）、瀏覽器 22×4=88/88（9 語言頁面、英文完整流程、日文備援、語言建議）。
