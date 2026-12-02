@@ -7,7 +7,7 @@ import * as mupdf from "mupdf";
 export { jpegOrientation } from "./exif";
 
 export class OpsError extends Error {
-  code: "not-pdf" | "encrypted" | "no-pages" | "bad-range" | "need-files" | "not-image";
+  code: "not-pdf" | "encrypted" | "no-pages" | "bad-range" | "need-files" | "not-image" | "bad-password" | "not-encrypted" | "bad-input";
   detail: Record<string, string | number>;
   constructor(code: OpsError["code"], message: string, detail: Record<string, string | number> = {}) {
     super(message);
@@ -29,7 +29,7 @@ export function openPdf(bytes: Uint8Array, name = ""): mupdf.PDFDocument {
 }
 
 /** 輸出：清理沒用到的物件並壓縮，用完立刻釋放 WASM 記憶體 */
-function finish(doc: mupdf.PDFDocument): Uint8Array {
+export function finish(doc: mupdf.PDFDocument): Uint8Array {
   const buf = doc.saveToBuffer("garbage=4,compress=yes");
   try { return buf.asUint8Array().slice(); } finally { buf.destroy(); doc.destroy(); }
 }
@@ -49,7 +49,7 @@ export function info(bytes: Uint8Array, name = ""): PdfInfo {
   } finally { doc.destroy(); }
 }
 
-function rotationOf(page: mupdf.PDFPage): number {
+export function rotationOf(page: mupdf.PDFPage): number {
   const r = page.getObject().getInheritable("Rotate");
   return r.isNull() ? 0 : ((r.asNumber() % 360) + 360) % 360;
 }

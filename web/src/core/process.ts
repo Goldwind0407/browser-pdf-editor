@@ -1,0 +1,311 @@
+/**
+ * 處理工具：壓縮、浮水印、頁碼、加密、解除密碼。與介面無關，可在 Worker 或 Node 測試中執行。
+ */
+import * as mupdf from "mupdf";
+import { OpsError, finish, openPdf, rotationOf } from "./ops";
+
+// ---------- 壓縮 ----------
+export type CompressLevel = "low" | "medium" | "high";
+/** 每個等級：圖片長邊上限（像素）與 JPEG 品質 */
+const LEVELS: Record<CompressLevel, { maxSide: number; quality: number }> = {
+  low: { maxSide: 2400, quality: 82 },
+  medium: { maxSide: 1600, quality: 70 },
+  high: { maxSide: 1100, quality: 55 },
+};
+
+export interface CompressResult { bytes: Uint8Array; before: number; after: number; images: number }
+
+/**
+ * 壓縮：把大圖縮小並重新存成 JPEG（只在變小時才換），再清掉沒用到的物件、壓縮所有資料流。
+ * 跳過：黑白（1 bit）掃描圖、遮罩、透明度遮罩（SMask）本身、很小的圖。
+ */
+export function compress(bytes: Uint8Array, level: CompressLevel): CompressResult {
+  const doc = openPdf(bytes);
+  const { maxSide, quality } = LEVELS[level];
+  let images = 0;
+  try {
+    const n = doc.countObjects();
+    // 先找出被當成透明度遮罩用的圖，不能改成 JPEG 的有損格式以外的東西，也不必處理
+    const masks = new Set<number>();
+    for (let i = 1; i < n; i++) {
+      const obj = doc.newIndirect(i);
+      if (!obj.isStream()) continue;
+      const sm = obj.get("SMask");
+      if (sm.isIndirect()) masks.add(sm.asIndirect());
+      const m = obj.get("Mask");
+      if (m.isIndirect()) masks.add(m.asIndirect());
+    }
+    for (let i = 1; i < n; i++) {
+      if (masks.has(i)) continue;
+      const obj = doc.newIndirect(i);
+      if (!obj.isStream()) continue;
+      const dict = obj.resolve();
+      if (dict.get("Subtype").asName?.() !== "Image") continue;
+      if (dict.get("ImageMask").asBoolean?.() || dict.get("BitsPerComponent").asNumber() === 1) continue;
+      const w = dict.get("Width").asNumber(), h = dict.get("Height").asNumber();
+      if (w * h < 128 * 128) continue;
+      const rawLen = obj.readRawStream().getLength();
+      let image: mupdf.Image | undefined, pix: mupdf.Pixmap | undefined, small: mupdf.Pixmap | undefined;
+      try {
+        image = doc.loadImage(obj);
+        pix = image.toPixmap();
+        // 轉成 RGB 或灰階、不含透明（透明度由 SMask 另外處理）
+        const gray = pix.getNumberOfComponents() - pix.getAlpha() === 1;
+        const cs = gray ? mupdf.ColorSpace.DeviceGray : mupdf.ColorSpace.DeviceRGB;
+        const scale = Math.min(1, maxSide / Math.max(w, h));
+        const tw = Math.max(1, Math.round(w * scale)), th = Math.max(1, Math.round(h * scale));
+        small = new mupdf.Pixmap(cs, [0, 0, tw, th], false);
+        small.clear(255);
+        const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, small);
+        dev.fillImage(image, [tw, 0, 0, th, 0, 0], 1);
+        dev.close(); dev.destroy();
+        const jpg = small.asJPEG(quality);
+        if (jpg.length >= rawLen * 0.9) continue; // 沒有明顯變小就保留原圖
+        obj.writeRawStream(jpg);
+        for (const k of ["DecodeParms", "Decode", "Interpolate", "SMaskInData", "Intent"]) dict.delete(k);
+        dict.put("Filter", doc.newName("DCTDecode"));
+        dict.put("Width", tw);
+        dict.put("Height", th);
+        dict.put("BitsPerComponent", 8);
+        dict.put("ColorSpace", doc.newName(gray ? "DeviceGray" : "DeviceRGB"));
+        images++;
+      } catch { /* 解不開的圖就不動 */ }
+      finally { small?.destroy(); pix?.destroy(); image?.destroy(); }
+    }
+    const buf = doc.saveToBuffer("garbage=4,compress=yes,compress-fonts=yes,compress-images=yes,clean=yes");
+    let out: Uint8Array;
+    try { out = buf.asUint8Array().slice(); } finally { buf.destroy(); }
+    // 怎麼壓都沒有比較小 → 回傳原檔
+    if (out.length >= bytes.length) out = bytes.slice();
+    return { bytes: out, before: bytes.length, after: out.length, images };
+  } finally { doc.destroy(); }
+}
+
+// ---------- 疊加內容（浮水印、頁碼）共用 ----------
+/**
+ * 頁面「看起來」的座標系：原點在畫面左下，寬高是旋轉後看到的大小。
+ * 回傳把這個座標系轉到 PDF 頁面座標的矩陣，以及寬高。
+ */
+export function viewFrame(page: mupdf.PDFPage) {
+  const o = page.getObject();
+  let box = o.getInheritable("CropBox");
+  if (box.isNull()) box = o.getInheritable("MediaBox");
+  const r = [0, 1, 2, 3].map(k => box.get(k).asNumber());
+  const [x0, y0, x1, y1] = [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])];
+  const rot = rotationOf(page);
+  const pw = x1 - x0, ph = y1 - y0;
+  const m: Record<number, number[]> = {
+    0: [1, 0, 0, 1, x0, y0], 90: [0, 1, -1, 0, x1, y0], 180: [-1, 0, 0, -1, x1, y1], 270: [0, -1, 1, 0, x0, y1],
+  };
+  const swap = rot === 90 || rot === 270;
+  return { matrix: m[rot] ?? m[0], width: swap ? ph : pw, height: swap ? pw : ph };
+}
+
+const num = (v: number) => +v.toFixed(4);
+
+/** 在頁面最上層加一段內容；原本的內容包在 q…Q 裡，避免它沒還原的座標影響我們 */
+function overlay(doc: mupdf.PDFDocument, page: mupdf.PDFPage, content: string, resources: Record<string, Record<string, mupdf.PDFObject>>) {
+  const po = page.getObject();
+  let res = po.getInheritable("Resources");
+  if (res.isNull()) res = doc.newDictionary();
+  else res = res.resolve();
+  // 頁面可能從父節點繼承資源；複製一份放到頁面上再加
+  const own = doc.newDictionary();
+  res.forEach((v: mupdf.PDFObject, k: string | number) => own.put(String(k), v));
+  for (const [cat, entries] of Object.entries(resources)) {
+    let d = own.get(cat);
+    const copy = doc.newDictionary();
+    if (!d.isNull()) d.resolve().forEach((v: mupdf.PDFObject, k: string | number) => copy.put(String(k), v));
+    for (const [name, ref] of Object.entries(entries)) copy.put(name, ref);
+    own.put(cat, copy);
+  }
+  po.put("Resources", own);
+  const before = doc.addStream("q\n", doc.newDictionary());
+  const after = doc.addStream(`\nQ\n${content}\n`, doc.newDictionary());
+  const arr = doc.newArray();
+  arr.push(before);
+  const c = po.get("Contents");
+  if (c.isArray()) for (let i = 0; i < c.length; i++) arr.push(c.get(i));
+  else if (!c.isNull()) arr.push(c);
+  arr.push(after);
+  po.put("Contents", arr);
+}
+
+/** 不重複的資源名稱 */
+const uniq = (prefix: string) => `${prefix}${Math.random().toString(36).slice(2, 8)}`;
+
+function opacityState(doc: mupdf.PDFDocument, opacity: number) {
+  const gs = doc.newDictionary();
+  gs.put("Type", doc.newName("ExtGState"));
+  gs.put("ca", num(opacity));
+  gs.put("CA", num(opacity));
+  return doc.addObject(gs);
+}
+
+function pageList(count: number, pages?: number[]) {
+  return (pages ?? Array.from({ length: count }, (_, i) => i)).filter(i => i >= 0 && i < count);
+}
+
+// ---------- 浮水印 ----------
+export interface WatermarkOptions {
+  /** 浮水印圖片（PNG/JPEG；文字浮水印由瀏覽器先畫成透明 PNG） */
+  image: Uint8Array;
+  /** 圖片在頁面上的寬度（pt）；0 表示依 widthRatio */
+  width?: number;
+  /** 寬度佔頁面寬度的比例（0–1），width 沒給時用 */
+  widthRatio?: number;
+  opacity: number;
+  /** 逆時針角度 */
+  angle: number;
+  position: "center" | "tile" | "top" | "bottom";
+  pages?: number[];
+}
+
+export function watermark(bytes: Uint8Array, opt: WatermarkOptions): Uint8Array {
+  const doc = openPdf(bytes);
+  try {
+    let img: mupdf.Image;
+    try { img = new mupdf.Image(opt.image); } catch { throw new OpsError("not-image", "浮水印圖片無法讀取", { name: "" }); }
+    const ref = doc.addImage(img);
+    const ar = img.getHeight() / img.getWidth();
+    img.destroy();
+    const gs = opacityState(doc, opt.opacity);
+    const a = (opt.angle * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+    for (const i of pageList(doc.countPages(), opt.pages)) {
+      const page = doc.loadPage(i) as mupdf.PDFPage;
+      const f = viewFrame(page);
+      const w = opt.width || f.width * (opt.widthRatio ?? 0.5);
+      const h = w * ar;
+      const imName = uniq("Wm"), gsName = uniq("Gs");
+      const stamp = (cx: number, cy: number) =>
+        // 以 (cx,cy) 為中心旋轉：平移 → 旋轉 → 把圖片中心移到原點
+        `q ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${num(cx)} ${num(cy)} cm ${num(w)} 0 0 ${num(h)} ${num(-w / 2)} ${num(-h / 2)} cm /${imName} Do Q`;
+      const parts: string[] = [];
+      if (opt.position === "tile") {
+        const stepX = w * 1.6, stepY = Math.max(h * 3, w * 0.8);
+        for (let y = stepY / 2, row = 0; y < f.height + stepY; y += stepY, row++)
+          for (let x = (row % 2 ? stepX / 2 : 0); x < f.width + stepX; x += stepX) parts.push(stamp(x, y));
+      } else {
+        const margin = Math.min(f.width, f.height) * 0.06;
+        const cy = opt.position === "top" ? f.height - margin - h / 2 : opt.position === "bottom" ? margin + h / 2 : f.height / 2;
+        parts.push(stamp(f.width / 2, cy));
+      }
+      const content = `q ${f.matrix.map(num).join(" ")} cm /${gsName} gs\n${parts.join("\n")}\nQ`;
+      overlay(doc, page, content, { XObject: { [imName]: ref }, ExtGState: { [gsName]: gs } });
+    }
+  } catch (e) { doc.destroy(); throw e; }
+  return finish(doc);
+}
+
+// ---------- 頁碼 ----------
+export interface PageNumberOptions {
+  /** {n} 目前頁碼、{total} 總頁數；只能用拉丁字元（內建 Helvetica） */
+  format: string;
+  position: "bottom-center" | "bottom-left" | "bottom-right" | "top-center" | "top-left" | "top-right";
+  size: number;
+  /** 邊距（pt） */
+  margin: number;
+  /** 第一個編號 */
+  start: number;
+  /** 要加頁碼的頁（從 0 開始）；沒給就是全部 */
+  pages?: number[];
+  color?: [number, number, number];
+}
+
+/** 字串轉 PDF 字串（只接受 Latin-1） */
+function pdfString(s: string) {
+  return "(" + s.replace(/[\\()]/g, m => "\\" + m).replace(/[^\x20-\x7e]/g, ch => {
+    const c = ch.charCodeAt(0);
+    return c < 256 ? "\\" + c.toString(8).padStart(3, "0") : "?";
+  }) + ")";
+}
+
+export function addPageNumbers(bytes: Uint8Array, opt: PageNumberOptions): Uint8Array {
+  if (!/\{n\}/.test(opt.format)) throw new OpsError("bad-input", "格式裡要有 {n}", { field: "format" });
+  const doc = openPdf(bytes);
+  try {
+    const font = new mupdf.Font("Helvetica");
+    const fref = doc.addSimpleFont(font, "Latin");
+    const widthOf = (s: string) => [...s].reduce((sum, ch) => sum + font.advanceGlyph(Math.max(0, font.encodeCharacter(ch))), 0) * opt.size;
+    const list = pageList(doc.countPages(), opt.pages);
+    const total = opt.start + list.length - 1;
+    const [r, g, b] = opt.color ?? [0, 0, 0];
+    list.forEach((i, k) => {
+      const page = doc.loadPage(i) as mupdf.PDFPage;
+      const f = viewFrame(page);
+      const text = opt.format.replace(/\{n\}/g, String(opt.start + k)).replace(/\{total\}/g, String(total));
+      const tw = widthOf(text);
+      const [v, hpos] = opt.position.split("-");
+      const x = hpos === "left" ? opt.margin : hpos === "right" ? f.width - opt.margin - tw : (f.width - tw) / 2;
+      const y = v === "top" ? f.height - opt.margin - opt.size * 0.75 : opt.margin;
+      const name = uniq("Pn");
+      const content = `q ${f.matrix.map(num).join(" ")} cm BT /${name} ${num(opt.size)} Tf ${num(r)} ${num(g)} ${num(b)} rg ${num(x)} ${num(y)} Td ${pdfString(text)} Tj ET Q`;
+      overlay(doc, page, content, { Font: { [name]: fref } });
+    });
+    font.destroy();
+  } catch (e) { doc.destroy(); throw e; }
+  return finish(doc);
+}
+
+// ---------- 加密、解除密碼 ----------
+export interface ProtectOptions {
+  /** 開啟密碼 */
+  userPassword: string;
+  /** 限制（不給就全部允許）；有限制時會自動產生隨機的擁有者密碼 */
+  allowPrint?: boolean;
+  allowCopy?: boolean;
+  allowEdit?: boolean;
+}
+
+/** 存檔選項是用逗號分隔的，密碼裡不能有逗號；也不接受控制字元 */
+function checkPassword(pw: string) {
+  if (!pw) throw new OpsError("bad-input", "請輸入密碼", { field: "password" });
+  if (/[,\x00-\x1f]/.test(pw)) throw new OpsError("bad-input", "密碼不能包含逗號或控制字元", { field: "password-chars" });
+}
+
+export function protect(bytes: Uint8Array, opt: ProtectOptions): Uint8Array {
+  checkPassword(opt.userPassword);
+  const doc = openPdf(bytes);
+  try {
+    // PDF 權限位元（PDF 規範表 22）：3 列印、4 修改、5 複製、6 註解、9 填表、10 擷取（無障礙）、11 組合頁面、12 高品質列印
+    const bit = (n: number) => 1 << (n - 1);
+    let perms = 0xfffff0c0 | 0; // 保留位元必須為 1
+    if (opt.allowPrint !== false) perms |= bit(3) | bit(12);
+    if (opt.allowEdit !== false) perms |= bit(4) | bit(6) | bit(9) | bit(11);
+    if (opt.allowCopy !== false) perms |= bit(5);
+    perms |= bit(10); // 無障礙擷取一律允許
+    const restricted = opt.allowPrint === false || opt.allowCopy === false || opt.allowEdit === false;
+    const owner = restricted ? Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(36).padStart(2, "0")).join("") : opt.userPassword;
+    const buf = doc.saveToBuffer(`garbage=4,compress=yes,encrypt=aes-256,user-password=${opt.userPassword},owner-password=${owner},permissions=${perms}`);
+    try { return buf.asUint8Array().slice(); } finally { buf.destroy(); }
+  } finally { doc.destroy(); }
+}
+
+/** 檔案有沒有加密、要不要密碼才能開 */
+export function encryption(bytes: Uint8Array, name = ""): { encrypted: boolean; needsPassword: boolean } {
+  let d: mupdf.Document;
+  try { d = mupdf.Document.openDocument(bytes, "application/pdf"); } catch { throw new OpsError("not-pdf", "這不是有效的 PDF 檔", { name }); }
+  const pdf = d.asPDF();
+  if (!pdf) { d.destroy(); throw new OpsError("not-pdf", "這不是 PDF 檔", { name }); }
+  try {
+    const needsPassword = pdf.needsPassword();
+    const encrypted = needsPassword || !pdf.getTrailer().get("Encrypt").isNull();
+    return { encrypted, needsPassword };
+  } finally { pdf.destroy(); }
+}
+
+/** 解除密碼：需要開啟密碼（只有權限限制、沒有開啟密碼的檔案不用輸入） */
+export function unlock(bytes: Uint8Array, password: string): Uint8Array {
+  const d = mupdf.Document.openDocument(bytes, "application/pdf");
+  const pdf = d.asPDF();
+  if (!pdf) { d.destroy(); throw new OpsError("not-pdf", "這不是 PDF 檔"); }
+  try {
+    if (pdf.needsPassword()) {
+      if (!password || !pdf.authenticatePassword(password)) throw new OpsError("bad-password", "密碼不正確");
+    } else if (pdf.getTrailer().get("Encrypt").isNull()) {
+      throw new OpsError("not-encrypted", "這份 PDF 沒有加密");
+    }
+    const buf = pdf.saveToBuffer("garbage=4,compress=yes,encrypt=none");
+    try { return buf.asUint8Array().slice(); } finally { buf.destroy(); }
+  } finally { pdf.destroy(); }
+}

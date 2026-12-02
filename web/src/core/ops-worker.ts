@@ -3,6 +3,7 @@
 // 檔案只傳進來一次（put，轉移不複製），之後用編號參照；縮圖用快取的已開啟文件，不必每次重開。
 import * as mupdf from "mupdf";
 import * as ops from "./ops";
+import * as proc from "./process";
 
 const files = new Map<number, Uint8Array>();
 const opened = new Map<number, mupdf.PDFDocument>();
@@ -37,6 +38,13 @@ const methods = {
   splitEvery: (key: number) => ops.splitEvery(bytesOf(key)),
   parseRanges: ops.parseRanges,
   imagesToPdf: ops.imagesToPdf,
+  compress: (key: number, level: proc.CompressLevel) => proc.compress(bytesOf(key), level),
+  watermark: (key: number, opt: proc.WatermarkOptions) => proc.watermark(bytesOf(key), opt),
+  addPageNumbers: (key: number, opt: proc.PageNumberOptions) => proc.addPageNumbers(bytesOf(key), opt),
+  protect: (key: number, opt: proc.ProtectOptions) => proc.protect(bytesOf(key), opt),
+  /** 加密的檔不能用 put（會被拒），直接傳內容進來 */
+  encryption: proc.encryption,
+  unlock: proc.unlock,
   renderImages(key: number, pages: number[], opt: ops.RenderOptions) {
     let doc = opened.get(key);
     if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }
