@@ -74,6 +74,21 @@ def noto():
     doc.save(os.path.join(OUT, "noto.pdf"), garbage=4, deflate=True)
 
 
+def multisubset():
+    """兩頁各自內嵌一份微軟正黑體子集：第 1 頁沒有「八」，第 2 頁有（驗證「從同份 PDF 其他頁補字」）"""
+    def one(text):
+        d = fitz.open()
+        p = d.new_page(width=595, height=842)
+        p.insert_font(fontname="jh", fontfile=MSJH)
+        p.insert_text((72, 100), text, fontname="jh", fontsize=16)
+        d.subset_fonts()
+        return fitz.open("pdf", d.tobytes(garbage=4, deflate=True))
+
+    doc = one("交貨日期：十二月五日")
+    doc.insert_pdf(one("附註：八月起調整"))  # 分別子集化後再合併 → 兩份不同的子集
+    doc.save(os.path.join(OUT, "multisubset.pdf"), deflate=True)
+
+
 def big():
     """20 頁、約 10 MB（每頁一張難壓縮的雜訊圖片＋文字）：驗收第 7 項開檔速度。不放進 git。"""
     import random
@@ -89,6 +104,6 @@ def big():
     doc.save(os.path.join(OUT, "big.pdf"), deflate=True)
 
 
-for fn in (basic, multipage, encrypted, scanned, rotated, noto, big):
+for fn in (basic, multipage, encrypted, scanned, rotated, noto, multisubset, big):
     fn()
 print("fixtures written to", OUT)

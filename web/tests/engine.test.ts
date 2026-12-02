@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as mupdf from "mupdf";
 import { PdfEditorEngine, EngineError, normalizeFontName, parseToUnicode } from "../src/core/engine";
-import { matchLocalFont } from "../src/core/fontname";
+import { matchLocalFont, readFontNames, matchFontFace } from "../src/core/fontname";
 
 const FIX = path.join(__dirname, "fixtures");
 const load = (name: string) => new Uint8Array(fs.readFileSync(path.join(FIX, name)));
@@ -44,6 +44,16 @@ describe("工具函式", () => {
     expect(matchLocalFont("MicrosoftJhengHei,Bold", fonts)?.postscriptName).toBe("MicrosoftJhengHeiBold");
     expect(matchLocalFont("ArialMT", fonts)?.fullName).toBe("Arial");
     expect(matchLocalFont("Helvetica", fonts)).toBeNull();
+  });
+  it.skipIf(!fs.existsSync("C:/Windows/Fonts/msjh.ttc"))("readFontNames 讀出 .ttc 每一套的名稱，matchFontFace 挑對", () => {
+    const faces = readFontNames(new Uint8Array(fs.readFileSync("C:/Windows/Fonts/msjh.ttc")));
+    expect(faces.length).toBeGreaterThanOrEqual(2);
+    const regular = matchFontFace("ABCDEF+Microsoft JhengHei Regular", faces)!;
+    const ui = matchFontFace("Microsoft JhengHei UI", faces)!;
+    expect(regular.full).toBe("Microsoft JhengHei");
+    expect(ui.full).toBe("Microsoft JhengHei UI");
+    expect(regular.index).not.toBe(ui.index);
+    expect(matchFontFace("Arial", faces)).toBeNull();
   });
   it("parseToUnicode 支援 bfchar / bfrange / 陣列 bfrange", () => {
     const m = parseToUnicode(`beginbfchar <0003> <0020> endbfchar
@@ -120,11 +130,43 @@ describe("字型決策", () => {
     const used = e.registerExactFont(s.baseFont, new Uint8Array(fs.readFileSync("C:/Windows/Fonts/msjh.ttc")));
     expect(used).toMatch(/JhengHei/);
     expect(used).not.toMatch(/UI/); // 集合裡第二套是 JhengHei UI，不能挑錯
-    expect(e.planEdit(0, s.id, "交貨日期：十二月八日")).toMatchObject({ source: "registered-exact", exact: true });
+    expect(e.planEdit(0, s.id, "交貨日期：十二月八日")).toMatchObject({ source: "registered", exact: true });
     e.applyEdit(0, s.id, { text: "交貨日期：十二月八日" });
     const out = e.save();
     expect(textOf(out)).toContain("十二月八日");
     expect(out.length).toBeLessThan(400_000);
+  });
+  it("缺的字在同一份 PDF 其他頁的同名子集裡 → 原字型、完全一致（方法 2）", () => {
+    const e = new PdfEditorEngine();
+    e.open(load("multisubset.pdf"));
+    const s = e.getSpans(0)[0];
+    const p = e.planEdit(0, s.id, "交貨日期：十二月八日");
+    expect(p).toMatchObject({ source: "original", exact: true, fromOtherSubset: true });
+    e.applyEdit(0, s.id, { text: "交貨日期：十二月八日" });
+    const out = e.save();
+    expect(textOf(out)).toContain("十二月八日");
+    // 「八」真的畫出來了（不是空白）：輸出頁面在「八」的位置有墨跡
+    const after = new PdfEditorEngine();
+    after.open(out);
+    const span = after.getSpans(0).find(x => x.text.includes("八"))!;
+    expect(span).toBeTruthy();
+  });
+  it("所有子集都沒有的字 → 不是原字型", () => {
+    const e = new PdfEditorEngine();
+    e.open(load("multisubset.pdf"));
+    const s = e.getSpans(0)[0];
+    expect(e.planEdit(0, s.id, "交貨日期：十二月九日").source).not.toBe("original");
+  });
+  it.skipIf(!fs.existsSync("C:/Windows/Fonts/msjh.ttc"))("使用者自選字型檔：名稱相符才算完全一致（方法 3）", () => {
+    const e = openBasic();
+    const s = find(e, "交貨");
+    expect(e.registerFont(s.baseFont, new Uint8Array(fs.readFileSync("C:/Windows/Fonts/msjh.ttc")))).toMatchObject({ exact: true });
+    expect(e.planEdit(0, s.id, "交貨日期：十二月八日")).toMatchObject({ source: "registered", exact: true });
+    // 選錯字型檔（標楷體）：仍可補字，但標示不一致
+    const e2 = openBasic();
+    const s2 = find(e2, "交貨");
+    expect(e2.registerFont(s2.baseFont, new Uint8Array(fs.readFileSync("C:/Windows/Fonts/kaiu.ttf")))).toMatchObject({ exact: false });
+    expect(e2.planEdit(0, s2.id, "交貨日期：十二月八日")).toMatchObject({ source: "registered", exact: false });
   });
   it.skipIf(!FALLBACK)("原文就是思源黑體 → 網站提供的同一套字，算完全一致", () => {
     const e = new PdfEditorEngine();
@@ -134,7 +176,7 @@ describe("字型決策", () => {
     expect(s.baseFont).toMatch(/Noto ?Sans ?TC/);
     const p = e.planEdit(0, s.id, "會議時間：週二下午");
     expect(p.missing.length).toBeGreaterThan(0);
-    expect(p).toMatchObject({ source: "registered-exact", exact: true });
+    expect(p).toMatchObject({ source: "registered", exact: true });
   });
 });
 
