@@ -15,7 +15,7 @@ export const TOOLS = [
   { slug: "delete-pages", cat: "pages", icon: "trash", ready: true },
   { slug: "jpg-to-pdf", cat: "convert", icon: "image", ready: true },
   { slug: "pdf-to-jpg", cat: "convert", icon: "photo", ready: true },
-  { slug: "pdf-to-word", cat: "convert", icon: "doc", ready: false },
+  { slug: "pdf-to-word", cat: "convert", icon: "doc", ready: true },
   { slug: "compress-pdf", cat: "secure", icon: "compress", ready: true },
   { slug: "protect-pdf", cat: "secure", icon: "lock", ready: true },
   { slug: "unlock-pdf", cat: "secure", icon: "unlock", ready: true },

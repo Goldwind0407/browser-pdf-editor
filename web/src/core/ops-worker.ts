@@ -4,6 +4,7 @@
 import * as mupdf from "mupdf";
 import * as ops from "./ops";
 import * as proc from "./process";
+import { pdfToDocx } from "./to-word";
 
 const files = new Map<number, Uint8Array>();
 const opened = new Map<number, mupdf.PDFDocument>();
@@ -45,6 +46,7 @@ const methods = {
   /** 加密的檔不能用 put（會被拒），直接傳內容進來 */
   encryption: proc.encryption,
   unlock: proc.unlock,
+  pdfToDocx: (key: number, title: string) => pdfToDocx(bytesOf(key), title),
   renderImages(key: number, pages: number[], opt: ops.RenderOptions) {
     let doc = opened.get(key);
     if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }

@@ -2,7 +2,7 @@
 import { jpegOrientation } from "../core/exif";
 import { nativeFormat, toPng } from "./img-util";
 import { EngineCallError } from "../core/client";
-import { app, c, dropZone, h, makeSortable, MAX_MB, mb, ops, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Output } from "./framework";
+import { app, c, drawThumb, dropZone, h, makeSortable, MAX_MB, mb, ops, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Output } from "./framework";
 
 // ---------- 圖片轉 PDF ----------
 interface Picked { id: number; name: string; bytes: Uint8Array; orientation: number; url: string }
@@ -129,6 +129,22 @@ export function pdfToImages() {
       side: [h("h2", {}, c.runToImages), h("div", { class: "lbl" }, c.format, formats), h("label", { class: "lbl" }, c.quality, dpi),
         h("label", { class: "lbl" }, c.pagesLabel, pagesIn), runBtn],
     };
+  });
+}
+
+// ---------- PDF 轉 Word ----------
+export function pdfToWord() {
+  singleFile((file, restart) => {
+    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
+    ops.thumbnails(file.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
+    const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, c.runToWord) as HTMLButtonElement;
+    runBtn.addEventListener("click", () => run(runBtn, async () => {
+      const base = file.name.replace(/\.pdf$/i, "");
+      const r = await ops.pdfToDocx(file.key, base);
+      showResult([{ name: `${base}.docx`, bytes: r.bytes, type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }],
+        r.chars ? c.resultWord(r.pages) : c.warnNoText, restart);
+    }));
+    return { main: h("div", { class: "preview-box" }, first), side: [h("h2", {}, c.runToWord), h("p", { class: "hint small" }, c.wordNote), runBtn] };
   });
 }
 

@@ -96,3 +96,19 @@ test("PDF 轉 JPG／PNG：全部頁面 ZIP、指定頁面單檔", async ({ page 
   expect(one.name).toBe("multipage_p03.png");
   expect([...one.bytes.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
 });
+
+test("PDF 轉 Word：下載 .docx，內容有原文；掃描檔顯示提示", async ({ page }, info) => {
+  await page.goto("/zh-tw/pdf-to-word/");
+  await page.setInputFiles("#file", { name: "basic.pdf", mimeType: "application/pdf", buffer: fs.readFileSync(path.join(FIX, "basic.pdf")) });
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("轉成 Word 文件");
+  const out = await download(page, info.outputDir);
+  expect(out.name).toBe("basic.docx");
+  const files = unzipSync(out.bytes);
+  expect(new TextDecoder().decode(files["word/document.xml"])).toContain("報價單");
+
+  await page.getByRole("button", { name: "重新開始" }).click();
+  await page.setInputFiles("#file", { name: "scanned.pdf", mimeType: "application/pdf", buffer: fs.readFileSync(path.join(FIX, "scanned.pdf")) });
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("掃描檔");
+});
