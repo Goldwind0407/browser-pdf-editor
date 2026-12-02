@@ -1,18 +1,5 @@
 // 頁面工具：合併、分割、整理、旋轉、刪除頁面。共用 framework.ts 的選檔、縮圖格與結果下載。
-import { dropZone, drawThumb, h, loadFiles, makeSortable, mb, ops, outName, pageGrid, resultPanel, run, status, t, type Loaded, type Output } from "./framework";
-
-const app = document.getElementById("app") as HTMLDivElement;
-
-/** 工作區：左邊主要內容、右邊選項與執行按鈕 */
-function workspace(main: HTMLElement, side: HTMLElement[]) {
-  return h("div", { class: "tool-work" }, h("div", { class: "tool-main" }, main), h("aside", { class: "tool-side panel" }, ...side));
-}
-
-function showResult(outputs: Output[], summary: string, restart: () => void, zipName?: string) {
-  app.replaceChildren(resultPanel(outputs, summary, restart, zipName));
-  status(t.done, "ok");
-  setTimeout(() => status(""), 2500);
-}
+import { app, dropZone, drawThumb, h, loadFiles, makeSortable, mb, ops, outName, pageGrid, run, showResult, singleFile, t, workspace, type Grid, type Loaded, type Output } from "./framework";
 
 // ---------- 合併 ----------
 export function merge() {
@@ -68,30 +55,6 @@ export function merge() {
     list.replaceChildren();
     app.replaceChildren(dropZone({ multiple: true, onFiles: add }));
   }
-  start();
-}
-
-// ---------- 單一檔案的工具（分割、整理、旋轉、刪除） ----------
-type Grid = ReturnType<typeof pageGrid>;
-function singleFile(setup: (file: Loaded, restart: () => void) => { main: HTMLElement; side: HTMLElement[]; grid?: Grid }) {
-  let current: Loaded | null = null;
-  let grid: Grid | undefined;
-  const start = () => {
-    grid?.dispose(); grid = undefined;
-    if (current) ops.drop(current.key);
-    current = null;
-    app.replaceChildren(dropZone({
-      multiple: false, onFiles: async (picked) => {
-        const [file] = await loadFiles(picked);
-        if (!file) return;
-        current = file;
-        const parts = setup(file, start);
-        grid = parts.grid;
-        const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: file.name }, file.name), h("span", { class: "hint small" }, ` ${t.pages(file.pages)} · ${mb(file.size)} MB`));
-        app.replaceChildren(workspace(h("div", {}, head, parts.main), parts.side));
-      },
-    }));
-  };
   start();
 }
 

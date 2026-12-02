@@ -10,5 +10,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
   "organize-pdf": () => import("./tools/page-tools").then(m => m.organize()),
   "rotate-pdf": () => import("./tools/page-tools").then(m => m.rotate()),
   "delete-pages": () => import("./tools/page-tools").then(m => m.deletePages()),
+  "jpg-to-pdf": () => import("./tools/convert-tools").then(m => m.imagesToPdf()),
+  "pdf-to-jpg": () => import("./tools/convert-tools").then(m => m.pdfToImages()),
 };
 loaders[tool ?? ""]?.();

@@ -4,9 +4,10 @@
  * 盡量在原文件上重新排列頁面而不是把頁面複製到新文件，書籤、連結、表單才會保留。
  */
 import * as mupdf from "mupdf";
+export { jpegOrientation } from "./exif";
 
 export class OpsError extends Error {
-  code: "not-pdf" | "encrypted" | "no-pages" | "bad-range" | "need-files";
+  code: "not-pdf" | "encrypted" | "no-pages" | "bad-range" | "need-files" | "not-image";
   detail: Record<string, string | number>;
   constructor(code: OpsError["code"], message: string, detail: Record<string, string | number> = {}) {
     super(message);
@@ -140,4 +141,81 @@ export function split(bytes: Uint8Array, groups: number[][]): Uint8Array[] {
 export function splitEvery(bytes: Uint8Array): Uint8Array[] {
   const n = info(bytes).pages;
   return Array.from({ length: n }, (_, i) => organize(bytes, [i]));
+}
+
+// ---------- 圖片 ↔ PDF ----------
+export interface ImageInput { bytes: Uint8Array; name: string; orientation?: number }
+export interface ImagesToPdfOptions {
+  /** fit：頁面＝圖片大小；a4／letter：固定紙張、圖片等比縮放置中 */
+  pageSize: "fit" | "a4" | "letter";
+  orientation: "auto" | "portrait" | "landscape";
+  /** 邊界（pt） */
+  margin: number;
+}
+const PAPER = { a4: [595.28, 841.89], letter: [612, 792] } as const;
+
+/** EXIF 方向：原圖座標 (s,t)（t 向下，0–1）→ 顯示座標 (dx,dy) */
+const ORIENT: Record<number, (s: number, t: number) => [number, number]> = {
+  1: (s, t) => [s, t], 2: (s, t) => [1 - s, t], 3: (s, t) => [1 - s, 1 - t], 4: (s, t) => [s, 1 - t],
+  5: (s, t) => [t, s], 6: (s, t) => [1 - t, s], 7: (s, t) => [1 - t, 1 - s], 8: (s, t) => [t, 1 - s],
+};
+
+/** 圖片轉 PDF：每張圖一頁，JPEG 原封不動放進去（不重新壓縮、不失真） */
+export function imagesToPdf(images: ImageInput[], opt: ImagesToPdfOptions): Uint8Array {
+  if (!images.length) throw new OpsError("need-files", "沒有圖片");
+  const doc = new mupdf.PDFDocument();
+  try {
+    images.forEach((img, k) => {
+      let image: mupdf.Image;
+      try { image = new mupdf.Image(img.bytes); }
+      catch { throw new OpsError("not-image", "無法讀取這張圖片", { name: img.name, index: k }); }
+      try {
+        const o = img.orientation && ORIENT[img.orientation] ? img.orientation : 1;
+        const swap = o >= 5;
+        const res = image.getXResolution();
+        const dpi = res >= 50 && res <= 1200 ? res : 96;
+        let w = image.getWidth() * 72 / dpi, h = image.getHeight() * 72 / dpi;
+        if (swap) [w, h] = [h, w];
+        let pw: number, ph: number;
+        if (opt.pageSize === "fit") { pw = w + 2 * opt.margin; ph = h + 2 * opt.margin; }
+        else {
+          const [a, b] = PAPER[opt.pageSize];
+          const landscape = opt.orientation === "landscape" || (opt.orientation === "auto" && w > h);
+          [pw, ph] = landscape ? [b, a] : [a, b];
+        }
+        if (opt.pageSize !== "fit") {
+          const scale = Math.min((pw - 2 * opt.margin) / w, (ph - 2 * opt.margin) / h);
+          w *= scale; h *= scale;
+        }
+        const x = (pw - w) / 2, y = (ph - h) / 2;
+        // 原圖單位方塊 (u,v)（v 向上）→ 頁面座標
+        const map = (u: number, v: number) => { const [dx, dy] = ORIENT[o](u, 1 - v); return [x + dx * w, y + (1 - dy) * h]; };
+        const [e, f] = map(0, 0), [ua, ub] = map(1, 0), [vc, vd] = map(0, 1);
+        const n = (z: number) => +z.toFixed(4);
+        const res2 = doc.newDictionary();
+        const xo = doc.newDictionary();
+        xo.put("Im0", doc.addImage(image));
+        res2.put("XObject", xo);
+        const content = `q ${n(ua - e)} ${n(ub - f)} ${n(vc - e)} ${n(vd - f)} ${n(e)} ${n(f)} cm /Im0 Do Q`;
+        doc.insertPage(-1, doc.addPage([0, 0, n(pw), n(ph)], 0, res2, content));
+      } finally { image.destroy(); }
+    });
+  } catch (e) { doc.destroy(); throw e; }
+  return finish(doc);
+}
+
+export interface RenderOptions { format: "jpg" | "png"; dpi: number; quality?: number }
+
+/** PDF 頁面轉圖片（JPG 或 PNG），透明處填白 */
+export function renderImages(doc: mupdf.PDFDocument, pages: number[], opt: RenderOptions): { page: number; bytes: Uint8Array }[] {
+  return pages.map(i => {
+    const page = doc.loadPage(i);
+    const s = opt.dpi / 72;
+    const pix = page.toPixmap(mupdf.Matrix.scale(s, s), mupdf.ColorSpace.DeviceRGB, false);
+    try {
+      pix.setResolution(opt.dpi, opt.dpi);
+      const out = opt.format === "png" ? pix.asPNG() : pix.asJPEG(opt.quality ?? 90);
+      return { page: i, bytes: out.slice() };
+    } finally { pix.destroy(); }
+  });
 }

@@ -36,6 +36,12 @@ const methods = {
   split: (key: number, groups: number[][]) => ops.split(bytesOf(key), groups),
   splitEvery: (key: number) => ops.splitEvery(bytesOf(key)),
   parseRanges: ops.parseRanges,
+  imagesToPdf: ops.imagesToPdf,
+  renderImages(key: number, pages: number[], opt: ops.RenderOptions) {
+    let doc = opened.get(key);
+    if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }
+    return ops.renderImages(doc, pages, opt);
+  },
 };
 export type OpsMethods = typeof methods;
 

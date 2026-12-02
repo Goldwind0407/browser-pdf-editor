@@ -3,10 +3,12 @@ import { zipSync } from "fflate";
 import { createOpsClient, EngineCallError } from "../core/client";
 import { TOOLS_UI } from "../i18n/tools-ui";
 import { UI, type LocaleCode } from "../i18n/ui";
+import { CONVERT_UI } from "../i18n/convert-ui";
 
 export const locale = ((document.documentElement.dataset.locale as LocaleCode) in UI ? document.documentElement.dataset.locale : "en") as LocaleCode;
 export const t = TOOLS_UI[locale];
 export const ui = UI[locale];
+export const c = CONVERT_UI[locale];
 export const ops = createOpsClient();
 
 // 檔案上限與編輯器相同：電腦 200 MB，手機 60–100 MB
@@ -32,6 +34,7 @@ export function errMessage(err: unknown): string {
       case "no-pages": return t.errNoPages;
       case "need-files": return t.errNeedFiles;
       case "bad-range": return t.errBadRange(String(err.detail?.part ?? ""));
+      case "not-image": return c.errNotImage(name);
     }
   }
   return t.errGeneric((err as Error)?.message ?? String(err));
@@ -65,14 +68,14 @@ export async function loadFiles(files: File[]): Promise<Loaded[]> {
 }
 
 /** 選檔區（按鈕＋拖放）；onFiles 拿到使用者選的檔案 */
-export function dropZone(opts: { multiple: boolean; accept?: string; onFiles: (files: File[]) => void }): HTMLElement {
+export function dropZone(opts: { multiple: boolean; accept?: string; label?: string; title?: string; note?: string; onFiles: (files: File[]) => void }): HTMLElement {
   const input = h("input", { type: "file", accept: opts.accept ?? "application/pdf,.pdf", hidden: "" }) as HTMLInputElement;
   input.multiple = opts.multiple;
   input.id = "file";
   const zone = h("section", { class: "drop" },
-    h("label", { class: "btn primary big" }, opts.multiple ? t.chooseFiles : t.chooseFile, input),
-    h("p", { class: "drop-title after" }, opts.multiple ? t.dropFiles : t.dropFile),
-    h("p", { class: "drop-note" }, ui.dropNote(MAX_MB)));
+    h("label", { class: "btn primary big" }, opts.label ?? (opts.multiple ? t.chooseFiles : t.chooseFile), input),
+    h("p", { class: "drop-title after" }, opts.title ?? (opts.multiple ? t.dropFiles : t.dropFile)),
+    h("p", { class: "drop-note" }, ui.dropNote(MAX_MB), ...(opts.note ? [h("br"), opts.note] : [])));
   input.addEventListener("change", () => { if (input.files?.length) opts.onFiles([...input.files]); input.value = ""; });
   zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
   zone.addEventListener("dragleave", () => zone.classList.remove("over"));
@@ -211,7 +214,7 @@ export function pageGrid(file: Loaded, features: { reorder?: boolean; rotate?: b
 }
 
 // ---------- 結果 ----------
-export interface Output { name: string; bytes: Uint8Array }
+export interface Output { name: string; bytes: Uint8Array; type?: string }
 
 function save(name: string, bytes: Uint8Array, type: string) {
   const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
@@ -227,7 +230,7 @@ export function resultPanel(outputs: Output[], summary: string, onRestart: () =>
   check.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
   const main = h("button", { type: "button", class: "btn primary big", id: "downloadResult" }, outputs.length === 1 ? t.download : t.downloadZip(outputs.length));
   main.addEventListener("click", () => {
-    if (outputs.length === 1) save(outputs[0].name, outputs[0].bytes, "application/pdf");
+    if (outputs.length === 1) save(outputs[0].name, outputs[0].bytes, outputs[0].type ?? "application/pdf");
     else save(zipName, zipSync(Object.fromEntries(outputs.map(o => [o.name, o.bytes])), { level: 0 }), "application/zip");
   });
   const again = h("button", { type: "button", class: "btn" }, t.startOver);
@@ -237,7 +240,7 @@ export function resultPanel(outputs: Output[], summary: string, onRestart: () =>
     const list = h("ul", { class: "result-files" });
     for (const o of outputs) {
       const b = h("button", { type: "button", class: "link" }, o.name);
-      b.addEventListener("click", () => save(o.name, o.bytes, "application/pdf"));
+      b.addEventListener("click", () => save(o.name, o.bytes, o.type ?? "application/pdf"));
       list.append(h("li", {}, b, h("span", { class: "hint small" }, ` ${mb(o.bytes.length)} MB`)));
     }
     panel.append(list);
@@ -258,3 +261,42 @@ export async function run<T>(button: HTMLButtonElement, fn: () => Promise<T>): P
   catch (err) { status(errMessage(err), "error"); return undefined; }
   finally { button.disabled = false; button.textContent = label; document.body.classList.remove("busy"); }
 }
+
+// ---------- 版面 ----------
+export const app = document.getElementById("app") as HTMLDivElement;
+
+/** 工作區：左邊主要內容、右邊選項與執行按鈕 */
+export function workspace(main: HTMLElement, side: HTMLElement[]) {
+  return h("div", { class: "tool-work" }, h("div", { class: "tool-main" }, main), h("aside", { class: "tool-side panel" }, ...side));
+}
+
+export function showResult(outputs: Output[], summary: string, restart: () => void, zipName?: string) {
+  app.replaceChildren(resultPanel(outputs, summary, restart, zipName));
+  status(t.done, "ok");
+  setTimeout(() => status(""), 2500);
+}
+
+// ---------- 單一檔案的工具（分割、整理、旋轉、刪除） ----------
+export type Grid = ReturnType<typeof pageGrid>;
+export function singleFile(setup: (file: Loaded, restart: () => void) => { main: HTMLElement; side: HTMLElement[]; grid?: Grid }) {
+  let current: Loaded | null = null;
+  let grid: Grid | undefined;
+  const start = () => {
+    grid?.dispose(); grid = undefined;
+    if (current) ops.drop(current.key);
+    current = null;
+    app.replaceChildren(dropZone({
+      multiple: false, onFiles: async (picked) => {
+        const [file] = await loadFiles(picked);
+        if (!file) return;
+        current = file;
+        const parts = setup(file, start);
+        grid = parts.grid;
+        const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: file.name }, file.name), h("span", { class: "hint small" }, ` ${t.pages(file.pages)} · ${mb(file.size)} MB`));
+        app.replaceChildren(workspace(h("div", {}, head, parts.main), parts.side));
+      },
+    }));
+  };
+  start();
+}
+

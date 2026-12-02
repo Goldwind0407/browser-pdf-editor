@@ -317,3 +317,6 @@ textarea.field { resize: vertical; }
   .page-grid, .file-list { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
   .thumb-box { width: 96px; height: 120px; }
 }
+.file-card.bad { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2); }
+.file-card img.thumb { object-fit: contain; pointer-events: none; }
+.tool-side select.field { min-height: 38px; }

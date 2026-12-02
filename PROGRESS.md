@@ -25,7 +25,7 @@
 - [x] P1 架構與 UI 重新設計：共用版型（頂部導覽＋工具選單＋語言切換＋頁尾）、首頁改為工具總覽（卡片格狀）、每個工具獨立頁面 `/{語言}/{工具}/`（例：/zh-tw/merge-pdf/）、設計系統（色彩、按鈕、卡片、深色模式）。編輯器搬到 /edit-pdf/。
 - [x] P2 共用工具頁框架：多檔選取／拖放、檔案清單（縮圖、拖曳排序、移除）、選項面板、執行進度、結果下載（單檔或 ZIP）。（`src/tools/framework.ts`；「接著用下一個工具」連結併入 P8）
 - [x] P3 頁面工具（引擎 `ops.ts`＋單元測試）：合併、分割（範圍／每頁一檔）、整理頁面（縮圖拖曳排序、旋轉、刪除）、旋轉、刪除頁面。（`src/tools/page-tools.ts`、`src/core/ops-worker.ts`；e2e `e2e/page-tools.spec.ts` 4 瀏覽器全過）
-- [ ] P4 轉換工具：圖片（JPG/PNG/WebP）轉 PDF、PDF 轉 JPG／PNG（ZIP）。
+- [x] P4 轉換工具：圖片（JPG/PNG/WebP）轉 PDF、PDF 轉 JPG／PNG（ZIP）。（`src/tools/convert-tools.ts`；JPEG 原檔放入不重壓、依 EXIF 轉正；WebP／HEIC 等交給瀏覽器解碼）
 - [ ] P5 處理工具：壓縮（圖片重新編碼降解析度＋清理）、浮水印（文字／角度／透明度）、加頁碼、加密（AES-256）、解除密碼（需原密碼）。
 - [ ] P6 編輯器新增：加文字方塊、插入圖片、簽名（手寫／打字／上傳圖）、螢光筆、畫筆、白底遮蓋、塗黑（真正刪除底下內容）。
 - [ ] P7 PDF 轉 Word（文字型 PDF → .docx）；OCR 評估（tesseract.js，資料檔大，可能延後）。
@@ -123,4 +123,9 @@
 - 合併保留第一個檔的書籤；分割／整理在原文件副本上 rearrangePages，書籤連結盡量保留；旋轉累加原本的 /Rotate。
 - 測試：單元 55 過（1 個大檔測試略過）；e2e 142 過（Chromium／Edge／Firefox／WebKit）。
 - 注意：Git Bash 下路徑是小寫 `c:` 時 vitest 會載入兩份而全部失敗，請用 PowerShell 或 `C:` 路徑執行。
+
+### 2026-12-02 第二階段 P4
+- 圖片轉 PDF：頁面＝圖片大小／A4／Letter、方向、邊界；JPEG 直接放入（DCTDecode，不失真）；讀 EXIF 方向（手機直拍照片會轉正）；mupdf 不認得的格式（WebP、HEIC、AVIF）先由瀏覽器解碼成 PNG。
+- PDF 轉圖片：JPG／PNG、96／150／300 dpi、可指定頁面；每 4 頁一批並顯示進度；多張打包 ZIP。
+- 測試：單元 61 過；e2e 150 過（4 種瀏覽器）。
 

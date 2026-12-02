@@ -1,0 +1,151 @@
+// 轉換工具：圖片轉 PDF、PDF 轉 JPG／PNG。
+import { jpegOrientation } from "../core/exif";
+import { EngineCallError } from "../core/client";
+import { app, c, dropZone, h, makeSortable, MAX_MB, mb, ops, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Output } from "./framework";
+
+// ---------- 圖片轉 PDF ----------
+interface Picked { id: number; name: string; bytes: Uint8Array; orientation: number; url: string }
+
+/** PDF 引擎能直接讀的格式（JPEG 直接放入不重新壓縮） */
+function nativeFormat(b: Uint8Array): boolean {
+  const s = (o: number, ...v: number[]) => v.every((x, k) => b[o + k] === x);
+  return s(0, 0xff, 0xd8) || s(0, 0x89, 0x50, 0x4e, 0x47) || s(0, 0x47, 0x49, 0x46) || s(0, 0x42, 0x4d) || s(0, 0x49, 0x49, 0x2a, 0) || s(0, 0x4d, 0x4d, 0, 0x2a);
+}
+
+/** 其他格式（WebP、HEIC、AVIF…）交給瀏覽器解碼，轉成 PNG */
+async function toPng(file: File): Promise<Uint8Array> {
+  const bmp = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  canvas.width = bmp.width; canvas.height = bmp.height;
+  canvas.getContext("2d")!.drawImage(bmp, 0, 0);
+  bmp.close();
+  const blob = await new Promise<Blob | null>(r => canvas.toBlob(r, "image/png"));
+  if (!blob) throw new Error("encode");
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+export function imagesToPdf() {
+  let items: Picked[] = [];
+  let nextId = 1;
+  const list = h("div", { class: "file-list" });
+  const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, c.runToPdf) as HTMLButtonElement;
+  const count = h("p", { class: "hint" });
+  const select = (id: string, label: string, options: [string, string][], value: string) => {
+    const s = h("select", { class: "field", id }) as HTMLSelectElement;
+    for (const [v, l] of options) s.append(h("option", { value: v }, l));
+    s.value = value;
+    return { box: h("label", { class: "lbl" }, label, s), el: s };
+  };
+  const size = select("pageSize", c.pageSize, [["fit", c.sizeFit], ["a4", c.sizeA4], ["letter", c.sizeLetter]], "fit");
+  const orient = select("orient", c.orientation, [["auto", c.orientAuto], ["portrait", c.orientPortrait], ["landscape", c.orientLandscape]], "auto");
+  const margin = select("margin", c.margin, [["0", c.marginNone], ["20", c.marginSmall], ["40", c.marginBig]], "0");
+  const syncOrient = () => { orient.el.disabled = size.el.value === "fit"; };
+  size.el.addEventListener("change", syncOrient);
+  syncOrient();
+
+  const refresh = () => {
+    const order = [...list.querySelectorAll<HTMLElement>(".file-card")].map(el => Number(el.dataset.id));
+    items = order.map(id => items.find(p => p.id === id)!);
+    runBtn.disabled = !items.length;
+    count.textContent = t.pages(items.length);
+  };
+
+  const addCard = (p: Picked) => {
+    const rm = h("button", { type: "button", class: "pg-btn file-rm", title: t.remove, "aria-label": `${t.remove} ${p.name}` }, "×");
+    const img = h("img", { class: "thumb", src: p.url, alt: "", loading: "lazy" });
+    const card = h("div", { class: "file-card", draggable: "true", "data-id": String(p.id) },
+      h("div", { class: "thumb-box" }, img),
+      h("div", { class: "file-meta" }, h("span", { class: "file-name", title: p.name }, p.name), h("span", { class: "hint small" }, `${mb(p.bytes.length)} MB`)),
+      rm);
+    img.draggable = false;
+    rm.addEventListener("click", () => { card.remove(); URL.revokeObjectURL(p.url); refresh(); if (!items.length) start(); });
+    list.append(card);
+  };
+
+  const add = async (files: File[]) => {
+    const added: Picked[] = [];
+    for (const f of files) {
+      if (f.size > MAX_MB * 1048576) { status(ui.tooLarge(mb(f.size), MAX_MB), "error"); continue; }
+      try {
+        let bytes: Uint8Array = new Uint8Array(await f.arrayBuffer());
+        if (!nativeFormat(bytes)) bytes = await toPng(f);
+        added.push({ id: nextId++, name: f.name, bytes, orientation: jpegOrientation(bytes), url: URL.createObjectURL(f) });
+      } catch {
+        status(c.errNotImage(f.name), "error");
+      }
+    }
+    if (!added.length) return;
+    items.push(...added);
+    if (!app.querySelector(".tool-work")) {
+      const more = dropZone({ multiple: true, accept: "image/*", label: t.addMore, title: c.dropImages, onFiles: add });
+      more.classList.add("compact");
+      app.replaceChildren(workspace(h("div", {}, list, more), [h("h2", {}, c.runToPdf), h("p", { class: "hint small" }, t.dragHint), size.box, orient.box, margin.box, count, runBtn]));
+    }
+    added.forEach(addCard);
+    refresh();
+  };
+
+  makeSortable(list, ".file-card", refresh);
+  runBtn.addEventListener("click", () => run(runBtn, async () => {
+    try {
+      const bytes = await ops.imagesToPdf(items.map(p => ({ bytes: p.bytes, name: p.name, orientation: p.orientation })),
+        { pageSize: size.el.value as "fit", orientation: orient.el.value as "auto", margin: Number(margin.el.value) });
+      const base = items.length === 1 ? items[0].name.replace(/\.[^.]+$/, "") : "images";
+      showResult([{ name: `${base}.pdf`, bytes }], t.resultPages(items.length), start);
+    } catch (err) {
+      if (err instanceof EngineCallError && err.code === "not-image") {
+        // 標出讀不了的那張
+        const bad = items[Number(err.detail.index)];
+        if (bad) list.querySelector(`[data-id="${bad.id}"]`)?.classList.add("bad");
+      }
+      throw err;
+    }
+  }));
+
+  function start() {
+    items.forEach(p => URL.revokeObjectURL(p.url));
+    items = [];
+    list.replaceChildren();
+    app.replaceChildren(dropZone({ multiple: true, accept: "image/*", label: c.chooseImages, title: c.dropImages, note: c.imageNote, onFiles: add }));
+  }
+  start();
+}
+
+// ---------- PDF 轉圖片 ----------
+export function pdfToImages() {
+  singleFile((file, restart) => {
+    const grid = pageGrid(file, {}, () => {});
+    const radio = (v: string, label: string, checked = false) => {
+      const input = h("input", { type: "radio", name: "format", value: v }) as HTMLInputElement;
+      input.checked = checked;
+      return h("label", { class: "choice" }, input, label);
+    };
+    const formats = h("div", { class: "choices", role: "radiogroup", "aria-label": c.format }, radio("jpg", "JPG", true), radio("png", "PNG"));
+    const dpi = h("select", { class: "field", id: "dpi" }) as HTMLSelectElement;
+    for (const [v, l] of [["96", c.qNormal], ["150", c.qHigh], ["300", c.qMax]]) dpi.append(h("option", { value: v }, l));
+    dpi.value = "150";
+    const pagesIn = h("input", { type: "text", class: "field", id: "pages", placeholder: t.rangesHint(file.pages) }) as HTMLInputElement;
+    const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, c.runToImages) as HTMLButtonElement;
+    runBtn.addEventListener("click", () => run(runBtn, async () => {
+      const format = (formats.querySelector("input:checked") as HTMLInputElement).value as "jpg" | "png";
+      const pages = pagesIn.value.trim()
+        ? [...new Set((await ops.parseRanges(pagesIn.value, file.pages)).flat())]
+        : Array.from({ length: file.pages }, (_, i) => i);
+      const base = file.name.replace(/\.pdf$/i, "");
+      const width = String(file.pages).length;
+      const outputs: Output[] = [];
+      for (let i = 0; i < pages.length; i += 4) {
+        runBtn.textContent = c.progress(i, pages.length);
+        const imgs = await ops.renderImages(file.key, pages.slice(i, i + 4), { format, dpi: Number(dpi.value), quality: 88 });
+        for (const im of imgs) outputs.push({ name: `${base}_p${String(im.page + 1).padStart(width, "0")}.${format}`, bytes: im.bytes, type: format === "png" ? "image/png" : "image/jpeg" });
+      }
+      showResult(outputs, c.resultImages(outputs.length), restart, `${base}_images.zip`);
+    }));
+    return {
+      main: grid.el, grid,
+      side: [h("h2", {}, c.runToImages), h("div", { class: "lbl" }, c.format, formats), h("label", { class: "lbl" }, c.quality, dpi),
+        h("label", { class: "lbl" }, c.pagesLabel, pagesIn), runBtn],
+    };
+  });
+}
+
