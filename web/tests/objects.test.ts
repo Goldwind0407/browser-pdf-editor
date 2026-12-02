@@ -139,3 +139,27 @@ describe("復原／重做", () => {
     expect(e.canUndo).toBe(false);
   });
 });
+
+describe("改字保留範圍內的線條", () => {
+  it("底線與穿過的表格框線改字後仍在", () => {
+    const doc = new mupdf.PDFDocument();
+    const font = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+    const res = doc.newDictionary(); const fd = doc.newDictionary(); fd.put("F1", font); res.put("Font", fd);
+    // 文字基線 y=700（PDF 座標），底線在 697；一條垂直框線 x=150 從上到下穿過文字
+    const content = "BT /F1 14 Tf 100 700 Td (Hello World) Tj ET\n0 0 0 rg 100 696.5 80 1 re f\n0 0 0 RG 1 w 150 680 m 150 720 l S";
+    doc.insertPage(-1, doc.addPage([0, 0, 400, 842], 0, res, content));
+    const src = doc.saveToBuffer("").asUint8Array().slice();
+    const e = new PdfEditorEngine();
+    e.open(src);
+    const line = e.getLines(0).find(l => l.text.includes("Hello"))!;
+    e.applyLineEdit(0, line.id, { text: "Hello Earth", bg: [1, 1, 1] });
+    const out = e.save();
+    expect(textOf(out)).toContain("Hello Earth");
+    // 底線（頁面座標 y≈145）、框線（x=150）的像素要和原檔一樣，不能被底色蓋成白色
+    for (const [x, y] of [[140, 144], [140, 145], [170, 145], [150, 140], [150, 130]]) {
+      const before = colorAt(src, x, y), after = colorAt(out, x, y);
+      expect(before[0], `原檔 ${x},${y}`).toBeLessThan(200);
+      expect(Math.abs(after[0] - before[0]), `${x},${y}`).toBeLessThan(30);
+    }
+  });
+});

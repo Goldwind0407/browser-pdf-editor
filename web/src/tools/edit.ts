@@ -459,6 +459,8 @@ function commitInline(): Promise<void> {
 document.addEventListener("pointerdown", (e) => {
   const target = e.target as HTMLElement;
   if (!inlineEl || inlineEl.contains(target) || $("#editPanel").contains(target) || target.closest(".box, .span-item")) return;
+  // 按「上一步／下一步」= 放棄還沒套用的直接編輯（不是先套用再復原）
+  if (target.closest("#undo, #redo")) return;
   commitInline();
 }, true);
 
