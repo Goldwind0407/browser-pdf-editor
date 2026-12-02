@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LOCALES, CONTENT } from "./i18n/content.mjs";
-import { TOOLS, CATEGORIES, SHELL, icon, toolText } from "./i18n/tools.mjs";
+import { TOOLS, CATEGORIES, SHELL, icon, toolText, NEXT } from "./i18n/tools.mjs";
 import { TOOL_CONTENT } from "./i18n/tool-content.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -148,12 +148,13 @@ function toolArticle(loc, slug) {
       faqTitle: c.faqTitle, faq: c.faq, notice: { title: c.noticeTitle, body: c.notice.replace("{terms}", url(loc, "terms")) },
     };
   }
-  const tc = TOOL_CONTENT[loc.code]?.[slug];
+  const lc = TOOL_CONTENT[loc.code];
+  const tc = lc?.tools?.[slug];
   const tt = toolText(loc.code, slug);
   return {
-    title: tc?.title ?? `${tt.name} – ${SHELL[loc.code].site}`, desc: tc?.desc ?? tt.desc,
-    stepsTitle: tc?.stepsTitle, steps: tc?.steps ?? [], featuresTitle: null, features: [],
-    faqTitle: c.faqTitle, faq: tc?.faq ?? [], notice: null,
+    title: tc ? `${tc.title} | ${SHELL[loc.code].site}` : `${tt.name} – ${SHELL[loc.code].site}`, desc: tc?.desc ?? tt.desc,
+    stepsTitle: lc?.stepsTitle?.(tt.name), steps: tc?.steps ?? [], featuresTitle: null, features: [],
+    faqTitle: c.faqTitle, faq: tc ? [...tc.faq, ...(lc.common ?? [])] : [], notice: null,
   };
 }
 
@@ -165,7 +166,10 @@ function toolPage(loc, t) {
     operatingSystem: "Any (Web browser)", offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, description: a.desc, inLanguage: loc.html }];
   if (a.faq.length) ld.push({ "@context": "https://schema.org", "@type": "FAQPage", inLanguage: loc.html,
     mainEntity: a.faq.map(([q, ans]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: strip(ans) } })) });
-  const related = READY.filter(x => x.slug !== t.slug).slice(0, 8);
+  const next = (NEXT[t.slug] ?? []).map(sl => READY.find(x => x.slug === sl)).filter(Boolean);
+  const related = [...next, ...READY.filter(x => x.slug !== t.slug && !next.includes(x))].slice(0, 8);
+  // 結果畫面「接著處理」用的卡片（前端複製這個 template）
+  const nextTpl = next.length ? `<template id="next-tools"><section class="next-tools"><h3>${s.next}</h3><div class="next-grid">${next.map(x => toolCard(loc, x)).join("")}</div></section></template>` : "";
   const sections = [
     a.steps.length ? `<section><h2>${a.stepsTitle}</h2><ol class="steps">${a.steps.map(x => `<li>${x}</li>`).join("")}</ol></section>` : "",
     a.features.length ? `<section><h2>${a.featuresTitle}</h2><ul class="features">${a.features.map(x => `<li>${x}</li>`).join("")}</ul></section>` : "",
@@ -182,7 +186,7 @@ ${header(loc, t.slug)}
           <div><h1>${tt.name}</h1><p>${tt.desc}</p></div>
         </div>
       </section>
-      <div class="wrap workspace-wrap"><div id="app" data-tool="${t.slug}"></div></div>
+      <div class="wrap workspace-wrap"><div id="app" data-tool="${t.slug}"></div>${nextTpl}</div>
       <article class="wrap content">
         ${sections}
       </article>

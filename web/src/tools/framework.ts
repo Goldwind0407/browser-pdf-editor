@@ -241,6 +241,9 @@ export function resultPanel(outputs: Output[], summary: string, onRestart: () =>
   const again = h("button", { type: "button", class: "btn" }, t.startOver);
   again.addEventListener("click", onRestart);
   panel.append(check, h("h2", {}, t.done), h("p", { class: "result-sub" }, summary), h("div", { class: "result-actions" }, main, again));
+  // 接著處理：頁面上有 <template id="next-tools"> 就放到結果下方
+  const next = document.getElementById("next-tools") as HTMLTemplateElement | null;
+  if (next) queueMicrotask(() => panel.append(next.content.cloneNode(true)));
   if (outputs.length > 1) {
     const list = h("ul", { class: "result-files" });
     for (const o of outputs) {

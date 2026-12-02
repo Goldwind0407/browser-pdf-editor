@@ -193,6 +193,8 @@ async function openFile(file: File) {
       $("#editor").hidden = false;
       await loadPage();
       status(info.hasText ? t.opened(file.name, pageCount) : t.scanned, info.hasText ? "ok" : "error");
+      // 「簽署 PDF」頁：開檔後直接進簽名模式
+      if (app.dataset.tool === "sign-pdf" && mode === "edit") await setMode("sign");
     });
   } catch (err) {
     status(err instanceof EngineCallError ? errText(err) : t.errOpen(errText(err)), "error");

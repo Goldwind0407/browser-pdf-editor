@@ -143,3 +143,20 @@ test("首頁與選單列出頁面工具", async ({ page }) => {
   for (const slug of ["merge-pdf", "split-pdf", "organize-pdf", "rotate-pdf", "delete-pages"])
     await expect(page.locator(`a.tool-card[href$="/${slug}/"]`)).toHaveCount(1);
 });
+
+test("結果畫面有「接著處理」的工具連結", async ({ page }, info) => {
+  await page.goto("/zh-tw/rotate-pdf/");
+  await page.setInputFiles("#file", pdf("rotated.pdf"));
+  await page.click("#rotAllR");
+  await page.click("#run");
+  await expect(page.locator(".result .next-tools a.tool-card")).toHaveCount(4);
+  await expect(page.locator(".result .next-tools a.tool-card").first()).toHaveAttribute("href", "/zh-tw/organize-pdf/");
+  void info;
+});
+
+test("簽署 PDF 頁：開檔後直接進入簽名模式", async ({ page }) => {
+  await page.goto("/zh-tw/sign-pdf/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await expect(page.locator('#modebar [data-mode="sign"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#sigPad")).toBeVisible();
+});

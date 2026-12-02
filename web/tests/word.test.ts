@@ -18,7 +18,7 @@ function inspect(bytes: Uint8Array) {
   const file = path.join(os.tmpdir(), `w${Date.now()}${Math.random().toString(36).slice(2)}.docx`);
   fs.writeFileSync(file, bytes);
   try {
-    return JSON.parse(execFileSync(PY, [path.join(__dirname, "check_docx.py"), file], { encoding: "utf-8" })) as
+    return JSON.parse(execFileSync(PY, [path.join(__dirname, "check_docx.py"), file], { encoding: "utf-8", env: { ...process.env, PYTHONIOENCODING: "utf-8" } })) as
       { paras: string[]; runs: { text: string; bold: boolean | null; size: number | null; font: string | null; color: string | null }[]; images: number; page: number[] };
   } finally { fs.unlinkSync(file); }
 }
