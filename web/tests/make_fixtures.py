@@ -148,6 +148,15 @@ def pushdown():
     doc.save(os.path.join(OUT, "pushdown-full.pdf"), garbage=4, deflate=True)
 
 
+def outline():
+    """有書籤（目錄）的 3 頁 PDF：確認整理頁面後書籤仍在"""
+    doc = fitz.open()
+    for i in range(3):
+        doc.new_page(width=595, height=842).insert_text((72, 100), f"Chapter {i + 1}", fontname="helv", fontsize=18)
+    doc.set_toc([[1, "Chapter 1", 1], [1, "Chapter 2", 2], [1, "Chapter 3", 3]])
+    doc.save(os.path.join(OUT, "outline.pdf"), garbage=4, deflate=True)
+
+
 def big():
     """20 頁、約 10 MB（每頁一張難壓縮的雜訊圖片＋文字）：驗收第 7 項開檔速度。不放進 git。"""
     import random
@@ -163,6 +172,6 @@ def big():
     doc.save(os.path.join(OUT, "big.pdf"), deflate=True)
 
 
-for fn in (basic, multipage, encrypted, scanned, rotated, noto, multisubset, roboto, generic, mixed, pushdown, big):
+for fn in (basic, multipage, encrypted, scanned, rotated, noto, multisubset, roboto, generic, mixed, pushdown, outline, big):
     fn()
 print("fixtures written to", OUT)

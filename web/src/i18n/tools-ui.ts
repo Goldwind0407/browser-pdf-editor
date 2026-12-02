@@ -1,0 +1,134 @@
+// 工具頁（合併、分割、整理…）共用的介面文字，9 種語言。tests/i18n.test.ts 檢查缺漏。
+import type { LocaleCode } from "./ui";
+
+export interface ToolStrings {
+  chooseFiles: string; chooseFile: string; dropFiles: string; dropFile: string; addMore: string; remove: string;
+  pages: (n: number) => string; processing: string; loading: string; done: string; download: string;
+  downloadZip: (n: number) => string; startOver: string; dragHint: string;
+  errNotPdf: (name: string) => string; errEncrypted: (name: string) => string; errNoPages: string;
+  errNeedFiles: string; errBadRange: (detail: string) => string; errGeneric: (m: string) => string;
+  runMerge: string; runSplit: string; runOrganize: string; runRotate: string; runDelete: string;
+  splitByRanges: string; splitEvery: string; rangesLabel: string; rangesHint: (n: number) => string;
+  rotateLeft: string; rotateRight: string; rotateAllLeft: string; rotateAllRight: string;
+  deletePage: string; restorePage: string; deleteHint: string; deletingCount: (n: number, total: number) => string;
+  keepOne: string; resultMerged: (pages: number) => string; resultFiles: (n: number) => string; resultPages: (pages: number) => string;
+}
+
+const en: ToolStrings = {
+  chooseFiles: "Choose PDF files", chooseFile: "Choose PDF file", dropFiles: "or drop PDFs here", dropFile: "or drop a PDF here", addMore: "Add more files", remove: "Remove",
+  pages: n => `${n} page${n === 1 ? "" : "s"}`, processing: "Working…", loading: "Reading file…", done: "Done!", download: "Download PDF",
+  downloadZip: n => `Download ${n} files (ZIP)`, startOver: "Start over", dragHint: "Drag to reorder.",
+  errNotPdf: n => `“${n}” isn’t a valid PDF.`, errEncrypted: n => `“${n}” is password-protected. Unlock it first.`, errNoPages: "Keep at least one page.",
+  errNeedFiles: "Add at least two PDF files.", errBadRange: d => `Can’t read the page range: ${d}`, errGeneric: m => `Something went wrong: ${m}`,
+  runMerge: "Merge PDF", runSplit: "Split PDF", runOrganize: "Save PDF", runRotate: "Rotate PDF", runDelete: "Delete pages",
+  splitByRanges: "Custom ranges", splitEvery: "Every page as its own file", rangesLabel: "Page ranges (each comma = one file)", rangesHint: n => `For example 1-3, 5, 8-${n}`,
+  rotateLeft: "Rotate left", rotateRight: "Rotate right", rotateAllLeft: "All left", rotateAllRight: "All right",
+  deletePage: "Delete", restorePage: "Restore", deleteHint: "Click the pages you want to remove.", deletingCount: (n, t) => `${n} of ${t} pages will be removed`,
+  keepOne: "Keep at least one page.", resultMerged: p => `Merged into one PDF with ${p} pages.`, resultFiles: n => `Created ${n} files.`, resultPages: p => `Your PDF now has ${p} pages.`,
+};
+
+const zhTW: ToolStrings = {
+  chooseFiles: "選擇 PDF 檔案", chooseFile: "選擇 PDF 檔案", dropFiles: "或把多個 PDF 拖到這裡", dropFile: "或把 PDF 拖到這裡", addMore: "加入更多檔案", remove: "移除",
+  pages: n => `${n} 頁`, processing: "處理中…", loading: "讀取檔案中…", done: "完成！", download: "下載 PDF",
+  downloadZip: n => `下載 ${n} 個檔案（ZIP）`, startOver: "重新開始", dragHint: "拖曳可以調整順序。",
+  errNotPdf: n => `「${n}」不是有效的 PDF 檔。`, errEncrypted: n => `「${n}」有密碼保護，請先解除密碼。`, errNoPages: "至少要保留一頁。",
+  errNeedFiles: "請至少加入兩個 PDF 檔。", errBadRange: d => `頁面範圍看不懂：${d}`, errGeneric: m => `發生錯誤：${m}`,
+  runMerge: "合併 PDF", runSplit: "分割 PDF", runOrganize: "儲存 PDF", runRotate: "旋轉 PDF", runDelete: "刪除頁面",
+  splitByRanges: "自訂範圍", splitEvery: "每一頁各存一個檔", rangesLabel: "頁面範圍（每個逗號分隔一個檔案）", rangesHint: n => `例如 1-3, 5, 8-${n}`,
+  rotateLeft: "向左轉", rotateRight: "向右轉", rotateAllLeft: "全部向左", rotateAllRight: "全部向右",
+  deletePage: "刪除", restorePage: "復原", deleteHint: "點選要刪除的頁面。", deletingCount: (n, t) => `${t} 頁中將刪除 ${n} 頁`,
+  keepOne: "至少要保留一頁。", resultMerged: p => `已合併成一份 ${p} 頁的 PDF。`, resultFiles: n => `已產生 ${n} 個檔案。`, resultPages: p => `PDF 現在共 ${p} 頁。`,
+};
+
+const zhCN: ToolStrings = {
+  chooseFiles: "选择 PDF 文件", chooseFile: "选择 PDF 文件", dropFiles: "或把多个 PDF 拖到这里", dropFile: "或把 PDF 拖到这里", addMore: "添加更多文件", remove: "移除",
+  pages: n => `${n} 页`, processing: "处理中…", loading: "读取文件中…", done: "完成！", download: "下载 PDF",
+  downloadZip: n => `下载 ${n} 个文件（ZIP）`, startOver: "重新开始", dragHint: "拖动可以调整顺序。",
+  errNotPdf: n => `“${n}”不是有效的 PDF 文件。`, errEncrypted: n => `“${n}”有密码保护，请先解除密码。`, errNoPages: "至少要保留一页。",
+  errNeedFiles: "请至少添加两个 PDF 文件。", errBadRange: d => `无法识别页面范围：${d}`, errGeneric: m => `发生错误：${m}`,
+  runMerge: "合并 PDF", runSplit: "拆分 PDF", runOrganize: "保存 PDF", runRotate: "旋转 PDF", runDelete: "删除页面",
+  splitByRanges: "自定义范围", splitEvery: "每一页各存一个文件", rangesLabel: "页面范围（每个逗号分隔一个文件）", rangesHint: n => `例如 1-3, 5, 8-${n}`,
+  rotateLeft: "向左转", rotateRight: "向右转", rotateAllLeft: "全部向左", rotateAllRight: "全部向右",
+  deletePage: "删除", restorePage: "恢复", deleteHint: "点击要删除的页面。", deletingCount: (n, t) => `${t} 页中将删除 ${n} 页`,
+  keepOne: "至少要保留一页。", resultMerged: p => `已合并成一份 ${p} 页的 PDF。`, resultFiles: n => `已生成 ${n} 个文件。`, resultPages: p => `PDF 现在共 ${p} 页。`,
+};
+
+const ja: ToolStrings = {
+  chooseFiles: "PDF ファイルを選択", chooseFile: "PDF ファイルを選択", dropFiles: "または複数の PDF をここにドロップ", dropFile: "または PDF をここにドロップ", addMore: "ファイルを追加", remove: "削除",
+  pages: n => `${n} ページ`, processing: "処理中…", loading: "ファイルを読み込み中…", done: "完了！", download: "PDF をダウンロード",
+  downloadZip: n => `${n} 個のファイルをダウンロード（ZIP）`, startOver: "最初からやり直す", dragHint: "ドラッグで順番を変更できます。",
+  errNotPdf: n => `「${n}」は有効な PDF ではありません。`, errEncrypted: n => `「${n}」はパスワードで保護されています。先に解除してください。`, errNoPages: "少なくとも 1 ページは残してください。",
+  errNeedFiles: "PDF を 2 つ以上追加してください。", errBadRange: d => `ページ範囲を読み取れません：${d}`, errGeneric: m => `エラーが発生しました：${m}`,
+  runMerge: "PDF を結合", runSplit: "PDF を分割", runOrganize: "PDF を保存", runRotate: "PDF を回転", runDelete: "ページを削除",
+  splitByRanges: "範囲を指定", splitEvery: "1 ページずつ別ファイルに", rangesLabel: "ページ範囲（カンマごとに 1 ファイル）", rangesHint: n => `例：1-3, 5, 8-${n}`,
+  rotateLeft: "左に回転", rotateRight: "右に回転", rotateAllLeft: "すべて左へ", rotateAllRight: "すべて右へ",
+  deletePage: "削除", restorePage: "元に戻す", deleteHint: "削除するページをクリックしてください。", deletingCount: (n, t) => `${t} ページ中 ${n} ページを削除`,
+  keepOne: "少なくとも 1 ページは残してください。", resultMerged: p => `${p} ページの PDF に結合しました。`, resultFiles: n => `${n} 個のファイルを作成しました。`, resultPages: p => `PDF は ${p} ページになりました。`,
+};
+
+const ko: ToolStrings = {
+  chooseFiles: "PDF 파일 선택", chooseFile: "PDF 파일 선택", dropFiles: "또는 여러 PDF를 여기에 끌어다 놓기", dropFile: "또는 PDF를 여기에 끌어다 놓기", addMore: "파일 추가", remove: "제거",
+  pages: n => `${n}페이지`, processing: "처리 중…", loading: "파일 읽는 중…", done: "완료!", download: "PDF 다운로드",
+  downloadZip: n => `파일 ${n}개 다운로드(ZIP)`, startOver: "처음부터 다시", dragHint: "끌어서 순서를 바꿀 수 있습니다.",
+  errNotPdf: n => `“${n}”은(는) 올바른 PDF가 아닙니다.`, errEncrypted: n => `“${n}”은(는) 암호로 보호되어 있습니다. 먼저 암호를 해제하세요.`, errNoPages: "최소 한 페이지는 남겨야 합니다.",
+  errNeedFiles: "PDF 파일을 두 개 이상 추가하세요.", errBadRange: d => `페이지 범위를 읽을 수 없습니다: ${d}`, errGeneric: m => `오류가 발생했습니다: ${m}`,
+  runMerge: "PDF 병합", runSplit: "PDF 분할", runOrganize: "PDF 저장", runRotate: "PDF 회전", runDelete: "페이지 삭제",
+  splitByRanges: "범위 지정", splitEvery: "페이지마다 따로 저장", rangesLabel: "페이지 범위(쉼표마다 파일 하나)", rangesHint: n => `예: 1-3, 5, 8-${n}`,
+  rotateLeft: "왼쪽으로 회전", rotateRight: "오른쪽으로 회전", rotateAllLeft: "모두 왼쪽", rotateAllRight: "모두 오른쪽",
+  deletePage: "삭제", restorePage: "되돌리기", deleteHint: "삭제할 페이지를 클릭하세요.", deletingCount: (n, t) => `${t}페이지 중 ${n}페이지 삭제`,
+  keepOne: "최소 한 페이지는 남겨야 합니다.", resultMerged: p => `${p}페이지 PDF 하나로 병합했습니다.`, resultFiles: n => `파일 ${n}개를 만들었습니다.`, resultPages: p => `PDF가 이제 ${p}페이지입니다.`,
+};
+
+const es: ToolStrings = {
+  chooseFiles: "Elegir archivos PDF", chooseFile: "Elegir archivo PDF", dropFiles: "o arrastra los PDF aquí", dropFile: "o arrastra un PDF aquí", addMore: "Añadir más archivos", remove: "Quitar",
+  pages: n => `${n} página${n === 1 ? "" : "s"}`, processing: "Procesando…", loading: "Leyendo archivo…", done: "¡Listo!", download: "Descargar PDF",
+  downloadZip: n => `Descargar ${n} archivos (ZIP)`, startOver: "Empezar de nuevo", dragHint: "Arrastra para cambiar el orden.",
+  errNotPdf: n => `«${n}» no es un PDF válido.`, errEncrypted: n => `«${n}» está protegido con contraseña. Desbloquéalo primero.`, errNoPages: "Deja al menos una página.",
+  errNeedFiles: "Añade al menos dos archivos PDF.", errBadRange: d => `No se entiende el rango de páginas: ${d}`, errGeneric: m => `Algo salió mal: ${m}`,
+  runMerge: "Unir PDF", runSplit: "Dividir PDF", runOrganize: "Guardar PDF", runRotate: "Girar PDF", runDelete: "Eliminar páginas",
+  splitByRanges: "Rangos personalizados", splitEvery: "Cada página en un archivo", rangesLabel: "Rangos de páginas (cada coma = un archivo)", rangesHint: n => `Por ejemplo 1-3, 5, 8-${n}`,
+  rotateLeft: "Girar a la izquierda", rotateRight: "Girar a la derecha", rotateAllLeft: "Todas a la izquierda", rotateAllRight: "Todas a la derecha",
+  deletePage: "Eliminar", restorePage: "Restaurar", deleteHint: "Haz clic en las páginas que quieres quitar.", deletingCount: (n, t) => `Se quitarán ${n} de ${t} páginas`,
+  keepOne: "Deja al menos una página.", resultMerged: p => `Unido en un PDF de ${p} páginas.`, resultFiles: n => `Se crearon ${n} archivos.`, resultPages: p => `Tu PDF tiene ahora ${p} páginas.`,
+};
+
+const ptBR: ToolStrings = {
+  chooseFiles: "Escolher arquivos PDF", chooseFile: "Escolher arquivo PDF", dropFiles: "ou arraste os PDFs para cá", dropFile: "ou arraste um PDF para cá", addMore: "Adicionar mais arquivos", remove: "Remover",
+  pages: n => `${n} página${n === 1 ? "" : "s"}`, processing: "Processando…", loading: "Lendo arquivo…", done: "Pronto!", download: "Baixar PDF",
+  downloadZip: n => `Baixar ${n} arquivos (ZIP)`, startOver: "Começar de novo", dragHint: "Arraste para mudar a ordem.",
+  errNotPdf: n => `“${n}” não é um PDF válido.`, errEncrypted: n => `“${n}” é protegido por senha. Desbloqueie primeiro.`, errNoPages: "Mantenha pelo menos uma página.",
+  errNeedFiles: "Adicione pelo menos dois arquivos PDF.", errBadRange: d => `Não foi possível entender o intervalo: ${d}`, errGeneric: m => `Algo deu errado: ${m}`,
+  runMerge: "Juntar PDF", runSplit: "Dividir PDF", runOrganize: "Salvar PDF", runRotate: "Girar PDF", runDelete: "Excluir páginas",
+  splitByRanges: "Intervalos personalizados", splitEvery: "Cada página em um arquivo", rangesLabel: "Intervalos de páginas (cada vírgula = um arquivo)", rangesHint: n => `Por exemplo 1-3, 5, 8-${n}`,
+  rotateLeft: "Girar para a esquerda", rotateRight: "Girar para a direita", rotateAllLeft: "Todas à esquerda", rotateAllRight: "Todas à direita",
+  deletePage: "Excluir", restorePage: "Restaurar", deleteHint: "Clique nas páginas que deseja remover.", deletingCount: (n, t) => `${n} de ${t} páginas serão removidas`,
+  keepOne: "Mantenha pelo menos uma página.", resultMerged: p => `Juntado em um PDF de ${p} páginas.`, resultFiles: n => `${n} arquivos criados.`, resultPages: p => `Seu PDF agora tem ${p} páginas.`,
+};
+
+const de: ToolStrings = {
+  chooseFiles: "PDF-Dateien auswählen", chooseFile: "PDF-Datei auswählen", dropFiles: "oder PDFs hierher ziehen", dropFile: "oder PDF hierher ziehen", addMore: "Weitere Dateien hinzufügen", remove: "Entfernen",
+  pages: n => `${n} Seite${n === 1 ? "" : "n"}`, processing: "Wird verarbeitet…", loading: "Datei wird gelesen…", done: "Fertig!", download: "PDF herunterladen",
+  downloadZip: n => `${n} Dateien herunterladen (ZIP)`, startOver: "Neu beginnen", dragHint: "Zum Sortieren ziehen.",
+  errNotPdf: n => `„${n}“ ist keine gültige PDF.`, errEncrypted: n => `„${n}“ ist passwortgeschützt. Zuerst entsperren.`, errNoPages: "Mindestens eine Seite behalten.",
+  errNeedFiles: "Mindestens zwei PDF-Dateien hinzufügen.", errBadRange: d => `Seitenbereich nicht lesbar: ${d}`, errGeneric: m => `Etwas ist schiefgelaufen: ${m}`,
+  runMerge: "PDF zusammenfügen", runSplit: "PDF teilen", runOrganize: "PDF speichern", runRotate: "PDF drehen", runDelete: "Seiten löschen",
+  splitByRanges: "Eigene Bereiche", splitEvery: "Jede Seite als eigene Datei", rangesLabel: "Seitenbereiche (jedes Komma = eine Datei)", rangesHint: n => `Zum Beispiel 1-3, 5, 8-${n}`,
+  rotateLeft: "Nach links drehen", rotateRight: "Nach rechts drehen", rotateAllLeft: "Alle nach links", rotateAllRight: "Alle nach rechts",
+  deletePage: "Löschen", restorePage: "Wiederherstellen", deleteHint: "Seiten anklicken, die entfernt werden sollen.", deletingCount: (n, t) => `${n} von ${t} Seiten werden entfernt`,
+  keepOne: "Mindestens eine Seite behalten.", resultMerged: p => `Zu einer PDF mit ${p} Seiten zusammengefügt.`, resultFiles: n => `${n} Dateien erstellt.`, resultPages: p => `Die PDF hat jetzt ${p} Seiten.`,
+};
+
+const fr: ToolStrings = {
+  chooseFiles: "Choisir des fichiers PDF", chooseFile: "Choisir un fichier PDF", dropFiles: "ou déposez des PDF ici", dropFile: "ou déposez un PDF ici", addMore: "Ajouter des fichiers", remove: "Retirer",
+  pages: n => `${n} page${n === 1 ? "" : "s"}`, processing: "Traitement…", loading: "Lecture du fichier…", done: "Terminé !", download: "Télécharger le PDF",
+  downloadZip: n => `Télécharger ${n} fichiers (ZIP)`, startOver: "Recommencer", dragHint: "Faites glisser pour changer l’ordre.",
+  errNotPdf: n => `« ${n} » n’est pas un PDF valide.`, errEncrypted: n => `« ${n} » est protégé par un mot de passe. Déverrouillez-le d’abord.`, errNoPages: "Gardez au moins une page.",
+  errNeedFiles: "Ajoutez au moins deux fichiers PDF.", errBadRange: d => `Plage de pages illisible : ${d}`, errGeneric: m => `Une erreur s’est produite : ${m}`,
+  runMerge: "Fusionner les PDF", runSplit: "Diviser le PDF", runOrganize: "Enregistrer le PDF", runRotate: "Faire pivoter", runDelete: "Supprimer les pages",
+  splitByRanges: "Plages personnalisées", splitEvery: "Chaque page dans un fichier", rangesLabel: "Plages de pages (chaque virgule = un fichier)", rangesHint: n => `Par exemple 1-3, 5, 8-${n}`,
+  rotateLeft: "Pivoter à gauche", rotateRight: "Pivoter à droite", rotateAllLeft: "Toutes à gauche", rotateAllRight: "Toutes à droite",
+  deletePage: "Supprimer", restorePage: "Restaurer", deleteHint: "Cliquez sur les pages à retirer.", deletingCount: (n, t) => `${n} pages sur ${t} seront retirées`,
+  keepOne: "Gardez au moins une page.", resultMerged: p => `Fusionné en un PDF de ${p} pages.`, resultFiles: n => `${n} fichiers créés.`, resultPages: p => `Votre PDF compte maintenant ${p} pages.`,
+};
+
+export const TOOLS_UI: Record<LocaleCode, ToolStrings> = { en, "zh-TW": zhTW, "zh-CN": zhCN, ja, ko, es, "pt-BR": ptBR, de, fr };

@@ -18,6 +18,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "fflate": "^0.8.3",
     "mupdf": "^1.28.6"
   }
 }

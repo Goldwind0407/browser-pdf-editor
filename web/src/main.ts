@@ -5,5 +5,10 @@ import "./shell";
 const tool = document.getElementById("app")?.dataset.tool;
 const loaders: Record<string, () => Promise<unknown>> = {
   "edit-pdf": () => import("./tools/edit"),
+  "merge-pdf": () => import("./tools/page-tools").then(m => m.merge()),
+  "split-pdf": () => import("./tools/page-tools").then(m => m.split()),
+  "organize-pdf": () => import("./tools/page-tools").then(m => m.organize()),
+  "rotate-pdf": () => import("./tools/page-tools").then(m => m.rotate()),
+  "delete-pages": () => import("./tools/page-tools").then(m => m.deletePages()),
 };
 loaders[tool ?? ""]?.();

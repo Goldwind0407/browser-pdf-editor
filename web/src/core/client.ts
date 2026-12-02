@@ -1,5 +1,6 @@
 // 主執行緒呼叫 Worker 的介面：每個方法都回傳 Promise。
 import type { EngineMethods } from "./worker";
+import type { OpsMethods } from "./ops-worker";
 
 export class EngineCallError extends Error {
   code: string;
@@ -12,9 +13,10 @@ export class EngineCallError extends Error {
 }
 
 type Async<T> = { [K in keyof T]: T[K] extends (...a: infer A) => infer R ? (...a: A) => Promise<R> : never };
+export type Client<T> = Async<T> & { ready: Promise<void> };
 
-export function createEngineClient(): Async<EngineMethods> & { ready: Promise<void> } {
-  const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+/** 把一個 Worker 包成「呼叫方法回傳 Promise」的物件（協定見 worker.ts） */
+function connect<T>(worker: Worker): Client<T> {
   let nextId = 1;
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>();
   let markReady: () => void;
@@ -34,18 +36,31 @@ export function createEngineClient(): Async<EngineMethods> & { ready: Promise<vo
     pending.clear();
   };
 
-  const call = (method: string, args: unknown[]) =>
+  // 等 Worker 載入完（WASM 初始化）才送訊息：模組型 Worker 在頂層 await 期間收到的訊息可能遺失
+  const call = (method: string, args: unknown[]) => ready.then(() =>
     new Promise((resolve, reject) => {
       const id = nextId++;
       pending.set(id, { resolve, reject });
-      worker.postMessage({ id, method, args });
-    });
+      // 放入檔案時用「轉移」送進 Worker，大檔不必再複製一份（呼叫端之後不能再用這個陣列）
+      const transfer = method === "put" ? args.filter(a => ArrayBuffer.isView(a)).map(a => (a as Uint8Array).buffer as ArrayBuffer) : [];
+      worker.postMessage({ id, method, args }, { transfer });
+    }));
 
-  return new Proxy({ ready } as Async<EngineMethods> & { ready: Promise<void> }, {
+  return new Proxy({ ready } as Client<T>, {
     get(target, prop: string) {
       if (prop === "ready") return target.ready;
       if (prop === "then") return undefined;
       return (...args: unknown[]) => call(prop, args);
     },
   });
+}
+
+/** 編輯器用的引擎 */
+export function createEngineClient(): Client<EngineMethods> {
+  return connect<EngineMethods>(new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }));
+}
+
+/** 頁面工具（合併、分割、整理…）用的引擎 */
+export function createOpsClient(): Client<OpsMethods> {
+  return connect<OpsMethods>(new Worker(new URL("./ops-worker.ts", import.meta.url), { type: "module" }));
 }

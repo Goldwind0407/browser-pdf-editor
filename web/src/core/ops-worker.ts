@@ -1,0 +1,62 @@
+/// <reference lib="webworker" />
+// 頁面工具在 Web Worker 裡跑，處理大檔時畫面不會卡住。協定同 worker.ts。
+// 檔案只傳進來一次（put，轉移不複製），之後用編號參照；縮圖用快取的已開啟文件，不必每次重開。
+import * as mupdf from "mupdf";
+import * as ops from "./ops";
+
+const files = new Map<number, Uint8Array>();
+const opened = new Map<number, mupdf.PDFDocument>();
+let nextKey = 1;
+const bytesOf = (key: number) => {
+  const b = files.get(key);
+  if (!b) throw new ops.OpsError("not-pdf", "檔案已不在記憶體中");
+  return b;
+};
+
+const methods = {
+  /** 放入一個檔案，回傳編號與頁面資訊（不是 PDF、有密碼會丟錯，且不保留） */
+  put(bytes: Uint8Array, name: string) {
+    const meta = ops.info(bytes, name);
+    const key = nextKey++;
+    files.set(key, bytes);
+    return { key, ...meta };
+  },
+  drop(key: number) {
+    files.delete(key);
+    opened.get(key)?.destroy();
+    opened.delete(key);
+  },
+  thumbnails(key: number, maxWidth: number, pages: number[]) {
+    let doc = opened.get(key);
+    if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }
+    return ops.renderThumbs(doc, maxWidth, pages);
+  },
+  organize: (key: number, order: number[], rotate: number[]) => ops.organize(bytesOf(key), order, rotate),
+  merge: (keys: number[]) => ops.merge(keys.map(bytesOf)),
+  split: (key: number, groups: number[][]) => ops.split(bytesOf(key), groups),
+  splitEvery: (key: number) => ops.splitEvery(bytesOf(key)),
+  parseRanges: ops.parseRanges,
+};
+export type OpsMethods = typeof methods;
+
+/** 收集結果裡的 TypedArray 緩衝區，用「轉移」傳回主執行緒（不複製） */
+function transferables(v: unknown, out: Transferable[] = [], depth = 0): Transferable[] {
+  if (depth > 3 || v === null || typeof v !== "object") return out;
+  if (ArrayBuffer.isView(v)) { if (!out.includes(v.buffer as ArrayBuffer)) out.push(v.buffer as ArrayBuffer); return out; }
+  for (const x of Array.isArray(v) ? v : Object.values(v)) transferables(x, out, depth + 1);
+  return out;
+}
+
+self.onmessage = (ev: MessageEvent<{ id: number; method: keyof OpsMethods; args: unknown[] }>) => {
+  const { id, method, args } = ev.data;
+  try {
+    const result = (methods[method] as (...a: unknown[]) => unknown)(...args);
+    self.postMessage({ id, ok: true, result }, { transfer: transferables(result) });
+  } catch (err) {
+    const code = err instanceof ops.OpsError ? err.code : "internal";
+    const message = err instanceof Error ? err.message : String(err);
+    const detail = err instanceof ops.OpsError ? err.detail : {};
+    self.postMessage({ id, ok: false, code, message, detail });
+  }
+};
+self.postMessage({ ready: true });

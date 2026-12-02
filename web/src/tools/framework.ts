@@ -1,0 +1,260 @@
+// 工具頁共用元件：選檔／拖放、頁面縮圖格（拖曳排序、旋轉、刪除）、多檔清單、結果下載（單檔或 ZIP）。
+import { zipSync } from "fflate";
+import { createOpsClient, EngineCallError } from "../core/client";
+import { TOOLS_UI } from "../i18n/tools-ui";
+import { UI, type LocaleCode } from "../i18n/ui";
+
+export const locale = ((document.documentElement.dataset.locale as LocaleCode) in UI ? document.documentElement.dataset.locale : "en") as LocaleCode;
+export const t = TOOLS_UI[locale];
+export const ui = UI[locale];
+export const ops = createOpsClient();
+
+// 檔案上限與編輯器相同：電腦 200 MB，手機 60–100 MB
+const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+const DEVICE_GB = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+export const MAX_MB = IS_MOBILE ? (DEVICE_GB && DEVICE_GB >= 6 ? 100 : 60) : 200;
+
+export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  el.append(...children);
+  return el;
+};
+export const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
+
+/** 錯誤 → 目前語言的訊息 */
+export function errMessage(err: unknown): string {
+  if (err instanceof EngineCallError) {
+    const name = String(err.detail?.name ?? "");
+    switch (err.code) {
+      case "not-pdf": return t.errNotPdf(name);
+      case "encrypted": return t.errEncrypted(name);
+      case "no-pages": return t.errNoPages;
+      case "need-files": return t.errNeedFiles;
+      case "bad-range": return t.errBadRange(String(err.detail?.part ?? ""));
+    }
+  }
+  return t.errGeneric((err as Error)?.message ?? String(err));
+}
+
+/** 狀態提示（畫面下方） */
+export function status(msg: string, kind: "info" | "ok" | "error" = "info") {
+  let el = document.getElementById("status");
+  if (!el) { el = h("div", { id: "status", class: "status", role: "status", "aria-live": "polite" }); document.body.append(el); }
+  el.textContent = msg;
+  el.className = `status ${kind}${msg ? " show" : ""}`;
+}
+
+export interface Loaded { key: number; name: string; size: number; pages: number; sizes: { width: number; height: number; rotate: number }[] }
+
+/** 讀檔並放進 Worker（超過上限、不是 PDF、有密碼都顯示錯誤並略過） */
+export async function loadFiles(files: File[]): Promise<Loaded[]> {
+  const out: Loaded[] = [];
+  for (const f of files) {
+    if (f.size > MAX_MB * 1048576) { status(ui.tooLarge(mb(f.size), MAX_MB), "error"); continue; }
+    try {
+      status(t.loading);
+      const r = await ops.put(new Uint8Array(await f.arrayBuffer()), f.name);
+      out.push({ key: r.key, name: f.name, size: f.size, pages: r.pages, sizes: r.sizes });
+    } catch (err) {
+      status(errMessage(err), "error");
+    }
+  }
+  if (out.length) status("");
+  return out;
+}
+
+/** 選檔區（按鈕＋拖放）；onFiles 拿到使用者選的檔案 */
+export function dropZone(opts: { multiple: boolean; accept?: string; onFiles: (files: File[]) => void }): HTMLElement {
+  const input = h("input", { type: "file", accept: opts.accept ?? "application/pdf,.pdf", hidden: "" }) as HTMLInputElement;
+  input.multiple = opts.multiple;
+  input.id = "file";
+  const zone = h("section", { class: "drop" },
+    h("label", { class: "btn primary big" }, opts.multiple ? t.chooseFiles : t.chooseFile, input),
+    h("p", { class: "drop-title after" }, opts.multiple ? t.dropFiles : t.dropFile),
+    h("p", { class: "drop-note" }, ui.dropNote(MAX_MB)));
+  input.addEventListener("change", () => { if (input.files?.length) opts.onFiles([...input.files]); input.value = ""; });
+  zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
+  zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+  zone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    zone.classList.remove("over");
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (files.length) opts.onFiles(opts.multiple ? files : files.slice(0, 1));
+  });
+  return zone;
+}
+
+/** 把 RGBA 縮圖畫到 canvas */
+export function drawThumb(canvas: HTMLCanvasElement, th: { width: number; height: number; data: Uint8ClampedArray }) {
+  canvas.width = th.width; canvas.height = th.height;
+  canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(th.data), th.width, th.height), 0, 0);
+}
+
+/** 拖曳排序：在 container 的子元素之間拖放，完成後呼叫 onReorder */
+export function makeSortable(container: HTMLElement, itemSelector: string, onReorder: () => void) {
+  let dragging: HTMLElement | null = null;
+  container.addEventListener("dragstart", (e) => {
+    dragging = (e.target as HTMLElement).closest(itemSelector);
+    if (!dragging) return;
+    dragging.classList.add("dragging");
+    e.dataTransfer?.setData("text/plain", "");
+  });
+  container.addEventListener("dragend", () => { dragging?.classList.remove("dragging"); dragging = null; onReorder(); });
+  container.addEventListener("dragover", (e) => {
+    if (!dragging) return;
+    e.preventDefault();
+    const over = (e.target as HTMLElement).closest(itemSelector) as HTMLElement | null;
+    if (!over || over === dragging) return;
+    const r = over.getBoundingClientRect();
+    const after = r.width > r.height * 1.5 ? e.clientY > r.top + r.height / 2 : e.clientX > r.left + r.width / 2;
+    over.parentElement!.insertBefore(dragging, after ? over.nextSibling : over);
+  });
+}
+
+// ---------- 頁面縮圖格 ----------
+export interface PageState { page: number; rotate: number; deleted: boolean }
+const ROT_L = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg>';
+const ROT_R = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v5h-5"/></svg>';
+const TRASH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
+
+/**
+ * 頁面縮圖格。縮圖在捲到時才分批載入（上千頁的檔案也不會卡）。
+ * features：reorder 拖曳排序、rotate 每頁旋轉、remove 每頁刪除、toggleDelete 點整頁切換刪除。
+ */
+export function pageGrid(file: Loaded, features: { reorder?: boolean; rotate?: boolean; remove?: boolean; toggleDelete?: boolean }, onChange: () => void) {
+  const states: PageState[] = Array.from({ length: file.pages }, (_, i) => ({ page: i, rotate: 0, deleted: false }));
+  const grid = h("div", { class: "page-grid" + (features.toggleDelete ? " pick" : "") });
+  const cards = new Map<number, HTMLElement>();
+  const canvases = new Map<number, HTMLCanvasElement>();
+
+  const updateCard = (st: PageState) => {
+    const card = cards.get(st.page)!;
+    card.classList.toggle("deleted", st.deleted);
+    const total = (file.sizes[st.page].rotate + st.rotate) % 360;
+    card.querySelector<HTMLElement>(".thumb-box")!.style.transform = `rotate(${st.rotate}deg)`;
+    card.dataset.rotate = String(total);
+    const del = card.querySelector<HTMLButtonElement>(".pg-del");
+    if (del) { del.title = st.deleted ? t.restorePage : t.deletePage; del.setAttribute("aria-label", `${del.title} ${st.page + 1}`); }
+  };
+
+  for (const st of states) {
+    const canvas = h("canvas", { class: "thumb", "aria-hidden": "true" }) as HTMLCanvasElement;
+    const sz = file.sizes[st.page];
+    const landscape = (sz.rotate % 180 === 0 ? sz.width > sz.height : sz.height > sz.width);
+    const box = h("div", { class: "thumb-box" + (landscape ? " landscape" : "") }, canvas);
+    const tools = h("div", { class: "pg-tools" });
+    if (features.rotate) {
+      const l = h("button", { type: "button", class: "pg-btn", title: t.rotateLeft, "aria-label": `${t.rotateLeft} ${st.page + 1}` }); l.innerHTML = ROT_L;
+      const r = h("button", { type: "button", class: "pg-btn", title: t.rotateRight, "aria-label": `${t.rotateRight} ${st.page + 1}` }); r.innerHTML = ROT_R;
+      l.addEventListener("click", (e) => { e.stopPropagation(); st.rotate = (st.rotate + 270) % 360; updateCard(st); onChange(); });
+      r.addEventListener("click", (e) => { e.stopPropagation(); st.rotate = (st.rotate + 90) % 360; updateCard(st); onChange(); });
+      tools.append(l, r);
+    }
+    if (features.remove) {
+      const d = h("button", { type: "button", class: "pg-btn pg-del" }); d.innerHTML = TRASH;
+      d.addEventListener("click", (e) => { e.stopPropagation(); st.deleted = !st.deleted; updateCard(st); onChange(); });
+      tools.append(d);
+    }
+    const card = h("div", { class: "page-card", "data-page": String(st.page), draggable: features.reorder ? "true" : "false" },
+      box, h("span", { class: "pg-num" }, String(st.page + 1)), tools);
+    if (features.toggleDelete) {
+      card.tabIndex = 0;
+      card.setAttribute("role", "checkbox");
+      const toggle = () => { st.deleted = !st.deleted; card.setAttribute("aria-checked", String(st.deleted)); updateCard(st); onChange(); };
+      card.addEventListener("click", toggle);
+      card.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(); } });
+      card.setAttribute("aria-checked", "false");
+    }
+    cards.set(st.page, card);
+    canvases.set(st.page, canvas);
+    grid.append(card);
+    updateCard(st);
+  }
+  if (features.reorder) makeSortable(grid, ".page-card", onChange);
+
+  // 縮圖：看得到才載入，每批最多 12 頁
+  const queue = new Set<number>();
+  let loading = false;
+  const pump = async () => {
+    if (loading || !queue.size) return;
+    loading = true;
+    const batch = [...queue].slice(0, 12);
+    batch.forEach(p => queue.delete(p));
+    try {
+      const thumbs = await ops.thumbnails(file.key, 180, batch);
+      for (const th of thumbs) drawThumb(canvases.get(th.page)!, th);
+    } catch { /* 單頁畫不出來就留白 */ }
+    loading = false;
+    pump();
+  };
+  const io = new IntersectionObserver((entries) => {
+    for (const en of entries) if (en.isIntersecting) {
+      const p = Number((en.target as HTMLElement).dataset.page);
+      if (!canvases.get(p)!.width) queue.add(p);
+      io.unobserve(en.target);
+    }
+    pump();
+  }, { rootMargin: "400px" });
+  cards.forEach(c => io.observe(c));
+
+  return {
+    el: grid,
+    /** 目前畫面上的順序（含已標記刪除的頁） */
+    ordered(): PageState[] {
+      return [...grid.querySelectorAll<HTMLElement>(".page-card")].map(c => states[Number(c.dataset.page)]);
+    },
+    rotateAll(deg: number) { for (const st of states) { st.rotate = (st.rotate + deg + 360) % 360; updateCard(st); } onChange(); },
+    setDeleted(pages: Set<number>) { for (const st of states) { st.deleted = pages.has(st.page); cards.get(st.page)!.setAttribute("aria-checked", String(st.deleted)); updateCard(st); } onChange(); },
+    dispose() { io.disconnect(); },
+  };
+}
+
+// ---------- 結果 ----------
+export interface Output { name: string; bytes: Uint8Array }
+
+function save(name: string, bytes: Uint8Array, type: string) {
+  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
+  const a = h("a", { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** 結果區：一個檔直接下載；多個檔打包成 ZIP（也可以單獨下載每一個） */
+export function resultPanel(outputs: Output[], summary: string, onRestart: () => void, zipName = "files.zip"): HTMLElement {
+  const panel = h("section", { class: "result" });
+  const check = h("div", { class: "result-check", "aria-hidden": "true" });
+  check.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+  const main = h("button", { type: "button", class: "btn primary big", id: "downloadResult" }, outputs.length === 1 ? t.download : t.downloadZip(outputs.length));
+  main.addEventListener("click", () => {
+    if (outputs.length === 1) save(outputs[0].name, outputs[0].bytes, "application/pdf");
+    else save(zipName, zipSync(Object.fromEntries(outputs.map(o => [o.name, o.bytes])), { level: 0 }), "application/zip");
+  });
+  const again = h("button", { type: "button", class: "btn" }, t.startOver);
+  again.addEventListener("click", onRestart);
+  panel.append(check, h("h2", {}, t.done), h("p", { class: "result-sub" }, summary), h("div", { class: "result-actions" }, main, again));
+  if (outputs.length > 1) {
+    const list = h("ul", { class: "result-files" });
+    for (const o of outputs) {
+      const b = h("button", { type: "button", class: "link" }, o.name);
+      b.addEventListener("click", () => save(o.name, o.bytes, "application/pdf"));
+      list.append(h("li", {}, b, h("span", { class: "hint small" }, ` ${mb(o.bytes.length)} MB`)));
+    }
+    panel.append(list);
+  }
+  return panel;
+}
+
+/** 檔名：去掉 .pdf 加上後綴 */
+export const outName = (name: string, suffix: string) => `${name.replace(/\.pdf$/i, "")}${suffix}.pdf`;
+
+/** 執行一個步驟：按鈕變成處理中、錯誤顯示在狀態列 */
+export async function run<T>(button: HTMLButtonElement, fn: () => Promise<T>): Promise<T | undefined> {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = t.processing;
+  document.body.classList.add("busy");
+  try { return await fn(); }
+  catch (err) { status(errMessage(err), "error"); return undefined; }
+  finally { button.disabled = false; button.textContent = label; document.body.classList.remove("busy"); }
+}
