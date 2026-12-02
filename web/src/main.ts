@@ -91,6 +91,7 @@ app.innerHTML = `
         <div class="page" id="pageBox">
           <canvas id="canvas"></canvas>
           <div id="overlay" class="overlay"></div>
+          <div id="inlineLayer" class="inline-layer"></div>
         </div>
       </div>
       <aside class="panel edit-panel" id="editPanel">
@@ -155,6 +156,8 @@ async function withBusy<T>(msg: string, fn: () => Promise<T>): Promise<T> {
 
 // ---------------- 開檔 ----------------
 async function openFile(file: File) {
+  await settle();
+  closeInline(false);
   if (dirty && !confirm(t.unsaved)) return;
   if (file.size > MAX_BYTES) { status(t.tooLarge(mb(file.size)), "error"); return; }
   try {
@@ -204,7 +207,8 @@ async function loadPage() {
   $("#zoomLabel").textContent = `${Math.round(zoom * 100)}%`;
   renderOverlay();
   renderList();
-  if (!selected) showEditor(null);
+  if (!selected) { closeInline(false); showEditor(null); }
+  else styleInline();
   await refreshState();
 }
 
@@ -215,7 +219,7 @@ function renderOverlay() {
   for (const s of spans) {
     const el = h("button", { class: "box" + (selected?.id === s.id ? " selected" : ""), title: s.text, "aria-label": t.editBlock(s.text) });
     Object.assign(el.style, { left: `${s.bbox[0] * scale}px`, top: `${s.bbox[1] * scale}px`, width: `${(s.bbox[2] - s.bbox[0]) * scale}px`, height: `${(s.bbox[3] - s.bbox[1]) * scale}px` });
-    el.addEventListener("click", () => select(s));
+    el.addEventListener("click", (ev) => activate(s, ev.clientX));
     overlay.append(el);
   }
   if (selected) {
@@ -227,14 +231,14 @@ function renderOverlay() {
     const size = parseFloat($<HTMLInputElement>("#eSize").value) || selected.size;
     Object.assign(pv.style, {
       left: `${r[0] * scale}px`, top: `${r[1] * scale}px`, width: `${(r[2] - r[0]) * scale}px`, height: `${(r[3] - r[1]) * scale}px`,
-      background: bg ? toHex(bg) : "transparent",
+      background: bg && !inlineEl ? toHex(bg) : "transparent",
     });
     const txt = h("span", { class: "preview-text" }, $<HTMLTextAreaElement>("#eText").value);
     Object.assign(txt.style, {
       left: `${(selected.origin[0] - r[0]) * scale}px`, top: `${(selected.origin[1] - r[1] - size * (0.88 + (LINE_HEIGHT - 1) / 2)) * scale}px`,
       fontSize: `${size * scale}px`, lineHeight: `${size * LINE_HEIGHT * scale}px`, color: fg ? toHex(fg) : "#000", fontWeight: selected.bold ? "700" : "400",
     });
-    pv.append(txt);
+    if (!inlineEl) pv.append(txt);
     overlay.append(pv);
   }
 }
@@ -247,7 +251,7 @@ function renderList() {
     if (q && !s.text.toLowerCase().includes(q)) continue;
     const li = h("li");
     const b = h("button", { class: "span-item" + (selected?.id === s.id ? " selected" : "") }, s.text);
-    b.addEventListener("click", () => select(s, true));
+    b.addEventListener("click", () => activate(s, undefined, true));
     li.append(b);
     list.append(li);
   }
@@ -268,6 +272,175 @@ async function select(s: Span, scroll = false) {
     $("#canvasWrap").scrollTo({ top: Math.max(0, s.bbox[1] * scale - 120), behavior: "smooth" });
   }
 }
+
+// ---------------- 直接在頁面上編輯（點文字就在原位置輸入） ----------------
+let inlineEl: HTMLTextAreaElement | null = null;
+let inlineFor: Span | null = null;
+let inlineOriginal = "";
+let committing: Promise<void> | null = null;
+/** 有直接編輯還在套用中時，先等它做完（換頁、下載、復原前呼叫） */
+const settle = () => committing ?? Promise.resolve();
+
+/** 點文字：先把正在編輯的那段套用掉，再在新位置打開編輯框 */
+async function activate(s: Span, clientX?: number, scroll = false) {
+  if (inlineEl && inlineFor && inlineFor.id === s.id && inlineFor.text === s.text) return;
+  if (inlineEl) {
+    const was = { origin: s.origin, text: s.text };
+    await commitInline();
+    // 套用後頁面重新載入，區塊 id 可能變了：用位置與文字找回同一段
+    s = spans.find(x => x.text === was.text && Math.abs(x.origin[0] - was.origin[0]) < 1 && Math.abs(x.origin[1] - was.origin[1]) < 1) ?? s;
+    if (inlineEl) return; // 套用失敗：留在原本的編輯框
+  }
+  await select(s, scroll);
+  if (selected) openInline(selected, clientX);
+}
+
+/** PDF 字型名稱 → CSS 字型清單（電腦上有同名字型就會用它，外觀最接近） */
+const catalogFaces = new Map<string, string>();
+function cssFamilies(s: Span): string {
+  const names = new Set<string>();
+  for (const raw of [s.realName, s.baseFont]) {
+    if (!raw) continue;
+    const n = raw.replace(/^[A-Z]{6}\+/, "").replace(/,.*$/, "")
+      .replace(/[-_ ](Regular|Bold|Italic|Oblique|BoldItalic|BoldOblique|Roman|Medium|Light)$/i, "").replace(/(PS)?MT$/, "").trim();
+    if (n) { names.add(n); names.add(n.replace(/([a-z])([A-Z])/g, "$1 $2")); }
+  }
+  const cat = catalogFaces.get(s.realName ?? s.baseFont);
+  const list = [...(cat ? [cat] : []), ...names].map(n => `"${n.replace(/"/g, "")}"`);
+  return [...list, getComputedStyle(document.documentElement).fontFamily].join(", ");
+}
+/** 原文是網站有提供的開源字型 → 載入同一套給編輯框用 */
+async function loadCatalogCss(s: Span) {
+  const key = s.realName ?? s.baseFont;
+  if (catalogFaces.has(key)) return;
+  const face = matchCatalog(key, await getCatalog()) ?? matchCatalog(s.baseFont, await getCatalog());
+  if (!face) return;
+  const family = `pdfcat-${face.file.replace(/\W/g, "")}`;
+  try {
+    const ff = new FontFace(family, `url(${FONT_BASE}${face.file})`);
+    document.fonts.add(await ff.load());
+    catalogFaces.set(key, family);
+    styleInline();
+  } catch { /* 載不到就用系統字型 */ }
+}
+
+function styleInline() {
+  const s = inlineFor, ta = inlineEl;
+  if (!s || !ta) return;
+  const scale = displayScale();
+  const size = parseFloat($<HTMLInputElement>("#eSize").value) || s.size;
+  const k = size / s.size;
+  const fg = fromHex($<HTMLInputElement>("#eColor").value) ?? s.color;
+  const bg = fromHex($<HTMLInputElement>("#eBg").value) ?? [1, 1, 1];
+  // 讓第一行的基線剛好落在原文的基線：上緣 = 基線 − 行內基線位置（字的上下高度取自原文外框）
+  const asc = (s.origin[1] - s.bbox[1]) * k, desc = (s.bbox[3] - s.origin[1]) * k;
+  const lh = size * LINE_HEIGHT;
+  const baseline = (lh - (asc + desc)) / 2 + asc;
+  Object.assign(ta.style, {
+    left: `${s.origin[0] * scale}px`, top: `${(s.origin[1] - baseline) * scale}px`,
+    fontSize: `${size * scale}px`, lineHeight: `${lh * scale}px`, fontFamily: cssFamilies(s),
+    fontWeight: s.bold ? "700" : "400", fontStyle: s.italic ? "italic" : "normal",
+    color: toHex(fg as RGB), background: toHex(bg as RGB),
+    minWidth: `${(s.bbox[2] - s.origin[0]) * scale}px`,
+  });
+  autosizeInline();
+}
+function autosizeInline() {
+  const ta = inlineEl;
+  if (!ta) return;
+  ta.style.width = "0px";
+  ta.style.width = `${ta.scrollWidth + 4}px`;
+  ta.style.height = `${ta.value.split("\n").length * parseFloat(ta.style.lineHeight)}px`;
+}
+/** 點的位置換成游標位置（用同一個字型量每個字的寬度） */
+function caretAt(ta: HTMLTextAreaElement, clientX: number): number {
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return ta.value.length;
+  const cs = getComputedStyle(ta);
+  ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const x = clientX - ta.getBoundingClientRect().left;
+  const line = ta.value.split("\n")[0];
+  let best = line.length;
+  for (let i = 0; i <= line.length; i++) {
+    const w = ctx.measureText(line.slice(0, i)).width;
+    const next = i < line.length ? ctx.measureText(line.slice(0, i + 1)).width : Infinity;
+    if (x < (w + next) / 2) { best = i; break; }
+  }
+  return best;
+}
+
+function openInline(s: Span, clientX?: number) {
+  closeInline(false);
+  const ta = document.createElement("textarea");
+  ta.className = "inline-edit";
+  ta.spellcheck = false;
+  ta.wrap = "off";
+  ta.setAttribute("aria-label", t.editBlock(s.text));
+  ta.title = t.inlineHint;
+  ta.value = $<HTMLTextAreaElement>("#eText").value;
+  inlineEl = ta; inlineFor = s; inlineOriginal = ta.value;
+  $("#inlineLayer").append(ta);
+  styleInline();
+  renderOverlay();
+  // 編輯框要等字型檢查完才出現；這段時間使用者若已經在別的欄位打字，就不要搶走游標
+  const active = document.activeElement as HTMLElement | null;
+  const userMovedOn = !!active && active !== document.body && !active.closest(".box, .span-item, #pageBox");
+  if (!userMovedOn) {
+    ta.focus();
+    const at = clientX === undefined ? ta.value.length : caretAt(ta, clientX);
+    ta.setSelectionRange(at, at);
+  }
+  status(t.inlineHint);
+  loadCatalogCss(s);
+  ta.addEventListener("input", () => {
+    ta.classList.remove("error");
+    const panel = $<HTMLTextAreaElement>("#eText");
+    panel.value = ta.value;
+    panel.dispatchEvent(new Event("input"));
+    autosizeInline();
+  });
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); cancelInline(); }
+    else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitInline(); }
+  });
+}
+function closeInline(redraw = true) {
+  inlineEl?.remove();
+  inlineEl = null; inlineFor = null;
+  if (redraw) renderOverlay();
+}
+function cancelInline() {
+  const panel = $<HTMLTextAreaElement>("#eText");
+  panel.value = inlineOriginal;
+  panel.dispatchEvent(new Event("input"));
+  closeInline();
+  status("");
+}
+/** 套用直接編輯：文字變寬就把範圍右緣延伸到編輯框的寬度，再走一般的套用流程 */
+function commitInline(): Promise<void> {
+  if (!inlineEl || !inlineFor) return Promise.resolve();
+  if (committing) return committing;
+  const ta = inlineEl;
+  if (ta.value === inlineOriginal) { closeInline(); status(""); return Promise.resolve(); }
+  committing = (async () => {
+    const scale = displayScale();
+    const r = readRange();
+    const right = (parseFloat(ta.style.left) + ta.offsetWidth) / scale + 1;
+    if (r && right > r[2]) $<HTMLInputElement>("#eX1").value = String(Math.ceil(right * 2) / 2);
+    const panel = $<HTMLTextAreaElement>("#eText");
+    panel.value = ta.value;
+    fitLines();
+    const ok = await apply(new Event("submit"));
+    if (!ok && inlineEl) { inlineEl.classList.add("error"); inlineEl.focus(); }
+  })().finally(() => { committing = null; });
+  return committing;
+}
+// 點編輯框以外的地方（側邊面板、其他文字框除外）= 套用
+document.addEventListener("pointerdown", (e) => {
+  const target = e.target as HTMLElement;
+  if (!inlineEl || inlineEl.contains(target) || $("#editPanel").contains(target) || target.closest(".box, .span-item")) return;
+  commitInline();
+}, true);
 
 function setColor(id: string, c: RGB) {
   $<HTMLInputElement>(`#${id}`).value = toHex(c);
@@ -481,9 +654,9 @@ async function useLocalFont(baseFont: string, label: string) {
 }
 
 // ---------------- 套用 ----------------
-async function apply(ev: Event) {
+async function apply(ev: Event): Promise<boolean> {
   ev.preventDefault();
-  if (!selected) return;
+  if (!selected) return false;
   const errEl = $("#editError");
   errEl.textContent = "";
   const text = $<HTMLTextAreaElement>("#eText").value;
@@ -491,10 +664,10 @@ async function apply(ev: Event) {
   const color = fromHex($<HTMLInputElement>("#eColor").value);
   const bg = fromHex($<HTMLInputElement>("#eBg").value);
   const bbox = readRange();
-  if (!text.trim()) { errEl.textContent = t.errEmpty; return; }
-  if (!(size > 0)) { errEl.textContent = t.errSize; return; }
-  if (!color || !bg) { errEl.textContent = t.errColor; return; }
-  if (!bbox) { errEl.textContent = t.errRange; return; }
+  if (!text.trim()) { errEl.textContent = t.errEmpty; return false; }
+  if (!(size > 0)) { errEl.textContent = t.errSize; return false; }
+  if (!color || !bg) { errEl.textContent = t.errColor; return false; }
+  if (!bbox) { errEl.textContent = t.errRange; return false; }
   const multi = /\n/.test(text);
   try {
     await withBusy(t.applying, async () => {
@@ -507,12 +680,15 @@ async function apply(ev: Event) {
       await loadPage();
       // 套用後重新選回同一位置的新區塊，方便繼續微調
       const again = spans.find(s => Math.abs(s.origin[0] - keep.origin[0]) < 1 && Math.abs(s.origin[1] - keep.origin[1]) < 1);
+      closeInline();
       if (again) await select(again);
       status(used.exact ? t.applied : t.appliedFallback, "ok");
     });
+    return true;
   } catch (err) {
     errEl.textContent = err instanceof EngineCallError ? errText(err) : t.errApply(errText(err));
-    status("");
+    status(errEl.textContent, "error");
+    return false;
   }
 }
 
@@ -524,6 +700,8 @@ async function refreshState() {
   $<HTMLButtonElement>("#redo").disabled = !st.canRedo;
 }
 async function undoRedo(which: "undo" | "redo") {
+  await settle();
+  closeInline(false);
   await withBusy(which === "undo" ? t.undoing : t.redoing, async () => {
     await engine[which]();
     selected = null;
@@ -532,6 +710,7 @@ async function undoRedo(which: "undo" | "redo") {
   });
 }
 async function download() {
+  await settle();
   await withBusy(t.generating, async () => {
     const bytes = await engine.save();
     const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
@@ -592,7 +771,7 @@ drop.addEventListener("dragenter", () => drop.classList.add("over"));
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", () => drop.classList.remove("over"));
 
-const reload = (msg: string) => withBusy(msg, loadPage).then(() => status(""));
+const reload = (msg: string) => settle().then(() => withBusy(msg, loadPage)).then(() => status(""));
 $("#page").addEventListener("change", (e) => { pageIndex = Number((e.target as HTMLSelectElement).value); selected = null; reload(t.loadingPage); });
 $("#prev").addEventListener("click", () => { if (pageIndex > 0) { pageIndex--; selected = null; reload(t.loadingPage); } });
 $("#next").addEventListener("click", () => { if (pageIndex < pageCount - 1) { pageIndex++; selected = null; reload(t.loadingPage); } });
@@ -606,7 +785,8 @@ $("#editForm").addEventListener("submit", apply);
 $("#resetRange").addEventListener("click", () => { if (selected) { setRange(selected.bbox); fitLines(); renderOverlay(); } });
 
 let planTimer = 0;
-$("#eText").addEventListener("input", () => { fitLines(); renderOverlay(); clearTimeout(planTimer); planTimer = window.setTimeout(updatePlan, 250); });
+$("#eText").addEventListener("input", () => { if (inlineEl && inlineEl.value !== $<HTMLTextAreaElement>("#eText").value) { inlineEl.value = $<HTMLTextAreaElement>("#eText").value; autosizeInline(); } fitLines(); renderOverlay(); clearTimeout(planTimer); planTimer = window.setTimeout(updatePlan, 250); });
+for (const id of ["eSize", "eColor", "eColorPick", "eBg", "eBgPick"]) $(`#${id}`).addEventListener("input", () => styleInline());
 for (const id of ["eSize", "eX0", "eY0", "eX1", "eY1"]) $(`#${id}`).addEventListener("input", () => { if (id === "eSize") fitLines(); else checkOverlap(); renderOverlay(); });
 
 /** 多行時把範圍的「下」自動延伸到放得下所有行（只延伸、不縮小），再檢查會不會蓋到其他文字 */

@@ -158,3 +158,11 @@ textarea.field { resize: vertical; }
 .toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin: -4px 0 8px; cursor: pointer; }
 .toggle input { width: 16px; height: 16px; margin: 0; }
 .plan.info { color: var(--primary); }
+/* 直接在頁面上編輯 */
+.inline-layer { position: absolute; inset: 0; pointer-events: none; }
+.inline-edit {
+  position: absolute; pointer-events: auto; margin: 0; padding: 0; border: 0; resize: none; overflow: hidden;
+  white-space: pre; outline: 2px solid var(--primary); outline-offset: 1px; box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.15);
+  font-kerning: normal; z-index: 3;
+}
+.inline-edit.error { outline-color: var(--danger); box-shadow: 0 0 0 4px rgba(198, 40, 40, 0.18); }

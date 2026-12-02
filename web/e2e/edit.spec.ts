@@ -174,6 +174,68 @@ test("多行預設往下推：下一行保留並往下移，不會被刪", async
   await expect(nextLine).toHaveCount(1);
 });
 
+test.describe("直接在頁面上編輯", () => {
+  const openBasic = async (page: import("@playwright/test").Page) => {
+    await page.goto("/zh-tw/");
+    await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
+    await expect(page.locator(".box").first()).toBeVisible();
+  };
+  const boxFor = (page: import("@playwright/test").Page, text: string) => page.locator(`.box[title*="${text}"]`);
+
+  test("點頁面上的文字 → 原位置出現編輯框，大小位置對齊；Ctrl+Enter 套用", async ({ page }) => {
+    await openBasic(page);
+    const box = boxFor(page, "Total");
+    const b = (await box.boundingBox())!;
+    await box.click();
+    const ed = page.locator(".inline-edit");
+    await expect(ed).toBeFocused();
+    await expect(ed).toHaveValue("Total: 1,200 USD");
+    const e = (await ed.boundingBox())!;
+    expect(Math.abs(e.x - b.x)).toBeLessThan(3);          // 左緣對齊
+    expect(e.y).toBeLessThan(b.y + b.height / 2);          // 編輯框蓋住原文
+    expect(e.y + e.height).toBeGreaterThan(b.y + b.height / 2);
+    await ed.press("Control+a");
+    await ed.pressSequentially("Total: 2,100 USD");
+    await ed.press("Control+Enter");
+    await expect(page.locator(".inline-edit")).toHaveCount(0);
+    await expect(page.locator(".span-item", { hasText: "2,100" })).toHaveCount(1);
+  });
+
+  test("點框外 = 套用；Esc = 取消；點另一段文字會先套用目前這段", async ({ page }) => {
+    await openBasic(page);
+    // Esc 取消
+    await boxFor(page, "Total").click();
+    await page.locator(".inline-edit").press("End");
+    await page.locator(".inline-edit").pressSequentially("!!!");
+    await page.locator(".inline-edit").press("Escape");
+    await expect(page.locator(".inline-edit")).toHaveCount(0);
+    await expect(page.locator(".span-item", { hasText: "Total: 1,200 USD" })).toHaveCount(1);
+    // 點框外套用
+    await boxFor(page, "Total").click();
+    await page.locator(".inline-edit").press("End");
+    await page.locator(".inline-edit").pressSequentially(" net");
+    await page.locator(".top h1").click();
+    await expect(page.locator(".span-item", { hasText: "USD net" })).toHaveCount(1);
+    // 編輯中點另一段：先套用再打開新的
+    await boxFor(page, "報價單").click();
+    await page.locator(".inline-edit").press("Control+a");
+    await page.locator(".inline-edit").pressSequentially("報價單 編號 A321");
+    await boxFor(page, "USD net").click();
+    await expect(page.locator(".span-item", { hasText: "A321" })).toHaveCount(1);
+    await expect(page.locator(".inline-edit")).toHaveValue(/USD net/);
+  });
+
+  test("文字變長，範圍自動跟著編輯框變寬（不會出現放不下的錯誤）", async ({ page }) => {
+    await openBasic(page);
+    await boxFor(page, "Total").click();
+    const ed = page.locator(".inline-edit");
+    await ed.press("End");
+    await ed.pressSequentially(" (tax included, paid in full)");
+    await ed.press("Control+Enter");
+    await expect(page.locator(".span-item", { hasText: "paid in full" })).toHaveCount(1);
+  });
+});
+
 test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {  await page.goto("/zh-tw/");
   await page.setInputFiles("#file", path.join(FIX, "encrypted.pdf"));
   await expect(page.locator("#status")).toContainText("密碼");
