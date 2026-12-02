@@ -175,6 +175,15 @@ describe("套用修改與輸出", () => {
     e.applyEdit(0, s.id, { text: "Total: 1,200,000,000 USD", bbox });
     expect(textOf(e.save())).toContain("1,200,000,000");
   });
+  it("使用者把範圍縮小，原文字仍會被完整刪除", () => {
+    const e = openBasic();
+    const s = find(e, "Total");
+    const small: [number, number, number, number] = [s.bbox[0], s.bbox[1], s.bbox[0] + 60, s.bbox[3]];
+    e.applyEdit(0, s.id, { text: "Total", bbox: small });
+    const t = textOf(e.save());
+    expect(t).not.toContain("1,200");
+    expect(t).not.toContain("USD");
+  });
   it("旋轉 90 度的頁面也寫在原位", () => {
     const e = new PdfEditorEngine();
     e.open(load("rotated.pdf"));

@@ -110,6 +110,19 @@ test("頁尾連結：隱私權、條款、原始碼都能開啟", async ({ page,
   expect((await zip.body()).subarray(0, 2).toString()).toBe("PK");
 });
 
+test("20 頁、約 10 MB 的檔案 5 秒內顯示第一頁（驗收第 7 項）", async ({ page }) => {
+  const big = path.join(FIX, "big.pdf");
+  test.skip(!fs.existsSync(big), "先執行 python tests/make_fixtures.py 產生 big.pdf");
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const t0 = Date.now();
+  await page.setInputFiles("#file", big);
+  await expect(page.locator(".span-item", { hasText: "Report page 1" })).toBeVisible({ timeout: 10_000 });
+  const ms = Date.now() - t0;
+  console.log(`big.pdf (${(fs.statSync(big).size / 1048576).toFixed(1)} MB) first page in ${ms} ms`);
+  expect(ms).toBeLessThan(5000);
+});
+
 test("手機寬度沒有水平捲動", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/");

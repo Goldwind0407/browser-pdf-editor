@@ -14,5 +14,11 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 180_000,
   },
-  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
+  // 驗收第 8 項：Chrome（Chromium）、Edge（本機安裝版）、Firefox、Safari（WebKit 引擎）
+  projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
+    { name: "edge", use: { browserName: "chromium", channel: "msedge" } },
+    { name: "firefox", use: { browserName: "firefox" } },
+    { name: "webkit", use: { browserName: "webkit" } },
+  ],
 });

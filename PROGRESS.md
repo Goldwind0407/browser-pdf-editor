@@ -18,12 +18,16 @@
 - [x] M5b 同字型補字（使用者 2026-12-02 要求「完全一致」）：字型決策改為 原內嵌字型 → 使用者本機同名字型（Local Font Access API，限 Chrome/Edge，需授權，字型不離開電腦）→ 網站提供的同名開源字型（思源/Noto 等）→ 思源黑體並明確提示「這些字與原字型不同」。不得在網站上提供商用字型。
 - [x] M6 瀏覽器自動測試（Playwright）：開檔→改字→下載→驗證；確認零上傳請求
 - [x] M7 網站內容：繁中說明/FAQ/隱私權/使用條款（含禁止變造文件）、頁尾原始碼連結、SEO meta
-- [ ] M8 驗收：規格書 10 項逐條檢查，寫驗收報告
+- [x] M8 驗收：規格書 10 項逐條檢查，寫驗收報告（`ACCEPTANCE.md`：9 通過、1 部分）
 
 ## 待使用者決定
-- 缺字時：整段換思源黑體（目前）vs 只換缺的字（同行混字型）
-- 提供一份真實 Word 匯出的中文 PDF 做測試
-- 上線前：GitHub 帳號 / Cloudflare 帳號 / 網域
+1. **真正的 Word 匯出 PDF**（驗收第 1 項）：提供一份，或在 Word 裡把首次啟動的對話框按掉後，讓我重跑 `web/tests/make_word_fixture.ps1`。
+2. **缺字時的策略**：整段換字型（目前，同一段字型一致）vs 只換缺的那幾個字（其餘保留原字型，但同一行混兩種字型）。
+3. **上線（對外動作，需要你的帳號）**：
+   - Cloudflare 帳號 → 部署 `web/dist`（免費，`*.pages.dev` 網址可先用）
+   - 網域（約 NT$300–500/年）→ 申請 AdSense 必須要有
+   - GitHub（選用）→ 原始碼已用 `source.zip` 滿足 AGPL，GitHub 只是方便
+4. **加廣告前**：隱私權政策要加上 Cookie／廣告說明，並依 AdSense 規定提供同意選項。
 
 ## 紀錄
 - 2026-12-02 M0 完成。
@@ -44,3 +48,10 @@
 - 2026-12-02 M7 完成：首頁加入使用步驟、特色、7 題 FAQ、使用須知（禁止變造文件）；`privacy.html`、`terms.html`；SEO meta、Open Graph、JSON-LD（WebApplication + FAQPage）；Vite 多頁輸出。
   - AGPL 合規：`scripts/pack-source.mjs` 在建置時用 `git archive` 產生 `dist/source.zip`（目前 commit 的完整原始碼，約 4 MB），頁尾直接提供下載，不必先有 GitHub。部署前要先 commit。
   - 瀏覽器測試 5/5（新增頁尾連結與 source.zip 檢查）。
+- 2026-12-02 M8 完成：`ACCEPTANCE.md`。
+  - 瀏覽器測試擴充到 Chromium / Edge（本機）/ Firefox / WebKit：24/24；單元 22/22。
+  - 9.6 MB、20 頁檔第一頁 0.2–0.5 秒（本機）。
+  - 與 Python 版並排：像素差異 0%（`web/tests/compare/`）。順便發現 Python 版的 has_glyph 對子集字型不準。
+  - 引擎改進：刪除範圍取「使用者範圍 ∪ 原始範圍」（沿用 Python 版），縮小範圍也不會殘留舊字。
+  - Word 自動匯出卡在背景對話框，已只結束我啟動的那個 WINWORD 程序；改列待使用者決定。
+  - 註：`npx vite-node` 第一次執行時把 vite-node 下載到 npm 的全域快取（AppData），只是快取，未安裝到系統。

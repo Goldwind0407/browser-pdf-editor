@@ -74,6 +74,21 @@ def noto():
     doc.save(os.path.join(OUT, "noto.pdf"), garbage=4, deflate=True)
 
 
-for fn in (basic, multipage, encrypted, scanned, rotated, noto):
+def big():
+    """20 頁、約 10 MB（每頁一張難壓縮的雜訊圖片＋文字）：驗收第 7 項開檔速度。不放進 git。"""
+    import random
+    random.seed(1)
+    doc = fitz.open()
+    for i in range(20):
+        page = doc.new_page(width=595, height=842)
+        w, h = 400, 420
+        noise = bytes(random.getrandbits(8) for _ in range(w * h * 3))
+        pix = fitz.Pixmap(fitz.csRGB, w, h, noise, False)
+        page.insert_image(fitz.Rect(72, 300, 523, 760), pixmap=pix)
+        page.insert_text((72, 100), f"Report page {i + 1}", fontname="helv", fontsize=18)
+    doc.save(os.path.join(OUT, "big.pdf"), deflate=True)
+
+
+for fn in (basic, multipage, encrypted, scanned, rotated, noto, big):
     fn()
 print("fixtures written to", OUT)
