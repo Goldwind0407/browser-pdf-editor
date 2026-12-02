@@ -244,7 +244,14 @@ export class PdfEditorEngine {
       out.push(clean);
       outFonts.push(fonts[k]);
     });
-    const result = { spans: out, fonts: outFonts };
+    // 依閱讀順序排列（由上而下、同一行由左而右）；改過的字寫在內容串流尾端，不排序會跑到清單最後
+    const order = out.map((_, k) => k).sort((a, b) => {
+      const A = out[a].bbox, B = out[b].bbox;
+      const sameLine = Math.min(A[3], B[3]) - Math.max(A[1], B[1]) > 0.5 * Math.min(A[3] - A[1], B[3] - B[1]);
+      return sameLine ? A[0] - B[0] : A[1] - B[1];
+    });
+    const sorted = order.map((k, id) => ({ ...out[k], id }));
+    const result = { spans: sorted, fonts: order.map(k => outFonts[k]) };
     this.spanCache.set(i, result);
     return result;
   }

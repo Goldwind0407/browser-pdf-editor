@@ -1,0 +1,11 @@
+# Cloudflare Pages 快取設定：字型與打包後的檔案內容不會變，讓瀏覽器長期快取（第二次開啟秒載入）
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# 安全標頭
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()

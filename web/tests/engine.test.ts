@@ -7,7 +7,7 @@ import { PdfEditorEngine, EngineError, normalizeFontName, parseToUnicode } from 
 const FIX = path.join(__dirname, "fixtures");
 const load = (name: string) => new Uint8Array(fs.readFileSync(path.join(FIX, name)));
 const FALLBACK = [
-  path.join(__dirname, "../public/fonts/NotoSansTC-Regular.otf"),
+  path.join(__dirname, "../public/fonts/NotoSansTC-Regular.ttf"),
   path.join(__dirname, "../../spike/fonts/NotoSansTC.ttf"),
 ].find(p => fs.existsSync(p));
 

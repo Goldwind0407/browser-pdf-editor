@@ -7,6 +7,7 @@ export default defineConfig({
   build: { target: "es2022" },
   test: {
     environment: "node",
+    include: ["tests/**/*.test.ts"],
     testTimeout: 60000,
   },
 });

@@ -1,0 +1,84 @@
+import { test, expect, type Request } from "@playwright/test";
+import path from "node:path";
+import fs from "node:fs";
+import * as mupdf from "mupdf";
+
+const FIX = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../tests/fixtures");
+const textOf = (file: string) =>
+  mupdf.Document.openDocument(fs.readFileSync(file), "application/pdf").loadPage(0).toStructuredText("preserve-whitespace").asText();
+
+test("開檔 → 改字（原字型 + 缺字備援）→ 下載，全程沒有上傳", async ({ page }, info) => {
+  const requests: Request[] = [];
+  page.on("request", r => requests.push(r));
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+
+  await page.goto("/");
+  await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
+  await expect(page.locator("#editor")).toBeVisible();
+  await expect(page.locator(".span-item")).toHaveCount(6);
+
+  // 1. 原字型有的字
+  await page.locator(".span-item", { hasText: "報價單" }).click();
+  await page.fill("#eText", "報價單 編號 A321");
+  await expect(page.locator("#planNote")).toContainText("完全一致");
+  await page.click("#apply");
+  await expect(page.locator(".span-item", { hasText: "A321" })).toHaveCount(1);
+
+  // 2. 原字型缺「八」→ 下載備援字型並提示不一致
+  await page.locator(".span-item", { hasText: "交貨" }).click();
+  await expect(page.locator("#eBg")).not.toHaveValue("#ffffff");
+  const bg = (await page.locator("#eBg").inputValue()).slice(1).match(/../g)!.map(x => parseInt(x, 16));
+  [217, 235, 255].forEach((v, k) => expect(Math.abs(bg[k] - v)).toBeLessThanOrEqual(2));
+  await page.fill("#eText", "交貨日期：十二月八日");
+  await expect(page.locator("#planNote")).toContainText("思源黑體", { timeout: 30_000 });
+  await page.click("#apply");
+  await expect(page.locator(".span-item", { hasText: "十二月八日" })).toHaveCount(1);
+
+  // 3. 太長 → 錯誤訊息
+  await page.locator(".span-item", { hasText: "Total" }).click();
+  await page.fill("#eText", "Total: 1,200,000,000,000,000,000 USD");
+  await page.click("#apply");
+  await expect(page.locator("#editError")).toContainText("超過範圍");
+
+  // 4. 復原 / 重做
+  await page.click("#undo");
+  await expect(page.locator(".span-item", { hasText: "十二月五日" })).toHaveCount(1);
+  await page.click("#redo");
+  await expect(page.locator(".span-item", { hasText: "十二月八日" })).toHaveCount(1);
+
+  // 5. 下載並驗證內容
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+  expect(download.suggestedFilename()).toBe("basic_edited.pdf");
+  const out = info.outputPath("out.pdf");
+  await download.saveAs(out);
+  const t = textOf(out);
+  expect(t).toContain("A321");
+  expect(t).toContain("十二月八日");
+  expect(t).not.toContain("A123");
+  expect(fs.statSync(out).size).toBeLessThan(300_000);
+
+  await page.screenshot({ path: info.outputPath("editor.png"), fullPage: true });
+
+  // 隱私：沒有任何送出資料的請求，也沒有連到其他網站
+  const leaks = requests.filter(r => r.method() !== "GET" || !r.url().startsWith("http://localhost:4173"));
+  expect(leaks.map(r => `${r.method()} ${r.url()}`)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {
+  await page.goto("/");
+  await page.setInputFiles("#file", path.join(FIX, "encrypted.pdf"));
+  await expect(page.locator("#status")).toContainText("密碼");
+  await page.setInputFiles("#file", path.join(FIX, "scanned.pdf"));
+  await expect(page.locator("#status")).toContainText("掃描檔");
+});
+
+test("手機寬度沒有水平捲動", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/");
+  await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
+  await expect(page.locator("#editor")).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
