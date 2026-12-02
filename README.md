@@ -1,32 +1,104 @@
-# PDF 文字編輯器（網頁版）
+# Browser PDF Editor
 
-免費、檔案不上傳、改字保留原字型的線上 PDF 文字修改工具。PDF 全程在瀏覽器裡由 [MuPDF.js](https://mupdf.com/) 處理，不經過任何伺服器。
+Free PDF tools that run **entirely in your browser** — edit text in its original font, sign, merge, split, convert, compress and protect PDFs. Files are never uploaded: all processing happens locally with [MuPDF.js](https://mupdf.com/) compiled to WebAssembly.
 
-## 專案結構
+> 繁體中文說明在[下方](#繁體中文)。
 
-| 路徑 | 內容 |
+## Features
+
+| Category | Tools |
 | --- | --- |
-| `web/` | 網站本體（Vite + TypeScript，不用框架） |
-| `spike/` | 第 1 週技術驗證腳本 |
-| `PROGRESS.md` | 開發進度 |
+| Edit & sign | **Edit PDF** (change existing text, keeping the original embedded font), add text, images, signatures (draw / type / upload), highlighter, pen, white-out, true redaction · Sign PDF · Watermark · Page numbers |
+| Pages | Merge · Split (ranges / every page) · Organize (drag to reorder, rotate, delete) · Rotate · Delete pages |
+| Convert | JPG/PNG/WebP → PDF · PDF → JPG/PNG · PDF → Word (.docx) |
+| Optimize & secure | Compress (image re-encoding) · Protect (AES-256) · Unlock |
 
-## 開發
+- **No upload, no account, no usage limits.** Files up to 200 MB on desktop (60–100 MB on phones).
+- **Same-font text editing.** Reuses the glyphs already embedded in the PDF (including other subsets of the same font elsewhere in the document), then matching local / user-supplied / bundled open fonts, and only falls back to Noto fonts when a character truly isn't available — and says so in the UI.
+- **Real redaction.** "Redact" deletes the text, image pixels and vector art under the box; "White-out" only covers (the UI explains the difference).
+- **9 languages:** English, 繁體中文, 简体中文, 日本語, 한국어, Español, Português (Brasil), Deutsch, Français — UI, tool pages, FAQ and legal pages.
+
+## Tech stack
+
+- [MuPDF.js](https://www.npmjs.com/package/mupdf) (WASM) in Web Workers — the UI never blocks, even on 1,000-page files
+- Vite + TypeScript, no UI framework
+- [fflate](https://github.com/101arrowz/fflate) for ZIP / DOCX packaging
+- Static output: deploy `web/dist` to any static host (Cloudflare Pages, GitHub Pages, Netlify…)
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| `web/src/core/` | PDF engine: `engine.ts` (text editing, new objects, undo/redo), `ops.ts` (page tools, image↔PDF), `process.ts` (compress, watermark, page numbers, encryption), `to-word.ts` + `docx.ts` (PDF → Word), workers and client |
+| `web/src/tools/` | Tool pages: editor, page tools, conversion and processing tools, shared framework |
+| `web/src/i18n/` | UI strings for 9 languages |
+| `web/scripts/` | Static page generator (`gen-pages.mjs`), SEO content per tool and language, font catalog builder, source-zip packer |
+| `web/tests/` | Unit tests (Vitest) and fixtures |
+| `web/e2e/` | Browser tests (Playwright: Chromium, Edge, Firefox, WebKit) |
+| `spike/` | Week-1 technical spike |
+| `PROGRESS.md`, `ACCEPTANCE.md` | Development log and acceptance reports (Chinese) |
+
+## Development
+
+Requires Node.js 20+.
 
 ```bash
 cd web
 npm install
-npm run dev      # 本機開發伺服器
-npm test         # 自動測試
-npm run build    # 輸出到 web/dist（純靜態檔，可放任何靜態主機）
+npm run dev        # local dev server
+npm run build      # static site → web/dist (also packs the AGPL source zip)
+npm test           # unit tests
+npm run test:e2e   # browser tests (first run: npx playwright install)
 ```
 
-## 授權
+Optional checks:
 
-本專案以 **GNU AGPL-3.0** 授權（見 `LICENSE`），因為使用的 MuPDF.js 為 AGPL-3.0。
-網站上提供的服務必須同時提供完整原始碼。
+```bash
+# Test your own PDFs end-to-end (files are only read; output goes to REAL_OUT)
+REAL_PDFS="a.pdf;b.pdf" REAL_OUT=./real-out npx vitest run tests/real.test.ts
 
-字型：思源黑體（Noto Sans TC）為 SIL Open Font License 1.1。
+# 1,000-page / 200 MB performance test (python tests/make_big200.py first)
+BIG=1 npx vitest run tests/big.test.ts
+```
 
-## 使用限制
+PDF → Word tests also open the generated `.docx` with python-docx when `web/.venv-docx` exists
+(`python -m venv web/.venv-docx && web/.venv-docx/Scripts/pip install python-docx`).
 
-僅限修改你有權修改的文件。禁止用於變造證明、契約、官方文件或任何不實文件。
+### Deploying
+
+```bash
+SITE_URL=https://your-domain.example npm run build
+```
+
+Setting `SITE_URL` adds `hreflang` / canonical links, `sitemap.xml` and `robots.txt` for all 9 languages. English lives at `/`, other languages under `/zh-tw/`, `/ja/`, etc.
+
+## Known limitations
+
+- Page numbers support Latin characters only; text watermarks are rendered as images (any language works, but the text isn't selectable).
+- PDF → Word re-flows text into editable paragraphs; complex tables and multi-column layouts may differ. Scanned PDFs need OCR, which isn't included yet.
+- Text that the original PDF draws with a "faux bold" outline (a technique Word uses) is re-written without the outline, so it can look slightly thinner.
+- Safari support is tested with Playwright's WebKit build, not on physical Apple devices.
+
+## License
+
+**GNU AGPL-3.0** (see [`LICENSE`](LICENSE)), because MuPDF.js is AGPL-3.0. If you run this as a public service, you must offer the complete source code — the build already produces `source.zip` and the site footer links to it.
+
+Bundled fonts (Noto Sans / Serif, Roboto, Open Sans, Lato, Montserrat, Inter, Source Sans 3, Poppins) are under the SIL Open Font License 1.1.
+
+## Acceptable use
+
+Only edit documents you have the right to modify. Do not use this project to alter certificates, contracts, official records or any document in a misleading way.
+
+---
+
+## 繁體中文
+
+完全在瀏覽器裡執行的免費 PDF 工具：保留原字型改字、簽名、合併、分割、轉檔、壓縮、加密。**檔案不會上傳**，所有處理都在你的裝置上用 MuPDF.js（WebAssembly）完成，免註冊、不限次數，電腦最大 200 MB。
+
+**工具（15 個）**：編輯 PDF（改原有文字並保留原字型，另可加文字、圖片、簽名、螢光筆、畫筆、白底遮蓋、真正刪除內容的塗黑）、簽署、浮水印、頁碼、合併、分割、整理頁面、旋轉、刪除頁面、圖片轉 PDF、PDF 轉圖片、PDF 轉 Word、壓縮、加密、解除密碼。介面與說明頁共 9 種語言。
+
+**開發**：見上方 [Development](#development)（`cd web && npm install && npm run dev`）。開發紀錄與驗收報告在 `PROGRESS.md`、`ACCEPTANCE.md`。
+
+**授權**：AGPL-3.0（因為使用 MuPDF.js）。公開提供服務時必須同時提供完整原始碼，網站頁尾已附原始碼下載。
+
+**使用限制**：僅限修改你有權修改的文件；禁止用於變造證明、契約、官方文件或任何不實文件。

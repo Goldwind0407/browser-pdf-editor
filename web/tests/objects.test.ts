@@ -163,3 +163,30 @@ describe("改字保留範圍內的線條", () => {
     }
   });
 });
+
+describe("Word 的外框粗體（2 Tr + 線寬）改字後不變粗", () => {
+  it("改第一行後，第二行的外框線寬保持原樣", () => {
+    const doc = new mupdf.PDFDocument();
+    const font = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+    const res = doc.newDictionary(); const fd = doc.newDictionary(); fd.put("F1", font); res.put("Font", fd);
+    // 仿 Word：每段文字各自 q…Q，BT 裡設 2 Tr（填色＋外框）與很細的線寬
+    const content = [
+      "q BT /F1 20 Tf 1 0 0 1 60 760 Tm 2 Tr 0.3 w 0 g 0 G (First line here) Tj ET Q",
+      "q BT /F1 20 Tf 1 0 0 1 60 720 Tm 2 Tr 0.3 w 0 g 0 G (Second line stays) Tj ET Q",
+    ].join("\n");
+    doc.insertPage(-1, doc.addPage([0, 0, 400, 842], 0, res, content));
+    const src = doc.saveToBuffer("").asUint8Array().slice();
+    const e = new PdfEditorEngine();
+    e.open(src);
+    const first = e.getLines(0).find(l => l.text.includes("First"))!;
+    e.applyLineEdit(0, first.id, { text: "First line ereh" });
+    const out = e.save();
+    // 第二行（頁面座標 y≈105–125）逐像素比對
+    const px = (b: Uint8Array) => { const p = mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceGray, false); return { w: p.getWidth(), d: p.getPixels().slice() }; };
+    const a = px(src), b = px(out);
+    let diff = 0;
+    for (let y = 100; y < 130; y++) for (let x = 0; x < a.w; x++) if (Math.abs(a.d[y * a.w + x] - b.d[y * a.w + x]) > 40) diff++;
+    expect(diff).toBe(0);
+    expect(textOf(out)).toContain("First line ereh");
+  });
+});

@@ -418,3 +418,16 @@ describe("套用修改與輸出", () => {
 beforeAll(() => {
   if (!FALLBACK) console.warn("找不到思源黑體，略過需要備援字型的測試");
 });
+
+describe("ToUnicode 解析（Word 匯出常見格式）", () => {
+  it("陣列形式的 bfrange 不會被誤認成連續範圍", () => {
+    const cmap = "1 beginbfrange <0000> <0004> [<0020> <53F0> <7063> <5FB7> <83EF>] endbfrange 1 beginbfrange <0010> <0012> <0041> endbfrange";
+    const m = parseToUnicode(cmap);
+    expect(m.get("台")).toBe("0001");
+    expect(m.get("灣")).toBe("0002");
+    expect(m.get("華")).toBe("0004");
+    expect(m.get("A")).toBe("0010");
+    expect(m.get("C")).toBe("0012");
+    expect(m.size).toBe(8);
+  });
+});

@@ -140,15 +140,19 @@ export function parseToUnicode(txt: string): Map<string, string> {
   const put = (text: string, code: string) => { if ([...text].length === 1 && !map.has(text)) map.set(text, code.toUpperCase()); };
   for (const [, body] of txt.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))
     for (const [, src, dst] of body.matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) put(uni(dst), src);
-  for (const [, body] of txt.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
-    for (const [, a, b, dst] of body.matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) {
-      const lo = parseInt(a, 16), hi = parseInt(b, 16), d = parseInt(dst, 16);
-      for (let k = 0; k <= hi - lo && k < 65536; k++) put(String.fromCodePoint(d + k), (lo + k).toString(16).padStart(a.length, "0"));
-    }
-    for (const [, a, b, list] of body.matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*\[([^\]]*)\]/g)) {
+  for (const [, raw] of txt.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
+    // 陣列形式 <lo> <hi> [<u1> <u2> …]（Word 常用）先處理，再從內容移除：
+    // 否則陣列裡連續三個 <…> 會被誤認成「連續範圍」，產生上萬筆錯誤對應
+    const arrayRe = /<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*\[([^\]]*)\]/g;
+    for (const [, a, b, list] of raw.matchAll(arrayRe)) {
       const lo = parseInt(a, 16), hi = parseInt(b, 16);
       const dsts = [...list.matchAll(/<([0-9a-fA-F]+)>/g)].map(m => m[1]);
       for (let k = 0; k <= hi - lo && k < dsts.length; k++) put(uni(dsts[k]), (lo + k).toString(16).padStart(a.length, "0"));
+    }
+    const body = raw.replace(arrayRe, " ");
+    for (const [, a, b, dst] of body.matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) {
+      const lo = parseInt(a, 16), hi = parseInt(b, 16), d = parseInt(dst, 16);
+      for (let k = 0; k <= hi - lo && k < 65536; k++) put(String.fromCodePoint(d + k), (lo + k).toString(16).padStart(a.length, "0"));
     }
   }
   return map;
@@ -795,12 +799,14 @@ export class PdfEditorEngine {
       // 下方整片：刪掉文字、完全在範圍內的線條與圖片（之後原樣往下畫回去）
       const area = page.createAnnotation("Redact");
       area.setRect([pageBox[0] - 1, moved.cutY, pageBox[2] + 1, pageBox[3] + 1]);
+      this.protectTextStrokeWidths(page);
       page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_REMOVE, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_REMOVE);
     }
     // 1. redaction：真正刪除範圍內的舊文字（不動圖片與線條）
     const annot = page.createAnnotation("Redact");
     // 刪除範圍 = 使用者調整的範圍 ∪ 原始偵測範圍：就算使用者把框縮小，原文字也一定清乾淨（沿用 Python 版做法）
     annot.setRect([Math.min(bbox[0], g.orig[0]), Math.min(bbox[1], g.orig[1]), Math.max(bbox[2], g.orig[2]), Math.max(bbox[3], g.orig[3])]);
+    this.protectTextStrokeWidths(page);
     page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
 
     // 2. 字型、圖片掛回資源（redaction 可能把沒人用的原字型清掉）
@@ -902,6 +908,83 @@ export class PdfEditorEngine {
    * 做不到時丟錯、不動文件：內容會被推出頁面底部（push-overflow）、
    * 有圖片或文字跨在切線上、或有字型無法原樣重寫（push-unsupported）。
    */
+  /**
+   * MuPDF 的 redaction 會重寫整頁內容，但會漏掉「文字區塊（BT…ET）裡設定的線寬」（例：Word 用 2 Tr＋0.34 w 做的外框字），
+   * 結果外框變成預設 1pt、字看起來變粗。redaction 之前先把 BT 裡的「數字 w」改成等效的 ExtGState（/LW），MuPDF 會保留。
+   */
+  private protectTextStrokeWidths(page: mupdf.PDFPage) {
+    const doc = this.requireDoc();
+    const po = page.getObject();
+    const c = po.get("Contents");
+    const refs = c.isArray() ? Array.from({ length: c.length }, (_, k) => c.get(k)) : c.isNull() ? [] : [c];
+    let gsDict: mupdf.PDFObject | null = null;
+    const names = new Map<string, string>();
+    const nameFor = (width: string) => {
+      let n = names.get(width);
+      if (n) return n;
+      if (!gsDict) {
+        let res = po.getInheritable("Resources");
+        if (res.isNull()) { res = doc.newDictionary(); po.put("Resources", res); }
+        let d = res.get("ExtGState");
+        if (d.isNull()) { d = doc.newDictionary(); res.put("ExtGState", d); }
+        gsDict = d;
+      }
+      let k = 0;
+      while (!gsDict.get(`EdLW${k}`).isNull()) k++;
+      n = `EdLW${k}`;
+      const g = doc.newDictionary();
+      g.put("Type", doc.newName("ExtGState"));
+      g.put("LW", Number(width));
+      gsDict.put(n, doc.addObject(g));
+      names.set(width, n);
+      return n;
+    };
+    for (const ref of refs) {
+      if (!ref.isStream()) continue;
+      const bytes = ref.readStream().asUint8Array();
+      let src = "";
+      for (let i = 0; i < bytes.length; i += 8192) src += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      // 沒有外框類的文字繪製模式（1、2、5、6）就不必處理；有內嵌圖片（BI…EI 二進位）時不冒險改寫
+      if (!/(^|\s)[1256]\s+Tr(?=\s|$)/.test(src) || /(^|\s)BI(?=\s)/.test(src)) continue;
+      const edits: [number, number, string][] = [];
+      let inBT = false, i = 0;
+      let prev: { tok: string; start: number } | null = null;
+      const delim = (ch: string) => /[\s()<>\[\]{}\/%]/.test(ch);
+      while (i < src.length) {
+        const ch = src[i];
+        if (/\s/.test(ch)) { i++; continue; }
+        if (ch === "%") { while (i < src.length && src[i] !== "\n" && src[i] !== "\r") i++; continue; }
+        if (ch === "(") { // 字串（可巢狀、可跳脫）
+          let depth = 0;
+          for (; i < src.length; i++) {
+            if (src[i] === "\\") { i++; continue; }
+            if (src[i] === "(") depth++;
+            else if (src[i] === ")" && --depth === 0) { i++; break; }
+          }
+          prev = null; continue;
+        }
+        if (ch === "<" && src[i + 1] !== "<") { const e = src.indexOf(">", i); i = e < 0 ? src.length : e + 1; prev = null; continue; }
+        if (ch === "<" || ch === ">") { i += 2; prev = null; continue; }
+        if (ch === "[" || ch === "]" || ch === "{" || ch === "}") { i++; prev = null; continue; }
+        const start = i;
+        i++;
+        while (i < src.length && !delim(src[i])) i++;
+        const tok = src.slice(start, i);
+        if (tok === "BT") inBT = true;
+        else if (tok === "ET") inBT = false;
+        else if (tok === "w" && inBT && prev && /^[+-]?(\d+\.?\d*|\.\d+)$/.test(prev.tok)) edits.push([prev.start, i, `/${nameFor(prev.tok)} gs`]);
+        prev = { tok, start };
+      }
+      if (!edits.length) continue;
+      let out = "", last = 0;
+      for (const [a, b, rep] of edits) { out += src.slice(last, a) + rep; last = b; }
+      out += src.slice(last);
+      const buf = new Uint8Array(out.length);
+      for (let k = 0; k < out.length; k++) buf[k] = out.charCodeAt(k);
+      ref.writeStream(buf);
+    }
+  }
+
   /** 範圍內（有交集）的向量線條與色塊：底線、表格框線、儲存格底色等 */
   private captureArtIn(i: number, r: Rect): MovedPath[] {
     const page = this.requireDoc().loadPage(i) as mupdf.PDFPage;
@@ -1221,6 +1304,7 @@ export class PdfEditorEngine {
       if (obj.kind === "redact") {
         // 真正刪除底下的文字、圖片像素與線條，再畫黑框
         for (const r of obj.rects) page.createAnnotation("Redact").setRect(r);
+        this.protectTextStrokeWidths(page);
         page.applyRedactions(true, mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_REMOVE);
       } else {
         const inv = mupdf.Matrix.invert(page.getTransform());
