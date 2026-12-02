@@ -193,6 +193,7 @@ async function openFile(file: File) {
       $("#editor").hidden = false;
       await loadPage();
       status(info.hasText ? t.opened(file.name, pageCount) : t.scanned, info.hasText ? "ok" : "error");
+      prefetchFallbackFont();
       // 「簽署 PDF」頁：開檔後直接進簽名模式
       if (app.dataset.tool === "sign-pdf" && mode === "edit") await setMode("sign");
     });
@@ -590,26 +591,53 @@ function fallbackFor(text: string): FallbackKey {
   if (/[㐀-鿿豈-﫿　-〿＀-￯]/.test(text)) return HAN_FALLBACK[locale];
   return "LATIN";
 }
-const fallbackLoading = new Map<string, Promise<boolean>>();
-function ensureFallbackFont(text: string, bold: boolean): Promise<boolean> {
+/** 備援字型下載工作（同一個檔只下載一次；背景預載與使用者觸發共用） */
+const fallbackJobs = new Map<string, Promise<void>>();
+const fallbackDone = new Set<string>();
+function loadFallback(text: string, bold: boolean) {
   const fb = FALLBACKS[fallbackFor(text)];
   const file = `${fb.file}-${bold ? "Bold" : "Regular"}.ttf`;
   const name = `${fb.family}${bold ? " Bold" : ""}`;
-  let job = fallbackLoading.get(file);
+  let job = fallbackJobs.get(file);
   if (!job) {
-    job = getCatalog().then((cat: CatalogFace[]) => {
-      const size = cat.find(c => c.file === file)?.bytes ?? 0;
-      return withBusy(t.downloadingFont(name, mb(size)), async () => {
-        const res = await fetch(`${FONT_BASE}${file}`);
-        if (!res.ok) throw new Error(t.fontFailed(res.status));
-        await engine.addFallbackFont(name, new Uint8Array(await res.arrayBuffer()), bold ? [] : [...fb.aliases]);
-        status("");
-        return true;
-      });
-    }).catch(err => { fallbackLoading.delete(file); status((err as Error).message, "error"); return false; });
-    fallbackLoading.set(file, job);
+    job = (async () => {
+      const res = await fetch(`${FONT_BASE}${file}`);
+      if (!res.ok) throw new Error(t.fontFailed(res.status));
+      await engine.addFallbackFont(name, new Uint8Array(await res.arrayBuffer()), bold ? [] : [...fb.aliases]);
+      fallbackDone.add(file);
+    })();
+    // 失敗就移除，下次需要時重新下載
+    job.catch(() => fallbackJobs.delete(file));
+    fallbackJobs.set(file, job);
   }
-  return job;
+  return { job, file, name };
+}
+/** 需要備援字型時：已下載好就直接用；還在下載（例如背景預載中）就顯示進度等它完成 */
+async function ensureFallbackFont(text: string, bold: boolean): Promise<boolean> {
+  const { job, file, name } = loadFallback(text, bold);
+  if (fallbackDone.has(file)) return true;
+  try {
+    const size = (await getCatalog()).find((c: CatalogFace) => c.file === file)?.bytes ?? 0;
+    await withBusy(t.downloadingFont(name, mb(size)), () => job);
+    status("");
+    return true;
+  } catch (err) {
+    status((err as Error).message, "error");
+    return false;
+  }
+}
+/**
+ * 開檔後在背景預先下載這份文件文字對應的備援字型（中文常常要打原檔沒有的字）。
+ * 省流量模式或 2G 連線不預載；失敗不提示，之後需要時照常下載。
+ */
+function prefetchFallbackFont() {
+  const conn = (navigator as unknown as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (conn?.saveData || /2g/.test(conn?.effectiveType ?? "")) return;
+  const text = spans.map(s => s.text).join("");
+  if (!text.trim()) return;
+  const run = () => { loadFallback(text, false).job.catch(() => {}); };
+  const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+  if (idle) idle(run, { timeout: 3000 }); else setTimeout(run, 1500);
 }
 
 // ---------------- 本機同名字型 / 自選字型檔 ----------------

@@ -278,3 +278,28 @@ test("手機寬度沒有水平捲動", async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("開檔後在背景預載文件用得到的備援字型；之後打缺字不再重複下載", async ({ page }) => {
+  const fontRequests: string[] = [];
+  page.on("request", r => { if (/\/fonts\/Noto/.test(r.url())) fontRequests.push(r.url()); });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
+  await expect(page.locator("#editor")).toBeVisible();
+  // 還沒改任何字，就已經在背景下載繁中備援字型
+  await expect.poll(() => fontRequests.filter(u => u.includes("NotoSansTC-Regular")).length, { timeout: 15_000 }).toBe(1);
+  await page.locator(".span-item", { hasText: "交貨" }).click();
+  await page.fill("#eText", "交貨日期：十二月八日");
+  await expect(page.locator("#planNote")).toContainText("思源黑體", { timeout: 30_000 });
+  expect(fontRequests.filter(u => u.includes("NotoSansTC-Regular"))).toHaveLength(1);
+});
+
+test("省流量模式不預載字型", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { saveData: true, effectiveType: "4g" } }));
+  const fontRequests: string[] = [];
+  page.on("request", r => { if (/\/fonts\/Noto/.test(r.url())) fontRequests.push(r.url()); });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
+  await expect(page.locator("#editor")).toBeVisible();
+  await page.waitForTimeout(3500);
+  expect(fontRequests).toHaveLength(0);
+});
