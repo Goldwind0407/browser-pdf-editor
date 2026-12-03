@@ -2,7 +2,7 @@ import { createEngineClient, EngineCallError } from "../core/client";
 import type { Span, Rect, RGB, NewObject } from "../core/engine";
 import { ANNOT_UI, type Mode } from "../i18n/annot-ui";
 import { readImage, trimCanvas } from "./img-util";
-import { arrivedWithHandoff, takeHandoff } from "../handoff";
+import { arrivedWithHandoff, goWithFiles, takeHandoff } from "../handoff";
 
 /** 多行文字行距倍數（與引擎一致） */
 const LINE_HEIGHT = 1.2;
@@ -93,6 +93,7 @@ app.innerHTML = `
         ${(["edit", "text", "image", "sign", "highlight", "draw", "whiteout", "redact"] as Mode[]).map(m =>
           `<button type="button" class="mode-btn" data-mode="${m}" aria-pressed="${m === "edit"}">${MODE_ICONS[m]}<span>${esc(ANNOT_UI[locale].modes[m])}</span></button>`).join("")}
       </div>
+      <div class="next-bar" id="nextBar" hidden></div>
     </div>
     <div class="workspace">
       <aside class="panel side-panel">
@@ -206,6 +207,7 @@ async function openFile(file: File) {
       $("#editor").hidden = false;
       // 編輯中：收起工具標題區，編輯器佔滿畫面（像文件編輯器）
       document.body.classList.add("editing");
+      $("#nextBar").hidden = true;
       window.scrollTo({ top: 0 });
       $("#docName").textContent = file.name;
       $("#docName").title = file.name;
@@ -863,7 +865,42 @@ async function download() {
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     await refreshState();
     status(t.downloaded, "ok");
+    showNextBar();
   });
+}
+
+/**
+ * 下載後的「接著處理」：和其他工具的結果畫面一樣，點了就把目前的 PDF 帶到下一個工具（不必重新選檔）。
+ * 點的當下重新存一次，下載之後又改過的內容也會帶過去。
+ */
+function showNextBar() {
+  const bar = $("#nextBar");
+  const tpl = document.getElementById("next-tools") as HTMLTemplateElement | null;
+  const cards = tpl ? [...tpl.content.querySelectorAll<HTMLAnchorElement>("a.tool-card")] : [];
+  if (!cards.length) return;
+  bar.innerHTML = "";
+  bar.append(h("span", { class: "next-bar-label" }, tpl!.content.querySelector("h3")?.textContent ?? ""));
+  for (const c of cards) {
+    const cat = [...c.classList].find(x => x.startsWith("cat-")) ?? "";
+    const chip = h("a", { class: `next-chip ${cat}`, href: c.href }) as HTMLAnchorElement;
+    const ico = c.querySelector(".tool-ico");
+    if (ico) chip.append(ico.cloneNode(true));
+    chip.append(h("span", {}, c.querySelector(".tool-name")?.textContent ?? ""));
+    chip.addEventListener("click", async (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      await settle();
+      const bytes = await withBusy(t.generating, () => engine.save());
+      dirty = false; // 檔案已帶到下一個工具，離開時不再提醒未存
+      const name = fileName.replace(/\.pdf$/i, "") + "_edited.pdf";
+      goWithFiles(chip.href, [new File([bytes as Uint8Array<ArrayBuffer>], name, { type: "application/pdf" })]);
+    });
+    bar.append(chip);
+  }
+  const close = h("button", { type: "button", class: "next-close", "aria-label": "×", title: "×" }, "×");
+  close.addEventListener("click", () => { bar.hidden = true; });
+  bar.append(close);
+  bar.hidden = false;
 }
 
 

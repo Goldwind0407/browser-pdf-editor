@@ -407,3 +407,28 @@ test("接著處理：合併完點「壓縮 PDF」，合併結果直接帶過去"
   await expect(page.locator(".file-head")).toContainText("multipage_merged.pdf");
   done();
 });
+
+test("編輯器：下載後出現「接著處理」，點了把改好的 PDF 帶到下一個工具", async ({ page }) => {
+  const done = watch(page);
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await expect(page.locator(".box").first()).toBeVisible();
+  await expect(page.locator("#nextBar")).toBeHidden();
+  // 改一個字
+  await page.locator('.box[title*="Total"]').click();
+  await page.locator(".inline-edit").press("Control+a");
+  await page.locator(".inline-edit").pressSequentially("Total: 9,999 USD");
+  await page.locator(".inline-edit").press("Control+Enter");
+  await expect(page.locator('.box[title*="9,999"]')).toBeVisible();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+  expect(dl.suggestedFilename()).toBe("basic_edited.pdf");
+  await expect(page.locator("#nextBar")).toBeVisible();
+  await expect(page.locator("#nextBar .next-chip")).toHaveCount(4);
+  await page.locator('#nextBar .next-chip[href$="/compress-pdf/"]').click();
+  await expect(page).toHaveURL(/\/zh-tw\/compress-pdf\/$/);
+  await expect(page.locator(".file-head")).toContainText("basic_edited.pdf");
+  await page.click("#run");
+  const out = await download(page, test.info().outputDir);
+  expect(textOf(out.bytes)).toContain("9,999");
+  done();
+});
