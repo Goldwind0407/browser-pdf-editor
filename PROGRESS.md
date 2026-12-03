@@ -222,5 +222,6 @@
 - 上線檢查：9 語系首頁與工具頁 200、sitemap／robots／source.zip／字型正常、快取與安全標頭生效、canonical／hreflang 指向正式網域。
 - 修正：隱私權／條款頁改成 `/privacy/`、`/terms/`（原本 `.html` 在 Workers 會多一次 307 轉址，sitemap 也受影響）。
 - e2e 可用 `BASE_URL=https://samefontpdf.com npx playwright test` 直接測正式網站；「沒有上傳」檢查改為只允許對目標網站的 GET。
-- 發現：Cloudflare 自動插入 Web Analytics（static.cloudflareinsights.com beacon＋POST /cdn-cgi/rum），與隱私權政策「沒有分析工具」不符 → 請使用者在後台關閉（或改寫政策）。
+- 發現：Cloudflare 自動插入 Web Analytics（static.cloudflareinsights.com beacon＋POST /cdn-cgi/rum），與隱私權政策「沒有分析工具」不符 → `_headers` 全站加 `Cache-Control: no-transform`，Cloudflare 不再改寫網頁；上線後確認已無 beacon。
+- 正式網站 e2e（4 種瀏覽器）：206 個全過（同時 4 個瀏覽器連線時偶有逾時，降低並行數重跑即過）。
 - 注意：Windows 上若工作目錄的磁碟代號是小寫 `c:\`，vitest 會載入兩份模組而全部失敗（"failed to find the current suite"）；用 `C:\` 進入即可。
