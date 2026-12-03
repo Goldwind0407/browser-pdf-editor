@@ -229,3 +229,18 @@
 - 2026-12-03 Google Search Console：網域資源 samefontpdf.com 驗證完成；已提交 https://samefontpdf.com/sitemap.xml（剛送出顯示 Couldn't fetch，Googlebot UA 實測可讀、XML 正確 162 網址）；首頁已申請索引。
 - 2026-12-03 Bing Webmaster Tools：從 GSC 匯入 samefontpdf.com 完成（Yahoo／DuckDuckGo 也用 Bing 索引）。
 - 2026-12-03 Bing 已提交 sitemap。搜尋引擎設定完成；下一步：約一週後看 GSC Pages／sitemap 狀態，有流量後處理 AdSense（隱私權政策＋同意選項）。
+
+## 第三階段 A（2026-12-03）：新工具
+依競品比較（iLovePDF、Smallpdf、PDF24、Sejda、PDFgear）補上實用功能；網址維持「一個工作一頁」（搜尋入口），不合併成大型工作中心。
+- [x] 塗黑 PDF（/redact-pdf/）：沿用編輯器的真正塗黑（刪除底下的文字、圖片像素、線條），開檔直接進塗黑模式。
+- [x] 裁切 PDF（/crop-pdf/）：相同邊距或自動裁白邊（低解析度畫頁找內容範圍），可「從這一頁偵測」、預覽框；設定 CropBox，處理 /Rotate。`src/core/pagebox.ts`
+- [x] 調整頁面尺寸（/resize-pdf/）：A3/A4/A5/B5/Letter/Legal/Tabloid/自訂，等比例縮放置中或不縮放；保留 /Rotate，註解 Rect／QuadPoints 一起轉換。
+- [x] 擷取頁面（/extract-pages/）：縮圖點選（勾選樣式），合成一份或各存一檔（ZIP）。
+- [x] PDF 文件資訊（/pdf-metadata/）：讀取／修改標題、作者等；列出隱藏資訊（XMP、附件、JavaScript、私有資料、縮圖、註解），可移除；整份重寫不留舊版本。`src/core/docinfo.ts`
+- [x] 修復 PDF（/repair-pdf/）：MuPDF 重建 xref 後整份重寫，回報是否修復、畫不出來的頁面。
+- [x] 批次壓縮：壓縮工具可一次加入多個檔，結果打包 ZIP（單檔時介面不變）。
+- 介面文字 `src/i18n/more-ui.ts`、SEO 內容 `scripts/i18n/tool-content-5.mjs`（9 語言）；頁面 162 → 216。
+- 順便修正：頁面範圍提示依實際頁數（3 頁的檔案不再出現「8-3」）。
+- 發現：mupdf.js 對空物件呼叫 resolve() 會丟錯 → `res()` 先檢查（已加單元測試）。
+- 測試：單元 122 過；e2e 242 過（4 種瀏覽器，新增 e2e/more.spec.ts 9 項）。
+- 下一步（B 階段）：OCR、填寫表單、比較兩份 PDF；之後 C：處理完直接接下一步。

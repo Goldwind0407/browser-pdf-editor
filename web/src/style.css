@@ -367,3 +367,20 @@ textarea.field { resize: vertical; }
 .next-tools h3 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-align: center; }
 .next-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .page[data-mode]:not([data-mode="edit"]) .overlay { display: none; }
+
+/* 擷取頁面：點選的頁面是「選取」，不是刪除 */
+.page-grid.select .page-card.deleted .thumb-box { opacity: 1; }
+.page-grid.select .page-card.deleted::after {
+  border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.page-grid.select .page-card.deleted::before {
+  content: "✓"; position: absolute; top: 6px; left: 6px; z-index: 1; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--primary); color: #fff; font-size: 14px; line-height: 24px; text-align: center;
+}
+/* 裁切預覽：框外變暗 */
+.crop-preview { position: relative; display: inline-block; overflow: hidden; line-height: 0; }
+.crop-preview .crop-box { position: absolute; outline: 2px dashed var(--primary); box-shadow: 0 0 0 9999px rgba(15, 17, 23, 0.45); pointer-events: none; }
+.crop-preview-wrap { overflow: hidden; display: flex; justify-content: center; padding: 8px; }
+.margin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.doc-facts { font-size: 13px; color: var(--muted); margin: 0; }
+.hidden-list { margin: 4px 0 0; padding-left: 18px; font-size: 14px; }

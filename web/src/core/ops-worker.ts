@@ -5,6 +5,8 @@ import * as mupdf from "mupdf";
 import * as ops from "./ops";
 import * as proc from "./process";
 import { pdfToDocx } from "./to-word";
+import * as box from "./pagebox";
+import * as docinfo from "./docinfo";
 
 const files = new Map<number, Uint8Array>();
 const opened = new Map<number, mupdf.PDFDocument>();
@@ -47,6 +49,17 @@ const methods = {
   encryption: proc.encryption,
   unlock: proc.unlock,
   pdfToDocx: (key: number, title: string) => pdfToDocx(bytesOf(key), title),
+  crop: (key: number, opt: box.CropOptions) => box.crop(bytesOf(key), opt),
+  detectMargins(key: number, page: number) {
+    let doc = opened.get(key);
+    if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }
+    return box.detectMargins(doc, page);
+  },
+  resize: (key: number, opt: box.ResizeOptions) => box.resize(bytesOf(key), opt),
+  inspect: (key: number) => docinfo.inspect(bytesOf(key)),
+  clean: (key: number, opt: docinfo.CleanOptions) => docinfo.clean(bytesOf(key), opt),
+  /** 損壞的檔可能過不了 put 的檢查，直接傳內容進來 */
+  repair: docinfo.repair,
   renderImages(key: number, pages: number[], opt: ops.RenderOptions) {
     let doc = opened.get(key);
     if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }

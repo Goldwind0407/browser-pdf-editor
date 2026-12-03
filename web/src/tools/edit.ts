@@ -195,8 +195,9 @@ async function openFile(file: File) {
       await loadPage();
       status(info.hasText ? t.opened(file.name, pageCount) : t.scanned, info.hasText ? "ok" : "error");
       prefetchFallbackFont();
-      // 「簽署 PDF」頁：開檔後直接進簽名模式
+      // 「簽署 PDF」「塗黑 PDF」頁：開檔後直接進對應的模式
       if (app.dataset.tool === "sign-pdf" && mode === "edit") await setMode("sign");
+      if (app.dataset.tool === "redact-pdf" && mode === "edit") await setMode("redact");
     });
   } catch (err) {
     status(err instanceof EngineCallError ? errText(err) : t.errOpen(errText(err)), "error");

@@ -1,6 +1,9 @@
 // 處理工具：壓縮、浮水印、頁碼、加密、解除密碼。
-import { app, c, drawThumb, dropZone, errMessage, h, MAX_MB, mb, ops, outName, pr, run, showResult, singleFile, status, t, ui, workspace, type Loaded } from "./framework";
+import { app, c, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pr, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { nativeFormat, toPng } from "./img-util";
+import { MORE_UI } from "../i18n/more-ui";
+
+const m = MORE_UI[locale];
 
 // ---------- 小元件 ----------
 function radios(name: string, options: [string, string][], value: string) {
@@ -37,21 +40,64 @@ async function pagesFrom(text: string, file: Loaded): Promise<number[] | undefin
   return [...new Set((await ops.parseRanges(text, file.pages)).flat())].sort((a, b) => a - b);
 }
 
-// ---------- 壓縮 ----------
+// ---------- 壓縮（一個或多個檔案） ----------
 export function compress() {
-  singleFile((file, restart) => {
-    const level = radios("level", [["low", pr.levelLow], ["medium", pr.levelMedium], ["high", pr.levelHigh]], "medium");
-    const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, pr.runCompress) as HTMLButtonElement;
-    runBtn.addEventListener("click", () => run(runBtn, async () => {
-      const r = await ops.compress(file.key, level.value as "medium");
-      const pct = Math.round((1 - r.after / r.before) * 100);
-      const summary = r.after < r.before ? pr.resultCompressed(mb(r.before), mb(r.after), pct) : pr.resultNoGain;
-      showResult([{ name: outName(file.name, "_compressed"), bytes: r.bytes }], summary, restart);
-    }));
-    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
-    ops.thumbnails(file.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
-    return { main: h("div", { class: "preview-box" }, first), side: [h("h2", {}, pr.runCompress), group(pr.level, level.el), runBtn] };
-  });
+  let files: Loaded[] = [];
+  const level = radios("level", [["low", pr.levelLow], ["medium", pr.levelMedium], ["high", pr.levelHigh]], "medium");
+  const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, pr.runCompress) as HTMLButtonElement;
+  const start = () => {
+    files.forEach(f => ops.drop(f.key));
+    files = [];
+    app.replaceChildren(dropZone({ multiple: true, onFiles: add }));
+  };
+  const add = async (picked: File[]) => {
+    const loaded = await loadFiles(picked);
+    if (!loaded.length) return;
+    files.push(...loaded);
+    render();
+  };
+  const render = () => {
+    if (!files.length) { start(); return; }
+    const more = dropZone({ multiple: true, onFiles: add, note: m.batchHint });
+    more.classList.add("compact");
+    more.querySelector(".btn")!.firstChild!.textContent = t.addMore;
+    let main: HTMLElement;
+    if (files.length === 1) {
+      const f = files[0];
+      const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
+      ops.thumbnails(f.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
+      const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${t.pages(f.pages)} · ${mb(f.size)} MB`));
+      main = h("div", {}, head, h("div", { class: "preview-box" }, first), more);
+      runBtn.textContent = pr.runCompress;
+    } else {
+      const list = h("div", { class: "file-list" });
+      for (const f of files) {
+        const canvas = h("canvas", { class: "thumb", "aria-hidden": "true" }) as HTMLCanvasElement;
+        const rm = h("button", { type: "button", class: "pg-btn file-rm", title: t.remove, "aria-label": `${t.remove} ${f.name}` }, "×");
+        rm.addEventListener("click", () => { ops.drop(f.key); files = files.filter(x => x !== f); render(); });
+        list.append(h("div", { class: "file-card", "data-key": String(f.key) }, h("div", { class: "thumb-box" }, canvas),
+          h("div", { class: "file-meta" }, h("span", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, `${t.pages(f.pages)} · ${mb(f.size)} MB`)), rm));
+        ops.thumbnails(f.key, 160, [0]).then(([th]) => drawThumb(canvas, th)).catch(() => {});
+      }
+      main = h("div", {}, list, more);
+      runBtn.textContent = m.runCompressAll(files.length);
+    }
+    app.replaceChildren(workspace(main, [h("h2", {}, pr.runCompress), group(pr.level, level.el), runBtn]));
+  };
+  runBtn.addEventListener("click", () => run(runBtn, async () => {
+    const outputs: Output[] = [];
+    let before = 0, after = 0;
+    for (const f of files) {
+      const r = await ops.compress(f.key, level.value as "medium");
+      before += r.before; after += r.after;
+      outputs.push({ name: outName(f.name, "_compressed"), bytes: r.bytes });
+    }
+    const pct = Math.round((1 - after / before) * 100);
+    const summary = files.length > 1 ? m.resultBatch(files.length, mb(before), mb(after), Math.max(0, pct))
+      : after < before ? pr.resultCompressed(mb(before), mb(after), pct) : pr.resultNoGain;
+    showResult(outputs, summary, start, "compressed.zip");
+  }).then(() => { if (files.length > 1) runBtn.textContent = m.runCompressAll(files.length); }));
+  start();
 }
 
 // ---------- 浮水印 ----------

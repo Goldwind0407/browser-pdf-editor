@@ -19,5 +19,11 @@ const loaders: Record<string, () => Promise<unknown>> = {
   "add-page-numbers": () => import("./tools/process-tools").then(m => m.pageNumbers()),
   "protect-pdf": () => import("./tools/process-tools").then(m => m.protect()),
   "unlock-pdf": () => import("./tools/process-tools").then(m => m.unlock()),
+  "redact-pdf": () => import("./tools/edit"),
+  "crop-pdf": () => import("./tools/more-tools").then(m => m.cropTool()),
+  "resize-pdf": () => import("./tools/more-tools").then(m => m.resizeTool()),
+  "extract-pages": () => import("./tools/more-tools").then(m => m.extractTool()),
+  "pdf-metadata": () => import("./tools/more-tools").then(m => m.metadataTool()),
+  "repair-pdf": () => import("./tools/more-tools").then(m => m.repairTool()),
 };
 loaders[tool ?? ""]?.();

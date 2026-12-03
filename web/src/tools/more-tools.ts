@@ -1,0 +1,271 @@
+// 第三批工具：裁切、調整頁面尺寸、擷取頁面、文件資訊與隱藏資訊、修復。
+import { app, c as convertText, drawThumb, dropZone, errMessage, h, locale, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
+import { MORE_UI } from "../i18n/more-ui";
+import { EngineCallError } from "../core/client";
+
+const m = MORE_UI[locale];
+const MM = 72 / 25.4;
+const toMm = (pt: number) => Math.round(pt / MM * 10) / 10;
+
+const field = (label: string, ...control: (Node | string)[]) => h("label", { class: "lbl" }, label, ...control);
+const numInput = (id: string, value: number, min = 0, max = 2000) =>
+  h("input", { type: "number", class: "field", id, value: String(value), min: String(min), max: String(max), step: "any", inputmode: "decimal" }) as HTMLInputElement;
+function radios(name: string, options: [string, string][], value: string) {
+  const box = h("div", { class: "choices", role: "radiogroup" });
+  for (const [v, label] of options) {
+    const input = h("input", { type: "radio", name, value: v }) as HTMLInputElement;
+    input.checked = v === value;
+    box.append(h("label", { class: "choice" }, input, label));
+  }
+  return { el: box, get value() { return (box.querySelector("input:checked") as HTMLInputElement).value; } };
+}
+function check(id: string, label: string, checked: boolean) {
+  const input = h("input", { type: "checkbox", id }) as HTMLInputElement;
+  input.checked = checked;
+  return { input, el: h("label", { class: "check" }, input, label) };
+}
+async function pagesFrom(text: string, file: Loaded): Promise<number[] | undefined> {
+  if (!text.trim()) return undefined;
+  return [...new Set((await ops.parseRanges(text, file.pages)).flat())].sort((a, b) => a - b);
+}
+const pagesField = (file: Loaded) => h("input", { type: "text", class: "field", id: "pages", placeholder: t.rangesHint(file.pages) }) as HTMLInputElement;
+/** 工具專屬的錯誤訊息（其他交給共用的 errMessage） */
+function moreErr(err: unknown) {
+  if (err instanceof EngineCallError && err.code === "bad-input") {
+    if (err.detail?.field === "crop-too-small") return m.errCropTooSmall;
+    if (err.detail?.field === "nothing-to-crop") return m.errNothingToCrop;
+  }
+  return errMessage(err);
+}
+const runMore = (btn: HTMLButtonElement, fn: () => Promise<void>) =>
+  run(btn, async () => { try { await fn(); } catch (e) { status(moreErr(e), "error"); } });
+/** 「頁面（留白＝全部）」欄位名稱沿用轉檔工具的文字 */
+const pagesLabel = () => convertText.pagesLabel;
+
+// ---------- 裁切 ----------
+export function cropTool() {
+  singleFile((file, restart) => {
+    const mode = radios("cropMode", [["margins", m.cropModeMargins], ["auto", m.cropModeAuto]], "margins");
+    const mi = { top: numInput("mTop", 10), right: numInput("mRight", 10), bottom: numInput("mBottom", 10), left: numInput("mLeft", 10) };
+    const marginBox = h("div", { class: "margin-grid" },
+      field(`${m.top} (${m.unitMm})`, mi.top), field(`${m.bottom} (${m.unitMm})`, mi.bottom), field(`${m.left} (${m.unitMm})`, mi.left), field(`${m.right} (${m.unitMm})`, mi.right));
+    const detectBtn = h("button", { type: "button", class: "btn", id: "detect" }, m.detect) as HTMLButtonElement;
+    const pad = numInput("pad", 3, 0, 100);
+    const padBox = field(m.padding, pad); padBox.hidden = true;
+    const pagesIn = pagesField(file);
+    const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.runCrop) as HTMLButtonElement;
+
+    // 預覽：選的頁面＋虛線框（框外變暗）
+    let pageNo = 0;
+    const pageSel = h("select", { class: "field", id: "previewPage" }) as HTMLSelectElement;
+    for (let i = 0; i < file.pages; i++) pageSel.append(h("option", { value: String(i) }, `${i + 1} / ${file.pages}`));
+    const canvas = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
+    const boxEl = h("div", { class: "crop-box", id: "cropBox" });
+    const wrap = h("div", { class: "crop-preview" }, canvas, boxEl);
+    let autoMargins: { top: number; right: number; bottom: number; left: number } | null = null;
+    const current = () => {
+      if (mode.value === "auto") {
+        if (!autoMargins) return null;
+        const p = (Number(pad.value) || 0) * MM;
+        return { top: Math.max(0, autoMargins.top - p), right: Math.max(0, autoMargins.right - p), bottom: Math.max(0, autoMargins.bottom - p), left: Math.max(0, autoMargins.left - p) };
+      }
+      return { top: Number(mi.top.value) * MM || 0, right: Number(mi.right.value) * MM || 0, bottom: Number(mi.bottom.value) * MM || 0, left: Number(mi.left.value) * MM || 0 };
+    };
+    const paintBox = () => {
+      const sz = file.sizes[pageNo];
+      const cw = canvas.clientWidth || canvas.width, ch = canvas.clientHeight || canvas.height;
+      const k = cw / sz.width;
+      const c = current();
+      boxEl.hidden = !c;
+      if (!c) return;
+      boxEl.style.left = `${c.left * k}px`; boxEl.style.top = `${c.top * k}px`;
+      boxEl.style.width = `${Math.max(0, cw - (c.left + c.right) * k)}px`; boxEl.style.height = `${Math.max(0, ch - (c.top + c.bottom) * k)}px`;
+    };
+    const loadPreview = async () => {
+      const [th] = await ops.thumbnails(file.key, 480, [pageNo]);
+      drawThumb(canvas, th);
+      if (mode.value === "auto") autoMargins = await ops.detectMargins(file.key, pageNo);
+      requestAnimationFrame(paintBox);
+    };
+    pageSel.addEventListener("change", () => { pageNo = Number(pageSel.value); loadPreview().catch(() => {}); });
+    for (const el of Object.values(mi)) el.addEventListener("input", paintBox);
+    pad.addEventListener("input", paintBox);
+    mode.el.addEventListener("change", () => {
+      const auto = mode.value === "auto";
+      marginBox.hidden = auto; detectBtn.hidden = auto; padBox.hidden = !auto;
+      if (auto && !autoMargins) loadPreview().catch(() => {}); else paintBox();
+    });
+    window.addEventListener("resize", paintBox);
+    detectBtn.addEventListener("click", async () => {
+      const d = await ops.detectMargins(file.key, pageNo).catch(() => null);
+      if (!d) { status(m.errNothingToCrop, "error"); return; }
+      mi.top.value = String(toMm(d.top)); mi.right.value = String(toMm(d.right)); mi.bottom.value = String(toMm(d.bottom)); mi.left.value = String(toMm(d.left));
+      paintBox();
+    });
+    loadPreview().catch(() => {});
+
+    runBtn.addEventListener("click", () => runMore(runBtn, async () => {
+      const pages = await pagesFrom(pagesIn.value, file);
+      const auto = mode.value === "auto";
+      const bytes = await ops.crop(file.key, auto ? { mode: "auto", padding: (Number(pad.value) || 0) * MM, pages } : { mode: "margins", margins: current()!, pages });
+      showResult([{ name: outName(file.name, "_cropped"), bytes }], m.resultCropped(pages?.length ?? file.pages), restart);
+    }));
+    return {
+      main: h("div", {}, field(m.previewPage, pageSel), h("div", { class: "crop-preview-wrap" }, wrap)),
+      side: [h("h2", {}, m.runCrop), mode.el, marginBox, detectBtn, padBox, field(pagesLabel(), pagesIn),
+        h("p", { class: "hint small" }, m.cropNote), runBtn],
+    };
+  });
+}
+// ---------- 調整頁面尺寸 ----------
+const PAPERS: [string, number, number][] = [["A4", 210, 297], ["A3", 297, 420], ["A5", 148, 210], ["B5", 176, 250], ["Letter", 215.9, 279.4], ["Legal", 215.9, 355.6], ["Tabloid", 279.4, 431.8]];
+
+export function resizeTool() {
+  singleFile((file, restart) => {
+    const paper = h("select", { class: "field", id: "paper" }) as HTMLSelectElement;
+    for (const [name, w, hh] of PAPERS) paper.append(h("option", { value: name }, `${name} (${w} × ${hh} mm)`));
+    paper.append(h("option", { value: "custom" }, m.custom));
+    // 預設：英文頁面且瀏覽器是美國、加拿大英文時用 Letter，其他用 A4
+    paper.value = locale === "en" && /^en-(US|CA)$/i.test(navigator.language) ? "Letter" : "A4";
+    const cw = numInput("customW", 210, 25, 5000), chh = numInput("customH", 297, 25, 5000);
+    const customBox = h("div", { class: "row" }, field(m.width, cw), field(m.height, chh));
+    customBox.hidden = true;
+    paper.addEventListener("change", () => { customBox.hidden = paper.value !== "custom"; });
+    const ori = radios("ori", [["auto", m.oriAuto], ["portrait", m.portrait], ["landscape", m.landscape]], "auto");
+    const fit = check("scaleFit", m.scaleFit, true);
+    const pagesIn = pagesField(file);
+    const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.runResize) as HTMLButtonElement;
+    runBtn.addEventListener("click", () => runMore(runBtn, async () => {
+      const p = PAPERS.find(x => x[0] === paper.value);
+      const [wmm, hmm] = p ? [p[1], p[2]] : [Number(cw.value), Number(chh.value)];
+      const pages = await pagesFrom(pagesIn.value, file);
+      const bytes = await ops.resize(file.key, { width: wmm * MM, height: hmm * MM, orientation: ori.value as "auto", scale: fit.input.checked ? "fit" : "none", pages });
+      const label = p ? p[0] : `${wmm} × ${hmm} mm`;
+      showResult([{ name: outName(file.name, `_${p ? p[0] : "resized"}`), bytes }], m.resultResized(pages?.length ?? file.pages, label), restart);
+    }));
+    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
+    ops.thumbnails(file.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
+    const sz = file.sizes[0];
+    return {
+      main: h("div", { class: "preview-box" }, first),
+      side: [h("h2", {}, m.runResize), h("p", { class: "doc-facts" }, `${toMm(sz.width)} × ${toMm(sz.height)} mm`),
+        field(m.paper, paper), customBox, h("div", { class: "lbl" }, m.orientation, ori.el), fit.el, field(pagesLabel(), pagesIn), runBtn],
+    };
+  });
+}
+
+// ---------- 擷取頁面 ----------
+export function extractTool() {
+  singleFile((file, restart) => {
+    const info = h("p", { class: "hint", id: "pageInfo" });
+    const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.runExtract) as HTMLButtonElement;
+    const picked = () => grid.ordered().filter(s => s.deleted).map(s => s.page).sort((a, b) => a - b);
+    const update = () => {
+      const n = picked().length;
+      info.textContent = n ? m.selected(n, file.pages) : m.extractHint;
+      runBtn.disabled = !n;
+    };
+    // 沿用「刪除頁面」的點選格（狀態 deleted＝已選取），外觀改成勾選
+    const grid = pageGrid(file, { toggleDelete: true }, update);
+    grid.el.classList.add("select");
+    const all = h("button", { type: "button", class: "btn", id: "selAll" }, m.selectAll);
+    const none = h("button", { type: "button", class: "btn", id: "selNone" }, m.selectNone);
+    all.addEventListener("click", () => grid.setDeleted(new Set(Array.from({ length: file.pages }, (_, i) => i))));
+    none.addEventListener("click", () => grid.setDeleted(new Set()));
+    const sep = check("separate", m.separate, false);
+    runBtn.addEventListener("click", () => runMore(runBtn, async () => {
+      const pages = picked();
+      if (!pages.length) { status(m.errPickPages, "error"); return; }
+      let outputs: Output[];
+      if (sep.input.checked) {
+        const parts = await ops.split(file.key, pages.map(p => [p]));
+        outputs = parts.map((bytes, i) => ({ name: outName(file.name, `_p${pages[i] + 1}`), bytes }));
+      } else {
+        const bytes = await ops.organize(file.key, pages, pages.map(() => 0));
+        outputs = [{ name: outName(file.name, "_extracted"), bytes }];
+      }
+      showResult(outputs, outputs.length > 1 ? t.resultFiles(outputs.length) : t.resultPages(pages.length), restart, file.name.replace(/\.pdf$/i, "") + "_pages.zip");
+    }));
+    update();
+    return { main: grid.el, side: [h("h2", {}, m.runExtract), h("p", { class: "hint small" }, m.extractHint), h("div", { class: "row" }, all, none), info, sep.el, runBtn], grid };
+  });
+}
+
+// ---------- 文件資訊與隱藏資訊 ----------
+const KEYS = ["Title", "Author", "Subject", "Keywords", "Creator", "Producer"] as const;
+
+export function metadataTool() {
+  singleFile((file, restart) => {
+    const labels: Record<typeof KEYS[number], string> = { Title: m.fTitle, Author: m.fAuthor, Subject: m.fSubject, Keywords: m.fKeywords, Creator: m.fCreator, Producer: m.fProducer };
+    const inputs = Object.fromEntries(KEYS.map(k => [k, h("input", { type: "text", class: "field", id: `meta${k}`, autocomplete: "off" }) as HTMLInputElement])) as Record<typeof KEYS[number], HTMLInputElement>;
+    const form = h("div", { class: "panel meta-form" }, ...KEYS.map(k => field(labels[k], inputs[k])));
+    const facts = h("p", { class: "doc-facts", id: "metaDates" });
+    const hiddenList = h("ul", { class: "hidden-list", id: "hiddenList" });
+    const rm = {
+      metadata: check("rmMetadata", m.rmMetadata, false), attachments: check("rmAttachments", m.rmAttachments, false),
+      scripts: check("rmScripts", m.rmScripts, false), private: check("rmPrivate", m.rmPrivate, false), comments: check("rmComments", m.rmComments, false),
+    };
+    rm.metadata.input.addEventListener("change", () => { for (const k of KEYS) inputs[k].disabled = rm.metadata.input.checked; });
+    let original: Record<string, string> = {};
+    ops.inspect(file.key).then(r => {
+      original = r.info;
+      for (const k of KEYS) inputs[k].value = r.info[k];
+      facts.textContent = [r.created && `${m.created}: ${r.created}`, r.modified && `${m.modified}: ${r.modified}`].filter(Boolean).join(" · ");
+      const items: string[] = [];
+      if (r.hidden.xmp) items.push(m.hidXmp);
+      if (r.hidden.attachments) items.push(m.hidAttachments(r.hidden.attachments));
+      if (r.hidden.scripts) items.push(m.hidScripts);
+      if (r.hidden.privateData || r.hidden.thumbnails) items.push(m.hidPrivate);
+      if (r.hidden.comments) items.push(m.hidComments(r.hidden.comments));
+      hiddenList.replaceChildren(...(items.length ? items.map(x => h("li", {}, x)) : [h("li", {}, m.hidNone)]));
+      // 找到的隱藏資訊預設勾選移除
+      rm.attachments.input.checked = r.hidden.attachments > 0;
+      rm.scripts.input.checked = r.hidden.scripts;
+      rm.private.input.checked = r.hidden.privateData || r.hidden.thumbnails;
+    }).catch(e => status(errMessage(e), "error"));
+    const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.runMeta) as HTMLButtonElement;
+    runBtn.addEventListener("click", () => runMore(runBtn, async () => {
+      const info: Record<string, string> = {};
+      for (const k of KEYS) if (inputs[k].value !== (original[k] ?? "")) info[k] = inputs[k].value;
+      const bytes = await ops.clean(file.key, {
+        info, removeMetadata: rm.metadata.input.checked, removeAttachments: rm.attachments.input.checked,
+        removeScripts: rm.scripts.input.checked, removePrivate: rm.private.input.checked, removeComments: rm.comments.input.checked,
+      });
+      showResult([{ name: file.name, bytes }], m.resultMeta, restart);
+    }));
+    return {
+      main: h("div", {}, form, facts),
+      side: [h("h2", {}, m.hiddenTitle), hiddenList, h("h3", {}, m.removeTitle), rm.metadata.el, rm.attachments.el, rm.scripts.el, rm.private.el, rm.comments.el,
+        h("p", { class: "hint small" }, m.metaNote), runBtn],
+    };
+  });
+}
+
+// ---------- 修復 ----------
+/** 損壞的檔可能過不了一般開檔檢查，所以自己讀檔、直接交給修復 */
+export function repairTool() {
+  const start = () => {
+    app.replaceChildren(dropZone({
+      multiple: false, note: m.repairIntro, onFiles: async ([f]) => {
+        if (f.size > MAX_MB * 1048576) { status(ui.tooLarge(mb(f.size), MAX_MB), "error"); return; }
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.runRepair) as HTMLButtonElement;
+        runBtn.addEventListener("click", () => run(runBtn, async () => {
+          let r;
+          try { r = await ops.repair(bytes.slice(), f.name); }
+          catch (e) {
+            const code = e instanceof EngineCallError ? e.code : "";
+            status(code === "encrypted" ? errMessage(e) : m.errRepair, "error");
+            return;
+          }
+          let summary = r.repaired ? m.resultRepaired(r.pages) : m.resultHealthy(r.pages);
+          if (r.badPages.length) summary += " " + m.badPages(r.badPages.map(p => p + 1).join(", "));
+          showResult([{ name: outName(f.name, "_repaired"), bytes: r.bytes }], summary, start);
+        }));
+        const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${mb(f.size)} MB`));
+        app.replaceChildren(workspace(h("div", {}, head, h("p", { class: "hint" }, m.repairIntro)), [h("h2", {}, m.runRepair), runBtn]));
+      },
+    }));
+  };
+  start();
+}

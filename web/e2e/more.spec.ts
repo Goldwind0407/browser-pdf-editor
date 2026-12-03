@@ -1,0 +1,210 @@
+import { test, expect, type Page, type Request } from "@playwright/test";
+import path from "node:path";
+import fs from "node:fs";
+import * as mupdf from "mupdf";
+import { unzipSync } from "fflate";
+
+/** 測試目標網站（本機預覽或 BASE_URL 指定的正式網站）：只允許對它發出 GET 請求 */
+const SITE = process.env.BASE_URL ?? "http://localhost:4173";
+const FIX = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../tests/fixtures");
+const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: fs.readFileSync(path.join(FIX, name)) });
+const open = (b: Buffer | Uint8Array) => mupdf.Document.openDocument(b, "application/pdf").asPDF()!;
+const sizes = (b: Buffer | Uint8Array) => { const d = open(b); return Array.from({ length: d.countPages() }, (_, i) => { const r = d.loadPage(i).getBounds(); return [Math.round(r[2] - r[0]), Math.round(r[3] - r[1])]; }); };
+const textOf = (b: Buffer | Uint8Array) => { const d = open(b); return Array.from({ length: d.countPages() }, (_, i) => d.loadPage(i).toStructuredText().asText()).join("\n"); };
+
+async function download(page: Page, out: string, button = "#downloadResult") {
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click(button)]);
+  const file = path.join(out, dl.suggestedFilename());
+  await dl.saveAs(file);
+  return { name: dl.suggestedFilename(), bytes: fs.readFileSync(file) };
+}
+/** 監看：JS 錯誤與「上傳」（對目標網站以外、或非 GET 的請求） */
+function watch(page: Page) {
+  const errors: string[] = [], leaks: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("request", (r: Request) => { if (r.method() !== "GET" || !r.url().startsWith(SITE)) leaks.push(`${r.method()} ${r.url()}`); });
+  return () => { expect(leaks).toEqual([]); expect(errors).toEqual([]); };
+}
+
+/** A4、內容在左上 (100,100)–(300,140) 的一頁 PDF */
+function boxPdf(pages = 1) {
+  const doc = new mupdf.PDFDocument();
+  const font = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const res = doc.newDictionary(); const fonts = doc.newDictionary(); fonts.put("F1", font); res.put("Font", fonts);
+  for (let i = 0; i < pages; i++)
+    doc.insertPage(-1, doc.addPage([0, 0, 595.28, 841.89], 0, res, `0 g 100 701.89 200 40 re f BT /F1 12 Tf 1 g 110 715 Td (PAGE${i + 1}) Tj ET`));
+  return Buffer.from(doc.saveToBuffer("compress=yes").asUint8Array());
+}
+
+test("裁切：相同邊距；自動裁白邊", async ({ page }, info) => {
+  const done = watch(page);
+  await page.goto("/zh-tw/crop-pdf/");
+  await page.setInputFiles("#file", { name: "box.pdf", mimeType: "application/pdf", buffer: boxPdf() });
+  await expect(page.locator("#cropBox")).toBeVisible();
+  await page.fill("#mTop", "20"); await page.fill("#mBottom", "20"); await page.fill("#mLeft", "10"); await page.fill("#mRight", "10");
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("已裁切 1 頁");
+  const out = await download(page, info.outputDir);
+  expect(out.name).toBe("box_cropped.pdf");
+  const mm = 72 / 25.4;
+  expect(sizes(out.bytes)[0]).toEqual([Math.round(595.28 - 20 * mm), Math.round(841.89 - 40 * mm)]);
+
+  // 自動裁白邊
+  await page.click("text=重新開始");
+  await page.setInputFiles("#file", { name: "box.pdf", mimeType: "application/pdf", buffer: boxPdf() });
+  await page.locator("label.choice", { hasText: "自動裁掉" }).click();
+  await page.fill("#pad", "0");
+  await page.click("#run");
+  const auto = await download(page, info.outputDir);
+  const [w, h] = sizes(auto.bytes)[0];
+  expect(w).toBeGreaterThan(195); expect(w).toBeLessThan(210);
+  expect(h).toBeGreaterThan(35); expect(h).toBeLessThan(50);
+  done();
+});
+
+test("裁切：「從這一頁偵測」把邊距填進欄位", async ({ page }) => {
+  await page.goto("/crop-pdf/");
+  await page.setInputFiles("#file", { name: "box.pdf", mimeType: "application/pdf", buffer: boxPdf() });
+  await page.click("#detect");
+  // 內容左邊在 100pt ≈ 35 mm
+  await expect.poll(async () => Number(await page.inputValue("#mLeft"))).toBeGreaterThan(33);
+  expect(Number(await page.inputValue("#mLeft"))).toBeLessThan(37);
+});
+
+test("調整頁面尺寸：A4 → Letter", async ({ page }, info) => {
+  const done = watch(page);
+  await page.goto("/zh-tw/resize-pdf/");
+  await page.setInputFiles("#file", { name: "box.pdf", mimeType: "application/pdf", buffer: boxPdf(2) });
+  await page.selectOption("#paper", "Letter");
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("Letter");
+  const out = await download(page, info.outputDir);
+  expect(out.name).toBe("box_Letter.pdf");
+  expect(sizes(out.bytes)).toEqual([[612, 792], [612, 792]]);
+  expect(textOf(out.bytes)).toContain("PAGE2");
+  done();
+});
+
+test("調整頁面尺寸：自訂大小", async ({ page }, info) => {
+  await page.goto("/resize-pdf/");
+  await page.setInputFiles("#file", { name: "box.pdf", mimeType: "application/pdf", buffer: boxPdf() });
+  await page.selectOption("#paper", "custom");
+  await page.fill("#customW", "100"); await page.fill("#customH", "150");
+  await page.click("#run");
+  const out = await download(page, info.outputDir);
+  const mm = 72 / 25.4;
+  expect(sizes(out.bytes)[0]).toEqual([Math.round(100 * mm), Math.round(150 * mm)]);
+});
+
+test("擷取頁面：點選頁面合成一份；或各存一個檔（ZIP）", async ({ page }, info) => {
+  const done = watch(page);
+  await page.goto("/zh-tw/extract-pages/");
+  await page.setInputFiles("#file", { name: "box.pdf", mimeType: "application/pdf", buffer: boxPdf(5) });
+  await expect(page.locator("#run")).toBeDisabled();
+  await page.click('.page-card[data-page="1"]');
+  await page.click('.page-card[data-page="3"]');
+  await expect(page.locator("#pageInfo")).toContainText("已選 2 頁");
+  await page.click("#run");
+  const out = await download(page, info.outputDir);
+  expect(out.name).toBe("box_extracted.pdf");
+  const t = textOf(out.bytes);
+  expect(open(out.bytes).countPages()).toBe(2);
+  expect(t).toContain("PAGE2"); expect(t).toContain("PAGE4"); expect(t).not.toContain("PAGE1");
+
+  await page.click("text=重新開始");
+  await page.setInputFiles("#file", { name: "box.pdf", mimeType: "application/pdf", buffer: boxPdf(5) });
+  await page.click('.page-card[data-page="0"]');
+  await page.click('.page-card[data-page="4"]');
+  await page.check("#separate");
+  await page.click("#run");
+  const zip = await download(page, info.outputDir);
+  const files = Object.keys(unzipSync(new Uint8Array(zip.bytes))).sort();
+  expect(files).toEqual(["box_p1.pdf", "box_p5.pdf"]);
+  done();
+});
+
+test("文件資訊：讀出標題、修改後存檔；全部移除", async ({ page }, info) => {
+  const done = watch(page);
+  const doc = open(boxPdf());
+  doc.setMetaData("info:Title", "Old title"); doc.setMetaData("info:Author", "Secret Person");
+  const src = Buffer.from(doc.saveToBuffer("").asUint8Array());
+  await page.goto("/zh-tw/pdf-metadata/");
+  await page.setInputFiles("#file", { name: "meta.pdf", mimeType: "application/pdf", buffer: src });
+  await expect(page.locator("#metaTitle")).toHaveValue("Old title");
+  await expect(page.locator("#metaAuthor")).toHaveValue("Secret Person");
+  await page.fill("#metaTitle", "新標題");
+  await page.click("#run");
+  const out = await download(page, info.outputDir);
+  expect(out.name).toBe("meta.pdf");
+  const d = open(out.bytes);
+  expect(d.getMetaData("info:Title")).toBe("新標題");
+  expect(d.getMetaData("info:Author")).toBe("Secret Person");
+
+  await page.click("text=重新開始");
+  await page.setInputFiles("#file", { name: "meta.pdf", mimeType: "application/pdf", buffer: src });
+  await expect(page.locator("#metaTitle")).toHaveValue("Old title");
+  await page.check("#rmMetadata");
+  await page.click("#run");
+  const clean = await download(page, info.outputDir);
+  expect(Buffer.from(clean.bytes).toString("latin1")).not.toContain("Secret Person");
+  expect(open(clean.bytes).getMetaData("info:Title") ?? "").toBe("");
+  done();
+});
+
+test("修復：損壞的檔案修好；正常檔案顯示沒有損壞", async ({ page }, info) => {
+  const done = watch(page);
+  const broken = Buffer.from(boxPdf().toString("latin1").replace(/startxref\s+\d+/, "startxref\n999999"), "latin1");
+  await page.goto("/zh-tw/repair-pdf/");
+  await page.setInputFiles("#file", { name: "broken.pdf", mimeType: "application/pdf", buffer: broken });
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("已修復");
+  const out = await download(page, info.outputDir);
+  expect(out.name).toBe("broken_repaired.pdf");
+  expect(textOf(out.bytes)).toContain("PAGE1");
+
+  await page.click("text=重新開始");
+  await page.setInputFiles("#file", pdf("multipage.pdf"));
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("沒有發現損壞");
+
+  await page.click("text=重新開始");
+  await page.setInputFiles("#file", { name: "junk.pdf", mimeType: "application/pdf", buffer: Buffer.from("hello") });
+  await page.click("#run");
+  await expect(page.locator("#status")).toContainText("無法修復");
+  done();
+});
+
+test("塗黑 PDF：開檔直接進塗黑模式，存檔後文字真的被刪掉", async ({ page }, info) => {
+  const done = watch(page);
+  await page.setViewportSize({ width: 1400, height: 1800 });
+  await page.goto("/zh-tw/redact-pdf/");
+  await page.setInputFiles("#file", { name: "box.pdf", mimeType: "application/pdf", buffer: boxPdf() });
+  await expect(page.locator('#modebar [data-mode="redact"]')).toHaveAttribute("aria-pressed", "true");
+  const b = (await page.locator("#pageBox").boundingBox())!;
+  const k = b.width / 595.28;
+  await page.mouse.move(b.x + 90 * k, b.y + 90 * k);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 320 * k, b.y + 150 * k, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator("#status")).toContainText("已加入", { timeout: 30_000 });
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+  const file = path.join(info.outputDir, "redacted.pdf");
+  await dl.saveAs(file);
+  expect(textOf(fs.readFileSync(file))).not.toContain("PAGE1");
+  done();
+});
+
+test("批次壓縮：一次加入兩個檔，下載 ZIP", async ({ page }, info) => {
+  const done = watch(page);
+  await page.goto("/zh-tw/compress-pdf/");
+  await page.setInputFiles("#file", [pdf("multipage.pdf"), pdf("basic.pdf")]);
+  await expect(page.locator(".file-card")).toHaveCount(2);
+  await expect(page.locator("#run")).toHaveText("壓縮 2 個 PDF");
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("已壓縮 2 個檔案");
+  const zip = await download(page, info.outputDir);
+  expect(zip.name).toBe("compressed.zip");
+  const files = Object.keys(unzipSync(new Uint8Array(zip.bytes))).sort();
+  expect(files).toEqual(["basic_compressed.pdf", "multipage_compressed.pdf"]);
+  done();
+});

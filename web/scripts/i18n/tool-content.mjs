@@ -3,6 +3,7 @@
 //   tools[slug] → { title（不含網站名）, desc（meta description）, steps[3], faq[[問, 答], …] }
 // 編輯器（edit-pdf）的長版內容在 content.mjs。
 import { TOOL_CONTENT_2 } from "./tool-content-2.mjs";
+import { TOOL_CONTENT_5 } from "./tool-content-5.mjs";
 
 export const TOOL_CONTENT = {
   en: {
@@ -328,3 +329,6 @@ export const TOOL_CONTENT = {
   },
   ...TOOL_CONTENT_2,
 };
+
+// 第三批工具（裁切、調整尺寸、擷取、塗黑、文件資訊、修復）的內容放在 tool-content-5.mjs，併進各語言
+for (const [code, tools] of Object.entries(TOOL_CONTENT_5)) Object.assign(TOOL_CONTENT[code].tools, tools);

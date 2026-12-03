@@ -7,6 +7,7 @@ import { TOOLS_UI } from "../src/i18n/tools-ui";
 import { CONVERT_UI } from "../src/i18n/convert-ui";
 import { PROCESS_UI } from "../src/i18n/process-ui";
 import { ANNOT_UI } from "../src/i18n/annot-ui";
+import { MORE_UI } from "../src/i18n/more-ui";
 
 type Tool = { slug: string; ready: boolean };
 type Content = { stepsTitle: (n: string) => string; common: [string, string][]; tools: Record<string, { title: string; desc: string; steps: string[]; faq: [string, string][] }> };
@@ -44,7 +45,7 @@ describe("工具頁內容", () => {
   });
 
   it("工具介面文字：9 種語言欄位一致", () => {
-    for (const table of [TOOLS_UI, CONVERT_UI, PROCESS_UI, ANNOT_UI] as Record<string, object>[]) {
+    for (const table of [TOOLS_UI, CONVERT_UI, PROCESS_UI, ANNOT_UI, MORE_UI] as Record<string, object>[]) {
       const keys = Object.keys(table.en).sort();
       expect(Object.keys(table).length).toBe(9);
       for (const [code, t] of Object.entries(table)) expect(Object.keys(t).sort(), code).toEqual(keys);
