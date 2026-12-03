@@ -90,9 +90,13 @@ app.innerHTML = `
         <span class="grow"></span>
         <button id="download" class="btn primary">${esc(t.download)}</button>
       </div>
-      <div class="modebar" id="modebar" role="toolbar" aria-label="${esc(ANNOT_UI[locale].tools)}">
-        ${(["edit", "text", "image", "sign", "highlight", "draw", "whiteout", "redact"] as Mode[]).map(m =>
-          `<button type="button" class="mode-btn" data-mode="${m}" aria-pressed="${m === "edit"}">${MODE_ICONS[m]}<span>${esc(ANNOT_UI[locale].modes[m])}</span></button>`).join("")}
+      <div class="modebar-wrap" id="modebarWrap">
+        <button type="button" class="mb-more left" tabindex="-1" aria-hidden="true">‹</button>
+        <div class="modebar" id="modebar" role="toolbar" aria-label="${esc(ANNOT_UI[locale].tools)}">
+          ${(["edit", "text", "image", "sign", "highlight", "draw", "whiteout", "redact"] as Mode[]).map(m =>
+            `<button type="button" class="mode-btn" data-mode="${m}" aria-pressed="${m === "edit"}">${MODE_ICONS[m]}<span>${esc(ANNOT_UI[locale].modes[m])}</span></button>`).join("")}
+        </div>
+        <button type="button" class="mb-more right" tabindex="-1" aria-hidden="true">›</button>
       </div>
       <div class="next-bar" id="nextBar" hidden></div>
     </div>
@@ -1213,6 +1217,30 @@ layer.addEventListener("pointerup", async (e) => {
   cleanup();
 });
 for (const b of document.querySelectorAll<HTMLButtonElement>("#modebar [data-mode]")) b.addEventListener("click", () => setMode(b.dataset.mode as Mode));
+
+// 工具列放不下時（手機）可以左右捲：在還有按鈕的那一側顯示淡出＋箭頭，點箭頭捲過去
+{
+  const wrap = $("#modebarWrap"), bar = $("#modebar");
+  const update = () => {
+    const max = bar.scrollWidth - bar.clientWidth;
+    wrap.classList.toggle("more-left", bar.scrollLeft > 4);
+    wrap.classList.toggle("more-right", max - bar.scrollLeft > 4);
+  };
+  bar.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
+  new ResizeObserver(update).observe(bar);
+  for (const b of wrap.querySelectorAll<HTMLButtonElement>(".mb-more"))
+    b.addEventListener("click", () => bar.scrollBy({ left: (b.classList.contains("left") ? -1 : 1) * bar.clientWidth * 0.7, behavior: "smooth" }));
+  // 選到的模式按鈕被擋住時，捲到看得見
+  // （只捲工具列本身；scrollIntoView 會連整個網頁一起捲）
+  bar.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>(".mode-btn");
+    if (!btn) return;
+    const pad = 36, left = btn.offsetLeft, right = left + btn.offsetWidth; // .modebar 是 position: relative，offsetLeft 以它的內容為準
+    if (left - pad < bar.scrollLeft) bar.scrollTo({ left: left - pad, behavior: "smooth" });
+    else if (right + pad > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: right + pad - bar.clientWidth, behavior: "smooth" });
+  });
+}
 
 // ---------------- 加入的物件：選取、移動、縮放、刪除 ----------------
 type ObjInfo = { oid: number; kind: NewObject["kind"]; rect: Rect; multiply?: boolean };

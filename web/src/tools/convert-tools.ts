@@ -144,7 +144,7 @@ export function pdfToWord() {
       showResult([{ name: `${base}.docx`, bytes: r.bytes, type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }],
         r.chars ? c.resultWord(r.pages) : c.warnNoText, restart);
     }));
-    return { main: h("div", { class: "preview-box" }, first), side: [h("h2", {}, c.runToWord), h("p", { class: "hint small" }, c.wordNote), runBtn] };
+    return { main: h("div", { class: "preview-box" }, first), side: [h("h2", {}, c.runToWord), h("p", { class: "callout", id: "wordNote", role: "note" }, c.wordNote), runBtn] };
   });
 }
 

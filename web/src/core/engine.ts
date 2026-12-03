@@ -166,7 +166,44 @@ export function parseToUnicode(txt: string): Map<string, string> {
       for (let k = 0; k <= hi - lo && k < 65536; k++) put(String.fromCodePoint(d + k), (lo + k).toString(16).padStart(a.length, "0"));
     }
   }
+  // Word 匯出的日文／中文 PDF 常把 人 力 自 這類字對應成康熙部首（⼈ U+2F08）或相容表意字；
+  // 抽出來的文字是一般的字，所以也用一般的字當索引，否則會誤判原字型缺字
+  for (const [text, code] of [...map]) {
+    if (!/[⺀-⿟豈-﫿]/.test(text)) continue;
+    const plain = text.normalize("NFKC");
+    if (plain !== text && [...plain].length === 1) put(plain, code);
+  }
   return map;
+}
+
+const RADICAL = /^[⺀-⿟豈-﫿]$/;
+/**
+ * 把 ToUnicode 裡對應到康熙部首／相容表意字的目標換成一般的字（⼈ → 人）。
+ * 原文件靠 ActualText 讓複製出來是一般的字；我們改寫的文字沒有 ActualText，不修正的話複製、搜尋會變成部首。
+ * 沒有要改的時候回傳 null。
+ */
+export function normalizeRadicalCMap(txt: string): string | null {
+  let changed = false;
+  const fix = (hex: string) => {
+    if (hex.length !== 4) return hex;
+    const ch = String.fromCharCode(parseInt(hex, 16));
+    if (!RADICAL.test(ch)) return hex;
+    const plain = ch.normalize("NFKC");
+    if (plain === ch || [...plain].length !== 1) return hex;
+    changed = true;
+    return plain.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0");
+  };
+  let out = txt.replace(/beginbfchar([\s\S]*?)endbfchar/g, (_all, body: string) =>
+    "beginbfchar" + body.replace(/(<[0-9a-fA-F]+>\s*)<([0-9a-fA-F]+)>/g, (_m, src: string, dst: string) => `${src}<${fix(dst)}>`) + "endbfchar");
+  out = out.replace(/beginbfrange([\s\S]*?)endbfrange/g, (_all, body: string) =>
+    "beginbfrange" + body.replace(/<([0-9a-fA-F]+)>(\s*)<([0-9a-fA-F]+)>(\s*)(?:\[([^\]]*)\]|<([0-9a-fA-F]+)>)/g,
+      (m, lo: string, s1: string, hi: string, s2: string, list: string | undefined, d: string | undefined) => {
+        // 陣列形式：每一個目標各自換
+        if (list !== undefined) return `<${lo}>${s1}<${hi}>${s2}[${list.replace(/<([0-9a-fA-F]+)>/g, (_x, v: string) => `<${fix(v)}>`)}]`;
+        // 連續範圍只換單一字碼的（lo = hi），多個字碼的範圍換了會讓後面的字全部位移
+        return parseInt(lo, 16) === parseInt(hi, 16) ? `<${lo}>${s1}<${hi}>${s2}<${fix(d!)}>` : m;
+      }) + "endbfrange");
+  return changed ? out : null;
 }
 
 /** 字形是否真的有筆畫：畫到小畫布上看有沒有墨跡（子集字型常保留空字形位置） */
@@ -1093,6 +1130,14 @@ export class PdfEditorEngine {
     arr.push(doc.addStream(ops, {}));
     pageObj.put("Contents", arr);
     this.fixToUnicode();
+    // 用到的字型若把字對應成康熙部首，順便改成一般的字（複製、搜尋才正確）
+    for (const k of new Set(keys.flat())) {
+      const fo = fontDict.get(k).resolve();
+      const tu = fo.get("ToUnicode");
+      if (!tu.isStream()) continue;
+      const fixed = normalizeRadicalCMap(tu.readStream().asString());
+      if (fixed) fo.put("ToUnicode", doc.addStream(fixed, {}));
+    }
     doc.endOperation();
     } catch (err) {
       doc.abandonOperation();

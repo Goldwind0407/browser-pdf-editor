@@ -54,7 +54,7 @@ function suggestLanguage() {
     yes.addEventListener("click", () => store.set(want));
     no.addEventListener("click", () => { store.set(current); bar.remove(); });
     bar.append(msg, yes, no);
-    document.body.prepend(bar);
+    document.body.append(bar);
     return;
   }
 }

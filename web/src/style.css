@@ -100,7 +100,13 @@ textarea.field { resize: vertical; }
 .langs li a, .langs li span { display: block; padding: 7px 10px; border-radius: var(--radius-sm); color: var(--text); text-decoration: none; font-size: 14px; }
 .langs li a:hover { background: var(--surface-alt); }
 .langs li [aria-current] { font-weight: 600; color: var(--primary); }
-.lang-suggest { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 10px 16px; background: var(--primary-soft); border-bottom: 1px solid var(--border); font-size: 14px; }
+/* 切換語言提示：浮在畫面下方（不佔版面位置，出現時頁面不會被往下推） */
+.lang-suggest {
+  position: fixed; z-index: 40; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 10px 14px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: 0 8px 28px rgba(15, 17, 23, 0.22); font-size: 14px;
+}
+body.editing .lang-suggest { bottom: 76px; }
 
 /* ============ 首頁 ============ */
 .hero { padding: 56px 0 36px; text-align: center; background: radial-gradient(1200px 300px at 50% -60px, color-mix(in srgb, var(--primary) 16%, transparent), transparent); }
@@ -430,13 +436,42 @@ textarea.form-field { resize: none; padding-top: calc(2px * var(--k)); font-size
 .cmp-text { min-width: 0; overflow-wrap: anywhere; }
 .cmp-text del { color: #b91c1c; } .cmp-text ins { color: #15803d; text-decoration: none; }
 .ocr-langs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; }
+/* OCR：預覽跟著「先轉正」的選項旋轉；轉 90° 時留出寬度 */
+.ocr-preview canvas { transition: transform 0.2s; }
+.ocr-preview.turned { padding: 60px 8px; }
+.ocr-preview.turned canvas { max-height: 50vh; }
+
+/* 載入中：轉圈圈 */
+.spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid var(--border-strong); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+/* 裁切預覽載入中：蓋在預覽上 */
+.preview-loading { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 8px; line-height: normal; font-size: 14px; color: var(--text); background: color-mix(in srgb, var(--surface) 82%, transparent); }
+.preview-loading[hidden] { display: none; }
+.crop-preview canvas:not([data-loaded]) { width: 340px; height: 440px; max-width: 100%; background: var(--surface-alt); }
+/* 醒目的說明（例如 PDF 轉 Word 會重新排版） */
+.callout { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 13px; line-height: 1.5; border: 1px solid color-mix(in srgb, #d97706 45%, transparent); background: color-mix(in srgb, #f59e0b 12%, var(--surface)); color: var(--text); }
+
+/* 工具頁：程式載入前先佔住操作區的位置（樣子同選檔區），載入後被取代，下方內容不會被往下推 */
+/* 高度＝每頁實測的載入後高度（gen-pages 寫在 style 的 --ph-d 電腦／--ph-m 手機，scripts/i18n/app-heights.json） */
+.app-loading { display: flex; align-items: center; justify-content: center; min-height: var(--ph-d, 248px); }
+@media (max-width: 640px) { .app-loading { min-height: var(--ph-m, 268px); } }
 
 /* ============ 編輯器版面（2026-12 改版：上方工具列、左側縮圖、浮動換頁列、虛線文字框） ============ */
 .editor .ed-head { position: sticky; top: 64px; z-index: 6; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
 .editor .toolbar { position: static; border: 0; border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; box-shadow: none; padding: 8px 12px; }
 .editor .toolbar .grow { flex: 1; }
 .doc-name { font-size: 14px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.editor .modebar { margin: 0; border: 0; border-radius: 0 0 var(--radius) var(--radius); box-shadow: none; padding: 4px 8px; gap: 2px; }
+.editor .modebar { position: relative; margin: 0; border: 0; border-radius: 0 0 var(--radius) var(--radius); box-shadow: none; padding: 4px 8px; gap: 2px; }
+/* 工具列放不下時：有按鈕被擋住的那一側淡出＋箭頭 */
+.modebar-wrap { position: relative; }
+.mb-more {
+  position: absolute; top: 0; bottom: 0; z-index: 1; width: 40px; display: none; align-items: center; border: 0; padding: 0;
+  font-size: 26px; line-height: 1; color: var(--primary); cursor: pointer;
+}
+.mb-more.left { left: 0; justify-content: flex-start; padding-left: 6px; background: linear-gradient(to right, var(--surface) 45%, transparent); border-bottom-left-radius: var(--radius); }
+.mb-more.right { right: 0; justify-content: flex-end; padding-right: 6px; background: linear-gradient(to left, var(--surface) 45%, transparent); border-bottom-right-radius: var(--radius); }
+.modebar-wrap.more-left .mb-more.left, .modebar-wrap.more-right .mb-more.right { display: flex; }
 .editor .mode-btn { flex-direction: column; gap: 3px; min-height: 52px; min-width: 64px; padding: 6px 10px; font-size: 12px; }
 .editor .mode-btn svg { width: 20px; height: 20px; }
 .editor .workspace { grid-template-columns: 172px minmax(0, 1fr) 300px; gap: 12px; }

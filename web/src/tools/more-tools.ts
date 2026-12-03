@@ -61,7 +61,8 @@ export function cropTool() {
     for (let i = 0; i < file.pages; i++) pageSel.append(h("option", { value: String(i) }, `${i + 1} / ${file.pages}`));
     const canvas = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
     const boxEl = h("div", { class: "crop-box", id: "cropBox" });
-    const wrap = h("div", { class: "crop-preview" }, canvas, boxEl);
+    const loadingEl = h("div", { class: "preview-loading", id: "previewLoading", role: "status" }, h("span", { class: "spinner", "aria-hidden": "true" }), m.previewLoading);
+    const wrap = h("div", { class: "crop-preview" }, canvas, boxEl, loadingEl);
     let autoMargins: { top: number; right: number; bottom: number; left: number } | null = null;
     const current = () => {
       if (mode.value === "auto") {
@@ -81,11 +82,23 @@ export function cropTool() {
       boxEl.style.left = `${c.left * k}px`; boxEl.style.top = `${c.top * k}px`;
       boxEl.style.width = `${Math.max(0, cw - (c.left + c.right) * k)}px`; boxEl.style.height = `${Math.max(0, ch - (c.top + c.bottom) * k)}px`;
     };
+    // 預覽（含自動偵測）完成前：顯示「預覽載入中」，裁切與偵測按鈕先停用，免得對著還沒出現的框按下去
+    let loads = 0;
+    const setLoading = (on: boolean) => {
+      loads += on ? 1 : -1;
+      const busy = loads > 0;
+      loadingEl.hidden = !busy;
+      wrap.setAttribute("aria-busy", String(busy));
+      runBtn.disabled = busy; detectBtn.disabled = busy;
+    };
     const loadPreview = async () => {
-      const [th] = await ops.thumbnails(file.key, 480, [pageNo]);
-      drawThumb(canvas, th);
-      if (mode.value === "auto") autoMargins = await ops.detectMargins(file.key, pageNo);
-      requestAnimationFrame(paintBox);
+      setLoading(true);
+      try {
+        const [th] = await ops.thumbnails(file.key, 480, [pageNo]);
+        drawThumb(canvas, th);
+        if (mode.value === "auto") autoMargins = await ops.detectMargins(file.key, pageNo);
+        requestAnimationFrame(paintBox);
+      } finally { setLoading(false); }
     };
     pageSel.addEventListener("change", () => { pageNo = Number(pageSel.value); loadPreview().catch(() => {}); });
     for (const el of Object.values(mi)) el.addEventListener("input", paintBox);
@@ -501,13 +514,24 @@ export function ocrTool() {
     const skip = check("skipText", m.ocrSkipText, true);
     const saveTxt = check("saveText", m.ocrSaveText, false);
     const pagesIn = pagesField(file);
+    // 掃描時放橫的頁面：Tesseract 只認得正的字（自動判斷方向需要額外的大型資料），讓使用者先轉正
+    const rotate = h("select", { class: "field", id: "ocrRotate" }, ...([[0, m.rotNone], [90, m.rotRight], [180, m.rot180], [270, m.rotLeft]] as [number, string][])
+      .map(([v, label]) => h("option", { value: String(v) }, label))) as HTMLSelectElement;
     const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.runOcr) as HTMLButtonElement;
     runBtn.addEventListener("click", () => runMore(runBtn, async () => {
       const langs = [...langBox.querySelectorAll<HTMLInputElement>("input:checked")].map(i => i.value);
       if (!langs.length) { status(m.ocrNoLang, "error"); return; }
       let pages = await pagesFrom(pagesIn.value, file) ?? Array.from({ length: file.pages }, (_, i) => i);
+      // 要轉正：先產生旋轉後的副本（所有頁面一起轉，存出的檔也是轉正後的方向），之後都在副本上處理
+      const angle = Number(rotate.value);
+      let key = file.key, tempKey: number | null = null;
+      if (angle) {
+        const turned = await ops.organize(file.key, Array.from({ length: file.pages }, (_, i) => i), Array(file.pages).fill(angle));
+        tempKey = key = (await ops.put(turned, file.name)).key;
+      }
+      try {
       if (skip.input.checked) {
-        const has = await ops.textPages(file.key);
+        const has = await ops.textPages(key);
         pages = pages.filter(p => !has[p]);
       }
       if (!pages.length) { status(m.ocrNothing, "error"); return; }
@@ -534,7 +558,7 @@ export function ocrTool() {
           // 長邊最多約 3500 像素（A3 以上的大頁面降低解析度，避免手機記憶體不夠）
           const sz = file.sizes[p];
           const dpi = Math.min(OCR_DPI, Math.floor(3500 / Math.max(sz.width, sz.height) * 72));
-          const [img] = await ops.renderImages(file.key, [p], { format: "png", dpi });
+          const [img] = await ops.renderImages(key, [p], { format: "png", dpi });
           if (dpi !== OCR_DPI) await worker.setParameters({ user_defined_dpi: String(dpi) });
           const r = await worker.recognize(new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: "image/png" }), { pdfTitle: "", pdfTextOnly: true }, { pdf: true, text: true });
           if (dpi !== OCR_DPI) await worker.setParameters({ user_defined_dpi: String(OCR_DPI) });
@@ -542,17 +566,24 @@ export function ocrTool() {
         }
       } finally { await worker.terminate(); }
       if (!layers.length) { status(m.ocrNoTextFound, "error"); return; }
-      const bytes = await ops.ocrApply(file.key, layers);
+      const bytes = await ops.ocrApply(key, layers);
       const outputs: Output[] = [{ name: outName(file.name, "_ocr"), bytes }];
       if (saveTxt.input.checked) outputs.push({ name: file.name.replace(/\.pdf$/i, "") + "_ocr.txt", bytes: new TextEncoder().encode(texts.join("\n\n\f")), type: "text/plain" });
       showResult(outputs, m.ocrDone(layers.length), restart, file.name.replace(/\.pdf$/i, "") + "_ocr.zip");
+      } finally { if (tempKey !== null) ops.drop(tempKey); }
     }));
     const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
     ops.thumbnails(file.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
+    // 預覽跟著選的方向轉，使用者一眼看得出字是不是正的
+    const preview = h("div", { class: "preview-box ocr-preview" }, first);
+    rotate.addEventListener("change", () => {
+      first.style.transform = rotate.value === "0" ? "" : `rotate(${rotate.value}deg)`;
+      preview.classList.toggle("turned", rotate.value === "90" || rotate.value === "270");
+    });
     return {
-      main: h("div", { class: "preview-box" }, first),
+      main: preview,
       side: [h("h2", {}, m.runOcr), h("div", { class: "lbl" }, m.ocrLangs, langBox), h("p", { class: "hint small" }, m.ocrLangHint), skip.el, saveTxt.el,
-        field(pagesLabel(), pagesIn), h("p", { class: "hint small" }, m.ocrNote), runBtn],
+        field(pagesLabel(), pagesIn), field(m.ocrRotate, rotate), h("p", { class: "hint small" }, m.ocrRotateHint), h("p", { class: "hint small" }, m.ocrNote), runBtn],
     };
   });
 }

@@ -577,3 +577,85 @@ test("編輯器：加入的圖片可以拖曳移動、拉角落縮放、刪除�
   await expect(page.locator(".obj-box")).toHaveCount(1);
   done();
 });
+
+test("OCR：橫躺的掃描先轉正再辨識，存出的檔是正的", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const done = watch(page);
+  // 把測試掃描檔整份轉 90°：畫面上的字是橫躺的
+  const doc = open(fs.readFileSync(path.join(FIX, "ocr.pdf")));
+  for (let i = 0; i < doc.countPages(); i++) (doc.loadPage(i) as mupdf.PDFPage).getObject().put("Rotate", 90);
+  const sideways = Buffer.from(doc.saveToBuffer("").asUint8Array());
+  await page.goto("/zh-tw/ocr-pdf/");
+  await page.setInputFiles("#file", { name: "side.pdf", mimeType: "application/pdf", buffer: sideways });
+  await page.uncheck("#lang-chi_tra");
+  await page.fill("#pages", "1");
+  await page.selectOption("#ocrRotate", "270");
+  await expect(page.locator(".ocr-preview canvas")).toHaveAttribute("style", /rotate\(270deg\)/);
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("已辨識 1 頁", { timeout: 150_000 });
+  const out = await download(page, info.outputDir);
+  expect(textOf(out.bytes)).toContain("Invoice number 2024-117");
+  const p = open(out.bytes).loadPage(0) as mupdf.PDFPage;
+  expect(p.getObject().get("Rotate").asNumber() % 360).toBe(0);
+  done();
+});
+
+test("裁切：預覽載入完成前顯示提示、停用按鈕；完成後可以裁切", async ({ page }) => {
+  await page.goto("/zh-tw/crop-pdf/");
+  await page.setInputFiles("#file", { name: "box.pdf", mimeType: "application/pdf", buffer: boxPdf() });
+  await expect(page.locator("#previewLoading")).toBeHidden();
+  await expect(page.locator("#run")).toBeEnabled();
+  await expect(page.locator("#detect")).toBeEnabled();
+  // 換成自動裁白邊：偵測完成後框出現、按鈕可按
+  await page.locator("label.choice", { hasText: "自動裁掉" }).click();
+  await expect(page.locator("#previewLoading")).toBeHidden();
+  await expect(page.locator("#cropBox")).toBeVisible();
+  await expect(page.locator("#run")).toBeEnabled();
+});
+
+test("編輯器工具列：手機寬度放不下時，顯示還有更多按鈕的箭頭，點了往右捲", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 780 });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await expect(page.locator("#editor")).toBeVisible();
+  const wrap = page.locator("#modebarWrap");
+  await expect(wrap).toHaveClass(/more-right/);
+  await expect(wrap).not.toHaveClass(/more-left/);
+  await page.click(".mb-more.right");
+  await expect.poll(() => page.locator("#modebar").evaluate(el => el.scrollLeft)).toBeGreaterThan(50);
+  await expect(wrap).toHaveClass(/more-left/);
+  // 選最後一個模式：按鈕被捲到看得見
+  await page.click('#modebar [data-mode="redact"]');
+  await expect(page.locator('#modebar [data-mode="redact"]')).toHaveAttribute("aria-pressed", "true");
+  // 寬螢幕放得下：不顯示箭頭
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await expect(wrap).not.toHaveClass(/more-right|more-left/);
+});
+
+test("PDF 轉 Word：開始前醒目說明會重新排版", async ({ page }) => {
+  await page.goto("/zh-tw/pdf-to-word/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await expect(page.locator("#wordNote.callout")).toContainText("複雜表格");
+});
+
+test("工具頁：程式載入前先佔住操作區，載入後下方說明不會被往下推", async ({ browser }) => {
+  test.setTimeout(180_000);
+  for (const vp of [{ width: 1280, height: 900 }, { width: 375, height: 780 }]) {
+    const noJs = await browser.newContext({ javaScriptEnabled: false, viewport: vp });
+    const js = await browser.newContext({ viewport: vp });
+    for (const slug of ["merge-pdf", "compress-pdf", "edit-pdf", "jpg-to-pdf", "compare-pdf", "zh-tw/repair-pdf", "zh-tw/compare-pdf", "de/repair-pdf", "ja/merge-pdf", "es/ocr-pdf"]) {
+      const top = async (ctx: typeof js, wait: boolean) => {
+        const p = await ctx.newPage();
+        await p.goto(`/${slug}/`);
+        if (wait) await expect(p.locator("#app .app-loading")).toHaveCount(0);
+        const y = await p.locator("article.content").evaluate(el => el.getBoundingClientRect().top + window.scrollY);
+        await p.close();
+        return y;
+      };
+      const before = await top(noJs, false), after = await top(js, true);
+      // 高度是用 Chromium 量的；其他瀏覽器字型換行略有不同（手機版德文 WebKit 少一行約 22px），沒有佔位時會跳 250px 以上
+      expect(Math.abs(after - before), `${slug} @${vp.width}px：${before} → ${after}`).toBeLessThan(32);
+    }
+    await noJs.close(); await js.close();
+  }
+});

@@ -18,6 +18,12 @@ const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, 
 // 去掉 HTML 標籤；區塊結尾補空白，避免標題和內文黏在一起
 const strip = (s) => s.replace(/<\/(h\d|p|li)>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 const READY = TOOLS.filter(t => t.ready);
+// 每個工具頁操作區載入後的實測高度（電腦、手機），用來先佔位置；由 e2e/measure-heights.spec.ts 產生
+const APP_HEIGHTS = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts/i18n/app-heights.json"), "utf8")).heights;
+const appHeight = (loc, slug) => {
+  const h = APP_HEIGHTS[`${loc.dir.replace("/", "") || "en"}/${slug}`];
+  return h ? `--ph-d:${h[0]}px;--ph-m:${h[1]}px` : "";
+};
 
 /** 頁面代號 → 網址：index（首頁）、privacy、terms、或工具 slug */
 function url(loc, page) {
@@ -198,7 +204,7 @@ ${header(loc, t.slug)}
           <div><h1>${tt.name}</h1><p>${tt.desc}</p></div>
         </div>
       </section>
-      <div class="wrap workspace-wrap"><div id="app" data-tool="${t.slug}"></div>${nextTpl}</div>
+      <div class="wrap workspace-wrap"><div id="app" data-tool="${t.slug}"><div class="drop app-loading" style="${appHeight(loc, t.slug)}" aria-busy="true"><span class="spinner" aria-hidden="true"></span></div></div>${nextTpl}</div>
       <article class="wrap content">
         ${sections}
       </article>
