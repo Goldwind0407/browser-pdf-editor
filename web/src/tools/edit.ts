@@ -2,6 +2,7 @@ import { createEngineClient, EngineCallError } from "../core/client";
 import type { Span, Rect, RGB, NewObject } from "../core/engine";
 import { ANNOT_UI, type Mode } from "../i18n/annot-ui";
 import { readImage, trimCanvas } from "./img-util";
+import { arrivedWithHandoff, takeHandoff } from "../handoff";
 
 /** 多行文字行距倍數（與引擎一致） */
 const LINE_HEIGHT = 1.2;
@@ -1170,6 +1171,8 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("#modebar [data-mod
 const pick = (input: HTMLInputElement) => input.addEventListener("change", () => { if (input.files?.[0]) openFile(input.files[0]); input.value = ""; });
 pick($<HTMLInputElement>("#file"));
 pick($<HTMLInputElement>("#file2"));
+// 從首頁或上一個工具帶檔案過來：直接開啟
+if (arrivedWithHandoff()) takeHandoff().then(files => { const f = files?.find(x => /\.pdf$/i.test(x.name) || x.type === "application/pdf"); if (f) openFile(f); });
 for (const ev of ["dragover", "drop"]) window.addEventListener(ev, (e) => e.preventDefault());
 window.addEventListener("drop", (e) => { const f = (e as DragEvent).dataTransfer?.files[0]; if (f) openFile(f); });
 const drop = $("#drop");

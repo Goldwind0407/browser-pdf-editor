@@ -5,6 +5,7 @@ import { TOOLS_UI } from "../i18n/tools-ui";
 import { UI, type LocaleCode } from "../i18n/ui";
 import { CONVERT_UI } from "../i18n/convert-ui";
 import { PROCESS_UI } from "../i18n/process-ui";
+import { arrivedWithHandoff, goWithFiles, takeHandoff } from "../handoff";
 
 export const locale = ((document.documentElement.dataset.locale as LocaleCode) in UI ? document.documentElement.dataset.locale : "en") as LocaleCode;
 export const t = TOOLS_UI[locale];
@@ -72,6 +73,21 @@ export async function loadFiles(files: File[]): Promise<Loaded[]> {
   return out;
 }
 
+/**
+ * 從首頁或上一個工具帶過來的檔案：頁面上第一個選檔區自動收下（多檔的區全部收、單檔的區收一個，
+ * 剩下的給下一個選檔區，例如「比較 PDF」的原始版、新版本）。
+ */
+let handoffQueue: Promise<File[]> | null = arrivedWithHandoff() ? takeHandoff().then(f => f ?? []) : null;
+function claimHandoff(multiple: boolean): Promise<File[]> | null {
+  if (!handoffQueue) return null;
+  const q = handoffQueue;
+  return q.then(files => {
+    const take = multiple ? files.splice(0) : files.splice(0, 1);
+    if (!files.length) handoffQueue = null;
+    return take;
+  });
+}
+
 /** 選檔區（按鈕＋拖放）；onFiles 拿到使用者選的檔案 */
 export function dropZone(opts: { multiple: boolean; accept?: string; label?: string; title?: string; note?: string; onFiles: (files: File[]) => void }): HTMLElement {
   const input = h("input", { type: "file", accept: opts.accept ?? "application/pdf,.pdf", hidden: "" }) as HTMLInputElement;
@@ -90,6 +106,7 @@ export function dropZone(opts: { multiple: boolean; accept?: string; label?: str
     const files = [...(e.dataTransfer?.files ?? [])];
     if (files.length) opts.onFiles(opts.multiple ? files : files.slice(0, 1));
   });
+  claimHandoff(opts.multiple)?.then(files => { if (files.length) opts.onFiles(files); });
   return zone;
 }
 
@@ -246,6 +263,15 @@ export function resultPanel(outputs: Output[], summary: string, onRestart: () =>
   // 接著處理：頁面上有 <template id="next-tools"> 就放到結果下方
   const next = document.getElementById("next-tools") as HTMLTemplateElement | null;
   if (next) queueMicrotask(() => panel.append(next.content.cloneNode(true)));
+  // 點「接著處理」的工具：把這次的 PDF 結果直接帶過去，不必重新選檔
+  panel.addEventListener("click", (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>(".next-tools a");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    const pdfs = outputs.filter(o => /\.pdf$/i.test(o.name));
+    if (!pdfs.length) return;
+    e.preventDefault();
+    goWithFiles(a.href, pdfs.map(o => new File([o.bytes as Uint8Array<ArrayBuffer>], o.name, { type: "application/pdf" })));
+  });
   if (outputs.length > 1) {
     const list = h("ul", { class: "result-files" });
     for (const o of outputs) {

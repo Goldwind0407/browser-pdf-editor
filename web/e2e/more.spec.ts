@@ -21,7 +21,8 @@ async function download(page: Page, out: string, button = "#downloadResult") {
 /** 監看：JS 錯誤與「上傳」（對目標網站以外、或非 GET 的請求） */
 function watch(page: Page) {
   const errors: string[] = [], leaks: string[] = [];
-  page.on("pageerror", e => errors.push(e.message));
+  // 測試中途換頁時，正在下載的 PDF 引擎會被中斷（WebKit 會記成 Aborted(NetworkError)）；使用者看不到，不算錯誤
+  page.on("pageerror", e => { if (!/^Aborted\(NetworkError/.test(e.message)) errors.push(e.message); });
   page.on("request", (r: Request) => { if (r.method() !== "GET" || !r.url().startsWith(SITE)) leaks.push(`${r.method()} ${r.url()}`); });
   return () => { expect(leaks).toEqual([]); expect(errors).toEqual([]); };
 }
@@ -347,5 +348,62 @@ test("編輯器版面：縮圖點了換頁、左側分頁記住選擇、浮動�
   await page.setInputFiles("#file", pdf("multipage.pdf"));
   await expect(page.locator("#tabText")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".span-item").first()).toBeVisible();
+  done();
+});
+
+test("首頁：丟一個 PDF → 只顯示適合的工具 → 點了直接帶著檔案開啟（壓縮、編輯器）", async ({ page }) => {
+  const done = watch(page);
+  await page.goto("/zh-tw/");
+  await page.setInputFiles("#homeFile", pdf("multipage.pdf"));
+  await expect(page.locator("#homePick")).toBeVisible();
+  await expect(page.locator("#homeFiles")).toHaveText("multipage.pdf");
+  await expect(page.locator('#homeTools [data-slug="edit-pdf"]')).toBeVisible();
+  await expect(page.locator('#homeTools [data-slug="merge-pdf"]')).toHaveCount(0);
+  await expect(page.locator('#homeTools [data-slug="jpg-to-pdf"]')).toHaveCount(0);
+  await page.locator('#homeTools [data-slug="compress-pdf"]').click();
+  await expect(page).toHaveURL(/\/zh-tw\/compress-pdf\/$/); // 網址上的標記已拿掉
+  await expect(page.locator(".file-head")).toContainText("multipage.pdf");
+  await expect(page.locator("#run")).toBeVisible();
+  await expect(page.locator('.preview-box canvas[data-loaded="1"]')).toBeVisible(); // 等引擎載完再重新整理（中途離開會被記成錯誤）
+  // 重新整理不會再帶一次（已取出刪除）
+  await page.reload();
+  await expect(page.locator(".drop")).toBeVisible();
+  await page.waitForLoadState("networkidle"); // 等這頁的程式載完再離開
+
+  await page.goto("/zh-tw/");
+  await page.setInputFiles("#homeFile", pdf("basic.pdf"));
+  await page.locator('#homeTools [data-slug="edit-pdf"]').click();
+  await expect(page.locator("#editor")).toBeVisible();
+  await expect(page.locator("#docName")).toHaveText("basic.pdf");
+  done();
+});
+
+test("首頁：兩個 PDF → 合併、比較；比較的兩個欄位自動填好；圖片只顯示轉 PDF", async ({ page }) => {
+  await page.goto("/");
+  await page.setInputFiles("#homeFile", [pdf("multipage.pdf"), pdf("basic.pdf")]);
+  await expect(page.locator("#homeFiles")).toHaveText("2 files");
+  const slugs = await page.locator("#homeTools .tool-card").evaluateAll(els => els.map(e => (e as HTMLElement).dataset.slug));
+  expect(slugs).toEqual(["merge-pdf", "compress-pdf", "compare-pdf"]);
+  await page.locator('#homeTools [data-slug="compare-pdf"]').click();
+  await expect(page.locator("#cmpSummary")).toBeVisible();
+  await expect(page.locator(".cmp-heads")).toContainText("multipage.pdf");
+  await expect(page.locator(".cmp-heads")).toContainText("basic.pdf");
+
+  await page.goto("/");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await page.setInputFiles("#homeFile", { name: "photo.png", mimeType: "image/png", buffer: png });
+  const only = await page.locator("#homeTools .tool-card").evaluateAll(els => els.map(e => (e as HTMLElement).dataset.slug));
+  expect(only).toEqual(["jpg-to-pdf"]);
+});
+
+test("接著處理：合併完點「壓縮 PDF」，合併結果直接帶過去", async ({ page }) => {
+  const done = watch(page);
+  await page.goto("/zh-tw/merge-pdf/");
+  await page.setInputFiles("#file", [pdf("multipage.pdf"), pdf("basic.pdf")]);
+  await page.click("#run");
+  await expect(page.locator(".result")).toBeVisible();
+  await page.locator('.result .next-tools a[href$="/compress-pdf/"]').click();
+  await expect(page).toHaveURL(/\/zh-tw\/compress-pdf\/$/);
+  await expect(page.locator(".file-head")).toContainText("multipage_merged.pdf");
   done();
 });

@@ -37,7 +37,7 @@ export const CONTENT = {
     privacy: "Privacy Policy", terms: "Terms of Use", source: "Source code (AGPL-3.0)",
     credits: "PDF engine: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Fonts: Noto and other open-source fonts (SIL OFL 1.1).",
     langLabel: "Language", back: "← Back to Edit PDF Text", updated: "Last updated: December 2, 2026",
-    privacyBody: `<h2>In one sentence</h2><p>Your PDF is processed only in your browser and is never uploaded to us or to any third party.</p>
+    privacyBody: `<h2>In one sentence</h2><p>Your PDF is processed only in your browser and is never uploaded to us or to any third party.</p><p>When you continue with another tool, or pick a tool after dropping a file on the home page, the file is kept briefly in your browser’s own storage on this device so the next page can open it, and is deleted as soon as it does. It is never sent anywhere.</p>
 <h2>What we don’t collect</h2><ul><li><strong>Your PDF files and their contents</strong>: opening, editing and downloading all happen on your device. Our server never receives your file.</li><li><strong>Fonts on your computer and font files you choose</strong>: when you use “Use the same font from my computer” or “Choose a font file”, the font is used only in your browser and never uploaded. Reading local fonts requires your permission in the browser prompt.</li><li><strong>Account data</strong>: no sign-up or login is needed.</li></ul>
 <h2>What the server provides</h2><p>The server (a static website host) only delivers the web page, the PDF engine and open-source font files. When a font is needed, only that font file is requested from this site; your document is never sent. The hosting provider may keep standard connection logs (such as IP address, browser type and time) for operation and abuse prevention.</p>
 <h2>Cookies and ads</h2><p>This site currently uses no tracking cookies, ads or analytics. If that changes, this page will be updated and any required consent options will be provided.</p>
@@ -71,7 +71,7 @@ export const CONTENT = {
     privacy: "隱私權政策", terms: "使用條款", source: "原始碼（AGPL-3.0）",
     credits: "PDF 處理引擎：MuPDF（AGPL-3.0）。OCR：Tesseract（Apache-2.0）。字型：思源黑體等開源字型（SIL OFL 1.1）。",
     langLabel: "語言", back: "← 回到 PDF 文字修改", updated: "最後更新：2026 年 12 月 2 日",
-    privacyBody: `<h2>一句話說明</h2><p>你的 PDF 只在你的瀏覽器裡處理，不會上傳到我們或任何第三方的伺服器。</p>
+    privacyBody: `<h2>一句話說明</h2><p>你的 PDF 只在你的瀏覽器裡處理，不會上傳到我們或任何第三方的伺服器。</p><p>在工具之間「接著處理」，或在首頁丟檔案後選擇工具時，檔案會暫存在這台裝置的瀏覽器儲存空間，讓下一頁開啟，開啟後立即刪除，不會傳到任何地方。</p>
 <h2>我們不蒐集的資料</h2><ul><li><strong>PDF 檔案與內容</strong>：開啟、編輯、下載都在你的裝置上完成，伺服器收不到檔案。</li><li><strong>你電腦上的字型與你選的字型檔</strong>：使用「用我電腦上的同名字型」或「選擇字型檔」時，字型只在你的瀏覽器裡使用，不會上傳。讀取本機字型需要你在瀏覽器的提示中同意才會啟用。</li><li><strong>帳號資料</strong>：本網站不需要註冊或登入。</li></ul>
 <h2>伺服器提供的內容</h2><p>網站伺服器（靜態網站主機）只提供網頁程式、PDF 引擎與開源字型檔（下載字型時只會向本站請求該字型檔，不會傳送你的文件內容）。主機業者可能依其政策保留一般的連線紀錄（例如 IP 位址、瀏覽器類型、存取時間），用於維運與防止濫用。</p>
 <h2>Cookie 與廣告</h2><p>目前本網站不使用追蹤 Cookie，也沒有放置廣告或分析工具。若日後加入廣告或流量分析，會在這裡更新說明，並依法提供必要的同意選項。</p>
@@ -105,7 +105,7 @@ export const CONTENT = {
     privacy: "隐私政策", terms: "使用条款", source: "源代码（AGPL-3.0）",
     credits: "PDF 处理引擎：MuPDF（AGPL-3.0）。OCR：Tesseract（Apache-2.0）。字体：思源黑体等开源字体（SIL OFL 1.1）。",
     langLabel: "语言", back: "← 返回 PDF 文字修改", updated: "最后更新：2026 年 12 月 2 日",
-    privacyBody: `<h2>一句话说明</h2><p>你的 PDF 只在你的浏览器里处理，不会上传到我们或任何第三方的服务器。</p>
+    privacyBody: `<h2>一句话说明</h2><p>你的 PDF 只在你的浏览器里处理，不会上传到我们或任何第三方的服务器。</p><p>在工具之间“接着处理”，或在首页拖入文件后选择工具时，文件会暂存在这台设备的浏览器存储空间，让下一页打开，打开后立即删除，不会传到任何地方。</p>
 <h2>我们不收集的数据</h2><ul><li><strong>PDF 文件及内容</strong>：打开、编辑、下载都在你的设备上完成，服务器收不到文件。</li><li><strong>你电脑上的字体和你选择的字体文件</strong>：使用“使用我电脑上的同名字体”或“选择字体文件”时，字体只在你的浏览器里使用，不会上传。读取本地字体需要你在浏览器提示中同意。</li><li><strong>账号数据</strong>：本网站无需注册或登录。</li></ul>
 <h2>服务器提供的内容</h2><p>服务器（静态网站托管）只提供网页程序、PDF 引擎和开源字体文件。需要字体时只会向本站请求该字体文件，不会发送你的文件内容。托管服务商可能按其政策保留一般连接日志（如 IP 地址、浏览器类型、访问时间），用于运维和防止滥用。</p>
 <h2>Cookie 与广告</h2><p>本网站目前不使用追踪 Cookie，也没有广告或分析工具。如有变更，将在此更新说明，并依法提供必要的同意选项。</p>
@@ -139,7 +139,7 @@ export const CONTENT = {
     privacy: "プライバシーポリシー", terms: "利用規約", source: "ソースコード（AGPL-3.0）",
     credits: "PDF エンジン：MuPDF（AGPL-3.0）。OCR：Tesseract（Apache-2.0）。フォント：Noto ほかオープンソースフォント（SIL OFL 1.1）。",
     langLabel: "言語", back: "← PDF テキスト編集に戻る", updated: "最終更新：2026 年 12 月 2 日",
-    privacyBody: `<h2>ひとことで言うと</h2><p>PDF はブラウザ内だけで処理され、当サイトや第三者のサーバーにアップロードされることはありません。</p>
+    privacyBody: `<h2>ひとことで言うと</h2><p>PDF はブラウザ内だけで処理され、当サイトや第三者のサーバーにアップロードされることはありません。</p><p>「続けて使う」で別のツールに進むときや、トップページでファイルをドロップしてツールを選んだときは、次のページが開けるようにファイルをこの端末のブラウザ内ストレージに一時保存し、開いた時点ですぐに削除します。どこにも送信されません。</p>
 <h2>収集しない情報</h2><ul><li><strong>PDF ファイルとその内容</strong>：開く・編集・ダウンロードはすべてお使いの端末上で行われ、サーバーはファイルを受け取りません。</li><li><strong>パソコンのフォントと選択したフォントファイル</strong>：「パソコンの同名フォントを使う」「フォントファイルを選択」を使った場合も、フォントはブラウザ内でのみ使用され、アップロードされません。ローカルフォントの読み込みには、ブラウザの確認画面での許可が必要です。</li><li><strong>アカウント情報</strong>：登録やログインは不要です。</li></ul>
 <h2>サーバーが提供するもの</h2><p>サーバー（静的サイトのホスティング）は、ウェブページ、PDF エンジン、オープンソースフォントのファイルを配信するだけです。フォントが必要な場合も当サイトにそのフォントファイルを要求するだけで、文書の内容は送信されません。ホスティング事業者は運用や不正防止のため、一般的な接続ログ（IP アドレス、ブラウザの種類、アクセス日時など）を保存する場合があります。</p>
 <h2>Cookie と広告</h2><p>現在、当サイトはトラッキング Cookie、広告、アクセス解析を使用していません。変更する場合はこのページを更新し、必要な同意の手段を提供します。</p>
@@ -173,7 +173,7 @@ export const CONTENT = {
     privacy: "개인정보처리방침", terms: "이용약관", source: "소스 코드(AGPL-3.0)",
     credits: "PDF 엔진: MuPDF(AGPL-3.0). OCR: Tesseract(Apache-2.0). 글꼴: Noto 등 오픈 소스 글꼴(SIL OFL 1.1).",
     langLabel: "언어", back: "← PDF 텍스트 편집으로 돌아가기", updated: "최종 업데이트: 2026년 12월 2일",
-    privacyBody: `<h2>한 줄 요약</h2><p>PDF는 브라우저 안에서만 처리되며 당사나 제3자의 서버로 업로드되지 않습니다.</p>
+    privacyBody: `<h2>한 줄 요약</h2><p>PDF는 브라우저 안에서만 처리되며 당사나 제3자의 서버로 업로드되지 않습니다.</p><p>‘이어서 사용’으로 다른 도구로 넘어가거나 홈에서 파일을 놓고 도구를 고르면, 다음 페이지가 열 수 있도록 파일을 이 기기의 브라우저 저장소에 잠시 보관하고 열리는 즉시 삭제합니다. 어디로도 전송되지 않습니다.</p>
 <h2>수집하지 않는 정보</h2><ul><li><strong>PDF 파일과 내용</strong>: 열기, 편집, 다운로드가 모두 사용자의 기기에서 이루어지며 서버는 파일을 받지 않습니다.</li><li><strong>컴퓨터의 글꼴과 선택한 글꼴 파일</strong>: ‘내 컴퓨터의 같은 글꼴 사용’이나 ‘글꼴 파일 선택’을 사용해도 글꼴은 브라우저 안에서만 사용되며 업로드되지 않습니다. 로컬 글꼴을 읽으려면 브라우저 안내에서 허용해야 합니다.</li><li><strong>계정 정보</strong>: 가입이나 로그인이 필요 없습니다.</li></ul>
 <h2>서버가 제공하는 것</h2><p>서버(정적 웹사이트 호스팅)는 웹페이지, PDF 엔진, 오픈 소스 글꼴 파일만 제공합니다. 글꼴이 필요할 때도 이 사이트에 해당 글꼴 파일만 요청하며 문서 내용은 전송되지 않습니다. 호스팅 업체는 운영과 악용 방지를 위해 일반적인 접속 기록(IP 주소, 브라우저 종류, 접속 시간 등)을 보관할 수 있습니다.</p>
 <h2>쿠키와 광고</h2><p>현재 이 사이트는 추적 쿠키, 광고, 분석 도구를 사용하지 않습니다. 변경될 경우 이 페이지를 업데이트하고 필요한 동의 절차를 제공합니다.</p>
@@ -207,7 +207,7 @@ export const CONTENT = {
     privacy: "Política de privacidad", terms: "Términos de uso", source: "Código fuente (AGPL-3.0)",
     credits: "Motor PDF: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Fuentes: Noto y otras fuentes libres (SIL OFL 1.1).",
     langLabel: "Idioma", back: "← Volver a Editar texto de PDF", updated: "Última actualización: 2 de diciembre de 2026",
-    privacyBody: `<h2>En una frase</h2><p>Tu PDF se procesa solo en tu navegador y nunca se sube a nuestros servidores ni a los de terceros.</p>
+    privacyBody: `<h2>En una frase</h2><p>Tu PDF se procesa solo en tu navegador y nunca se sube a nuestros servidores ni a los de terceros.</p><p>Al continuar con otra herramienta, o al elegir una herramienta tras soltar un archivo en la página de inicio, el archivo se guarda un momento en el almacenamiento de tu navegador en este dispositivo para que la siguiente página lo abra, y se borra en cuanto lo hace. Nunca se envía a ningún sitio.</p>
 <h2>Lo que no recopilamos</h2><ul><li><strong>Tus archivos PDF y su contenido</strong>: abrir, editar y descargar ocurre en tu dispositivo. Nuestro servidor nunca recibe tu archivo.</li><li><strong>Las fuentes de tu equipo y los archivos de fuente que elijas</strong>: al usar «Usar la misma fuente de mi equipo» o «Elegir archivo de fuente», la fuente se usa solo en tu navegador y nunca se sube. Leer las fuentes locales requiere tu permiso en el aviso del navegador.</li><li><strong>Datos de cuenta</strong>: no hace falta registrarse ni iniciar sesión.</li></ul>
 <h2>Lo que entrega el servidor</h2><p>El servidor (un alojamiento web estático) solo entrega la página, el motor PDF y archivos de fuentes libres. Cuando hace falta una fuente, solo se pide ese archivo a este sitio; tu documento nunca se envía. El proveedor de alojamiento puede conservar registros de conexión habituales (como dirección IP, tipo de navegador y hora) para el funcionamiento y la prevención de abusos.</p>
 <h2>Cookies y publicidad</h2><p>Actualmente este sitio no usa cookies de seguimiento, publicidad ni analítica. Si esto cambia, actualizaremos esta página y ofreceremos las opciones de consentimiento necesarias.</p>
@@ -241,7 +241,7 @@ export const CONTENT = {
     privacy: "Política de privacidade", terms: "Termos de uso", source: "Código-fonte (AGPL-3.0)",
     credits: "Motor de PDF: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Fontes: Noto e outras fontes livres (SIL OFL 1.1).",
     langLabel: "Idioma", back: "← Voltar para Editar texto de PDF", updated: "Última atualização: 2 de dezembro de 2026",
-    privacyBody: `<h2>Em uma frase</h2><p>Seu PDF é processado só no seu navegador e nunca é enviado para nós nem para terceiros.</p>
+    privacyBody: `<h2>Em uma frase</h2><p>Seu PDF é processado só no seu navegador e nunca é enviado para nós nem para terceiros.</p><p>Ao continuar com outra ferramenta, ou ao escolher uma ferramenta depois de soltar um arquivo na página inicial, o arquivo fica um instante no armazenamento do seu navegador neste dispositivo para a próxima página abri-lo, e é apagado assim que ela abre. Ele nunca é enviado a lugar nenhum.</p>
 <h2>O que não coletamos</h2><ul><li><strong>Seus arquivos PDF e o conteúdo deles</strong>: abrir, editar e baixar acontece no seu dispositivo. Nosso servidor nunca recebe o arquivo.</li><li><strong>Fontes do seu computador e arquivos de fonte escolhidos</strong>: ao usar “Usar a mesma fonte do meu computador” ou “Escolher arquivo de fonte”, a fonte é usada só no navegador e nunca é enviada. Ler as fontes locais exige sua permissão no aviso do navegador.</li><li><strong>Dados de conta</strong>: não é preciso cadastro nem login.</li></ul>
 <h2>O que o servidor fornece</h2><p>O servidor (hospedagem de site estático) só entrega a página, o motor de PDF e arquivos de fontes livres. Quando uma fonte é necessária, só esse arquivo é pedido a este site; seu documento nunca é enviado. O provedor de hospedagem pode manter registros de conexão comuns (como endereço IP, tipo de navegador e horário) para operação e prevenção de abusos.</p>
 <h2>Cookies e anúncios</h2><p>Atualmente este site não usa cookies de rastreamento, anúncios nem análise de tráfego. Se isso mudar, esta página será atualizada e as opções de consentimento necessárias serão oferecidas.</p>
@@ -275,7 +275,7 @@ export const CONTENT = {
     privacy: "Datenschutzerklärung", terms: "Nutzungsbedingungen", source: "Quellcode (AGPL-3.0)",
     credits: "PDF-Engine: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Schriften: Noto und andere freie Schriften (SIL OFL 1.1).",
     langLabel: "Sprache", back: "← Zurück zu PDF-Text bearbeiten", updated: "Zuletzt aktualisiert: 2. Dezember 2026",
-    privacyBody: `<h2>In einem Satz</h2><p>Deine PDF wird nur in deinem Browser verarbeitet und nie an uns oder Dritte hochgeladen.</p>
+    privacyBody: `<h2>In einem Satz</h2><p>Deine PDF wird nur in deinem Browser verarbeitet und nie an uns oder Dritte hochgeladen.</p><p>Wenn du mit einem anderen Werkzeug weitermachst oder nach dem Ablegen einer Datei auf der Startseite ein Werkzeug wählst, wird die Datei kurz im Browser-Speicher dieses Geräts abgelegt, damit die nächste Seite sie öffnen kann, und sofort danach gelöscht. Sie wird nirgendwohin gesendet.</p>
 <h2>Was wir nicht erheben</h2><ul><li><strong>Deine PDF-Dateien und deren Inhalt</strong>: Öffnen, Bearbeiten und Herunterladen geschieht auf deinem Gerät. Unser Server erhält die Datei nie.</li><li><strong>Schriften auf deinem Computer und gewählte Schriftdateien</strong>: Bei „Gleiche Schrift von meinem Computer verwenden“ oder „Schriftdatei wählen“ wird die Schrift nur im Browser verwendet und nie hochgeladen. Das Lesen lokaler Schriften erfordert deine Zustimmung im Browserdialog.</li><li><strong>Kontodaten</strong>: Keine Registrierung oder Anmeldung nötig.</li></ul>
 <h2>Was der Server bereitstellt</h2><p>Der Server (statisches Webhosting) liefert nur die Webseite, die PDF-Engine und freie Schriftdateien. Wird eine Schrift benötigt, wird nur diese Datei von dieser Website abgerufen; dein Dokument wird nie gesendet. Der Hosting-Anbieter kann übliche Verbindungsprotokolle (etwa IP-Adresse, Browsertyp, Zeitpunkt) für Betrieb und Missbrauchsabwehr speichern.</p>
 <h2>Cookies und Werbung</h2><p>Diese Website verwendet derzeit keine Tracking-Cookies, keine Werbung und keine Analyse. Ändert sich das, wird diese Seite aktualisiert und die erforderlichen Einwilligungsoptionen werden bereitgestellt.</p>
@@ -309,7 +309,7 @@ export const CONTENT = {
     privacy: "Politique de confidentialité", terms: "Conditions d’utilisation", source: "Code source (AGPL-3.0)",
     credits: "Moteur PDF : MuPDF (AGPL-3.0). OCR : Tesseract (Apache-2.0). Polices : Noto et autres polices libres (SIL OFL 1.1).",
     langLabel: "Langue", back: "← Retour à Modifier le texte d’un PDF", updated: "Dernière mise à jour : 2 décembre 2026",
-    privacyBody: `<h2>En une phrase</h2><p>Votre PDF est traité uniquement dans votre navigateur et n’est jamais envoyé chez nous ni chez un tiers.</p>
+    privacyBody: `<h2>En une phrase</h2><p>Votre PDF est traité uniquement dans votre navigateur et n’est jamais envoyé chez nous ni chez un tiers.</p><p>Quand vous continuez avec un autre outil, ou choisissez un outil après avoir déposé un fichier sur l’accueil, le fichier est gardé un instant dans le stockage de votre navigateur sur cet appareil pour que la page suivante l’ouvre, puis supprimé aussitôt. Il n’est jamais envoyé nulle part.</p>
 <h2>Ce que nous ne collectons pas</h2><ul><li><strong>Vos fichiers PDF et leur contenu</strong> : l’ouverture, la modification et le téléchargement se font sur votre appareil. Notre serveur ne reçoit jamais le fichier.</li><li><strong>Les polices de votre ordinateur et les fichiers de police choisis</strong> : avec « Utiliser la même police de mon ordinateur » ou « Choisir un fichier de police », la police n’est utilisée que dans votre navigateur et n’est jamais envoyée. La lecture des polices locales nécessite votre autorisation dans la fenêtre du navigateur.</li><li><strong>Données de compte</strong> : aucune inscription ni connexion n’est nécessaire.</li></ul>
 <h2>Ce que fournit le serveur</h2><p>Le serveur (hébergement de site statique) ne fournit que la page web, le moteur PDF et des fichiers de polices libres. Lorsqu’une police est nécessaire, seul ce fichier est demandé à ce site ; votre document n’est jamais envoyé. L’hébergeur peut conserver des journaux de connexion habituels (adresse IP, type de navigateur, heure) pour l’exploitation et la prévention des abus.</p>
 <h2>Cookies et publicité</h2><p>Ce site n’utilise actuellement ni cookies de suivi, ni publicité, ni outil d’analyse. Si cela change, cette page sera mise à jour et les options de consentement requises seront proposées.</p>

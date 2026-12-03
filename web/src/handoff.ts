@@ -1,0 +1,65 @@
+/**
+ * 在工具之間傳遞檔案（首頁拖放 → 工具、處理完「接著處理」→ 下一個工具），不必重新選檔。
+ * 檔案只暫存在這台裝置的瀏覽器儲存空間（IndexedDB），下一頁讀取後立刻刪除；不會傳到任何伺服器。
+ * 瀏覽器不允許（例如部分私密模式）時就退回一般流程：照常開啟工具頁、請使用者自己選檔。
+ */
+const DB = "samefontpdf", STORE = "handoff", KEY = "pending";
+/** 放太久的不用（例如使用者按了之後沒等頁面開好就關掉） */
+const TTL = 10 * 60 * 1000;
+export const HANDOFF_PARAM = "handoff";
+
+/** 存原始位元組（ArrayBuffer）而不是 File／Blob：部分瀏覽器（WebKit、Firefox 私密環境）不能把 Blob 存進 IndexedDB */
+interface Stored { at: number; files: { name: string; type: string; data: ArrayBuffer }[] }
+
+function open(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return open().then(db => new Promise<T>((resolve, reject) => {
+    const t = db.transaction(STORE, mode);
+    const req = fn(t.objectStore(STORE));
+    t.oncomplete = () => { db.close(); resolve(req.result); };
+    t.onerror = t.onabort = () => { db.close(); reject(t.error); };
+  }));
+}
+
+/** 存起來給下一頁用；成功回傳 true */
+export async function putHandoff(files: File[]): Promise<boolean> {
+  try {
+    const value: Stored = { at: Date.now(), files: await Promise.all(files.map(async f => ({ name: f.name, type: f.type, data: await f.arrayBuffer() }))) };
+    await tx("readwrite", s => s.put(value, KEY));
+    return true;
+  } catch { return false; }
+}
+
+/** 取出並刪除（只能取一次）；沒有或過期回傳 null */
+export async function takeHandoff(): Promise<File[] | null> {
+  try {
+    const v = await tx<Stored | undefined>("readonly", s => s.get(KEY));
+    await tx("readwrite", s => s.delete(KEY));
+    if (!v || Date.now() - v.at > TTL || !v.files.length) return null;
+    return v.files.map(f => new File([f.data], f.name, { type: f.type }));
+  } catch { return null; }
+}
+
+/** 這一頁是不是從「帶檔案過來」的連結開啟的；是的話把網址上的標記拿掉（重新整理不會再取一次） */
+export function arrivedWithHandoff(): boolean {
+  const u = new URL(location.href);
+  if (!u.searchParams.has(HANDOFF_PARAM)) return false;
+  u.searchParams.delete(HANDOFF_PARAM);
+  history.replaceState(null, "", u.pathname + u.search + u.hash);
+  return true;
+}
+
+/** 帶著檔案前往另一個工具頁；無法暫存時照常開啟該頁 */
+export async function goWithFiles(href: string, files: File[]) {
+  const ok = files.length ? await putHandoff(files) : false;
+  const u = new URL(href, location.href);
+  if (ok) u.searchParams.set(HANDOFF_PARAM, "1");
+  location.href = u.pathname + u.search + u.hash;
+}

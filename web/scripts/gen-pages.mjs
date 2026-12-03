@@ -104,7 +104,7 @@ function footer(loc, page) {
 
 function toolCard(loc, t) {
   const tt = toolText(loc.code, t.slug);
-  return `<a class="tool-card cat-${t.cat}" href="${url(loc, t.slug)}"><span class="tool-ico">${icon(t.icon)}</span><span class="tool-name">${tt.name}</span><span class="tool-desc">${tt.desc}</span></a>`;
+  return `<a class="tool-card cat-${t.cat}" data-slug="${t.slug}" href="${url(loc, t.slug)}"><span class="tool-ico">${icon(t.icon)}</span><span class="tool-name">${tt.name}</span><span class="tool-desc">${tt.desc}</span></a>`;
 }
 
 function homePage(loc) {
@@ -124,6 +124,19 @@ ${header(loc, "index")}
           <h1>${s.homeTitle}</h1>
           <p class="hero-sub">${s.homeSub}</p>
           <ul class="badges">${s.badges.map(b => `<li>${SHIELD}${b}</li>`).join("")}</ul>
+          <div class="home-drop" id="homeDrop" data-nfiles="${esc(s.nFiles)}">
+            <div class="home-zone" id="homeZone">
+              <span class="home-zone-ico" aria-hidden="true">${icon("doc", 44)}</span>
+              <label class="btn primary big">${s.dropBtn}<input type="file" id="homeFile" multiple accept="application/pdf,.pdf,image/*" hidden></label>
+              <p class="drop-title">${s.dropTitle}</p>
+              <p class="drop-note">${s.dropNote}</p>
+            </div>
+            <div class="home-pick" id="homePick" hidden>
+              <p class="home-pick-head"><strong id="homeFiles"></strong> <button type="button" class="link" id="homeAnother">${s.another}</button></p>
+              <h2>${s.pickTool}</h2>
+              <div class="tool-grid" id="homeTools"></div>
+            </div>
+          </div>
         </div>
       </section>
       <div class="wrap tools-wrap">

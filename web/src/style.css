@@ -496,3 +496,20 @@ body.editing .workspace-wrap { padding-top: 12px; }
   .editor .toolbar { flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding: 6px 8px; }
   .editor .toolbar .btn { min-height: 36px; padding: 0 12px; white-space: nowrap; flex: none; }
 }
+
+/* ============ 首頁拖放區：丟檔案 → 選工具 → 帶著檔案開啟 ============ */
+.home-drop { max-width: 820px; margin: 28px auto 0; text-align: center; }
+.home-zone {
+  background: var(--surface); border: 2px dashed var(--border-strong); border-radius: 18px; padding: 34px 20px 28px;
+  box-shadow: var(--shadow); transition: border-color .15s, background .15s;
+}
+.home-zone.over { border-color: var(--primary); background: var(--primary-soft); }
+.home-zone-ico { display: flex; justify-content: center; color: var(--primary); margin-bottom: 12px; }
+.home-zone .btn.big { min-height: 54px; padding: 0 34px; font-size: 17px; border-radius: 10px; }
+.home-zone .drop-title { margin: 14px 0 0; font-size: 16px; }
+.home-zone .drop-note { margin: 6px 0 0; }
+.home-pick { scroll-margin-top: 84px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 18px 20px 22px; box-shadow: var(--shadow); text-align: left; }
+.home-pick h2 { font-size: 18px; margin: 4px 0 12px; }
+.home-pick-head { margin: 0; color: var(--muted); font-size: 14px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.home-pick-head strong { color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-pick .tool-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
