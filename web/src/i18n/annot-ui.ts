@@ -9,7 +9,7 @@ export interface AnnotStrings {
   tools: string; color: string; size: string; width: string; bold: string;
   pickImage: string; changeImage: string; sigDraw: string; sigType: string; sigUpload: string; sigClear: string;
   sigName: string; sigReady: string; needImage: string; needSignature: string;
-  whiteoutNote: string; redactNote: string; added: string; errImage: string;
+  whiteoutNote: string; redactNote: string; added: string; errImage: string; deleteObj: string; objHint: string;
 }
 
 export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
@@ -25,7 +25,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     pickImage: "Choose image", changeImage: "Change image", sigDraw: "Draw", sigType: "Type", sigUpload: "Upload", sigClear: "Clear",
     sigName: "Type your name", sigReady: "Now click or drag on the page to place it.", needImage: "Choose an image first.", needSignature: "Create your signature first.",
     whiteoutNote: "White-out only covers what’s underneath — the text can still be copied. Use Redact to delete it for good.",
-    redactNote: "Redact permanently deletes the text, images and lines under the black box.", added: "Added.", errImage: "This image can’t be read.",
+    redactNote: "Redact permanently deletes the text, images and lines under the black box.", added: "Added.", errImage: "This image can’t be read.", deleteObj: "Delete", objHint: "Drag to move · drag a corner to resize · Delete key removes it",
   },
   "zh-TW": {
     modes: { edit: "改文字", text: "加文字", image: "圖片", sign: "簽名", highlight: "螢光筆", draw: "畫筆", whiteout: "白底遮蓋", redact: "塗黑" },
@@ -39,7 +39,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     pickImage: "選擇圖片", changeImage: "換一張圖片", sigDraw: "手寫", sigType: "打字", sigUpload: "上傳", sigClear: "清除",
     sigName: "輸入你的名字", sigReady: "到頁面上點一下或拖拉出大小放置。", needImage: "請先選擇圖片。", needSignature: "請先做好簽名。",
     whiteoutNote: "白底遮蓋只是蓋住，底下的文字仍可被複製；要真正刪除請用「塗黑」。",
-    redactNote: "塗黑會永久刪除黑框底下的文字、圖片與線條。", added: "已加入。", errImage: "這張圖片無法讀取。",
+    redactNote: "塗黑會永久刪除黑框底下的文字、圖片與線條。", added: "已加入。", errImage: "這張圖片無法讀取。", deleteObj: "刪除", objHint: "拖曳移動・拉角落調整大小・按 Delete 鍵刪除",
   },
   "zh-CN": {
     modes: { edit: "改文字", text: "加文字", image: "图片", sign: "签名", highlight: "荧光笔", draw: "画笔", whiteout: "白底遮盖", redact: "涂黑" },
@@ -53,7 +53,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     pickImage: "选择图片", changeImage: "换一张图片", sigDraw: "手写", sigType: "打字", sigUpload: "上传", sigClear: "清除",
     sigName: "输入你的名字", sigReady: "在页面上点击或拖出大小放置。", needImage: "请先选择图片。", needSignature: "请先制作签名。",
     whiteoutNote: "白底遮盖只是盖住，下面的文字仍可被复制；要真正删除请用“涂黑”。",
-    redactNote: "涂黑会永久删除黑框下面的文字、图片和线条。", added: "已添加。", errImage: "这张图片无法读取。",
+    redactNote: "涂黑会永久删除黑框下面的文字、图片和线条。", added: "已添加。", errImage: "这张图片无法读取。", deleteObj: "删除", objHint: "拖动移动・拉角落调整大小・按 Delete 键删除",
   },
   ja: {
     modes: { edit: "文字を編集", text: "文字を追加", image: "画像", sign: "署名", highlight: "マーカー", draw: "ペン", whiteout: "白塗り", redact: "墨消し" },
@@ -67,7 +67,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     pickImage: "画像を選択", changeImage: "画像を変更", sigDraw: "手書き", sigType: "入力", sigUpload: "アップロード", sigClear: "クリア",
     sigName: "名前を入力", sigReady: "ページをクリックまたはドラッグして配置してください。", needImage: "先に画像を選んでください。", needSignature: "先に署名を作成してください。",
     whiteoutNote: "白塗りは上から隠すだけで、下の文字はコピーできます。完全に削除するには「墨消し」を使ってください。",
-    redactNote: "墨消しは黒い枠の下の文字・画像・線を完全に削除します。", added: "追加しました。", errImage: "この画像は読み込めません。",
+    redactNote: "墨消しは黒い枠の下の文字・画像・線を完全に削除します。", added: "追加しました。", errImage: "この画像は読み込めません。", deleteObj: "削除", objHint: "ドラッグで移動・角をドラッグでサイズ変更・Delete キーで削除",
   },
   ko: {
     modes: { edit: "텍스트 수정", text: "텍스트 추가", image: "이미지", sign: "서명", highlight: "형광펜", draw: "펜", whiteout: "흰색 가리기", redact: "검게 지우기" },
@@ -81,7 +81,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     pickImage: "이미지 선택", changeImage: "이미지 변경", sigDraw: "손글씨", sigType: "입력", sigUpload: "업로드", sigClear: "지우기",
     sigName: "이름 입력", sigReady: "페이지를 클릭하거나 끌어서 배치하세요.", needImage: "먼저 이미지를 선택하세요.", needSignature: "먼저 서명을 만드세요.",
     whiteoutNote: "흰색 가리기는 덮기만 하므로 아래 텍스트는 복사될 수 있습니다. 완전히 지우려면 ‘검게 지우기’를 사용하세요.",
-    redactNote: "검게 지우기는 검은 상자 아래의 텍스트, 이미지, 선을 영구 삭제합니다.", added: "추가했습니다.", errImage: "이 이미지를 읽을 수 없습니다.",
+    redactNote: "검게 지우기는 검은 상자 아래의 텍스트, 이미지, 선을 영구 삭제합니다.", added: "추가했습니다.", errImage: "이 이미지를 읽을 수 없습니다.", deleteObj: "삭제", objHint: "드래그해 이동 · 모서리를 끌어 크기 조절 · Delete 키로 삭제",
   },
   es: {
     modes: { edit: "Editar texto", text: "Añadir texto", image: "Imagen", sign: "Firmar", highlight: "Resaltar", draw: "Dibujar", whiteout: "Tapar en blanco", redact: "Censurar" },
@@ -95,7 +95,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     pickImage: "Elegir imagen", changeImage: "Cambiar imagen", sigDraw: "Dibujar", sigType: "Escribir", sigUpload: "Subir", sigClear: "Borrar",
     sigName: "Escribe tu nombre", sigReady: "Ahora haz clic o arrastra en la página para colocarla.", needImage: "Primero elige una imagen.", needSignature: "Primero crea tu firma.",
     whiteoutNote: "Tapar en blanco solo cubre el contenido: el texto aún se puede copiar. Usa Censurar para borrarlo definitivamente.",
-    redactNote: "Censurar elimina para siempre el texto, las imágenes y las líneas bajo el recuadro negro.", added: "Añadido.", errImage: "No se puede leer esta imagen.",
+    redactNote: "Censurar elimina para siempre el texto, las imágenes y las líneas bajo el recuadro negro.", added: "Añadido.", errImage: "No se puede leer esta imagen.", deleteObj: "Eliminar", objHint: "Arrastra para mover · arrastra una esquina para cambiar el tamaño · tecla Supr para eliminar",
   },
   "pt-BR": {
     modes: { edit: "Editar texto", text: "Adicionar texto", image: "Imagem", sign: "Assinar", highlight: "Destacar", draw: "Desenhar", whiteout: "Cobrir de branco", redact: "Tarjar" },
@@ -109,7 +109,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     pickImage: "Escolher imagem", changeImage: "Trocar imagem", sigDraw: "Desenhar", sigType: "Digitar", sigUpload: "Enviar", sigClear: "Limpar",
     sigName: "Digite seu nome", sigReady: "Agora clique ou arraste na página para posicioná-la.", needImage: "Escolha uma imagem primeiro.", needSignature: "Crie sua assinatura primeiro.",
     whiteoutNote: "Cobrir de branco apenas esconde o conteúdo: o texto ainda pode ser copiado. Use Tarjar para apagá-lo de vez.",
-    redactNote: "Tarjar apaga para sempre o texto, as imagens e as linhas sob a tarja preta.", added: "Adicionado.", errImage: "Não foi possível ler esta imagem.",
+    redactNote: "Tarjar apaga para sempre o texto, as imagens e as linhas sob a tarja preta.", added: "Adicionado.", errImage: "Não foi possível ler esta imagem.", deleteObj: "Excluir", objHint: "Arraste para mover · arraste um canto para redimensionar · tecla Delete para excluir",
   },
   de: {
     modes: { edit: "Text bearbeiten", text: "Text hinzufügen", image: "Bild", sign: "Unterschreiben", highlight: "Markieren", draw: "Zeichnen", whiteout: "Weiß abdecken", redact: "Schwärzen" },
@@ -123,7 +123,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     pickImage: "Bild auswählen", changeImage: "Anderes Bild", sigDraw: "Zeichnen", sigType: "Tippen", sigUpload: "Hochladen", sigClear: "Löschen",
     sigName: "Namen eingeben", sigReady: "Klicken oder ziehen Sie jetzt auf der Seite, um sie zu platzieren.", needImage: "Wählen Sie zuerst ein Bild.", needSignature: "Erstellen Sie zuerst Ihre Unterschrift.",
     whiteoutNote: "Weiß abdecken verdeckt nur – der Text lässt sich weiterhin kopieren. Zum endgültigen Entfernen „Schwärzen“ verwenden.",
-    redactNote: "Schwärzen löscht Text, Bilder und Linien unter dem schwarzen Balken dauerhaft.", added: "Hinzugefügt.", errImage: "Dieses Bild kann nicht gelesen werden.",
+    redactNote: "Schwärzen löscht Text, Bilder und Linien unter dem schwarzen Balken dauerhaft.", added: "Hinzugefügt.", errImage: "Dieses Bild kann nicht gelesen werden.", deleteObj: "Löschen", objHint: "Ziehen zum Verschieben · Ecke ziehen zum Skalieren · Entf-Taste löscht",
   },
   fr: {
     modes: { edit: "Modifier le texte", text: "Ajouter du texte", image: "Image", sign: "Signer", highlight: "Surligner", draw: "Dessiner", whiteout: "Masquer en blanc", redact: "Caviarder" },
@@ -137,6 +137,6 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     pickImage: "Choisir une image", changeImage: "Changer d’image", sigDraw: "Dessiner", sigType: "Saisir", sigUpload: "Importer", sigClear: "Effacer",
     sigName: "Saisissez votre nom", sigReady: "Cliquez ou faites glisser sur la page pour la placer.", needImage: "Choisissez d’abord une image.", needSignature: "Créez d’abord votre signature.",
     whiteoutNote: "Masquer en blanc ne fait que recouvrir : le texte reste copiable. Utilisez Caviarder pour le supprimer définitivement.",
-    redactNote: "Caviarder supprime définitivement le texte, les images et les traits sous le rectangle noir.", added: "Ajouté.", errImage: "Impossible de lire cette image.",
+    redactNote: "Caviarder supprime définitivement le texte, les images et les traits sous le rectangle noir.", added: "Ajouté.", errImage: "Impossible de lire cette image.", deleteObj: "Supprimer", objHint: "Glissez pour déplacer · tirez un coin pour redimensionner · touche Suppr pour supprimer",
   },
 };

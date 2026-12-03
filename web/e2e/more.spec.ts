@@ -526,3 +526,54 @@ test("編輯器：把圖片拖到頁面上 → 放在放開的位置（不會當
   expect(px[o]).toBeLessThan(80);
   done();
 });
+
+test("編輯器：加入的圖片可以拖曳移動、拉角落縮放、刪除，上一步可還原", async ({ page }, info) => {
+  const done = watch(page);
+  await page.setViewportSize({ width: 1400, height: 1800 });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await expect(page.locator(".box").first()).toBeVisible();
+  await page.click('#modebar [data-mode="image"]');
+  const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 40, 40], false); pix.clear(30);
+  await page.setInputFiles("#annotImage", { name: "a.png", mimeType: "image/png", buffer: Buffer.from(pix.asPNG()) });
+  const pb = (await page.locator("#pageBox").boundingBox())!;
+  await page.mouse.click(pb.x + pb.width * 0.3, pb.y + pb.height * 0.6);
+  await expect(page.locator("#status")).toContainText("已加入");
+  // 新加入的物件自動選取，有四個角與刪除鈕
+  const obj = page.locator(".obj-box.selected");
+  await expect(obj).toBeVisible();
+  await expect(obj.locator(".obj-handle")).toHaveCount(4);
+  const b0 = (await obj.boundingBox())!;
+  // 拖曳移動
+  await page.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b0.x + b0.width / 2 + 200, b0.y + b0.height / 2 + 100, { steps: 6 });
+  await page.mouse.up();
+  // 重畫期間框會短暫消失，所以用可為空的方式讀位置
+  await expect.poll(async () => Math.round(((await page.locator(".obj-box").boundingBox())?.x ?? b0.x) - b0.x)).toBeGreaterThan(190);
+  // 拉右下角放大
+  await expect(page.locator("#status")).not.toHaveClass(/show/);
+  const b1 = (await page.locator(".obj-box").boundingBox())!;
+  await page.locator(".obj-box").click({ position: { x: 5, y: 5 } });
+  const h = (await page.locator(".obj-handle.se").boundingBox())!;
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(h.x + 100, h.y + 100, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await page.locator(".obj-box").boundingBox())?.width ?? 0).toBeGreaterThan(b1.width + 60);
+  // 下載：圖片在新位置
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+  const file = path.join(info.outputDir, "moved.pdf");
+  await dl.saveAs(file);
+  const d = open(fs.readFileSync(file));
+  const imgs = (d.loadPage(0) as mupdf.PDFPage).getObject().get("Resources").get("XObject");
+  let n = 0; imgs.forEach(() => n++);
+  expect(n).toBe(1);
+  // 刪除（垃圾桶），再上一步還原
+  await page.locator(".obj-box").click({ position: { x: 5, y: 5 } });
+  await page.locator(".obj-del").click();
+  await expect(page.locator(".obj-box")).toHaveCount(0);
+  await page.click("#undo");
+  await expect(page.locator(".obj-box")).toHaveCount(1);
+  done();
+});

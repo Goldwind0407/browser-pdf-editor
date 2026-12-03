@@ -524,3 +524,17 @@ body.editing .workspace-wrap { padding-top: 12px; }
 .next-chip .tool-ico svg { width: 15px; height: 15px; }
 .next-close { margin-left: auto; width: 28px; height: 28px; border-radius: 50%; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
 .next-close:hover { background: var(--surface-alt); }
+
+/* 加入的物件：可選取、拖曳移動、拉角落縮放、刪除 */
+.obj-layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.obj-box { position: absolute; pointer-events: auto; cursor: move; outline: 1px dashed transparent; outline-offset: 1px; touch-action: none; }
+.obj-box:hover { outline-color: color-mix(in srgb, var(--primary) 70%, transparent); }
+.obj-box:focus-visible, .obj-box.selected { outline: 2px solid var(--primary); }
+.obj-handle { position: absolute; width: 12px; height: 12px; background: #fff; border: 2px solid var(--primary); border-radius: 3px; }
+.obj-handle.nw { left: -7px; top: -7px; cursor: nwse-resize; }
+.obj-handle.se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+.obj-handle.ne { right: -7px; top: -7px; cursor: nesw-resize; }
+.obj-handle.sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.obj-del { position: absolute; top: -34px; right: -2px; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer; font-size: 14px; line-height: 1; box-shadow: var(--shadow); }
+.obj-del:hover { border-color: var(--danger); }
+@media (hover: none) { .obj-handle { width: 18px; height: 18px; } .obj-handle.nw, .obj-handle.ne { top: -10px; } .obj-handle.sw, .obj-handle.se { bottom: -10px; } .obj-handle.nw, .obj-handle.sw { left: -10px; } .obj-handle.ne, .obj-handle.se { right: -10px; } }

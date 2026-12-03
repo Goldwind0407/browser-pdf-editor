@@ -20,6 +20,11 @@ export type NewObject =
   | { kind: "rect"; rect: Rect; color: RGB; opacity?: number; multiply?: boolean }
   | { kind: "redact"; rects: Rect[] };
 
+type LogEntry =
+  | { kind: "edit"; line: boolean; page: number; id: number; req: EditRequest; orig?: { text: string; bbox: Rect } }
+  | { kind: "add"; obj: NewObject; page: number; oid: number }
+  | { kind: "change"; page: number; oid: number; obj: NewObject | null };
+
 export type EngineErrorCode = "not-pdf" | "bad-image" | "encrypted" | "no-pages" | "no-span" | "overflow" | "overflow-height" | "push-overflow" | "push-unsupported" | "no-font" | "no-doc" | "unsupported-script";
 export class EngineError extends Error {
   code: EngineErrorCode;
@@ -930,8 +935,9 @@ export class PdfEditorEngine {
     const { plan, lines } = this.resolve(i, spanId, req.text, size);
     this.requireFonts(plan);
     const styled = lines.map(runs => runs.map(r => ({ ...r, size, color })));
+    const origS = { text: s.text, bbox: [...s.bbox] as Rect };
     this.writeLines(i, { origin: s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown }, styled);
-    this.record(false, i, spanId, req);
+    this.record(false, i, spanId, req, origS);
     return plan;
   }
 
@@ -1428,8 +1434,9 @@ export class PdfEditorEngine {
     const { line, plan, visual } = this.resolveLineGroup(i, lineId, req.text, { size: req.size, color: req.color });
     this.requireFonts(plan);
     const maxSize = Math.max(...visual.flat().map(r => r.size), line.size);
+    const origL = { text: line.text, bbox: [...line.bbox] as Rect };
     this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown }, visual);
-    this.record(true, i, lineId, req);
+    this.record(true, i, lineId, req, origL);
     return plan;
   }
 
@@ -1477,7 +1484,7 @@ export class PdfEditorEngine {
     return { width: Math.max(0, ...lines.map(l => l.width)), height: size * lineHeight * (lines.length - 1) + size * 1.15 };
   }
 
-  addObject(i: number, obj: NewObject) {
+  addObject(i: number, obj: NewObject): number {
     const doc = this.requireDoc();
     if (i < 0 || i >= doc.countPages()) throw new EngineError("no-span", "頁碼超出範圍");
     // 會失敗的準備工作（字型、圖片）先做，失敗就不動文件
@@ -1563,30 +1570,111 @@ export class PdfEditorEngine {
     } finally { image?.destroy(); }
     this.invalidate();
     this.dirty = true;
-    this.recordObject(i, obj);
+    return this.recordObject(i, obj);
   }
 
   // ---------------- 復原 / 重做 ----------------
   // 平常用 mupdf journal（只記錄變動的物件）。但「存檔」會改寫文件內部物件，之後 journal 會還原錯版本，
   // 所以另外保留「原始檔一份 ＋ 修改指令清單」：存過檔後要復原／重做，就重開原始檔、重放前 n 個修改。
   private original: Uint8Array | null = null;
-  private log: ({ line: boolean; page: number; id: number; req: EditRequest; obj?: undefined } | { obj: NewObject; page: number })[] = [];
+  private log: LogEntry[] = [];
+  private oidSeq = 0;
   private pos = 0;
   private journalValid = true;
   private replaying = false;
 
   /** 每次修改成功後記下指令（重放時不記） */
-  private record(line: boolean, page: number, id: number, req: EditRequest) {
+  private record(line: boolean, page: number, id: number, req: EditRequest, orig?: { text: string; bbox: Rect }) {
     if (this.replaying) return;
     this.log = this.log.slice(0, this.pos);
-    this.log.push({ line, page, id, req: structuredClone(req) });
+    this.log.push({ kind: "edit", line, page, id, req: structuredClone(req), orig });
     this.pos = this.log.length;
   }
-  private recordObject(page: number, obj: NewObject) {
-    if (this.replaying) return;
+  private recordObject(page: number, obj: NewObject): number {
+    if (this.replaying) return -1;
     this.log = this.log.slice(0, this.pos);
-    this.log.push({ obj: structuredClone(obj), page });
+    const oid = ++this.oidSeq;
+    this.log.push({ kind: "add", obj: structuredClone(obj), page, oid });
     this.pos = this.log.length;
+    return oid;
+  }
+  /** 前 n 筆修改之後，每個加入物件目前的樣子（被移動、縮放過的用最新的；刪除的是 null） */
+  private effectiveObjects(n: number) {
+    const changed = new Map<number, NewObject | null>();
+    for (const e of this.log.slice(0, n)) if (e.kind === "change") changed.set(e.oid, e.obj);
+    return changed;
+  }
+  /** 重放文字修改時找回「同一行」：加入的文字方塊被移動後，行的編號可能改變 */
+  private replayTarget(op: Extract<LogEntry, { kind: "edit" }>): number {
+    if (!op.orig) return op.id;
+    const list = op.line ? this.getLines(op.page) : this.loadSpans(op.page).spans;
+    const near = (a: Rect, b: Rect) => Math.abs(a[0] - b[0]) < 0.6 && Math.abs(a[1] - b[1]) < 0.6;
+    const hit = list.find(l => l.text === op.orig!.text && near(l.bbox, op.orig!.bbox));
+    return hit ? hit.id : op.id;
+  }
+
+  // ---------------- 加入的物件：列出、移動／縮放、刪除 ----------------
+  /** 這一頁加入的物件（目前的位置），給介面畫可選取的框 */
+  listObjects(page: number): { oid: number; kind: NewObject["kind"]; rect: Rect; multiply?: boolean }[] {
+    const changed = this.effectiveObjects(this.pos);
+    const out: { oid: number; kind: NewObject["kind"]; rect: Rect; multiply?: boolean }[] = [];
+    for (const e of this.log.slice(0, this.pos)) {
+      if (e.kind !== "add" || e.page !== page) continue;
+      const o = changed.has(e.oid) ? changed.get(e.oid)! : e.obj;
+      if (!o) continue;
+      const rect = this.objectRect(o);
+      if (rect) out.push({ oid: e.oid, kind: o.kind, rect, multiply: "multiply" in o ? !!o.multiply : undefined });
+    }
+    return out;
+  }
+  private objectRect(o: NewObject): Rect | null {
+    if (o.kind === "image" || o.kind === "rect") return [...o.rect] as Rect;
+    if (o.kind === "redact") {
+      if (!o.rects.length) return null;
+      return [Math.min(...o.rects.map(r => r[0])), Math.min(...o.rects.map(r => r[1])), Math.max(...o.rects.map(r => r[2])), Math.max(...o.rects.map(r => r[3]))];
+    }
+    if (o.kind === "ink") {
+      const pts = o.paths.flat();
+      if (!pts.length) return null;
+      const w = o.width / 2;
+      return [Math.min(...pts.map(p => p[0])) - w, Math.min(...pts.map(p => p[1])) - w, Math.max(...pts.map(p => p[0])) + w, Math.max(...pts.map(p => p[1])) + w];
+    }
+    let size = { width: o.text.length * o.size * 0.6, height: o.size * 1.2 };
+    try { size = this.measureTextBox(o.text, o.size, !!o.bold, o.lineHeight ?? 1.25); } catch { /* 字型還沒載入：估計 */ }
+    return [o.x, o.y, o.x + size.width, o.y + size.height];
+  }
+  /** 把物件移到／縮放成新的範圍（畫面座標，同 listObjects） */
+  private reshape(o: NewObject, from: Rect, to: Rect): NewObject {
+    const sx = (to[2] - to[0]) / Math.max(0.01, from[2] - from[0]), sy = (to[3] - to[1]) / Math.max(0.01, from[3] - from[1]);
+    const map = (p: [number, number]): [number, number] => [to[0] + (p[0] - from[0]) * sx, to[1] + (p[1] - from[1]) * sy];
+    if (o.kind === "image" || o.kind === "rect") return { ...o, rect: to };
+    if (o.kind === "redact") return { ...o, rects: o.rects.map(r => [...map([r[0], r[1]]), ...map([r[2], r[3]])] as Rect) };
+    if (o.kind === "ink") return { ...o, paths: o.paths.map(p => p.map(map)) };
+    // 文字：縮放＝字級等比例改變
+    return { ...o, x: to[0], y: to[1], size: Math.max(4, Math.min(200, o.size * sy)) };
+  }
+  private currentObject(oid: number): { entry: Extract<LogEntry, { kind: "add" }>; obj: NewObject } {
+    const entry = this.log.slice(0, this.pos).find((e): e is Extract<LogEntry, { kind: "add" }> => e.kind === "add" && e.oid === oid);
+    const changed = this.effectiveObjects(this.pos);
+    const obj = entry ? (changed.has(oid) ? changed.get(oid) : entry.obj) : null;
+    if (!entry || !obj) throw new EngineError("no-span", "找不到這個物件");
+    return { entry, obj };
+  }
+  /** 移動／縮放：重開原始檔、照修改清單重放（物件用新的位置），所以「上一步」也能還原 */
+  moveObject(oid: number, rect: Rect) {
+    const { entry, obj } = this.currentObject(oid);
+    const from = this.objectRect(obj)!;
+    this.pushChange(entry.page, oid, this.reshape(obj, from, rect));
+  }
+  deleteObject(oid: number) {
+    const { entry } = this.currentObject(oid);
+    this.pushChange(entry.page, oid, null);
+  }
+  private pushChange(page: number, oid: number, obj: NewObject | null) {
+    this.log = this.log.slice(0, this.pos);
+    this.log.push({ kind: "change", page, oid, obj: obj && structuredClone(obj) });
+    this.rebuild(this.log.length);
+    this.dirty = true;
   }
   /** 重開原始檔、重放前 n 個修改（之後 journal 又可以用） */
   private rebuild(n: number) {
@@ -1596,18 +1684,24 @@ export class PdfEditorEngine {
     this.invalidate();
     this.replaying = true;
     try {
+      const changed = this.effectiveObjects(n);
       for (const op of this.log.slice(0, n)) {
-        if (op.obj) this.addObject(op.page, op.obj);
-        else if (op.line) this.applyLineEdit(op.page, op.id, op.req);
-        else this.applyEdit(op.page, op.id, op.req);
+        if (op.kind === "change") continue;
+        if (op.kind === "add") {
+          const o = changed.has(op.oid) ? changed.get(op.oid) : op.obj;
+          if (o) this.addObject(op.page, o);
+        } else if (op.line) this.applyLineEdit(op.page, this.replayTarget(op), op.req);
+        else this.applyEdit(op.page, this.replayTarget(op), op.req);
       }
     } finally {
       this.replaying = false;
     }
     this.pos = n;
-    this.journalValid = true;
+    // journal 只有在「每筆修改都對應一個 journal 操作」時才可靠（有移動／刪除物件就不是）
+    this.journalValid = !this.log.slice(0, n).some(e => e.kind === "change" || (e.kind === "add" && this.effectiveObjects(n).get(e.oid) === null));
   }
   get canUndo() { return this.pos > 0; }
+  /** 目前的修改清單裡有移動／刪除物件時，journal 和清單對不上，一律重放 */
   get canRedo() { return this.pos < this.log.length; }
   undo() {
     if (!this.canUndo) return;
