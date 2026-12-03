@@ -25,5 +25,6 @@ const loaders: Record<string, () => Promise<unknown>> = {
   "extract-pages": () => import("./tools/more-tools").then(m => m.extractTool()),
   "pdf-metadata": () => import("./tools/more-tools").then(m => m.metadataTool()),
   "repair-pdf": () => import("./tools/more-tools").then(m => m.repairTool()),
+  "fill-pdf-form": () => import("./tools/more-tools").then(m => m.fillFormTool()),
 };
 loaders[tool ?? ""]?.();

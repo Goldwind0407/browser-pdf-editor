@@ -244,3 +244,9 @@
 - 發現：mupdf.js 對空物件呼叫 resolve() 會丟錯 → `res()` 先檢查（已加單元測試）。
 - 測試：單元 122 過；e2e 242 過（4 種瀏覽器，新增 e2e/more.spec.ts 9 項）。
 - 下一步（B 階段）：OCR、填寫表單、比較兩份 PDF；之後 C：處理完直接接下一步。
+
+## 第三階段 B（2026-12-03 起）：OCR、填寫表單、比較 PDF
+- [x] 填寫 PDF 表單（/fill-pdf-form/）：`src/core/forms.ts` 列出欄位（文字、多行、勾選、單選、下拉／清單、唯讀、簽名欄）、填入後更新外觀、可平面化（只 bake 表單欄位，其他註解保留）。介面：頁面圖片上原位置放輸入框（百分比定位、字級跟著縮放）；頁面圖片不畫欄位外觀（runPageContents＋runPageAnnots），避免字疊兩次。沒有表單時引導到編輯器「加文字」。中文值 MuPDF 會用內建 CJK 字型產生外觀。測試檔 `tests/make_form.py`（PyMuPDF）→ fixtures/form.pdf。單元 5 項、e2e 2 項。
+- [ ] 比較 PDF（/compare-pdf/，ready: false）
+- [ ] OCR（/ocr-pdf/，ready: false）
+- 測試：單元 127 過；e2e 250 過（4 種瀏覽器）。

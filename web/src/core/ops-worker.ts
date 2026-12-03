@@ -7,6 +7,7 @@ import * as proc from "./process";
 import { pdfToDocx } from "./to-word";
 import * as box from "./pagebox";
 import * as docinfo from "./docinfo";
+import * as forms from "./forms";
 
 const files = new Map<number, Uint8Array>();
 const opened = new Map<number, mupdf.PDFDocument>();
@@ -30,10 +31,10 @@ const methods = {
     opened.get(key)?.destroy();
     opened.delete(key);
   },
-  thumbnails(key: number, maxWidth: number, pages: number[]) {
+  thumbnails(key: number, maxWidth: number, pages: number[], opt?: ops.ThumbOptions) {
     let doc = opened.get(key);
     if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }
-    return ops.renderThumbs(doc, maxWidth, pages);
+    return ops.renderThumbs(doc, maxWidth, pages, opt);
   },
   organize: (key: number, order: number[], rotate: number[]) => ops.organize(bytesOf(key), order, rotate),
   merge: (keys: number[]) => ops.merge(keys.map(bytesOf)),
@@ -60,6 +61,8 @@ const methods = {
   clean: (key: number, opt: docinfo.CleanOptions) => docinfo.clean(bytesOf(key), opt),
   /** 損壞的檔可能過不了 put 的檢查，直接傳內容進來 */
   repair: docinfo.repair,
+  listFields: (key: number) => forms.listFields(bytesOf(key)),
+  fillForm: (key: number, opt: forms.FillOptions) => forms.fill(bytesOf(key), opt),
   renderImages(key: number, pages: number[], opt: ops.RenderOptions) {
     let doc = opened.get(key);
     if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }

@@ -22,6 +22,9 @@ export interface MoreStrings {
   badPages: (list: string) => string; errRepair: string;
   // 批次壓縮
   batchHint: string; runCompressAll: (n: number) => string; resultBatch: (n: number, before: string, after: string, pct: number) => string;
+  // 填寫表單
+  formCount: (n: number) => string; noFields: string; noFieldsHint: string; noFieldsLink: string; flatten: string;
+  runFill: string; resultFilled: string; sigField: string;
 }
 
 export const MORE_UI: Record<LocaleCode, MoreStrings> = {
@@ -46,6 +49,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     badPages: l => `These pages couldn’t be read and may appear blank: ${l}`, errRepair: "This file is too damaged to repair, or it isn’t a PDF.",
     batchHint: "Add more files to compress them all at once.", runCompressAll: n => `Compress ${n} PDFs`,
     resultBatch: (n, b, a, p) => `Compressed ${n} files: ${b} MB → ${a} MB (−${p}%).`,
+    formCount: n => `${n} fillable field${n === 1 ? "" : "s"}. Click a field to type.`, noFields: "This PDF has no fillable form fields.", noFieldsHint: "You can still type anywhere on the page with “Add text” in the editor.", noFieldsLink: "Open Edit PDF", flatten: "Flatten the form (the answers become part of the page and can’t be changed)", runFill: "Save filled PDF", resultFilled: "Your filled PDF is ready.", sigField: "Signature field — use Sign PDF to sign",
   },
   "zh-TW": {
     cropModeMargins: "每頁裁掉相同的邊距", cropModeAuto: "自動裁掉每頁的白邊", top: "上", right: "右", bottom: "下", left: "左", unitMm: "公釐",
@@ -68,6 +72,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     badPages: l => `這幾頁讀不到內容，可能會是空白：${l}`, errRepair: "這個檔案損壞太嚴重無法修復，或者它不是 PDF。",
     batchHint: "可以再加入更多檔案，一次全部壓縮。", runCompressAll: n => `壓縮 ${n} 個 PDF`,
     resultBatch: (n, b, a, p) => `已壓縮 ${n} 個檔案：${b} MB → ${a} MB（−${p}%）。`,
+    formCount: n => `共有 ${n} 個可填欄位，點欄位就能輸入。`, noFields: "這份 PDF 沒有可填寫的表單欄位。", noFieldsHint: "仍然可以用編輯器的「加文字」在頁面任何位置打字。", noFieldsLink: "開啟編輯 PDF", flatten: "平面化表單（填好的內容變成頁面的一部分，之後不能再改）", runFill: "儲存填好的 PDF", resultFilled: "填好的 PDF 已完成。", sigField: "簽名欄位：請用「簽署 PDF」簽名",
   },
   "zh-CN": {
     cropModeMargins: "每页裁掉相同的边距", cropModeAuto: "自动裁掉每页的白边", top: "上", right: "右", bottom: "下", left: "左", unitMm: "毫米",
@@ -90,6 +95,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     badPages: l => `这几页读不到内容，可能会是空白：${l}`, errRepair: "这个文件损坏太严重无法修复，或者它不是 PDF。",
     batchHint: "可以再添加更多文件，一次全部压缩。", runCompressAll: n => `压缩 ${n} 个 PDF`,
     resultBatch: (n, b, a, p) => `已压缩 ${n} 个文件：${b} MB → ${a} MB（−${p}%）。`,
+    formCount: n => `共有 ${n} 个可填字段，点击字段即可输入。`, noFields: "这份 PDF 没有可填写的表单字段。", noFieldsHint: "仍然可以用编辑器的“添加文字”在页面任何位置打字。", noFieldsLink: "打开编辑 PDF", flatten: "扁平化表单（填好的内容变成页面的一部分，之后不能再改）", runFill: "保存填好的 PDF", resultFilled: "填好的 PDF 已完成。", sigField: "签名字段：请用“签署 PDF”签名",
   },
   ja: {
     cropModeMargins: "全ページ同じ余白を切り取る", cropModeAuto: "各ページの白い余白を自動で切り取る", top: "上", right: "右", bottom: "下", left: "左", unitMm: "mm",
@@ -112,6 +118,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     badPages: l => `次のページは読み取れず、白紙になる可能性があります：${l}`, errRepair: "破損がひどく修復できないか、PDF ではありません。",
     batchHint: "ファイルを追加すると、まとめて圧縮できます。", runCompressAll: n => `${n} 個の PDF を圧縮`,
     resultBatch: (n, b, a, p) => `${n} 個のファイルを圧縮しました：${b} MB → ${a} MB（−${p}%）。`,
+    formCount: n => `入力できる項目が ${n} 個あります。項目をクリックして入力してください。`, noFields: "この PDF には入力できるフォーム項目がありません。", noFieldsHint: "エディターの「テキストを追加」で、ページのどこにでも文字を入力できます。", noFieldsLink: "PDF 編集を開く", flatten: "フォームを平坦化（入力内容がページの一部になり、あとから変更できません）", runFill: "入力した PDF を保存", resultFilled: "入力済みの PDF ができました。", sigField: "署名欄：「PDF に署名」で署名してください",
   },
   ko: {
     cropModeMargins: "모든 페이지에서 같은 여백 자르기", cropModeAuto: "페이지마다 흰 여백 자동으로 자르기", top: "위", right: "오른쪽", bottom: "아래", left: "왼쪽", unitMm: "mm",
@@ -134,6 +141,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     badPages: l => `다음 페이지는 읽을 수 없어 비어 보일 수 있습니다: ${l}`, errRepair: "손상이 심해 복구할 수 없거나 PDF가 아닙니다.",
     batchHint: "파일을 더 추가하면 한 번에 모두 압축할 수 있습니다.", runCompressAll: n => `PDF ${n}개 압축`,
     resultBatch: (n, b, a, p) => `파일 ${n}개 압축 완료: ${b} MB → ${a} MB(−${p}%).`,
+    formCount: n => `입력할 수 있는 항목이 ${n}개 있습니다. 항목을 클릭해 입력하세요.`, noFields: "이 PDF에는 입력할 수 있는 양식 항목이 없습니다.", noFieldsHint: "편집기의 ‘텍스트 추가’로 페이지 어디에나 입력할 수 있습니다.", noFieldsLink: "PDF 편집 열기", flatten: "양식 병합(입력한 내용이 페이지의 일부가 되어 나중에 바꿀 수 없음)", runFill: "입력한 PDF 저장", resultFilled: "입력한 PDF가 준비되었습니다.", sigField: "서명 항목: ‘PDF 서명’으로 서명하세요",
   },
   es: {
     cropModeMargins: "Mismos márgenes en todas las páginas", cropModeAuto: "Recortar márgenes blancos automáticamente", top: "Arriba", right: "Derecha", bottom: "Abajo", left: "Izquierda", unitMm: "mm",
@@ -156,6 +164,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     badPages: l => `Estas páginas no se pudieron leer y podrían salir en blanco: ${l}`, errRepair: "El archivo está demasiado dañado para repararlo o no es un PDF.",
     batchHint: "Añade más archivos para comprimirlos todos a la vez.", runCompressAll: n => `Comprimir ${n} PDF`,
     resultBatch: (n, b, a, p) => `${n} archivos comprimidos: ${b} MB → ${a} MB (−${p} %).`,
+    formCount: n => `${n} campo${n === 1 ? "" : "s"} para rellenar. Haz clic en un campo para escribir.`, noFields: "Este PDF no tiene campos de formulario rellenables.", noFieldsHint: "Aun así puedes escribir en cualquier parte con «Añadir texto» del editor.", noFieldsLink: "Abrir Editar PDF", flatten: "Aplanar el formulario (las respuestas pasan a formar parte de la página y no se pueden cambiar)", runFill: "Guardar PDF rellenado", resultFilled: "Tu PDF rellenado está listo.", sigField: "Campo de firma: usa Firmar PDF para firmar",
   },
   "pt-BR": {
     cropModeMargins: "Mesmas margens em todas as páginas", cropModeAuto: "Cortar margens brancas automaticamente", top: "Superior", right: "Direita", bottom: "Inferior", left: "Esquerda", unitMm: "mm",
@@ -178,6 +187,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     badPages: l => `Estas páginas não puderam ser lidas e podem ficar em branco: ${l}`, errRepair: "O arquivo está danificado demais para reparar ou não é um PDF.",
     batchHint: "Adicione mais arquivos para comprimir todos de uma vez.", runCompressAll: n => `Comprimir ${n} PDFs`,
     resultBatch: (n, b, a, p) => `${n} arquivos comprimidos: ${b} MB → ${a} MB (−${p}%).`,
+    formCount: n => `${n} campo${n === 1 ? "" : "s"} para preencher. Clique em um campo para digitar.`, noFields: "Este PDF não tem campos de formulário preenchíveis.", noFieldsHint: "Você ainda pode digitar em qualquer lugar com “Adicionar texto” no editor.", noFieldsLink: "Abrir Editar PDF", flatten: "Achatar o formulário (as respostas viram parte da página e não podem ser alteradas)", runFill: "Salvar PDF preenchido", resultFilled: "Seu PDF preenchido está pronto.", sigField: "Campo de assinatura: use Assinar PDF para assinar",
   },
   de: {
     cropModeMargins: "Gleiche Ränder auf allen Seiten", cropModeAuto: "Weiße Ränder automatisch entfernen", top: "Oben", right: "Rechts", bottom: "Unten", left: "Links", unitMm: "mm",
@@ -200,6 +210,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     badPages: l => `Diese Seiten konnten nicht gelesen werden und sind evtl. leer: ${l}`, errRepair: "Die Datei ist zu stark beschädigt oder kein PDF.",
     batchHint: "Weitere Dateien hinzufügen, um alle auf einmal zu komprimieren.", runCompressAll: n => `${n} PDFs komprimieren`,
     resultBatch: (n, b, a, p) => `${n} Dateien komprimiert: ${b} MB → ${a} MB (−${p} %).`,
+    formCount: n => `${n} ausfüllbare${n === 1 ? "s Feld" : " Felder"}. Zum Tippen ein Feld anklicken.`, noFields: "Dieses PDF hat keine ausfüllbaren Formularfelder.", noFieldsHint: "Mit „Text hinzufügen“ im Editor kannst du trotzdem überall auf der Seite schreiben.", noFieldsLink: "PDF bearbeiten öffnen", flatten: "Formular reduzieren (Eingaben werden Teil der Seite und lassen sich nicht mehr ändern)", runFill: "Ausgefülltes PDF speichern", resultFilled: "Dein ausgefülltes PDF ist fertig.", sigField: "Unterschriftsfeld – mit „PDF unterschreiben“ unterschreiben",
   },
   fr: {
     cropModeMargins: "Mêmes marges sur toutes les pages", cropModeAuto: "Rogner les marges blanches automatiquement", top: "Haut", right: "Droite", bottom: "Bas", left: "Gauche", unitMm: "mm",
@@ -222,5 +233,6 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     badPages: l => `Ces pages n’ont pas pu être lues et risquent d’être blanches : ${l}`, errRepair: "Le fichier est trop endommagé pour être réparé, ou ce n’est pas un PDF.",
     batchHint: "Ajoutez d’autres fichiers pour tous les compresser d’un coup.", runCompressAll: n => `Compresser ${n} PDF`,
     resultBatch: (n, b, a, p) => `${n} fichiers compressés : ${b} Mo → ${a} Mo (−${p} %).`,
+    formCount: n => `${n} champ${n === 1 ? "" : "s"} à remplir. Cliquez sur un champ pour saisir.`, noFields: "Ce PDF n’a aucun champ de formulaire à remplir.", noFieldsHint: "Vous pouvez quand même écrire n’importe où avec « Ajouter du texte » dans l’éditeur.", noFieldsLink: "Ouvrir Modifier un PDF", flatten: "Aplatir le formulaire (les réponses font partie de la page et ne sont plus modifiables)", runFill: "Enregistrer le PDF rempli", resultFilled: "Votre PDF rempli est prêt.", sigField: "Champ de signature : utilisez Signer un PDF",
   },
 };

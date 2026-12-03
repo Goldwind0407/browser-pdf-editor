@@ -384,3 +384,20 @@ textarea.field { resize: vertical; }
 .margin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .doc-facts { font-size: 13px; color: var(--muted); margin: 0; }
 .hidden-list { margin: 4px 0 0; padding-left: 18px; font-size: 14px; }
+
+/* 填寫表單：頁面圖片＋原位置的輸入框 */
+.form-pages { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.form-page { position: relative; width: 100%; max-width: 900px; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18); --k: 1; }
+.form-page-img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.form-page-label { margin-top: 10px; }
+.form-field {
+  position: absolute; box-sizing: border-box; margin: 0; padding: 0 calc(2px * var(--k)); border: 1px solid rgba(79, 70, 229, 0.55);
+  background: rgba(224, 231, 255, 0.55); color: #111; border-radius: 2px;
+  font: calc(min(var(--fh) * 0.62, 14) * var(--k) * 1px) / 1.2 system-ui, "Segoe UI", "Noto Sans", "Microsoft JhengHei", "PingFang TC", sans-serif;
+}
+textarea.form-field { resize: none; padding-top: calc(2px * var(--k)); font-size: calc(min(var(--fh) * 0.3, 12) * var(--k) * 1px); }
+.form-field:focus { outline: 2px solid var(--primary); background: rgba(255, 255, 255, 0.95); }
+.form-field:disabled { background: rgba(0, 0, 0, 0.04); border-style: dashed; color: #555; }
+.form-field.box { accent-color: var(--primary); cursor: pointer; }
+.form-field.sig { display: flex; align-items: center; justify-content: center; font-size: calc(9px * var(--k)); color: var(--muted); border-style: dashed; text-align: center; }
+.empty-form { text-align: center; padding: 32px 20px; }

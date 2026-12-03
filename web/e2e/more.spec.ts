@@ -208,3 +208,46 @@ test("批次壓縮：一次加入兩個檔，下載 ZIP", async ({ page }, info)
   expect(files).toEqual(["basic_compressed.pdf", "multipage_compressed.pdf"]);
   done();
 });
+
+test("填寫表單：在頁面上的欄位輸入、勾選、選擇，存檔後值都在", async ({ page }, info) => {
+  const done = watch(page);
+  await page.goto("/zh-tw/fill-pdf-form/");
+  await page.setInputFiles("#file", pdf("form.pdf"));
+  await expect(page.locator("#fieldCount")).toContainText("8 個可填欄位");
+  await page.fill('[data-name="name"]', "王小明");
+  await page.fill('[data-name="address"]', "台北市\n信義路 1 號");
+  await page.check('[data-name="agree"]');
+  await page.locator('[data-name="plan"]').nth(1).check();
+  await page.selectOption('[data-name="country"]', "Japan");
+  await expect(page.locator('[data-name="id"]')).toBeDisabled();
+  await page.fill('[data-name="notes"]', "page two");
+  await page.click("#run");
+  const out = await download(page, info.outputDir);
+  expect(out.name).toBe("form_filled.pdf");
+  const d = open(out.bytes);
+  const v: Record<string, string> = {};
+  for (let p = 0; p < d.countPages(); p++) for (const w of (d.loadPage(p) as mupdf.PDFPage).getWidgets()) {
+    const on = w.getObject().get("AS");
+    v[w.getName() + (w.getFieldType() === "radiobutton" ? `#${Object.keys(v).filter(k => k.startsWith("plan")).length}` : "")] = w.getFieldType() === "text" || w.getFieldType() === "combobox" ? w.getValue() : (on.isNull() ? "Off" : on.asName());
+  }
+  expect(v).toMatchObject({ name: "王小明", address: "台北市\n信義路 1 號", agree: "Yes", "plan#0": "Off", "plan#1": "Yes", country: "Japan", id: "A-001", notes: "page two" });
+  done();
+});
+
+test("填寫表單：平面化後沒有欄位；沒有表單的 PDF 顯示說明", async ({ page }, info) => {
+  await page.goto("/fill-pdf-form/");
+  await page.setInputFiles("#file", pdf("form.pdf"));
+  await page.fill('[data-name="name"]', "Alice");
+  await page.check("#flatten");
+  await page.click("#run");
+  const out = await download(page, info.outputDir);
+  const d = open(out.bytes);
+  expect((d.loadPage(0) as mupdf.PDFPage).getWidgets().length).toBe(0);
+  expect(textOf(out.bytes)).toContain("Alice");
+
+  await page.click("text=Start over");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await expect(page.locator(".empty-form")).toContainText("no fillable form fields");
+  await expect(page.locator(".empty-form a")).toHaveAttribute("href", "/edit-pdf/");
+  await expect(page.locator("#run")).toBeDisabled();
+});

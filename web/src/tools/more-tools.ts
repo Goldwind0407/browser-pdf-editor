@@ -269,3 +269,94 @@ export function repairTool() {
   };
   start();
 }
+
+// ---------- 填寫表單 ----------
+interface Field { id: string; page: number; name: string; label: string; type: string; value: string; checked?: boolean; options?: string[]; multiline?: boolean; readOnly: boolean; maxLen?: number; rect: [number, number, number, number] }
+
+/** 頁面圖片上直接放輸入框：位置用百分比，字級跟著頁面縮放（--k ＝ 畫面寬 ÷ 頁寬） */
+export function fillFormTool() {
+  singleFile((file, restart) => {
+    const pagesBox = h("div", { class: "form-pages", id: "formPages" });
+    const count = h("p", { class: "hint", id: "fieldCount" });
+    const flat = check("flatten", m.flatten, false);
+    const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.runFill) as HTMLButtonElement;
+    const side = [h("h2", {}, m.runFill), count, flat.el, runBtn];
+    const inputs = new Map<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>();
+
+    ops.listFields(file.key).then((fields: Field[]) => {
+      const usable = fields.filter(f => f.type !== "button");
+      if (!usable.length) {
+        const edit = location.pathname.replace(/[^/]+\/?$/, "edit-pdf/");
+        pagesBox.replaceChildren(h("div", { class: "panel empty-form" }, h("p", {}, h("strong", {}, m.noFields)), h("p", { class: "hint" }, m.noFieldsHint),
+          h("a", { class: "btn", href: edit }, m.noFieldsLink)));
+        runBtn.disabled = true;
+        count.textContent = "";
+        return;
+      }
+      count.textContent = m.formCount(usable.filter(f => f.type !== "signature").length);
+      const pagesWithFields = [...new Set(usable.map(f => f.page))].sort((a, b) => a - b);
+      const io = new IntersectionObserver(entries => {
+        for (const en of entries) if (en.isIntersecting) {
+          const p = Number((en.target as HTMLElement).dataset.page);
+          io.unobserve(en.target);
+          const canvas = en.target.querySelector("canvas") as HTMLCanvasElement;
+          // 依畫面寬度與螢幕密度畫（最多 2 倍），不畫表單欄位本身的外觀，避免和輸入框重疊
+          const px = Math.min(2000, Math.round((en.target as HTMLElement).clientWidth * Math.min(2, devicePixelRatio || 1)));
+          ops.thumbnails(file.key, px, [p], { widgets: false, maxScale: 3 }).then(([th]) => drawThumb(canvas, th)).catch(() => {});
+        }
+      }, { rootMargin: "600px" });
+      const ro = new ResizeObserver(entries => { for (const en of entries) (en.target as HTMLElement).style.setProperty("--k", String(en.contentRect.width / file.sizes[Number((en.target as HTMLElement).dataset.page)].width)); });
+      for (const p of pagesWithFields) {
+        const sz = file.sizes[p];
+        const canvas = h("canvas", { class: "form-page-img", "aria-hidden": "true" }) as HTMLCanvasElement;
+        const sheet = h("div", { class: "form-page", "data-page": String(p), style: `aspect-ratio: ${sz.width} / ${sz.height}` }, canvas);
+        for (const f of usable.filter(x => x.page === p)) {
+          const [x0, y0, x1, y1] = f.rect;
+          const pos = `left:${x0 / sz.width * 100}%;top:${y0 / sz.height * 100}%;width:${(x1 - x0) / sz.width * 100}%;height:${(y1 - y0) / sz.height * 100}%;--fh:${y1 - y0}`;
+          let el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+          if (f.type === "signature") {
+            sheet.append(h("div", { class: "form-field sig", style: pos, title: m.sigField }, m.sigField));
+            continue;
+          } else if (f.type === "checkbox" || f.type === "radio") {
+            const inp = h("input", { type: f.type, class: "form-field box", style: pos, "aria-label": f.label }) as HTMLInputElement;
+            if (f.type === "radio") inp.name = `radio-${f.name}`;
+            inp.checked = !!f.checked;
+            el = inp;
+          } else if (f.type === "choice") {
+            const sel = h("select", { class: "form-field", style: pos, "aria-label": f.label }) as HTMLSelectElement;
+            for (const o of f.options ?? []) sel.append(h("option", { value: o }, o));
+            if (f.value && !(f.options ?? []).includes(f.value)) sel.append(h("option", { value: f.value }, f.value));
+            sel.value = f.value;
+            el = sel;
+          } else if (f.multiline) {
+            el = h("textarea", { class: "form-field", style: pos, "aria-label": f.label }) as HTMLTextAreaElement;
+            el.value = f.value;
+          } else {
+            el = h("input", { type: "text", class: "form-field", style: pos, "aria-label": f.label }) as HTMLInputElement;
+            el.value = f.value;
+          }
+          if (f.maxLen && "maxLength" in el) (el as HTMLInputElement).maxLength = f.maxLen;
+          el.dataset.field = f.id;
+          el.dataset.name = f.name;
+          el.title = f.label;
+          if (f.readOnly) el.setAttribute("disabled", "");
+          inputs.set(f.id, el);
+          sheet.append(el);
+        }
+        pagesBox.append(h("div", { class: "form-page-label hint small" }, `${p + 1} / ${file.pages}`), sheet);
+        io.observe(sheet); ro.observe(sheet);
+      }
+    }).catch(e => status(errMessage(e), "error"));
+
+    runBtn.addEventListener("click", () => runMore(runBtn, async () => {
+      const values: Record<string, string | boolean> = {};
+      for (const [id, el] of inputs) {
+        if (el.hasAttribute("disabled")) continue;
+        values[id] = el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio") ? el.checked : el.value;
+      }
+      const bytes = await ops.fillForm(file.key, { values, flatten: flat.input.checked });
+      showResult([{ name: outName(file.name, "_filled"), bytes }], m.resultFilled, restart);
+    }));
+    return { main: pagesBox, side };
+  });
+}

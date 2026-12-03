@@ -26,6 +26,9 @@ export const NEXT = {
   "redact-pdf": ["pdf-metadata", "protect-pdf", "compress-pdf", "merge-pdf"],
   "pdf-metadata": ["redact-pdf", "protect-pdf", "compress-pdf", "edit-pdf"],
   "repair-pdf": ["compress-pdf", "edit-pdf", "merge-pdf", "pdf-metadata"],
+  "fill-pdf-form": ["sign-pdf", "protect-pdf", "compress-pdf", "merge-pdf"],
+  "compare-pdf": ["edit-pdf", "redact-pdf", "merge-pdf", "compress-pdf"],
+  "ocr-pdf": ["edit-pdf", "pdf-to-word", "compress-pdf", "merge-pdf"],
 };
 
 export const TOOLS = [
@@ -50,6 +53,9 @@ export const TOOLS = [
   { slug: "redact-pdf", cat: "secure", icon: "redact", ready: true },
   { slug: "pdf-metadata", cat: "secure", icon: "info", ready: true },
   { slug: "repair-pdf", cat: "secure", icon: "wrench", ready: true },
+  { slug: "fill-pdf-form", cat: "edit", icon: "form", ready: true },
+  { slug: "compare-pdf", cat: "edit", icon: "compare", ready: false },
+  { slug: "ocr-pdf", cat: "convert", icon: "ocr", ready: false },
 ];
 
 // 線條圖示（24×24，stroke），自行繪製
@@ -74,6 +80,9 @@ const P = {
   extract: '<path d="M6 3h9l5 5v13H6z"/><path d="M15 3v5h5"/><path d="M13 11v6M10 14l3 3 3-3"/>',
   redact: '<rect x="3" y="5" width="18" height="4" rx="1"/><rect x="3" y="11" width="12" height="4" rx="1" fill="currentColor"/><path d="M3 19h18"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  form: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h5"/><path d="M8 16l2 2 4-4"/>',
+  compare: '<rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/><path d="M5.5 9h2M5.5 13h2M16.5 9h2M16.5 13h2"/>',
+  ocr: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/>',
   wrench: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
 };
 export const icon = (name, size = 24) =>
@@ -103,6 +112,9 @@ const T = {
     ["Redact PDF", "Black out text and images permanently — not just cover them."],
     ["Edit PDF metadata", "View, edit or remove the title, author and hidden data."],
     ["Repair PDF", "Fix damaged PDFs that won’t open or show errors."],
+    ["Fill PDF form", "Type into PDF form fields, tick boxes and save."],
+    ["Compare PDF", "Find the differences between two versions of a document."],
+    ["OCR PDF", "Make scanned PDFs searchable and copyable."],
   ],
   "zh-TW": [
     ["編輯 PDF", "直接在頁面上修改原有文字，保留原字型。"],
@@ -126,6 +138,9 @@ const T = {
     ["塗黑 PDF", "永久刪除敏感文字與圖片，不只是蓋住。"],
     ["PDF 文件資訊", "查看、修改或移除標題、作者與隱藏資訊。"],
     ["修復 PDF", "修好打不開或一直出錯的 PDF。"],
+    ["填寫 PDF 表單", "在表單欄位打字、勾選，再存檔。"],
+    ["比較 PDF", "找出兩個版本文件之間的差異。"],
+    ["OCR 文字辨識", "讓掃描的 PDF 可以搜尋、複製文字。"],
   ],
   "zh-CN": [
     ["编辑 PDF", "直接在页面上修改原有文字，保留原字体。"],
@@ -149,6 +164,9 @@ const T = {
     ["涂黑 PDF", "永久删除敏感文字与图片，不只是盖住。"],
     ["PDF 文档信息", "查看、修改或删除标题、作者与隐藏信息。"],
     ["修复 PDF", "修好打不开或一直报错的 PDF。"],
+    ["填写 PDF 表单", "在表单字段输入、勾选，再保存。"],
+    ["比较 PDF", "找出两个版本文件之间的差异。"],
+    ["OCR 文字识别", "让扫描的 PDF 可以搜索、复制文字。"],
   ],
   ja: [
     ["PDF 編集", "ページ上で既存の文字を元のフォントのまま修正。"],
@@ -172,6 +190,9 @@ const T = {
     ["PDF の墨消し", "機密の文字や画像を完全に削除（隠すだけではない）。"],
     ["PDF のプロパティ", "タイトル・作成者・隠れた情報を確認、編集、削除。"],
     ["PDF 修復", "開けない・エラーが出る PDF を直す。"],
+    ["PDF フォーム入力", "PDF のフォーム項目に入力・チェックして保存。"],
+    ["PDF 比較", "2 つの版の文書の違いを見つける。"],
+    ["PDF の OCR", "スキャンした PDF を検索・コピーできるように。"],
   ],
   ko: [
     ["PDF 편집", "페이지에서 기존 텍스트를 원래 글꼴 그대로 수정."],
@@ -195,6 +216,9 @@ const T = {
     ["PDF 가리기", "민감한 텍스트와 이미지를 완전히 삭제(덮기만 하지 않음)."],
     ["PDF 문서 정보", "제목·작성자·숨은 정보 확인, 수정, 제거."],
     ["PDF 복구", "열리지 않거나 오류가 나는 PDF 고치기."],
+    ["PDF 양식 작성", "PDF 양식 항목에 입력·체크하고 저장."],
+    ["PDF 비교", "두 버전 문서의 차이점 찾기."],
+    ["PDF OCR", "스캔한 PDF를 검색·복사 가능하게."],
   ],
   es: [
     ["Editar PDF", "Cambia el texto existente con su fuente original, en la página."],
@@ -218,6 +242,9 @@ const T = {
     ["Censurar PDF", "Tacha texto e imágenes de forma permanente, no solo los tapa."],
     ["Metadatos de PDF", "Ve, edita o elimina título, autor y datos ocultos."],
     ["Reparar PDF", "Arregla PDF dañados que no abren o dan errores."],
+    ["Rellenar formulario PDF", "Escribe en los campos, marca casillas y guarda."],
+    ["Comparar PDF", "Encuentra las diferencias entre dos versiones de un documento."],
+    ["OCR de PDF", "Haz que los PDF escaneados se puedan buscar y copiar."],
   ],
   "pt-BR": [
     ["Editar PDF", "Altere o texto existente na fonte original, na própria página."],
@@ -241,6 +268,9 @@ const T = {
     ["Tarjar PDF", "Apague texto e imagens de vez, não só cubra."],
     ["Metadados do PDF", "Veja, edite ou remova título, autor e dados ocultos."],
     ["Reparar PDF", "Conserte PDFs danificados que não abrem ou dão erro."],
+    ["Preencher formulário PDF", "Digite nos campos, marque caixas e salve."],
+    ["Comparar PDF", "Encontre as diferenças entre duas versões de um documento."],
+    ["OCR de PDF", "Torne PDFs digitalizados pesquisáveis e copiáveis."],
   ],
   de: [
     ["PDF bearbeiten", "Vorhandenen Text in der Originalschrift direkt auf der Seite ändern."],
@@ -264,6 +294,9 @@ const T = {
     ["PDF schwärzen", "Text und Bilder dauerhaft entfernen – nicht nur abdecken."],
     ["PDF-Metadaten", "Titel, Autor und versteckte Daten ansehen, ändern, löschen."],
     ["PDF reparieren", "Beschädigte PDFs reparieren, die nicht öffnen oder Fehler zeigen."],
+    ["PDF-Formular ausfüllen", "Felder ausfüllen, Kästchen ankreuzen und speichern."],
+    ["PDF vergleichen", "Unterschiede zwischen zwei Versionen eines Dokuments finden."],
+    ["PDF-Texterkennung (OCR)", "Gescannte PDFs durchsuchbar und kopierbar machen."],
   ],
   fr: [
     ["Modifier un PDF", "Changez le texte existant dans sa police d’origine, sur la page."],
@@ -287,6 +320,9 @@ const T = {
     ["Caviarder un PDF", "Supprimez définitivement texte et images, sans seulement les masquer."],
     ["Métadonnées PDF", "Consultez, modifiez ou supprimez titre, auteur et données cachées."],
     ["Réparer un PDF", "Réparez les PDF endommagés qui ne s’ouvrent pas."],
+    ["Remplir un formulaire PDF", "Saisissez les champs, cochez les cases et enregistrez."],
+    ["Comparer des PDF", "Trouvez les différences entre deux versions d’un document."],
+    ["OCR de PDF", "Rendez les PDF numérisés consultables et copiables."],
   ],
 };
 

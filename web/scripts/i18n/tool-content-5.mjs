@@ -1,6 +1,25 @@
 // 第三批工具頁的 SEO 內容（9 種語言）。格式同 tool-content.mjs 的 tools[slug]。
 export const TOOL_CONTENT_5 = {
   en: {
+    "fill-pdf-form": {
+          "title": "Fill PDF forms online – free, no upload",
+          "desc": "Fill in PDF forms right on the page: type in fields, tick checkboxes, pick options, then save. Optionally flatten the form. Free and private, no sign-up.",
+          "steps": [
+                "Choose your PDF form.",
+                "Click each field and type, tick or choose.",
+                "Click “Save filled PDF” and download."
+          ],
+          "faq": [
+                [
+                      "My PDF has no fields to click. What now?",
+                      "It isn’t an interactive form. Use “Add text” in Edit PDF to type anywhere on the page."
+                ],
+                [
+                      "What does “flatten” do?",
+                      "It turns your answers into part of the page, so they look the same everywhere and can’t be changed later."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "Crop PDF online – trim margins, free and private",
       desc: "Crop PDF pages: cut the same margins from every page or trim white borders automatically. Preview before saving. Free, no upload, no sign-up.",
@@ -45,6 +64,25 @@ export const TOOL_CONTENT_5 = {
     },
   },
   "zh-TW": {
+    "fill-pdf-form": {
+          "title": "線上填寫 PDF 表單：免費、不上傳",
+          "desc": "直接在頁面上填寫 PDF 表單：在欄位打字、勾選、選擇選項後存檔，也可以平面化表單。免費、隱私、免註冊。",
+          "steps": [
+                "選擇 PDF 表單。",
+                "點每個欄位輸入、勾選或選擇。",
+                "按「儲存填好的 PDF」並下載。"
+          ],
+          "faq": [
+                [
+                      "我的 PDF 沒有可以點的欄位怎麼辦？",
+                      "那不是互動式表單。可以用「編輯 PDF」的「加文字」在頁面任何位置打字。"
+                ],
+                [
+                      "「平面化」是什麼？",
+                      "把填好的內容變成頁面的一部分，在任何軟體看起來都一樣，之後也不能再修改。"
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "線上裁切 PDF：裁掉白邊，免費、不上傳",
       desc: "裁切 PDF 頁面：每頁裁掉相同邊距，或自動裁掉白邊，存檔前先預覽。免費、檔案不上傳、免註冊。",
@@ -89,6 +127,25 @@ export const TOOL_CONTENT_5 = {
     },
   },
   "zh-CN": {
+    "fill-pdf-form": {
+          "title": "在线填写 PDF 表单：免费、不上传",
+          "desc": "直接在页面上填写 PDF 表单：在字段输入、勾选、选择选项后保存，也可以扁平化表单。免费、隐私、免注册。",
+          "steps": [
+                "选择 PDF 表单。",
+                "点击每个字段输入、勾选或选择。",
+                "点击“保存填好的 PDF”并下载。"
+          ],
+          "faq": [
+                [
+                      "我的 PDF 没有可以点的字段怎么办？",
+                      "那不是交互式表单。可以用“编辑 PDF”的“添加文字”在页面任何位置打字。"
+                ],
+                [
+                      "“扁平化”是什么？",
+                      "把填好的内容变成页面的一部分，在任何软件中看起来都一样，之后也不能再修改。"
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "在线裁剪 PDF：裁掉白边，免费、不上传",
       desc: "裁剪 PDF 页面：每页裁掉相同边距，或自动裁掉白边，保存前先预览。免费、文件不上传、免注册。",
@@ -133,6 +190,25 @@ export const TOOL_CONTENT_5 = {
     },
   },
   ja: {
+    "fill-pdf-form": {
+          "title": "PDF フォームをオンラインで入力｜無料・アップロード不要",
+          "desc": "ページ上で PDF フォームに入力：項目に文字を入力、チェック、選択して保存。フォームの平坦化もできます。無料・プライベート・登録不要。",
+          "steps": [
+                "PDF フォームを選びます。",
+                "各項目をクリックして入力・チェック・選択します。",
+                "「入力した PDF を保存」を押してダウンロードします。"
+          ],
+          "faq": [
+                [
+                      "クリックできる項目がない PDF は？",
+                      "対話型フォームではありません。「PDF 編集」の「テキストを追加」でページのどこにでも入力できます。"
+                ],
+                [
+                      "「平坦化」とは？",
+                      "入力内容をページの一部にします。どのアプリでも同じように表示され、あとから変更できません。"
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "PDF をトリミング｜余白を切り取る・無料",
       desc: "PDF のページをトリミング。全ページ同じ余白を切り取るか、白い余白を自動で切り取ります。保存前にプレビュー。無料・アップロード不要・登録不要。",
@@ -177,6 +253,25 @@ export const TOOL_CONTENT_5 = {
     },
   },
   ko: {
+    "fill-pdf-form": {
+          "title": "PDF 양식 온라인 작성 – 무료, 업로드 없음",
+          "desc": "페이지에서 바로 PDF 양식을 작성하세요. 항목에 입력하고 체크하거나 옵션을 고른 뒤 저장합니다. 양식 병합도 가능. 무료, 개인정보 보호, 가입 없음.",
+          "steps": [
+                "PDF 양식을 선택합니다.",
+                "각 항목을 클릭해 입력·체크·선택합니다.",
+                "‘입력한 PDF 저장’을 누르고 내려받습니다."
+          ],
+          "faq": [
+                [
+                      "클릭할 항목이 없는 PDF는요?",
+                      "대화형 양식이 아닙니다. ‘PDF 편집’의 ‘텍스트 추가’로 페이지 어디에나 입력하세요."
+                ],
+                [
+                      "‘양식 병합’은 무엇인가요?",
+                      "입력한 내용을 페이지의 일부로 만듭니다. 어느 앱에서나 똑같이 보이고 나중에 바꿀 수 없습니다."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "PDF 자르기 – 여백 자르기, 무료·업로드 없음",
       desc: "PDF 페이지 자르기: 모든 페이지에서 같은 여백을 자르거나 흰 여백을 자동으로 자릅니다. 저장 전에 미리보기. 무료, 업로드 없음, 가입 없음.",
@@ -221,6 +316,25 @@ export const TOOL_CONTENT_5 = {
     },
   },
   es: {
+    "fill-pdf-form": {
+          "title": "Rellenar formularios PDF online – gratis",
+          "desc": "Rellena formularios PDF en la propia página: escribe en los campos, marca casillas, elige opciones y guarda. Puedes aplanar el formulario. Gratis y privado.",
+          "steps": [
+                "Elige tu formulario PDF.",
+                "Haz clic en cada campo para escribir, marcar o elegir.",
+                "Haz clic en «Guardar PDF rellenado» y descarga."
+          ],
+          "faq": [
+                [
+                      "Mi PDF no tiene campos para hacer clic. ¿Qué hago?",
+                      "No es un formulario interactivo. Usa «Añadir texto» en Editar PDF para escribir en cualquier parte."
+                ],
+                [
+                      "¿Qué hace «aplanar»?",
+                      "Convierte tus respuestas en parte de la página: se ven igual en cualquier app y no se pueden cambiar después."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "Recortar PDF online – quitar márgenes gratis",
       desc: "Recorta páginas PDF: quita los mismos márgenes en todas o los bordes blancos de forma automática. Con vista previa. Gratis, sin subir archivos ni registro.",
@@ -265,6 +379,25 @@ export const TOOL_CONTENT_5 = {
     },
   },
   "pt-BR": {
+    "fill-pdf-form": {
+          "title": "Preencher formulário PDF online – grátis",
+          "desc": "Preencha formulários PDF na própria página: digite nos campos, marque caixas, escolha opções e salve. Também é possível achatar o formulário. Grátis e privado.",
+          "steps": [
+                "Escolha seu formulário PDF.",
+                "Clique em cada campo para digitar, marcar ou escolher.",
+                "Clique em “Salvar PDF preenchido” e baixe."
+          ],
+          "faq": [
+                [
+                      "Meu PDF não tem campos para clicar. E agora?",
+                      "Ele não é um formulário interativo. Use “Adicionar texto” em Editar PDF para digitar em qualquer lugar."
+                ],
+                [
+                      "O que “achatar” faz?",
+                      "Transforma as respostas em parte da página: ficam iguais em qualquer app e não podem ser alteradas depois."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "Cortar PDF online – remover margens grátis",
       desc: "Corte páginas de PDF: remova as mesmas margens em todas ou corte as bordas brancas automaticamente. Visualize antes de salvar. Grátis, sem upload e sem cadastro.",
@@ -309,6 +442,25 @@ export const TOOL_CONTENT_5 = {
     },
   },
   de: {
+    "fill-pdf-form": {
+          "title": "PDF-Formular online ausfüllen – kostenlos",
+          "desc": "PDF-Formulare direkt auf der Seite ausfüllen: Felder beschreiben, Kästchen ankreuzen, Optionen wählen und speichern. Formular optional reduzieren. Kostenlos, privat.",
+          "steps": [
+                "PDF-Formular auswählen.",
+                "Jedes Feld anklicken und ausfüllen, ankreuzen oder auswählen.",
+                "„Ausgefülltes PDF speichern“ klicken und herunterladen."
+          ],
+          "faq": [
+                [
+                      "Mein PDF hat keine anklickbaren Felder. Was nun?",
+                      "Dann ist es kein interaktives Formular. Mit „Text hinzufügen“ in „PDF bearbeiten“ überall schreiben."
+                ],
+                [
+                      "Was bedeutet „reduzieren“?",
+                      "Die Eingaben werden Teil der Seite: Sie sehen überall gleich aus und lassen sich später nicht ändern."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "PDF zuschneiden – Ränder entfernen, kostenlos",
       desc: "PDF-Seiten zuschneiden: gleiche Ränder auf allen Seiten entfernen oder weiße Ränder automatisch abschneiden. Mit Vorschau. Kostenlos, ohne Upload und Anmeldung.",
@@ -353,6 +505,25 @@ export const TOOL_CONTENT_5 = {
     },
   },
   fr: {
+    "fill-pdf-form": {
+          "title": "Remplir un formulaire PDF en ligne – gratuit",
+          "desc": "Remplissez un formulaire PDF directement sur la page : saisissez, cochez, choisissez puis enregistrez. Aplatissement possible. Gratuit, privé, sans inscription.",
+          "steps": [
+                "Choisissez votre formulaire PDF.",
+                "Cliquez sur chaque champ pour saisir, cocher ou choisir.",
+                "Cliquez sur « Enregistrer le PDF rempli » et téléchargez."
+          ],
+          "faq": [
+                [
+                      "Mon PDF n’a aucun champ cliquable. Que faire ?",
+                      "Ce n’est pas un formulaire interactif. Utilisez « Ajouter du texte » dans Modifier un PDF pour écrire n’importe où."
+                ],
+                [
+                      "Que fait « aplatir » ?",
+                      "Vos réponses deviennent partie de la page : elles s’affichent pareil partout et ne sont plus modifiables."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "Rogner un PDF en ligne – retirer les marges, gratuit",
       desc: "Rognez les pages d’un PDF : mêmes marges sur toutes les pages ou rognage automatique des bords blancs. Aperçu avant d’enregistrer. Gratuit, sans envoi ni inscription.",

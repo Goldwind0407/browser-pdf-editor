@@ -57,13 +57,30 @@ export function rotationOf(page: mupdf.PDFPage): number {
 export interface Thumb { page: number; width: number; height: number; data: Uint8ClampedArray }
 
 /** 在已開啟的文件上畫縮圖（RGBA），寬度不超過 maxWidth 像素 */
-export function renderThumbs(doc: mupdf.PDFDocument, maxWidth: number, pages?: number[]): Thumb[] {
+export interface ThumbOptions {
+  /** 畫表單欄位（預設是）；填寫表單時不畫，由網頁上的輸入框取代 */
+  widgets?: boolean;
+  /** 最大放大倍率（預設 1：縮圖不放大） */
+  maxScale?: number;
+}
+export function renderThumbs(doc: mupdf.PDFDocument, maxWidth: number, pages?: number[], opt: ThumbOptions = {}): Thumb[] {
   const list = pages ?? Array.from({ length: doc.countPages() }, (_, i) => i);
   return list.map(i => {
     const page = doc.loadPage(i);
     const b = page.getBounds();
-    const scale = Math.min(1, maxWidth / Math.max(1, b[2] - b[0]));
-    const pix = page.toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, true);
+    const scale = Math.min(opt.maxScale ?? 1, maxWidth / Math.max(1, b[2] - b[0]));
+    let pix: mupdf.Pixmap;
+    if (opt.widgets === false) {
+      // 頁面內容＋一般註解，不畫表單欄位
+      const w = Math.max(1, Math.round((b[2] - b[0]) * scale)), h = Math.max(1, Math.round((b[3] - b[1]) * scale));
+      pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, w, h], true);
+      pix.clear(255); // 白底不透明（縮圖資料是 RGBA）
+      const ctm = mupdf.Matrix.concat(mupdf.Matrix.translate(-b[0], -b[1]), mupdf.Matrix.scale(scale, scale));
+      const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
+      try { page.runPageContents(dev, ctm); page.runPageAnnots(dev, ctm); dev.close(); } finally { dev.destroy(); }
+    } else {
+      pix = page.toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, true);
+    }
     try { return { page: i, width: pix.getWidth(), height: pix.getHeight(), data: new Uint8ClampedArray(pix.getPixels()) }; }
     finally { pix.destroy(); }
   });
