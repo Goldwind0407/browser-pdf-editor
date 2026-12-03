@@ -12,7 +12,8 @@ import { TOOLS, CATEGORIES, SHELL, icon, toolText, NEXT } from "./i18n/tools.mjs
 import { TOOL_CONTENT } from "./i18n/tool-content.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SITE = (process.env.SITE_URL || "").replace(/\/$/, "");
+// Cloudflare Pages 建置時（CF_PAGES=1）預設用正式網址；本機不設就不輸出 sitemap
+const SITE = (process.env.SITE_URL || (process.env.CF_PAGES ? "https://samefontpdf.com" : "")).replace(/\/$/, "");
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // 去掉 HTML 標籤；區塊結尾補空白，避免標題和內文黏在一起
 const strip = (s) => s.replace(/<\/(h\d|p|li)>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();

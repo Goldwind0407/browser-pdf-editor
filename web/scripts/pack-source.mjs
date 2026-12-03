@@ -12,5 +12,5 @@ if (dirty) console.warn("⚠ 有未 commit 的修改，source.zip 只包含最�
 const sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 // 字型檔（SIL OFL）另外放在網站 /fonts/ 下載，且可用 scripts/build_fonts.py 重新產生；
 // 不放進 source.zip，避免超過靜態主機單檔 25 MB 的限制。
-execFileSync("git", ["archive", "--format=zip", `--prefix=pdf-editor-web-${sha}/`, "-o", out, "HEAD", "--", ".", ":(exclude)web/public/fonts/*.ttf"], { cwd: root });
+execFileSync("git", ["archive", "--format=zip", `--prefix=samefontpdf-${sha}/`, "-o", out, "HEAD", "--", ".", ":(exclude)web/public/fonts/*.ttf"], { cwd: root });
 console.log(`source.zip（commit ${sha}）：${(fs.statSync(out).size / 1048576).toFixed(1)} MB`);

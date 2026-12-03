@@ -10,3 +10,7 @@
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+
+# Cloudflare 預覽網址（*.pages.dev）不讓搜尋引擎收錄，避免和正式網域重複
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
