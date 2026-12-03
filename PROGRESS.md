@@ -228,3 +228,4 @@
 - 2026-12-03 使用者以實機 Safari 測試正式網站：OK。
 - 2026-12-03 Google Search Console：網域資源 samefontpdf.com 驗證完成；已提交 https://samefontpdf.com/sitemap.xml（剛送出顯示 Couldn't fetch，Googlebot UA 實測可讀、XML 正確 162 網址）；首頁已申請索引。
 - 2026-12-03 Bing Webmaster Tools：從 GSC 匯入 samefontpdf.com 完成（Yahoo／DuckDuckGo 也用 Bing 索引）。
+- 2026-12-03 Bing 已提交 sitemap。搜尋引擎設定完成；下一步：約一週後看 GSC Pages／sitemap 狀態，有流量後處理 AdSense（隱私權政策＋同意選項）。
