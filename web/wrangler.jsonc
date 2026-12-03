@@ -1,0 +1,18 @@
+// Cloudflare Workers（靜態網站）部署設定：建置後把 dist/ 上傳，綁定正式網域。
+// Cloudflare 介面：建置命令 npm run build，部署命令 npx wrangler deploy，根目錄 web。
+{
+  "name": "samefontpdf",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  },
+  // 只用正式網域，不開 *.workers.dev 與預覽網址（避免搜尋引擎收錄重複網站）
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "samefontpdf.com", "custom_domain": true },
+    { "pattern": "www.samefontpdf.com", "custom_domain": true }
+  ]
+}
