@@ -225,3 +225,4 @@
 - 發現：Cloudflare 自動插入 Web Analytics（static.cloudflareinsights.com beacon＋POST /cdn-cgi/rum），與隱私權政策「沒有分析工具」不符 → `_headers` 全站加 `Cache-Control: no-transform`，Cloudflare 不再改寫網頁；上線後確認已無 beacon。
 - 正式網站 e2e（4 種瀏覽器）：206 個全過（同時 4 個瀏覽器連線時偶有逾時，降低並行數重跑即過）。
 - 注意：Windows 上若工作目錄的磁碟代號是小寫 `c:\`，vitest 會載入兩份模組而全部失敗（"failed to find the current suite"）；用 `C:\` 進入即可。
+- 2026-12-03 使用者以實機 Safari 測試正式網站：OK。

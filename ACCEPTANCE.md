@@ -13,7 +13,7 @@
 | 5 | 有密碼的 PDF → 錯誤訊息、不當機 | ✅ | 單元測試＋4 個瀏覽器 e2e |
 | 6 | 掃描檔 → 「無文字層」提示 | ✅ | 單元測試＋4 個瀏覽器 e2e |
 | 7 | 20 頁、約 10 MB → 5 秒內顯示第一頁 | ✅ | 9.6 MB 檔：Chromium 0.23 s、Edge 0.36 s、Firefox 0.53 s、WebKit 0.22 s（本機測試，不含首次造訪下載引擎約 4.8 MB 的時間） |
-| 8 | Chrome、Edge、Firefox、Safari 都能開檔、修改、下載 | ✅ | Playwright 4 個專案 × 全部 e2e 通過。Safari 以 WebKit 引擎測試，未在實體 Mac 上測 |
+| 8 | Chrome、Edge、Firefox、Safari 都能開檔、修改、下載 | ✅ | Playwright 4 個專案 × 全部 e2e 通過。Safari 以 WebKit 引擎測試；2026-12-03 使用者在正式網站以實機 Safari 測試 OK |
 | 9 | 開檔到下載之間沒有任何上傳請求 | ✅ | e2e 記錄所有網路請求：只有對本站的 GET，沒有 POST/PUT，也沒有連到其他網站 |
 | 10 | 與 Python 版同檔同修改並排比對 → 看不出差異 | ✅ | `web/tests/compare/`：像素差異 **0%**（見 `compare.png`） |
 
@@ -68,7 +68,7 @@ Python 版判斷「原字型有沒有這個字」用的是 `has_glyph`，對子�
 ## 已知限制（不影響驗收，已在 PROGRESS.md 記錄）
 - 頁碼只支援拉丁字元格式；文字浮水印是圖片（任何語言都能用，但不能選取文字）。
 - PDF 轉 Word 為重新排版的流動文字，複雜表格／多欄可能不同；掃描檔需要 OCR（暫緩，待使用者決定）。
-- Safari 以 WebKit 引擎測試，未在實體 Mac／iPhone 上測。
+- Safari：WebKit 引擎自動測試＋2026-12-03 使用者在正式網站以實機 Safari 測試 OK。
 - 外語內容為自行撰寫，上線前建議母語者校對。
 
 ---
