@@ -54,7 +54,7 @@ export const TOOLS = [
   { slug: "pdf-metadata", cat: "secure", icon: "info", ready: true },
   { slug: "repair-pdf", cat: "secure", icon: "wrench", ready: true },
   { slug: "fill-pdf-form", cat: "edit", icon: "form", ready: true },
-  { slug: "compare-pdf", cat: "edit", icon: "compare", ready: false },
+  { slug: "compare-pdf", cat: "edit", icon: "compare", ready: true },
   { slug: "ocr-pdf", cat: "convert", icon: "ocr", ready: false },
 ];
 

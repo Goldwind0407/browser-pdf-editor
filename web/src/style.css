@@ -401,3 +401,31 @@ textarea.form-field { resize: none; padding-top: calc(2px * var(--k)); font-size
 .form-field.box { accent-color: var(--primary); cursor: pointer; }
 .form-field.sig { display: flex; align-items: center; justify-content: center; font-size: calc(9px * var(--k)); color: var(--muted); border-style: dashed; text-align: center; }
 .empty-form { text-align: center; padding: 32px 20px; }
+
+/* 比較 PDF */
+.cmp-start { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 720px) { .cmp-start { grid-template-columns: 1fr; } }
+.cmp-slot h3 { margin: 0 0 8px; font-size: 15px; }
+.cmp-picked { padding: 28px 16px; border: 1px dashed var(--border-strong); border-radius: 12px; text-align: center; }
+.cmp-note { margin-top: 10px; }
+.cmp-heads, .cmp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cmp-heads strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cmp-page { position: relative; width: 100%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); }
+.cmp-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cmp-pnum { margin-top: 8px; }
+.cmp-mark { position: absolute; border-radius: 1px; mix-blend-mode: multiply; pointer-events: none; }
+.cmp-mark.del { background: rgba(239, 68, 68, 0.38); }
+.cmp-mark.add { background: rgba(34, 197, 94, 0.38); }
+.cmp-mark.chg { background: rgba(245, 158, 11, 0.42); }
+.cmp-mark.flash { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cmp-summary { font-weight: 600; margin: 0 0 4px; }
+.cmp-legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+.cmp-legend .sw.del { background: rgba(239, 68, 68, 0.5); } .cmp-legend .sw.add { background: rgba(34, 197, 94, 0.5); } .cmp-legend .sw.chg { background: rgba(245, 158, 11, 0.55); }
+.cmp-list { list-style: none; padding: 0; margin: 8px 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.cmp-item { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; border: 1px solid transparent; }
+.cmp-item:hover, .cmp-item.on { background: var(--primary-soft); border-color: var(--border); }
+.cmp-tag { flex: none; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: var(--border); }
+.cmp-item.added .cmp-tag { background: rgba(34, 197, 94, 0.2); } .cmp-item.removed .cmp-tag { background: rgba(239, 68, 68, 0.2); } .cmp-item.changed .cmp-tag { background: rgba(245, 158, 11, 0.25); }
+.cmp-text { min-width: 0; overflow-wrap: anywhere; }
+.cmp-text del { color: #b91c1c; } .cmp-text ins { color: #15803d; text-decoration: none; }

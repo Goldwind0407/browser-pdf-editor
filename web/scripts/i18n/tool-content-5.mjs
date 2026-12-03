@@ -20,6 +20,25 @@ export const TOOL_CONTENT_5 = {
                 ]
           ]
     },
+    "compare-pdf": {
+          "title": "Compare PDF files – find text differences free",
+          "desc": "Compare two versions of a PDF and see every added, removed and changed word, marked side by side. Download marked copies. Free and private — no upload.",
+          "steps": [
+                "Choose the original PDF.",
+                "Choose the new version — the comparison starts by itself.",
+                "Click a change to jump to it, or download marked copies."
+          ],
+          "faq": [
+                [
+                      "What exactly is compared?",
+                      "The text, word by word (Chinese, Japanese and Korean character by character). Changes only in images or layout aren’t detected."
+                ],
+                [
+                      "Does it work if pages moved around?",
+                      "Yes. Text is compared across the whole document, so content that moved to another page isn’t reported as changed."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "Crop PDF online – trim margins, free and private",
       desc: "Crop PDF pages: cut the same margins from every page or trim white borders automatically. Preview before saving. Free, no upload, no sign-up.",
@@ -80,6 +99,25 @@ export const TOOL_CONTENT_5 = {
                 [
                       "「平面化」是什麼？",
                       "把填好的內容變成頁面的一部分，在任何軟體看起來都一樣，之後也不能再修改。"
+                ]
+          ]
+    },
+    "compare-pdf": {
+          "title": "比較 PDF：找出兩個版本的文字差異，免費",
+          "desc": "比較兩個版本的 PDF，並排標示每一處新增、刪除、修改的文字，還能下載加上標記的檔案。免費、隱私、不上傳。",
+          "steps": [
+                "選擇原始 PDF。",
+                "選擇新版本，會自動開始比較。",
+                "點差異清單跳到該處，或下載加上標記的檔案。"
+          ],
+          "faq": [
+                [
+                      "比較的是什麼？",
+                      "逐詞比較文字（中日韓文字逐字比較）。只有圖片或版面不同的地方不會被找出來。"
+                ],
+                [
+                      "頁面順序變了也可以比較嗎？",
+                      "可以。整份文件一起比對，內容移到別頁不會被當成修改。"
                 ]
           ]
     },
@@ -146,6 +184,25 @@ export const TOOL_CONTENT_5 = {
                 ]
           ]
     },
+    "compare-pdf": {
+          "title": "比较 PDF：找出两个版本的文字差异，免费",
+          "desc": "比较两个版本的 PDF，并排标示每一处新增、删除、修改的文字，还能下载加上标记的文件。免费、隐私、不上传。",
+          "steps": [
+                "选择原始 PDF。",
+                "选择新版本，会自动开始比较。",
+                "点击差异列表跳到该处，或下载加上标记的文件。"
+          ],
+          "faq": [
+                [
+                      "比较的是什么？",
+                      "逐词比较文字（中日韩文字逐字比较）。只有图片或版面不同的地方不会被找出来。"
+                ],
+                [
+                      "页面顺序变了也可以比较吗？",
+                      "可以。整份文件一起比对，内容移到别页不会被当成修改。"
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "在线裁剪 PDF：裁掉白边，免费、不上传",
       desc: "裁剪 PDF 页面：每页裁掉相同边距，或自动裁掉白边，保存前先预览。免费、文件不上传、免注册。",
@@ -206,6 +263,25 @@ export const TOOL_CONTENT_5 = {
                 [
                       "「平坦化」とは？",
                       "入力内容をページの一部にします。どのアプリでも同じように表示され、あとから変更できません。"
+                ]
+          ]
+    },
+    "compare-pdf": {
+          "title": "PDF 比較｜2 つの版の文字の違いを無料で確認",
+          "desc": "2 つの版の PDF を比較し、追加・削除・変更された文字を並べて表示。マーク付きのファイルもダウンロードできます。無料・プライベート・アップロード不要。",
+          "steps": [
+                "元の PDF を選びます。",
+                "新しい版を選ぶと、自動で比較が始まります。",
+                "一覧の項目をクリックしてその場所へ移動、またはマーク付きのファイルをダウンロードします。"
+          ],
+          "faq": [
+                [
+                      "何を比較しますか？",
+                      "文字を単語ごと（日本語・中国語・韓国語は 1 文字ごと）に比較します。画像やレイアウトだけの違いは検出されません。"
+                ],
+                [
+                      "ページの順番が変わっていても比較できますか？",
+                      "できます。文書全体で比較するので、別のページに移動した内容は変更として扱われません。"
                 ]
           ]
     },
@@ -272,6 +348,25 @@ export const TOOL_CONTENT_5 = {
                 ]
           ]
     },
+    "compare-pdf": {
+          "title": "PDF 비교 – 두 버전의 텍스트 차이 무료 확인",
+          "desc": "두 버전의 PDF를 비교해 추가·삭제·변경된 텍스트를 나란히 표시합니다. 표시한 파일도 내려받을 수 있습니다. 무료, 개인정보 보호, 업로드 없음.",
+          "steps": [
+                "원본 PDF를 선택합니다.",
+                "새 버전을 선택하면 자동으로 비교가 시작됩니다.",
+                "목록의 변경 사항을 클릭해 이동하거나 표시한 파일을 내려받습니다."
+          ],
+          "faq": [
+                [
+                      "무엇을 비교하나요?",
+                      "텍스트를 단어 단위(한중일 문자는 글자 단위)로 비교합니다. 이미지나 레이아웃만 다른 부분은 찾지 못합니다."
+                ],
+                [
+                      "페이지 순서가 바뀌어도 비교되나요?",
+                      "네. 문서 전체를 비교하므로 다른 페이지로 옮겨진 내용은 변경으로 표시되지 않습니다."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "PDF 자르기 – 여백 자르기, 무료·업로드 없음",
       desc: "PDF 페이지 자르기: 모든 페이지에서 같은 여백을 자르거나 흰 여백을 자동으로 자릅니다. 저장 전에 미리보기. 무료, 업로드 없음, 가입 없음.",
@@ -332,6 +427,25 @@ export const TOOL_CONTENT_5 = {
                 [
                       "¿Qué hace «aplanar»?",
                       "Convierte tus respuestas en parte de la página: se ven igual en cualquier app y no se pueden cambiar después."
+                ]
+          ]
+    },
+    "compare-pdf": {
+          "title": "Comparar PDF – encuentra diferencias de texto gratis",
+          "desc": "Compara dos versiones de un PDF y ve cada palabra añadida, eliminada o cambiada, marcada lado a lado. Descarga copias marcadas. Gratis y privado, sin subir archivos.",
+          "steps": [
+                "Elige el PDF original.",
+                "Elige la versión nueva: la comparación empieza sola.",
+                "Haz clic en un cambio para ir a él o descarga las copias marcadas."
+          ],
+          "faq": [
+                [
+                      "¿Qué se compara exactamente?",
+                      "El texto, palabra por palabra (chino, japonés y coreano carácter por carácter). Los cambios solo en imágenes o diseño no se detectan."
+                ],
+                [
+                      "¿Funciona si las páginas cambiaron de orden?",
+                      "Sí. Se compara todo el documento, así que el contenido que pasó a otra página no se marca como cambio."
                 ]
           ]
     },
@@ -398,6 +512,25 @@ export const TOOL_CONTENT_5 = {
                 ]
           ]
     },
+    "compare-pdf": {
+          "title": "Comparar PDF – ache diferenças de texto grátis",
+          "desc": "Compare duas versões de um PDF e veja cada palavra adicionada, removida ou alterada, marcada lado a lado. Baixe cópias marcadas. Grátis e privado, sem upload.",
+          "steps": [
+                "Escolha o PDF original.",
+                "Escolha a nova versão — a comparação começa sozinha.",
+                "Clique em uma mudança para ir até ela ou baixe as cópias marcadas."
+          ],
+          "faq": [
+                [
+                      "O que é comparado?",
+                      "O texto, palavra por palavra (chinês, japonês e coreano caractere por caractere). Mudanças só em imagens ou no layout não são detectadas."
+                ],
+                [
+                      "Funciona se as páginas mudaram de ordem?",
+                      "Sim. O documento inteiro é comparado, então conteúdo que foi para outra página não conta como alteração."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "Cortar PDF online – remover margens grátis",
       desc: "Corte páginas de PDF: remova as mesmas margens em todas ou corte as bordas brancas automaticamente. Visualize antes de salvar. Grátis, sem upload e sem cadastro.",
@@ -461,6 +594,25 @@ export const TOOL_CONTENT_5 = {
                 ]
           ]
     },
+    "compare-pdf": {
+          "title": "PDF vergleichen – Textunterschiede kostenlos finden",
+          "desc": "Vergleiche zwei Versionen eines PDFs und sieh jedes hinzugefügte, entfernte und geänderte Wort nebeneinander markiert. Markierte Kopien laden. Kostenlos, ohne Upload.",
+          "steps": [
+                "Original-PDF auswählen.",
+                "Neue Version auswählen – der Vergleich startet von selbst.",
+                "Eine Änderung anklicken, um hinzuspringen, oder markierte Kopien herunterladen."
+          ],
+          "faq": [
+                [
+                      "Was genau wird verglichen?",
+                      "Der Text, Wort für Wort (Chinesisch, Japanisch, Koreanisch Zeichen für Zeichen). Änderungen nur an Bildern oder am Layout werden nicht erkannt."
+                ],
+                [
+                      "Klappt es auch, wenn Seiten verschoben wurden?",
+                      "Ja. Verglichen wird das ganze Dokument, verschobene Inhalte gelten nicht als Änderung."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "PDF zuschneiden – Ränder entfernen, kostenlos",
       desc: "PDF-Seiten zuschneiden: gleiche Ränder auf allen Seiten entfernen oder weiße Ränder automatisch abschneiden. Mit Vorschau. Kostenlos, ohne Upload und Anmeldung.",
@@ -521,6 +673,25 @@ export const TOOL_CONTENT_5 = {
                 [
                       "Que fait « aplatir » ?",
                       "Vos réponses deviennent partie de la page : elles s’affichent pareil partout et ne sont plus modifiables."
+                ]
+          ]
+    },
+    "compare-pdf": {
+          "title": "Comparer deux PDF – trouver les différences gratuitement",
+          "desc": "Comparez deux versions d’un PDF : chaque mot ajouté, supprimé ou modifié est marqué côte à côte. Téléchargez des copies annotées. Gratuit, privé, sans envoi.",
+          "steps": [
+                "Choisissez le PDF original.",
+                "Choisissez la nouvelle version : la comparaison démarre seule.",
+                "Cliquez sur un changement pour y aller, ou téléchargez les copies annotées."
+          ],
+          "faq": [
+                [
+                      "Qu’est-ce qui est comparé ?",
+                      "Le texte, mot par mot (chinois, japonais et coréen caractère par caractère). Les changements uniquement dans les images ou la mise en page ne sont pas détectés."
+                ],
+                [
+                      "Ça marche si les pages ont bougé ?",
+                      "Oui. Tout le document est comparé : un contenu déplacé sur une autre page n’est pas compté comme modifié."
                 ]
           ]
     },

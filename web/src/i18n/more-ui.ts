@@ -25,6 +25,10 @@ export interface MoreStrings {
   // 填寫表單
   formCount: (n: number) => string; noFields: string; noFieldsHint: string; noFieldsLink: string; flatten: string;
   runFill: string; resultFilled: string; sigField: string;
+  // 比較 PDF
+  cmpOld: string; cmpNew: string; cmpChooseOld: string; cmpChooseNew: string; cmpWorking: string;
+  cmpIdentical: string; cmpSummary: (added: number, removed: number, changed: number) => string;
+  cmpAdded: string; cmpRemoved: string; cmpChanged: string; cmpDownload: string; cmpNote: string; cmpNoText: string; cmpAgain: string;
 }
 
 export const MORE_UI: Record<LocaleCode, MoreStrings> = {
@@ -50,6 +54,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     batchHint: "Add more files to compress them all at once.", runCompressAll: n => `Compress ${n} PDFs`,
     resultBatch: (n, b, a, p) => `Compressed ${n} files: ${b} MB → ${a} MB (−${p}%).`,
     formCount: n => `${n} fillable field${n === 1 ? "" : "s"}. Click a field to type.`, noFields: "This PDF has no fillable form fields.", noFieldsHint: "You can still type anywhere on the page with “Add text” in the editor.", noFieldsLink: "Open Edit PDF", flatten: "Flatten the form (the answers become part of the page and can’t be changed)", runFill: "Save filled PDF", resultFilled: "Your filled PDF is ready.", sigField: "Signature field — use Sign PDF to sign",
+    cmpOld: "Original", cmpNew: "New version", cmpChooseOld: "Choose the original PDF", cmpChooseNew: "Choose the new version", cmpWorking: "Comparing…", cmpIdentical: "No differences in the text.", cmpSummary: (a, r, c) => `${a} added, ${r} removed, ${c} changed`, cmpAdded: "Added", cmpRemoved: "Removed", cmpChanged: "Changed", cmpDownload: "Download marked copies (ZIP)", cmpNote: "Compares the text. Changes that are only in images or layout aren’t detected.", cmpNoText: "One of the files has no text (it may be a scan), so it can’t be compared. Run OCR on it first.", cmpAgain: "Compare other files",
   },
   "zh-TW": {
     cropModeMargins: "每頁裁掉相同的邊距", cropModeAuto: "自動裁掉每頁的白邊", top: "上", right: "右", bottom: "下", left: "左", unitMm: "公釐",
@@ -73,6 +78,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     batchHint: "可以再加入更多檔案，一次全部壓縮。", runCompressAll: n => `壓縮 ${n} 個 PDF`,
     resultBatch: (n, b, a, p) => `已壓縮 ${n} 個檔案：${b} MB → ${a} MB（−${p}%）。`,
     formCount: n => `共有 ${n} 個可填欄位，點欄位就能輸入。`, noFields: "這份 PDF 沒有可填寫的表單欄位。", noFieldsHint: "仍然可以用編輯器的「加文字」在頁面任何位置打字。", noFieldsLink: "開啟編輯 PDF", flatten: "平面化表單（填好的內容變成頁面的一部分，之後不能再改）", runFill: "儲存填好的 PDF", resultFilled: "填好的 PDF 已完成。", sigField: "簽名欄位：請用「簽署 PDF」簽名",
+    cmpOld: "原始版本", cmpNew: "新版本", cmpChooseOld: "選擇原始 PDF", cmpChooseNew: "選擇新版本", cmpWorking: "比較中…", cmpIdentical: "兩份文件的文字沒有差異。", cmpSummary: (a, r, c) => `新增 ${a} 處、刪除 ${r} 處、修改 ${c} 處`, cmpAdded: "新增", cmpRemoved: "刪除", cmpChanged: "修改", cmpDownload: "下載加上標記的檔案（ZIP）", cmpNote: "比較的是文字。只有圖片或版面不同的地方不會被找出來。", cmpNoText: "其中一份檔案沒有文字（可能是掃描檔），無法比較。請先用 OCR 辨識文字。", cmpAgain: "比較其他檔案",
   },
   "zh-CN": {
     cropModeMargins: "每页裁掉相同的边距", cropModeAuto: "自动裁掉每页的白边", top: "上", right: "右", bottom: "下", left: "左", unitMm: "毫米",
@@ -96,6 +102,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     batchHint: "可以再添加更多文件，一次全部压缩。", runCompressAll: n => `压缩 ${n} 个 PDF`,
     resultBatch: (n, b, a, p) => `已压缩 ${n} 个文件：${b} MB → ${a} MB（−${p}%）。`,
     formCount: n => `共有 ${n} 个可填字段，点击字段即可输入。`, noFields: "这份 PDF 没有可填写的表单字段。", noFieldsHint: "仍然可以用编辑器的“添加文字”在页面任何位置打字。", noFieldsLink: "打开编辑 PDF", flatten: "扁平化表单（填好的内容变成页面的一部分，之后不能再改）", runFill: "保存填好的 PDF", resultFilled: "填好的 PDF 已完成。", sigField: "签名字段：请用“签署 PDF”签名",
+    cmpOld: "原始版本", cmpNew: "新版本", cmpChooseOld: "选择原始 PDF", cmpChooseNew: "选择新版本", cmpWorking: "比较中…", cmpIdentical: "两份文件的文字没有差异。", cmpSummary: (a, r, c) => `新增 ${a} 处、删除 ${r} 处、修改 ${c} 处`, cmpAdded: "新增", cmpRemoved: "删除", cmpChanged: "修改", cmpDownload: "下载加上标记的文件（ZIP）", cmpNote: "比较的是文字。只有图片或版面不同的地方不会被找出来。", cmpNoText: "其中一份文件没有文字（可能是扫描件），无法比较。请先用 OCR 识别文字。", cmpAgain: "比较其他文件",
   },
   ja: {
     cropModeMargins: "全ページ同じ余白を切り取る", cropModeAuto: "各ページの白い余白を自動で切り取る", top: "上", right: "右", bottom: "下", left: "左", unitMm: "mm",
@@ -119,6 +126,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     batchHint: "ファイルを追加すると、まとめて圧縮できます。", runCompressAll: n => `${n} 個の PDF を圧縮`,
     resultBatch: (n, b, a, p) => `${n} 個のファイルを圧縮しました：${b} MB → ${a} MB（−${p}%）。`,
     formCount: n => `入力できる項目が ${n} 個あります。項目をクリックして入力してください。`, noFields: "この PDF には入力できるフォーム項目がありません。", noFieldsHint: "エディターの「テキストを追加」で、ページのどこにでも文字を入力できます。", noFieldsLink: "PDF 編集を開く", flatten: "フォームを平坦化（入力内容がページの一部になり、あとから変更できません）", runFill: "入力した PDF を保存", resultFilled: "入力済みの PDF ができました。", sigField: "署名欄：「PDF に署名」で署名してください",
+    cmpOld: "元の版", cmpNew: "新しい版", cmpChooseOld: "元の PDF を選ぶ", cmpChooseNew: "新しい版を選ぶ", cmpWorking: "比較中…", cmpIdentical: "2 つの文書の文字に違いはありません。", cmpSummary: (a, r, c) => `追加 ${a} 件・削除 ${r} 件・変更 ${c} 件`, cmpAdded: "追加", cmpRemoved: "削除", cmpChanged: "変更", cmpDownload: "マーク付きのファイルをダウンロード（ZIP）", cmpNote: "文字を比較します。画像やレイアウトだけの違いは検出されません。", cmpNoText: "どちらかのファイルに文字がありません（スキャンの可能性）。先に OCR で文字を認識してください。", cmpAgain: "ほかのファイルを比較",
   },
   ko: {
     cropModeMargins: "모든 페이지에서 같은 여백 자르기", cropModeAuto: "페이지마다 흰 여백 자동으로 자르기", top: "위", right: "오른쪽", bottom: "아래", left: "왼쪽", unitMm: "mm",
@@ -142,6 +150,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     batchHint: "파일을 더 추가하면 한 번에 모두 압축할 수 있습니다.", runCompressAll: n => `PDF ${n}개 압축`,
     resultBatch: (n, b, a, p) => `파일 ${n}개 압축 완료: ${b} MB → ${a} MB(−${p}%).`,
     formCount: n => `입력할 수 있는 항목이 ${n}개 있습니다. 항목을 클릭해 입력하세요.`, noFields: "이 PDF에는 입력할 수 있는 양식 항목이 없습니다.", noFieldsHint: "편집기의 ‘텍스트 추가’로 페이지 어디에나 입력할 수 있습니다.", noFieldsLink: "PDF 편집 열기", flatten: "양식 병합(입력한 내용이 페이지의 일부가 되어 나중에 바꿀 수 없음)", runFill: "입력한 PDF 저장", resultFilled: "입력한 PDF가 준비되었습니다.", sigField: "서명 항목: ‘PDF 서명’으로 서명하세요",
+    cmpOld: "원본", cmpNew: "새 버전", cmpChooseOld: "원본 PDF 선택", cmpChooseNew: "새 버전 선택", cmpWorking: "비교 중…", cmpIdentical: "두 문서의 텍스트에 차이가 없습니다.", cmpSummary: (a, r, c) => `추가 ${a}곳, 삭제 ${r}곳, 변경 ${c}곳`, cmpAdded: "추가", cmpRemoved: "삭제", cmpChanged: "변경", cmpDownload: "표시한 파일 내려받기(ZIP)", cmpNote: "텍스트를 비교합니다. 이미지나 레이아웃만 다른 부분은 찾지 못합니다.", cmpNoText: "한 파일에 텍스트가 없어(스캔본일 수 있음) 비교할 수 없습니다. 먼저 OCR로 텍스트를 인식하세요.", cmpAgain: "다른 파일 비교",
   },
   es: {
     cropModeMargins: "Mismos márgenes en todas las páginas", cropModeAuto: "Recortar márgenes blancos automáticamente", top: "Arriba", right: "Derecha", bottom: "Abajo", left: "Izquierda", unitMm: "mm",
@@ -165,6 +174,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     batchHint: "Añade más archivos para comprimirlos todos a la vez.", runCompressAll: n => `Comprimir ${n} PDF`,
     resultBatch: (n, b, a, p) => `${n} archivos comprimidos: ${b} MB → ${a} MB (−${p} %).`,
     formCount: n => `${n} campo${n === 1 ? "" : "s"} para rellenar. Haz clic en un campo para escribir.`, noFields: "Este PDF no tiene campos de formulario rellenables.", noFieldsHint: "Aun así puedes escribir en cualquier parte con «Añadir texto» del editor.", noFieldsLink: "Abrir Editar PDF", flatten: "Aplanar el formulario (las respuestas pasan a formar parte de la página y no se pueden cambiar)", runFill: "Guardar PDF rellenado", resultFilled: "Tu PDF rellenado está listo.", sigField: "Campo de firma: usa Firmar PDF para firmar",
+    cmpOld: "Original", cmpNew: "Versión nueva", cmpChooseOld: "Elegir el PDF original", cmpChooseNew: "Elegir la versión nueva", cmpWorking: "Comparando…", cmpIdentical: "No hay diferencias en el texto.", cmpSummary: (a, r, c) => `${a} añadidos, ${r} eliminados, ${c} cambiados`, cmpAdded: "Añadido", cmpRemoved: "Eliminado", cmpChanged: "Cambiado", cmpDownload: "Descargar copias marcadas (ZIP)", cmpNote: "Compara el texto. Los cambios solo en imágenes o en el diseño no se detectan.", cmpNoText: "Uno de los archivos no tiene texto (puede ser un escaneo), así que no se puede comparar. Pásale OCR primero.", cmpAgain: "Comparar otros archivos",
   },
   "pt-BR": {
     cropModeMargins: "Mesmas margens em todas as páginas", cropModeAuto: "Cortar margens brancas automaticamente", top: "Superior", right: "Direita", bottom: "Inferior", left: "Esquerda", unitMm: "mm",
@@ -188,6 +198,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     batchHint: "Adicione mais arquivos para comprimir todos de uma vez.", runCompressAll: n => `Comprimir ${n} PDFs`,
     resultBatch: (n, b, a, p) => `${n} arquivos comprimidos: ${b} MB → ${a} MB (−${p}%).`,
     formCount: n => `${n} campo${n === 1 ? "" : "s"} para preencher. Clique em um campo para digitar.`, noFields: "Este PDF não tem campos de formulário preenchíveis.", noFieldsHint: "Você ainda pode digitar em qualquer lugar com “Adicionar texto” no editor.", noFieldsLink: "Abrir Editar PDF", flatten: "Achatar o formulário (as respostas viram parte da página e não podem ser alteradas)", runFill: "Salvar PDF preenchido", resultFilled: "Seu PDF preenchido está pronto.", sigField: "Campo de assinatura: use Assinar PDF para assinar",
+    cmpOld: "Original", cmpNew: "Nova versão", cmpChooseOld: "Escolher o PDF original", cmpChooseNew: "Escolher a nova versão", cmpWorking: "Comparando…", cmpIdentical: "Não há diferenças no texto.", cmpSummary: (a, r, c) => `${a} adicionados, ${r} removidos, ${c} alterados`, cmpAdded: "Adicionado", cmpRemoved: "Removido", cmpChanged: "Alterado", cmpDownload: "Baixar cópias marcadas (ZIP)", cmpNote: "Compara o texto. Mudanças só em imagens ou no layout não são detectadas.", cmpNoText: "Um dos arquivos não tem texto (pode ser digitalizado), então não dá para comparar. Use OCR nele antes.", cmpAgain: "Comparar outros arquivos",
   },
   de: {
     cropModeMargins: "Gleiche Ränder auf allen Seiten", cropModeAuto: "Weiße Ränder automatisch entfernen", top: "Oben", right: "Rechts", bottom: "Unten", left: "Links", unitMm: "mm",
@@ -211,6 +222,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     batchHint: "Weitere Dateien hinzufügen, um alle auf einmal zu komprimieren.", runCompressAll: n => `${n} PDFs komprimieren`,
     resultBatch: (n, b, a, p) => `${n} Dateien komprimiert: ${b} MB → ${a} MB (−${p} %).`,
     formCount: n => `${n} ausfüllbare${n === 1 ? "s Feld" : " Felder"}. Zum Tippen ein Feld anklicken.`, noFields: "Dieses PDF hat keine ausfüllbaren Formularfelder.", noFieldsHint: "Mit „Text hinzufügen“ im Editor kannst du trotzdem überall auf der Seite schreiben.", noFieldsLink: "PDF bearbeiten öffnen", flatten: "Formular reduzieren (Eingaben werden Teil der Seite und lassen sich nicht mehr ändern)", runFill: "Ausgefülltes PDF speichern", resultFilled: "Dein ausgefülltes PDF ist fertig.", sigField: "Unterschriftsfeld – mit „PDF unterschreiben“ unterschreiben",
+    cmpOld: "Original", cmpNew: "Neue Version", cmpChooseOld: "Original-PDF auswählen", cmpChooseNew: "Neue Version auswählen", cmpWorking: "Vergleiche …", cmpIdentical: "Keine Unterschiede im Text.", cmpSummary: (a, r, c) => `${a} hinzugefügt, ${r} entfernt, ${c} geändert`, cmpAdded: "Hinzugefügt", cmpRemoved: "Entfernt", cmpChanged: "Geändert", cmpDownload: "Markierte Kopien herunterladen (ZIP)", cmpNote: "Verglichen wird der Text. Änderungen nur an Bildern oder am Layout werden nicht erkannt.", cmpNoText: "Eine der Dateien enthält keinen Text (evtl. ein Scan) und kann nicht verglichen werden. Zuerst OCR ausführen.", cmpAgain: "Andere Dateien vergleichen",
   },
   fr: {
     cropModeMargins: "Mêmes marges sur toutes les pages", cropModeAuto: "Rogner les marges blanches automatiquement", top: "Haut", right: "Droite", bottom: "Bas", left: "Gauche", unitMm: "mm",
@@ -234,5 +246,6 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     batchHint: "Ajoutez d’autres fichiers pour tous les compresser d’un coup.", runCompressAll: n => `Compresser ${n} PDF`,
     resultBatch: (n, b, a, p) => `${n} fichiers compressés : ${b} Mo → ${a} Mo (−${p} %).`,
     formCount: n => `${n} champ${n === 1 ? "" : "s"} à remplir. Cliquez sur un champ pour saisir.`, noFields: "Ce PDF n’a aucun champ de formulaire à remplir.", noFieldsHint: "Vous pouvez quand même écrire n’importe où avec « Ajouter du texte » dans l’éditeur.", noFieldsLink: "Ouvrir Modifier un PDF", flatten: "Aplatir le formulaire (les réponses font partie de la page et ne sont plus modifiables)", runFill: "Enregistrer le PDF rempli", resultFilled: "Votre PDF rempli est prêt.", sigField: "Champ de signature : utilisez Signer un PDF",
+    cmpOld: "Original", cmpNew: "Nouvelle version", cmpChooseOld: "Choisir le PDF original", cmpChooseNew: "Choisir la nouvelle version", cmpWorking: "Comparaison…", cmpIdentical: "Aucune différence dans le texte.", cmpSummary: (a, r, c) => `${a} ajout${a > 1 ? "s" : ""}, ${r} suppression${r > 1 ? "s" : ""}, ${c} modification${c > 1 ? "s" : ""}`, cmpAdded: "Ajouté", cmpRemoved: "Supprimé", cmpChanged: "Modifié", cmpDownload: "Télécharger les copies annotées (ZIP)", cmpNote: "Le texte est comparé. Les changements uniquement dans les images ou la mise en page ne sont pas détectés.", cmpNoText: "L’un des fichiers ne contient pas de texte (scan ?), il ne peut donc pas être comparé. Passez-le d’abord à l’OCR.", cmpAgain: "Comparer d’autres fichiers",
   },
 };

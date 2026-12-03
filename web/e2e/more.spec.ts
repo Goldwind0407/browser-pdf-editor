@@ -251,3 +251,44 @@ test("填寫表單：平面化後沒有欄位；沒有表單的 PDF 顯示說明
   await expect(page.locator(".empty-form a")).toHaveAttribute("href", "/edit-pdf/");
   await expect(page.locator("#run")).toBeDisabled();
 });
+
+function linesPdf(lines: string[][]) {
+  const doc = new mupdf.PDFDocument();
+  const font = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const res = doc.newDictionary(); const fonts = doc.newDictionary(); fonts.put("F1", font); res.put("Font", fonts);
+  for (const page of lines) doc.insertPage(-1, doc.addPage([0, 0, 595, 842], 0, res, page.map((l, i) => `BT /F1 14 Tf 72 ${780 - i * 24} Td (${l}) Tj ET`).join("\n")));
+  return Buffer.from(doc.saveToBuffer("compress=yes").asUint8Array());
+}
+
+test("比較 PDF：標出差異、點清單跳到位置、下載加標記的檔案", async ({ page }, info) => {
+  const done = watch(page);
+  await page.goto("/zh-tw/compare-pdf/");
+  await page.setInputFiles("#fileA", { name: "v1.pdf", mimeType: "application/pdf", buffer: linesPdf([["Price: 100 dollars", "Delivery in 5 days", "Thank you"], ["Page two"]]) });
+  await page.setInputFiles("#fileB", { name: "v2.pdf", mimeType: "application/pdf", buffer: linesPdf([["Price: 120 dollars", "Thank you"], ["Page two", "Signed by Bob"]]) });
+  await expect(page.locator("#cmpSummary")).toContainText("新增 1 處、刪除 1 處、修改 1 處");
+  await expect(page.locator(".cmp-item")).toHaveCount(3);
+  await expect(page.locator(".cmp-a .cmp-mark.del")).not.toHaveCount(0);
+  await expect(page.locator(".cmp-b .cmp-mark.add")).not.toHaveCount(0);
+  await page.locator(".cmp-item", { hasText: "Signed by Bob" }).click();
+  await expect(page.locator(".cmp-mark.flash").first()).toBeInViewport();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#run")]);
+  const file = path.join(info.outputDir, "compare.zip");
+  await dl.saveAs(file);
+  const files = unzipSync(new Uint8Array(fs.readFileSync(file)));
+  expect(Object.keys(files).sort()).toEqual(["v1_old_marked.pdf", "v2_new_marked.pdf"]);
+  const marked = open(files["v2_new_marked.pdf"]);
+  expect((marked.loadPage(1) as mupdf.PDFPage).getAnnotations().map(a => a.getType())).toEqual(["Highlight"]);
+  done();
+});
+
+test("比較 PDF：相同的檔案；掃描檔沒有文字", async ({ page }) => {
+  await page.goto("/compare-pdf/");
+  const same = linesPdf([["Hello world"]]);
+  await page.setInputFiles("#fileA", { name: "a.pdf", mimeType: "application/pdf", buffer: same });
+  await page.setInputFiles("#fileB", { name: "b.pdf", mimeType: "application/pdf", buffer: same });
+  await expect(page.locator("#cmpSummary")).toContainText("No differences");
+  await page.click("#again");
+  await page.setInputFiles("#fileA", { name: "a.pdf", mimeType: "application/pdf", buffer: same });
+  await page.setInputFiles("#fileB", pdf("scanned.pdf"));
+  await expect(page.locator(".empty-form")).toContainText("no text");
+});

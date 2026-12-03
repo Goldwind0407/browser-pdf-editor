@@ -8,6 +8,7 @@ import { pdfToDocx } from "./to-word";
 import * as box from "./pagebox";
 import * as docinfo from "./docinfo";
 import * as forms from "./forms";
+import * as cmp from "./compare";
 
 const files = new Map<number, Uint8Array>();
 const opened = new Map<number, mupdf.PDFDocument>();
@@ -63,6 +64,8 @@ const methods = {
   repair: docinfo.repair,
   listFields: (key: number) => forms.listFields(bytesOf(key)),
   fillForm: (key: number, opt: forms.FillOptions) => forms.fill(bytesOf(key), opt),
+  compare: (a: number, b: number) => cmp.compare(bytesOf(a), bytesOf(b)),
+  markup: (key: number, list: { page: number; quads: cmp.Quad[] }[], color: [number, number, number]) => cmp.markup(bytesOf(key), list, color),
   renderImages(key: number, pages: number[], opt: ops.RenderOptions) {
     let doc = opened.get(key);
     if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }

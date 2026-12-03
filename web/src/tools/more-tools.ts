@@ -1,5 +1,5 @@
 // 第三批工具：裁切、調整頁面尺寸、擷取頁面、文件資訊與隱藏資訊、修復。
-import { app, c as convertText, drawThumb, dropZone, errMessage, h, locale, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
+import { app, c as convertText, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { MORE_UI } from "../i18n/more-ui";
 import { EngineCallError } from "../core/client";
 
@@ -359,4 +359,124 @@ export function fillFormTool() {
     }));
     return { main: pagesBox, side };
   });
+}
+
+// ---------- 比較 PDF ----------
+type Quad8 = [number, number, number, number, number, number, number, number];
+type Mark = { page: number; quads: Quad8[] };
+interface CmpChange { type: "added" | "removed" | "changed"; a: string; b: string; aMarks: Mark[]; bMarks: Mark[] }
+
+/** 一欄頁面（捲到才畫），標記用百分比放在頁面上 */
+function markedPages(file: Loaded, marks: { change: number; mark: Mark; kind: string }[], side: "a" | "b") {
+  const col = h("div", { class: `cmp-col cmp-${side}` });
+  const sheets: HTMLElement[] = [];
+  const io = new IntersectionObserver(entries => {
+    for (const en of entries) if (en.isIntersecting) {
+      io.unobserve(en.target);
+      const p = Number((en.target as HTMLElement).dataset.page);
+      const canvas = en.target.querySelector("canvas") as HTMLCanvasElement;
+      const px = Math.min(1600, Math.round((en.target as HTMLElement).clientWidth * Math.min(2, devicePixelRatio || 1)));
+      ops.thumbnails(file.key, px, [p], { maxScale: 3 }).then(([th]) => drawThumb(canvas, th)).catch(() => {});
+    }
+  }, { rootMargin: "800px" });
+  for (let p = 0; p < file.pages; p++) {
+    const sz = file.sizes[p];
+    const sheet = h("div", { class: "cmp-page", "data-page": String(p), style: `aspect-ratio: ${sz.width} / ${sz.height}` }, h("canvas", { "aria-hidden": "true" }));
+    for (const m of marks.filter(x => x.mark.page === p)) for (const q of m.mark.quads) {
+      const xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]];
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      sheet.append(h("span", { class: `cmp-mark ${m.kind}`, "data-change": String(m.change),
+        style: `left:${x0 / sz.width * 100}%;top:${y0 / sz.height * 100}%;width:${(x1 - x0) / sz.width * 100}%;height:${(y1 - y0) / sz.height * 100}%` }));
+    }
+    sheets.push(sheet);
+    col.append(h("div", { class: "hint small cmp-pnum" }, `${p + 1} / ${file.pages}`), sheet);
+    io.observe(sheet);
+  }
+  return col;
+}
+
+export function compareTool() {
+  let a: Loaded | null = null, b: Loaded | null = null;
+  const slot = (title: string, label: string, set: (f: Loaded) => void) => {
+    const box = h("div", { class: "cmp-slot" }, h("h3", {}, title));
+    const zone = dropZone({ multiple: false, label, onFiles: async picked => {
+      const [f] = await loadFiles(picked);
+      if (!f) return;
+      set(f);
+      zone.replaceWith(h("div", { class: "file-head cmp-picked" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${t.pages(f.pages)} · ${mb(f.size)} MB`)));
+      if (a && b) go();
+    } });
+    zone.querySelector("input")!.id = title === m.cmpOld ? "fileA" : "fileB";
+    box.append(zone);
+    return box;
+  };
+  const start = () => {
+    for (const f of [a, b]) if (f) ops.drop(f.key);
+    a = b = null;
+    app.replaceChildren(h("div", { class: "cmp-start" },
+      slot(m.cmpOld, m.cmpChooseOld, f => { a = f; }), slot(m.cmpNew, m.cmpChooseNew, f => { b = f; })),
+      h("p", { class: "hint small cmp-note" }, m.cmpNote));
+  };
+  const go = async () => {
+    const A = a!, B = b!;
+    status(m.cmpWorking);
+    document.body.classList.add("busy");
+    let r: { changes: CmpChange[]; aWords: number; bWords: number; identical: boolean };
+    try { r = await ops.compare(A.key, B.key); }
+    catch (e) { status(errMessage(e), "error"); document.body.classList.remove("busy"); return; }
+    document.body.classList.remove("busy");
+    status("");
+    const again = h("button", { type: "button", class: "btn", id: "again" }, m.cmpAgain);
+    again.addEventListener("click", start);
+    if (!r.aWords || !r.bWords) {
+      app.replaceChildren(h("div", { class: "panel empty-form" }, h("p", {}, m.cmpNoText), again));
+      return;
+    }
+    const kindA = (c: CmpChange) => c.type === "changed" ? "chg" : "del";
+    const kindB = (c: CmpChange) => c.type === "changed" ? "chg" : "add";
+    const colA = markedPages(A, r.changes.flatMap((c, i) => c.aMarks.map(mark => ({ change: i, mark, kind: kindA(c) }))), "a");
+    const colB = markedPages(B, r.changes.flatMap((c, i) => c.bMarks.map(mark => ({ change: i, mark, kind: kindB(c) }))), "b");
+    const added = r.changes.filter(c => c.type === "added").length, removed = r.changes.filter(c => c.type === "removed").length;
+    const summary = h("p", { class: "cmp-summary", id: "cmpSummary" }, r.identical ? m.cmpIdentical : m.cmpSummary(added, removed, r.changes.length - added - removed));
+    const list = h("ol", { class: "cmp-list", id: "cmpList" });
+    r.changes.forEach((c, i) => {
+      const label = c.type === "added" ? m.cmpAdded : c.type === "removed" ? m.cmpRemoved : m.cmpChanged;
+      const body = h("span", { class: "cmp-text" });
+      if (c.a) body.append(h("del", {}, c.a.length > 120 ? c.a.slice(0, 120) + "…" : c.a));
+      if (c.a && c.b) body.append(" → ");
+      if (c.b) body.append(h("ins", {}, c.b.length > 120 ? c.b.slice(0, 120) + "…" : c.b));
+      const item = h("li", { class: `cmp-item ${c.type}`, tabindex: "0", "data-change": String(i) }, h("span", { class: "cmp-tag" }, label), body);
+      const show = () => {
+        document.querySelectorAll(".cmp-mark.flash, .cmp-item.on").forEach(e => e.classList.remove("flash", "on"));
+        item.classList.add("on");
+        const marks = [...document.querySelectorAll<HTMLElement>(`.cmp-mark[data-change="${i}"]`)];
+        marks.forEach(e => e.classList.add("flash"));
+        const first = marks[0];
+        if (first) first.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+      item.addEventListener("click", show);
+      item.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(); } });
+      list.append(item);
+    });
+    const dl = h("button", { type: "button", class: "btn primary wide", id: "run" }, m.cmpDownload) as HTMLButtonElement;
+    dl.hidden = r.identical;
+    dl.addEventListener("click", () => run(dl, async () => {
+      const [ma, mbk] = await Promise.all([
+        ops.markup(A.key, r.changes.flatMap(c => c.aMarks), [0.95, 0.35, 0.35]),
+        ops.markup(B.key, r.changes.flatMap(c => c.bMarks), [0.35, 0.85, 0.45]),
+      ]);
+      const outs: Output[] = [{ name: outName(A.name, "_old_marked"), bytes: ma }, { name: outName(B.name, "_new_marked"), bytes: mbk }];
+      const { zipSync } = await import("fflate");
+      const zip = zipSync(Object.fromEntries(outs.map(o => [o.name, o.bytes])), { level: 0 });
+      const url = URL.createObjectURL(new Blob([zip as Uint8Array<ArrayBuffer>], { type: "application/zip" }));
+      const link = h("a", { href: url, download: "compare.zip" }); document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    }));
+    const legend = h("p", { class: "cmp-legend hint small" }, h("span", { class: "sw del" }), m.cmpRemoved, " ", h("span", { class: "sw add" }), m.cmpAdded, " ", h("span", { class: "sw chg" }), m.cmpChanged);
+    const heads = h("div", { class: "cmp-heads" }, h("strong", { title: A.name }, `${m.cmpOld}: ${A.name}`), h("strong", { title: B.name }, `${m.cmpNew}: ${B.name}`));
+    app.replaceChildren(workspace(h("div", {}, heads, h("div", { class: "cmp-cols" }, colA, colB)),
+      [h("h2", {}, toolName()), summary, legend, list, dl, again, h("p", { class: "hint small" }, m.cmpNote)]));
+  };
+  const toolName = () => document.querySelector("h1")?.textContent ?? "";
+  start();
 }
