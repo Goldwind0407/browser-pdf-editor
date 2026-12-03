@@ -48,3 +48,6 @@ public/robots.txt
 tests/fixtures/big200.pdf
 /edit-pdf/
 .venv-docx/
+
+# wrangler dev 本機暫存
+.wrangler/
