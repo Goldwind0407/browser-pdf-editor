@@ -53,6 +53,8 @@ export interface Span {
   size: number;
   color: RGB;
   origin: [number, number];
+  /** 第一個非空白字的位置（區塊開頭可能是 MuPDF 用來表示間距的空白） */
+  inkOrigin?: [number, number];
   /** 文字前進方向（頁面座標，單位向量） */
   dir: [number, number];
   bold: boolean;
@@ -64,7 +66,7 @@ export interface TextLine extends Span {
   /** 組成這一行的區塊 id（依順序） */
   spanIds: number[];
   /** 每個字來自哪個區塊（兩段之間補的空白算前一段） */
-  chars: { ch: string; span: number }[];
+  chars: { ch: string; span: number; sep?: true }[];
 }
 
 export interface EditRequest {
@@ -75,6 +77,8 @@ export interface EditRequest {
   bg?: RGB;
   /** 塗掉舊字的範圍；省略則用區塊外框 */
   bbox?: Rect;
+  /** 內部用：從這個位置開始寫（省略＝區塊原本的起點） */
+  origin?: [number, number];
   /** 多行時的行距（pt）；省略為字級 × 1.2 */
   lineHeight?: number;
   /** 多行時把下方內容往下推（像文書處理器），而不是覆蓋 */
@@ -389,6 +393,7 @@ export class PdfEditorEngine {
           Math.abs(across(cur.origin) - across(origin)) < 2 &&
           gap >= -1 && gap <= tol;
         if (cur && same) {
+          if (!cur.inkOrigin && c.trim()) cur.inkOrigin = [origin[0], origin[1]];
           cur.text += c;
           cur.bbox = [Math.min(cur.bbox[0], box[0]), Math.min(cur.bbox[1], box[1]), Math.max(cur.bbox[2], box[2]), Math.max(cur.bbox[3], box[3])];
           cur.lastRight = hi;
@@ -396,6 +401,7 @@ export class PdfEditorEngine {
           cur = {
             id: spans.length, text: c, bbox: box, fontName: name, baseFont: name, size, color: rgb,
             origin: [origin[0], origin[1]], dir: [...lineDir], bold: font.isBold(), italic: font.isItalic(), lastRight: hi,
+            inkOrigin: c.trim() ? [origin[0], origin[1]] : undefined,
           };
           spans.push(cur);
           fonts.push(font);
@@ -936,7 +942,7 @@ export class PdfEditorEngine {
     this.requireFonts(plan);
     const styled = lines.map(runs => runs.map(r => ({ ...r, size, color })));
     const origS = { text: s.text, bbox: [...s.bbox] as Rect };
-    this.writeLines(i, { origin: s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown }, styled);
+    this.writeLines(i, { origin: req.origin ?? s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown }, styled);
     this.record(false, i, spanId, req, origS);
     return plan;
   }
@@ -1307,7 +1313,7 @@ export class PdfEditorEngine {
     }
     const lines = groups.map((members, id): TextLine => {
       const first = members[0];
-      const chars: { ch: string; span: number }[] = [];
+      const chars: { ch: string; span: number; sep?: true }[] = [];
       members.forEach((m, k) => {
         if (k > 0) {
           // 兩段之間有明顯空隙、但都沒有空白字元 → 補一個空白，讓使用者看得出是分開的字
@@ -1315,7 +1321,7 @@ export class PdfEditorEngine {
           const along = (p: [number, number]) => p[0] * first.dir[0] + p[1] * first.dir[1];
           const prevEnd = Math.max(along([prev.bbox[0], prev.bbox[1]]), along([prev.bbox[2], prev.bbox[1]]), along([prev.bbox[0], prev.bbox[3]]), along([prev.bbox[2], prev.bbox[3]]));
           const gap = along(m.origin) - prevEnd;
-          if (gap > 0.25 * Math.max(prev.size, m.size) && !/\s$/.test(prev.text) && !/^\s/.test(m.text)) chars.push({ ch: " ", span: prev.id });
+          if (gap > 0.25 * Math.max(prev.size, m.size) && !/\s$/.test(prev.text) && !/^\s/.test(m.text)) chars.push({ ch: " ", span: prev.id, sep: true });
         }
         for (const ch of m.text) chars.push({ ch, span: m.id });
       });
@@ -1424,12 +1430,65 @@ export class PdfEditorEngine {
   }
 
   planLineEdit(i: number, lineId: number, text: string): EditPlan {
+    const single = this.singleSpanEdit(i, lineId, { text });
+    if (single) { const p = this.planEdit(i, single.spanId, single.text); if (p.exact) return p; }
     if (needsShaping(text, this.getLines(i)[lineId]?.text ?? "")) return unsupportedPlan();
     return this.resolveLineGroup(i, lineId, text, {}).plan;
   }
 
   /** 套用整行修改：req.size / req.color 有給才統一覆蓋，否則每段保留原本的字級與顏色 */
+  /**
+   * 整行編輯時，如果只改到其中一個區塊（例如表格裡的一格），就只重寫那個區塊：其他區塊留在原位置。
+   * 否則整行重寫會把各格之間的空隙壓成一個空白，後面的格子全部往左移、欄位對不齊。
+   * 改到兩個以上區塊、改字級／顏色、換行時回傳 null（照整行處理）。
+   */
+  private singleSpanEdit(i: number, lineId: number, req: EditRequest): { spanId: number; text: string; bbox: Rect; origin?: [number, number] } | null {
+    if (req.size !== undefined || req.color !== undefined || req.text.includes(String.fromCharCode(10))) return null;
+    const line = this.getLines(i)[lineId];
+    if (!line || line.spanIds.length < 2) return null;
+    const old = line.chars, nw = [...req.text];
+    if (old.map(c => c.ch).join("") === req.text) return null;
+    let p = 0;
+    while (p < old.length && p < nw.length && old[p].ch === nw[p]) p++;
+    let so = old.length, sn = nw.length;
+    while (so > p && sn > p && old[so - 1].ch === nw[sn - 1]) { so--; sn--; }
+    // 改動範圍屬於哪個區塊；純插入時跟前一個字（在行首就跟後一個字）
+    const changed = old.slice(p, so);
+    if (changed.some(c => c.sep)) return null;
+    let owner: number;
+    if (changed.length) {
+      owner = changed[0].span;
+      if (changed.some(c => c.span !== owner)) return null;
+    } else {
+      const before = old[p - 1], after = old[p];
+      const pick = before && !before.sep ? before : after && !after.sep ? after : null;
+      if (!pick) return null;
+      owner = pick.span;
+    }
+    const idx = old.map((c, k) => (c.span === owner && !c.sep ? k : -1)).filter(k => k >= 0);
+    const ms = idx[0], me = idx[idx.length - 1] + 1;
+    if (p < ms || so > me) return null;
+    const text = nw.slice(ms, me + (sn - so)).join("");
+    if (!text.trim()) return null;
+    const { spans } = this.loadSpans(i);
+    const span = spans[owner];
+    if (!span) return null;
+    // 可用寬度：到下一個區塊開始前（最後一個區塊就到整行範圍的右邊）
+    const order = line.spanIds;
+    const nextId = order[order.indexOf(owner) + 1];
+    const right = nextId !== undefined && spans[nextId] ? spans[nextId].bbox[0] - 0.5 : Math.max(span.bbox[2], req.bbox?.[2] ?? line.bbox[2]);
+    const bbox: Rect = [span.bbox[0], span.bbox[1], Math.max(span.bbox[2], right), span.bbox[3]];
+    // 區塊開頭的空白是 MuPDF 用來表示間距的（寬度跟真的空白不同）：不重寫它，從第一個字原本的位置開始
+    const lead = /^\s+/.exec(span.text)?.[0] ?? "";
+    if (lead && span.inkOrigin && text.startsWith(lead) && text.slice(lead.length).trim())
+      return { spanId: owner, text: text.slice(lead.length), bbox, origin: span.inkOrigin };
+    return { spanId: owner, text, bbox };
+  }
+
   applyLineEdit(i: number, lineId: number, req: EditRequest): EditPlan {
+    // 只改到一格、而且那一格的原字型寫得出來 → 只重寫那一格（其他格不動）
+    const single = this.singleSpanEdit(i, lineId, req);
+    if (single && this.planEdit(i, single.spanId, single.text).exact) return this.applyEdit(i, single.spanId, { ...req, text: single.text, bbox: single.bbox, origin: single.origin });
     if (needsShaping(req.text, this.getLines(i)[lineId]?.text ?? "")) throw scriptError();
     const { line, plan, visual } = this.resolveLineGroup(i, lineId, req.text, { size: req.size, color: req.color });
     this.requireFonts(plan);
