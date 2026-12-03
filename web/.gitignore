@@ -51,3 +51,7 @@ tests/fixtures/big200.pdf
 
 # wrangler dev 本機暫存
 .wrangler/
+
+# OCR 引擎（建置時由 scripts/copy-ocr.mjs 從 node_modules 複製）
+public/ocr/core/
+public/ocr/worker.min.js

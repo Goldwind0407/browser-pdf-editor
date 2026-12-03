@@ -55,7 +55,7 @@ export const TOOLS = [
   { slug: "repair-pdf", cat: "secure", icon: "wrench", ready: true },
   { slug: "fill-pdf-form", cat: "edit", icon: "form", ready: true },
   { slug: "compare-pdf", cat: "edit", icon: "compare", ready: true },
-  { slug: "ocr-pdf", cat: "convert", icon: "ocr", ready: false },
+  { slug: "ocr-pdf", cat: "convert", icon: "ocr", ready: true },
 ];
 
 // 線條圖示（24×24，stroke），自行繪製

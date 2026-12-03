@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/gen-pages.mjs && vite",
-    "build": "node scripts/gen-pages.mjs && tsc && vite build && node scripts/pack-source.mjs",
+    "dev": "node scripts/gen-pages.mjs && node scripts/copy-ocr.mjs && vite",
+    "build": "node scripts/gen-pages.mjs && node scripts/copy-ocr.mjs && tsc && vite build && node scripts/pack-source.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "fflate": "^0.8.3",
-    "mupdf": "^1.28.6"
+    "mupdf": "^1.28.6",
+    "tesseract.js": "7.0.0"
   }
 }

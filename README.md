@@ -8,10 +8,10 @@ Free PDF tools that run **entirely in your browser** — edit text in its origin
 
 | Category | Tools |
 | --- | --- |
-| Edit & sign | **Edit PDF** (change existing text, keeping the original embedded font), add text, images, signatures (draw / type / upload), highlighter, pen, white-out, true redaction · Sign PDF · Watermark · Page numbers |
-| Pages | Merge · Split (ranges / every page) · Organize (drag to reorder, rotate, delete) · Rotate · Delete pages |
-| Convert | JPG/PNG/WebP → PDF · PDF → JPG/PNG · PDF → Word (.docx) |
-| Optimize & secure | Compress (image re-encoding) · Protect (AES-256) · Unlock |
+| Edit & sign | **Edit PDF** (change existing text, keeping the original embedded font), add text, images, signatures (draw / type / upload), highlighter, pen, white-out, true redaction · Sign PDF · Fill PDF form · Compare PDF · Watermark · Page numbers |
+| Pages | Merge · Split (ranges / every page) · Organize (drag to reorder, rotate, delete) · Rotate · Delete pages · Crop · Resize (A4, Letter…) · Extract pages |
+| Convert | JPG/PNG/WebP → PDF · PDF → JPG/PNG · PDF → Word (.docx) · OCR (searchable PDF, 9 languages) |
+| Optimize & secure | Compress (batch) · Protect (AES-256) · Unlock · Redact · Edit / remove metadata and hidden data · Repair |
 
 - **No upload, no account, no usage limits.** Files up to 200 MB on desktop (60–100 MB on phones).
 - **Same-font text editing.** Reuses the glyphs already embedded in the PDF (including other subsets of the same font elsewhere in the document), then matching local / user-supplied / bundled open fonts, and only falls back to Noto fonts when a character truly isn't available — and says so in the UI.
@@ -23,13 +23,14 @@ Free PDF tools that run **entirely in your browser** — edit text in its origin
 - [MuPDF.js](https://www.npmjs.com/package/mupdf) (WASM) in Web Workers — the UI never blocks, even on 1,000-page files
 - Vite + TypeScript, no UI framework
 - [fflate](https://github.com/101arrowz/fflate) for ZIP / DOCX packaging
+- [tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0) for OCR, with [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) language data served from the site itself (`web/public/ocr/`)
 - Static output: deploy `web/dist` to any static host (Cloudflare Pages, GitHub Pages, Netlify…)
 
 ## Project layout
 
 | Path | Contents |
 | --- | --- |
-| `web/src/core/` | PDF engine: `engine.ts` (text editing, new objects, undo/redo), `ops.ts` (page tools, image↔PDF), `process.ts` (compress, watermark, page numbers, encryption), `to-word.ts` + `docx.ts` (PDF → Word), workers and client |
+| `web/src/core/` | PDF engine: `engine.ts` (text editing, new objects, undo/redo), `ops.ts` (page tools, image↔PDF), `process.ts` (compress, watermark, page numbers, encryption), `pagebox.ts` (crop, resize), `docinfo.ts` (metadata, hidden data, repair), `forms.ts`, `compare.ts`, `ocr.ts` (text layer), `to-word.ts` + `docx.ts` (PDF → Word), workers and client |
 | `web/src/tools/` | Tool pages: editor, page tools, conversion and processing tools, shared framework |
 | `web/src/i18n/` | UI strings for 9 languages |
 | `web/scripts/` | Static page generator (`gen-pages.mjs`), SEO content per tool and language, font catalog builder, source-zip packer |
@@ -93,7 +94,7 @@ Only edit documents you have the right to modify. Do not use this project to alt
 
 ## 繁體中文
 
-完全在瀏覽器裡執行的免費 PDF 工具：保留原字型改字、簽名、合併、分割、轉檔、壓縮、加密。**檔案不會上傳**，所有處理都在你的裝置上用 MuPDF.js（WebAssembly）完成，免註冊、不限次數，電腦最大 200 MB。
+完全在瀏覽器裡執行的免費 PDF 工具：保留原字型改字、簽名、填寫表單、比較、OCR、合併、分割、裁切、轉檔、壓縮、加密、塗黑。**檔案不會上傳**，所有處理都在你的裝置上用 MuPDF.js（WebAssembly）完成，免註冊、不限次數，電腦最大 200 MB。
 
 **工具（15 個）**：編輯 PDF（改原有文字並保留原字型，另可加文字、圖片、簽名、螢光筆、畫筆、白底遮蓋、真正刪除內容的塗黑）、簽署、浮水印、頁碼、合併、分割、整理頁面、旋轉、刪除頁面、圖片轉 PDF、PDF 轉圖片、PDF 轉 Word、壓縮、加密、解除密碼。介面與說明頁共 9 種語言。
 

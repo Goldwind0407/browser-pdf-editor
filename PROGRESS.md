@@ -248,5 +248,11 @@
 ## 第三階段 B（2026-12-03 起）：OCR、填寫表單、比較 PDF
 - [x] 填寫 PDF 表單（/fill-pdf-form/）：`src/core/forms.ts` 列出欄位（文字、多行、勾選、單選、下拉／清單、唯讀、簽名欄）、填入後更新外觀、可平面化（只 bake 表單欄位，其他註解保留）。介面：頁面圖片上原位置放輸入框（百分比定位、字級跟著縮放）；頁面圖片不畫欄位外觀（runPageContents＋runPageAnnots），避免字疊兩次。沒有表單時引導到編輯器「加文字」。中文值 MuPDF 會用內建 CJK 字型產生外觀。測試檔 `tests/make_form.py`（PyMuPDF）→ fixtures/form.pdf。單元 5 項、e2e 2 項。
 - [x] 比較 PDF（/compare-pdf/）：`src/core/compare.ts` 先逐行（Myers diff，去頭尾相同部分、超過上限退化成整段替換）再逐詞比對（中日韓逐字），整份文件一起比，內容跨頁移動不算修改。結果並排顯示兩版頁面並標紅（刪除）／綠（新增）／橘（修改），清單點選跳到位置；下載兩份加螢光筆註解的檔案（ZIP）。沒有文字（掃描檔）時提示先 OCR。單元 5 項、e2e 2 項。
-- [ ] OCR（/ocr-pdf/，ready: false）
-- 測試：單元 132 過；e2e 258 過（4 種瀏覽器）。
+- [x] OCR（/ocr-pdf/）：tesseract.js 7（Apache-2.0）＋ tessdata_fast（9 種語言，壓縮後共約 11 MB，`public/ocr/lang/`，用 `scripts/fetch_ocr_lang.mjs` 下載、進版本控制）；Worker 與 WASM 核心（LSTM 三種：一般／SIMD／Relaxed SIMD）建置時由 `scripts/copy-ocr.mjs` 從 node_modules 複製到 `public/ocr/`。全部由本站提供，不連外部 CDN、不存 IndexedDB。
+  - 流程：頁面以 200 dpi 畫成 PNG（長邊上限約 3500 px）→ Tesseract 輸出「只有文字」的 PDF（GlyphLessFont、Tr 3）→ `src/core/ocr.ts` 把該頁內容包成 Form XObject、依 viewFrame 縮放疊到原頁（/Rotate 轉正的掃描也對得上），掃描圖完全不變。
+  - 中日韓：Tesseract 在每個詞後加空白，搜尋「台北市」會找不到 → 拿掉夾在兩個中日韓字之間的空白，同時依比例加大 Tz，詞寬不變（否則閱讀器把空隙當斷行）。
+  - 預設語言依頁面語言（繁中頁＝繁中＋英文）；略過已有文字的頁面；可另存 .txt。
+  - 已知限制：畫面上橫躺的頁面要先旋轉（沒有自動偵測方向，需要額外的 OSD 資料）；準確度取決於掃描品質（tessdata_fast 換取小檔案）。
+  - 測試檔 `tests/make_ocr.py`；單元 3 項（Node 實際跑 Tesseract）、e2e 2 項（4 種瀏覽器皆過）。頁尾與 README 加上 Tesseract 授權。
+- 測試：單元 135 過；e2e 266 過（4 種瀏覽器）。頁面 216 → 243。
+- B 階段完成（2026-12-03）。下一步 C：處理完直接接下一步（不重新選檔）。

@@ -35,7 +35,7 @@ export const CONTENT = {
     noticeTitle: "Acceptable use",
     notice: "Only edit documents you have the right to edit. Don’t use this tool to alter certificates, contracts or official documents, or to create false documents. See the <a href=\"{terms}\">Terms of Use</a>.",
     privacy: "Privacy Policy", terms: "Terms of Use", source: "Source code (AGPL-3.0)",
-    credits: "PDF engine: MuPDF (AGPL-3.0). Fonts: Noto and other open-source fonts (SIL OFL 1.1).",
+    credits: "PDF engine: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Fonts: Noto and other open-source fonts (SIL OFL 1.1).",
     langLabel: "Language", back: "← Back to Edit PDF Text", updated: "Last updated: December 2, 2026",
     privacyBody: `<h2>In one sentence</h2><p>Your PDF is processed only in your browser and is never uploaded to us or to any third party.</p>
 <h2>What we don’t collect</h2><ul><li><strong>Your PDF files and their contents</strong>: opening, editing and downloading all happen on your device. Our server never receives your file.</li><li><strong>Fonts on your computer and font files you choose</strong>: when you use “Use the same font from my computer” or “Choose a font file”, the font is used only in your browser and never uploaded. Reading local fonts requires your permission in the browser prompt.</li><li><strong>Account data</strong>: no sign-up or login is needed.</li></ul>
@@ -69,7 +69,7 @@ export const CONTENT = {
     noticeTitle: "使用須知",
     notice: "請只修改你有權修改的文件。不得用於變造證明、契約、官方文件或製作任何不實文件。詳見<a href=\"{terms}\">使用條款</a>。",
     privacy: "隱私權政策", terms: "使用條款", source: "原始碼（AGPL-3.0）",
-    credits: "PDF 處理引擎：MuPDF（AGPL-3.0）。字型：思源黑體等開源字型（SIL OFL 1.1）。",
+    credits: "PDF 處理引擎：MuPDF（AGPL-3.0）。OCR：Tesseract（Apache-2.0）。字型：思源黑體等開源字型（SIL OFL 1.1）。",
     langLabel: "語言", back: "← 回到 PDF 文字修改", updated: "最後更新：2026 年 12 月 2 日",
     privacyBody: `<h2>一句話說明</h2><p>你的 PDF 只在你的瀏覽器裡處理，不會上傳到我們或任何第三方的伺服器。</p>
 <h2>我們不蒐集的資料</h2><ul><li><strong>PDF 檔案與內容</strong>：開啟、編輯、下載都在你的裝置上完成，伺服器收不到檔案。</li><li><strong>你電腦上的字型與你選的字型檔</strong>：使用「用我電腦上的同名字型」或「選擇字型檔」時，字型只在你的瀏覽器裡使用，不會上傳。讀取本機字型需要你在瀏覽器的提示中同意才會啟用。</li><li><strong>帳號資料</strong>：本網站不需要註冊或登入。</li></ul>
@@ -103,7 +103,7 @@ export const CONTENT = {
     noticeTitle: "使用须知",
     notice: "请只修改你有权修改的文件。不得用于篡改证明、合同、官方文件或制作任何虚假文件。详见<a href=\"{terms}\">使用条款</a>。",
     privacy: "隐私政策", terms: "使用条款", source: "源代码（AGPL-3.0）",
-    credits: "PDF 处理引擎：MuPDF（AGPL-3.0）。字体：思源黑体等开源字体（SIL OFL 1.1）。",
+    credits: "PDF 处理引擎：MuPDF（AGPL-3.0）。OCR：Tesseract（Apache-2.0）。字体：思源黑体等开源字体（SIL OFL 1.1）。",
     langLabel: "语言", back: "← 返回 PDF 文字修改", updated: "最后更新：2026 年 12 月 2 日",
     privacyBody: `<h2>一句话说明</h2><p>你的 PDF 只在你的浏览器里处理，不会上传到我们或任何第三方的服务器。</p>
 <h2>我们不收集的数据</h2><ul><li><strong>PDF 文件及内容</strong>：打开、编辑、下载都在你的设备上完成，服务器收不到文件。</li><li><strong>你电脑上的字体和你选择的字体文件</strong>：使用“使用我电脑上的同名字体”或“选择字体文件”时，字体只在你的浏览器里使用，不会上传。读取本地字体需要你在浏览器提示中同意。</li><li><strong>账号数据</strong>：本网站无需注册或登录。</li></ul>
@@ -137,7 +137,7 @@ export const CONTENT = {
     noticeTitle: "ご利用にあたって",
     notice: "編集する権利のある文書だけを編集してください。証明書、契約書、公的文書の改ざんや虚偽文書の作成には使用できません。詳しくは<a href=\"{terms}\">利用規約</a>をご覧ください。",
     privacy: "プライバシーポリシー", terms: "利用規約", source: "ソースコード（AGPL-3.0）",
-    credits: "PDF エンジン：MuPDF（AGPL-3.0）。フォント：Noto ほかオープンソースフォント（SIL OFL 1.1）。",
+    credits: "PDF エンジン：MuPDF（AGPL-3.0）。OCR：Tesseract（Apache-2.0）。フォント：Noto ほかオープンソースフォント（SIL OFL 1.1）。",
     langLabel: "言語", back: "← PDF テキスト編集に戻る", updated: "最終更新：2026 年 12 月 2 日",
     privacyBody: `<h2>ひとことで言うと</h2><p>PDF はブラウザ内だけで処理され、当サイトや第三者のサーバーにアップロードされることはありません。</p>
 <h2>収集しない情報</h2><ul><li><strong>PDF ファイルとその内容</strong>：開く・編集・ダウンロードはすべてお使いの端末上で行われ、サーバーはファイルを受け取りません。</li><li><strong>パソコンのフォントと選択したフォントファイル</strong>：「パソコンの同名フォントを使う」「フォントファイルを選択」を使った場合も、フォントはブラウザ内でのみ使用され、アップロードされません。ローカルフォントの読み込みには、ブラウザの確認画面での許可が必要です。</li><li><strong>アカウント情報</strong>：登録やログインは不要です。</li></ul>
@@ -171,7 +171,7 @@ export const CONTENT = {
     noticeTitle: "이용 안내",
     notice: "편집할 권한이 있는 문서만 편집하세요. 증명서, 계약서, 공문서를 변조하거나 허위 문서를 만드는 데 사용할 수 없습니다. 자세한 내용은 <a href=\"{terms}\">이용약관</a>을 참고하세요.",
     privacy: "개인정보처리방침", terms: "이용약관", source: "소스 코드(AGPL-3.0)",
-    credits: "PDF 엔진: MuPDF(AGPL-3.0). 글꼴: Noto 등 오픈 소스 글꼴(SIL OFL 1.1).",
+    credits: "PDF 엔진: MuPDF(AGPL-3.0). OCR: Tesseract(Apache-2.0). 글꼴: Noto 등 오픈 소스 글꼴(SIL OFL 1.1).",
     langLabel: "언어", back: "← PDF 텍스트 편집으로 돌아가기", updated: "최종 업데이트: 2026년 12월 2일",
     privacyBody: `<h2>한 줄 요약</h2><p>PDF는 브라우저 안에서만 처리되며 당사나 제3자의 서버로 업로드되지 않습니다.</p>
 <h2>수집하지 않는 정보</h2><ul><li><strong>PDF 파일과 내용</strong>: 열기, 편집, 다운로드가 모두 사용자의 기기에서 이루어지며 서버는 파일을 받지 않습니다.</li><li><strong>컴퓨터의 글꼴과 선택한 글꼴 파일</strong>: ‘내 컴퓨터의 같은 글꼴 사용’이나 ‘글꼴 파일 선택’을 사용해도 글꼴은 브라우저 안에서만 사용되며 업로드되지 않습니다. 로컬 글꼴을 읽으려면 브라우저 안내에서 허용해야 합니다.</li><li><strong>계정 정보</strong>: 가입이나 로그인이 필요 없습니다.</li></ul>
@@ -205,7 +205,7 @@ export const CONTENT = {
     noticeTitle: "Uso aceptable",
     notice: "Edita solo documentos que tengas derecho a editar. No uses esta herramienta para alterar certificados, contratos o documentos oficiales, ni para crear documentos falsos. Consulta los <a href=\"{terms}\">Términos de uso</a>.",
     privacy: "Política de privacidad", terms: "Términos de uso", source: "Código fuente (AGPL-3.0)",
-    credits: "Motor PDF: MuPDF (AGPL-3.0). Fuentes: Noto y otras fuentes libres (SIL OFL 1.1).",
+    credits: "Motor PDF: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Fuentes: Noto y otras fuentes libres (SIL OFL 1.1).",
     langLabel: "Idioma", back: "← Volver a Editar texto de PDF", updated: "Última actualización: 2 de diciembre de 2026",
     privacyBody: `<h2>En una frase</h2><p>Tu PDF se procesa solo en tu navegador y nunca se sube a nuestros servidores ni a los de terceros.</p>
 <h2>Lo que no recopilamos</h2><ul><li><strong>Tus archivos PDF y su contenido</strong>: abrir, editar y descargar ocurre en tu dispositivo. Nuestro servidor nunca recibe tu archivo.</li><li><strong>Las fuentes de tu equipo y los archivos de fuente que elijas</strong>: al usar «Usar la misma fuente de mi equipo» o «Elegir archivo de fuente», la fuente se usa solo en tu navegador y nunca se sube. Leer las fuentes locales requiere tu permiso en el aviso del navegador.</li><li><strong>Datos de cuenta</strong>: no hace falta registrarse ni iniciar sesión.</li></ul>
@@ -239,7 +239,7 @@ export const CONTENT = {
     noticeTitle: "Uso aceitável",
     notice: "Edite apenas documentos que você tem o direito de editar. Não use esta ferramenta para alterar certificados, contratos ou documentos oficiais, nem para criar documentos falsos. Veja os <a href=\"{terms}\">Termos de uso</a>.",
     privacy: "Política de privacidade", terms: "Termos de uso", source: "Código-fonte (AGPL-3.0)",
-    credits: "Motor de PDF: MuPDF (AGPL-3.0). Fontes: Noto e outras fontes livres (SIL OFL 1.1).",
+    credits: "Motor de PDF: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Fontes: Noto e outras fontes livres (SIL OFL 1.1).",
     langLabel: "Idioma", back: "← Voltar para Editar texto de PDF", updated: "Última atualização: 2 de dezembro de 2026",
     privacyBody: `<h2>Em uma frase</h2><p>Seu PDF é processado só no seu navegador e nunca é enviado para nós nem para terceiros.</p>
 <h2>O que não coletamos</h2><ul><li><strong>Seus arquivos PDF e o conteúdo deles</strong>: abrir, editar e baixar acontece no seu dispositivo. Nosso servidor nunca recebe o arquivo.</li><li><strong>Fontes do seu computador e arquivos de fonte escolhidos</strong>: ao usar “Usar a mesma fonte do meu computador” ou “Escolher arquivo de fonte”, a fonte é usada só no navegador e nunca é enviada. Ler as fontes locais exige sua permissão no aviso do navegador.</li><li><strong>Dados de conta</strong>: não é preciso cadastro nem login.</li></ul>
@@ -273,7 +273,7 @@ export const CONTENT = {
     noticeTitle: "Zulässige Nutzung",
     notice: "Bearbeite nur Dokumente, die du bearbeiten darfst. Nutze das Tool nicht, um Bescheinigungen, Verträge oder amtliche Dokumente zu verändern oder falsche Dokumente zu erstellen. Siehe <a href=\"{terms}\">Nutzungsbedingungen</a>.",
     privacy: "Datenschutzerklärung", terms: "Nutzungsbedingungen", source: "Quellcode (AGPL-3.0)",
-    credits: "PDF-Engine: MuPDF (AGPL-3.0). Schriften: Noto und andere freie Schriften (SIL OFL 1.1).",
+    credits: "PDF-Engine: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Schriften: Noto und andere freie Schriften (SIL OFL 1.1).",
     langLabel: "Sprache", back: "← Zurück zu PDF-Text bearbeiten", updated: "Zuletzt aktualisiert: 2. Dezember 2026",
     privacyBody: `<h2>In einem Satz</h2><p>Deine PDF wird nur in deinem Browser verarbeitet und nie an uns oder Dritte hochgeladen.</p>
 <h2>Was wir nicht erheben</h2><ul><li><strong>Deine PDF-Dateien und deren Inhalt</strong>: Öffnen, Bearbeiten und Herunterladen geschieht auf deinem Gerät. Unser Server erhält die Datei nie.</li><li><strong>Schriften auf deinem Computer und gewählte Schriftdateien</strong>: Bei „Gleiche Schrift von meinem Computer verwenden“ oder „Schriftdatei wählen“ wird die Schrift nur im Browser verwendet und nie hochgeladen. Das Lesen lokaler Schriften erfordert deine Zustimmung im Browserdialog.</li><li><strong>Kontodaten</strong>: Keine Registrierung oder Anmeldung nötig.</li></ul>
@@ -307,7 +307,7 @@ export const CONTENT = {
     noticeTitle: "Utilisation autorisée",
     notice: "Ne modifiez que des documents que vous avez le droit de modifier. N’utilisez pas cet outil pour altérer des certificats, des contrats ou des documents officiels, ni pour créer de faux documents. Voir les <a href=\"{terms}\">Conditions d’utilisation</a>.",
     privacy: "Politique de confidentialité", terms: "Conditions d’utilisation", source: "Code source (AGPL-3.0)",
-    credits: "Moteur PDF : MuPDF (AGPL-3.0). Polices : Noto et autres polices libres (SIL OFL 1.1).",
+    credits: "Moteur PDF : MuPDF (AGPL-3.0). OCR : Tesseract (Apache-2.0). Polices : Noto et autres polices libres (SIL OFL 1.1).",
     langLabel: "Langue", back: "← Retour à Modifier le texte d’un PDF", updated: "Dernière mise à jour : 2 décembre 2026",
     privacyBody: `<h2>En une phrase</h2><p>Votre PDF est traité uniquement dans votre navigateur et n’est jamais envoyé chez nous ni chez un tiers.</p>
 <h2>Ce que nous ne collectons pas</h2><ul><li><strong>Vos fichiers PDF et leur contenu</strong> : l’ouverture, la modification et le téléchargement se font sur votre appareil. Notre serveur ne reçoit jamais le fichier.</li><li><strong>Les polices de votre ordinateur et les fichiers de police choisis</strong> : avec « Utiliser la même police de mon ordinateur » ou « Choisir un fichier de police », la police n’est utilisée que dans votre navigateur et n’est jamais envoyée. La lecture des polices locales nécessite votre autorisation dans la fenêtre du navigateur.</li><li><strong>Données de compte</strong> : aucune inscription ni connexion n’est nécessaire.</li></ul>

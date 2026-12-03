@@ -292,3 +292,37 @@ test("比較 PDF：相同的檔案；掃描檔沒有文字", async ({ page }) =>
   await page.setInputFiles("#fileB", pdf("scanned.pdf"));
   await expect(page.locator(".empty-form")).toContainText("no text");
 });
+
+test("OCR：掃描檔辨識後可以搜尋（英文＋繁中），引擎與語言資料都從本站載入", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const done = watch(page);
+  await page.goto("/zh-tw/ocr-pdf/");
+  await page.setInputFiles("#file", pdf("ocr.pdf"));
+  // 繁中頁面預設勾選繁中＋英文
+  await expect(page.locator("#lang-chi_tra")).toBeChecked();
+  await expect(page.locator("#lang-eng")).toBeChecked();
+  await page.check("#saveText");
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("已辨識 2 頁", { timeout: 150_000 });
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#downloadResult")]);
+  const file = path.join(info.outputDir, "ocr.zip");
+  await dl.saveAs(file);
+  const files = unzipSync(new Uint8Array(fs.readFileSync(file)));
+  expect(Object.keys(files).sort()).toEqual(["ocr_ocr.pdf", "ocr_ocr.txt"]);
+  const t = textOf(files["ocr_ocr.pdf"]);
+  expect(t).toContain("Invoice number 2024-117");
+  expect(t).toMatch(/台北市信義區/);
+  expect(new TextDecoder().decode(files["ocr_ocr.txt"])).toContain("3,480");
+  done();
+});
+
+test("OCR：已經有文字的頁面略過；沒選語言會提示", async ({ page }) => {
+  await page.goto("/ocr-pdf/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await page.uncheck("#lang-eng");
+  await page.click("#run");
+  await expect(page.locator("#status")).toContainText("at least one language");
+  await page.check("#lang-eng");
+  await page.click("#run");
+  await expect(page.locator("#status")).toContainText("already has text");
+});

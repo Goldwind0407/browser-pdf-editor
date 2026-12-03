@@ -18,6 +18,11 @@
   ! Cache-Control
   Cache-Control: public, max-age=2592000, no-transform
 
+# OCR 引擎與語言資料：檔名固定，快取 30 天
+/ocr/*
+  ! Cache-Control
+  Cache-Control: public, max-age=2592000, no-transform
+
 # Cloudflare 預覽網址（*.pages.dev）不讓搜尋引擎收錄，避免和正式網域重複
 https://:project.pages.dev/*
   X-Robots-Tag: noindex

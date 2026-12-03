@@ -39,6 +39,25 @@ export const TOOL_CONTENT_5 = {
                 ]
           ]
     },
+    "ocr-pdf": {
+          "title": "OCR PDF online – make scanned PDFs searchable, free",
+          "desc": "Turn scanned PDFs into searchable, copyable text. Supports English, Chinese, Japanese, Korean and more. Runs in your browser — files are never uploaded.",
+          "steps": [
+                "Choose your scanned PDF.",
+                "Pick the languages used in the document.",
+                "Click “Recognize text” and download the searchable PDF."
+          ],
+          "faq": [
+                [
+                      "Does OCR change how my PDF looks?",
+                      "No. An invisible text layer is added on top of each page; the scanned image stays exactly as it was."
+                ],
+                [
+                      "Why is it slower than other tools?",
+                      "Recognition runs on your own device instead of a server, which keeps the file private. Long documents can take a few minutes."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "Crop PDF online – trim margins, free and private",
       desc: "Crop PDF pages: cut the same margins from every page or trim white borders automatically. Preview before saving. Free, no upload, no sign-up.",
@@ -118,6 +137,25 @@ export const TOOL_CONTENT_5 = {
                 [
                       "頁面順序變了也可以比較嗎？",
                       "可以。整份文件一起比對，內容移到別頁不會被當成修改。"
+                ]
+          ]
+    },
+    "ocr-pdf": {
+          "title": "線上 OCR：讓掃描的 PDF 可以搜尋、複製，免費",
+          "desc": "把掃描的 PDF 變成可以搜尋、複製的文字，支援繁中、簡中、英文、日文、韓文等。在瀏覽器裡辨識，檔案不會上傳。",
+          "steps": [
+                "選擇掃描的 PDF。",
+                "勾選文件裡使用的語言。",
+                "按「辨識文字」，下載可搜尋的 PDF。"
+          ],
+          "faq": [
+                [
+                      "OCR 會改變 PDF 的外觀嗎？",
+                      "不會。只是在每一頁上加一層看不見的文字，掃描的圖片完全不變。"
+                ],
+                [
+                      "為什麼比其他工具慢？",
+                      "辨識是在你自己的裝置上進行，不是在伺服器上，所以檔案不會外流。頁數多可能要幾分鐘。"
                 ]
           ]
     },
@@ -203,6 +241,25 @@ export const TOOL_CONTENT_5 = {
                 ]
           ]
     },
+    "ocr-pdf": {
+          "title": "在线 OCR：让扫描的 PDF 可搜索、可复制，免费",
+          "desc": "把扫描的 PDF 变成可以搜索、复制的文字，支持简中、繁中、英文、日文、韩文等。在浏览器里识别，文件不会上传。",
+          "steps": [
+                "选择扫描的 PDF。",
+                "勾选文件里使用的语言。",
+                "点击“识别文字”，下载可搜索的 PDF。"
+          ],
+          "faq": [
+                [
+                      "OCR 会改变 PDF 的外观吗？",
+                      "不会。只是在每一页上加一层看不见的文字，扫描的图片完全不变。"
+                ],
+                [
+                      "为什么比其他工具慢？",
+                      "识别是在你自己的设备上进行，不是在服务器上，所以文件不会外泄。页数多可能要几分钟。"
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "在线裁剪 PDF：裁掉白边，免费、不上传",
       desc: "裁剪 PDF 页面：每页裁掉相同边距，或自动裁掉白边，保存前先预览。免费、文件不上传、免注册。",
@@ -282,6 +339,25 @@ export const TOOL_CONTENT_5 = {
                 [
                       "ページの順番が変わっていても比較できますか？",
                       "できます。文書全体で比較するので、別のページに移動した内容は変更として扱われません。"
+                ]
+          ]
+    },
+    "ocr-pdf": {
+          "title": "PDF の OCR｜スキャン PDF を検索可能に・無料",
+          "desc": "スキャンした PDF を検索・コピーできる文字に。日本語、英語、中国語、韓国語などに対応。ブラウザで認識するので、ファイルはアップロードされません。",
+          "steps": [
+                "スキャンした PDF を選びます。",
+                "文書で使われている言語を選びます。",
+                "「文字を認識」を押して、検索できる PDF をダウンロードします。"
+          ],
+          "faq": [
+                [
+                      "OCR で PDF の見た目は変わりますか？",
+                      "変わりません。各ページに見えない文字のレイヤーを重ねるだけで、スキャン画像はそのままです。"
+                ],
+                [
+                      "ほかのツールより時間がかかるのはなぜ？",
+                      "サーバーではなくお使いの端末で認識するため、ファイルが外に出ません。ページが多いと数分かかることがあります。"
                 ]
           ]
     },
@@ -367,6 +443,25 @@ export const TOOL_CONTENT_5 = {
                 ]
           ]
     },
+    "ocr-pdf": {
+          "title": "PDF OCR – 스캔한 PDF를 검색 가능하게, 무료",
+          "desc": "스캔한 PDF를 검색하고 복사할 수 있는 텍스트로 바꾸세요. 한국어, 영어, 중국어, 일본어 등 지원. 브라우저에서 인식하므로 파일이 업로드되지 않습니다.",
+          "steps": [
+                "스캔한 PDF를 선택합니다.",
+                "문서에 쓰인 언어를 고릅니다.",
+                "‘텍스트 인식’을 누르고 검색 가능한 PDF를 내려받습니다."
+          ],
+          "faq": [
+                [
+                      "OCR을 하면 PDF 모양이 바뀌나요?",
+                      "아니요. 각 페이지 위에 보이지 않는 텍스트 층을 더할 뿐, 스캔 이미지는 그대로입니다."
+                ],
+                [
+                      "다른 도구보다 느린 이유는요?",
+                      "서버가 아니라 사용자의 기기에서 인식하기 때문에 파일이 밖으로 나가지 않습니다. 페이지가 많으면 몇 분 걸릴 수 있습니다."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "PDF 자르기 – 여백 자르기, 무료·업로드 없음",
       desc: "PDF 페이지 자르기: 모든 페이지에서 같은 여백을 자르거나 흰 여백을 자동으로 자릅니다. 저장 전에 미리보기. 무료, 업로드 없음, 가입 없음.",
@@ -446,6 +541,25 @@ export const TOOL_CONTENT_5 = {
                 [
                       "¿Funciona si las páginas cambiaron de orden?",
                       "Sí. Se compara todo el documento, así que el contenido que pasó a otra página no se marca como cambio."
+                ]
+          ]
+    },
+    "ocr-pdf": {
+          "title": "OCR de PDF online – PDF escaneados con búsqueda",
+          "desc": "Convierte PDF escaneados en texto que se puede buscar y copiar. Español, inglés, chino, japonés, coreano y más. Funciona en tu navegador: no se sube nada.",
+          "steps": [
+                "Elige tu PDF escaneado.",
+                "Marca los idiomas del documento.",
+                "Haz clic en «Reconocer texto» y descarga el PDF con búsqueda."
+          ],
+          "faq": [
+                [
+                      "¿El OCR cambia el aspecto del PDF?",
+                      "No. Se añade una capa de texto invisible sobre cada página; la imagen escaneada queda igual."
+                ],
+                [
+                      "¿Por qué tarda más que otras herramientas?",
+                      "El reconocimiento se hace en tu propio dispositivo y no en un servidor, así el archivo sigue siendo privado. Los documentos largos pueden tardar unos minutos."
                 ]
           ]
     },
@@ -531,6 +645,25 @@ export const TOOL_CONTENT_5 = {
                 ]
           ]
     },
+    "ocr-pdf": {
+          "title": "OCR de PDF online – PDF digitalizado pesquisável",
+          "desc": "Transforme PDFs digitalizados em texto pesquisável e copiável. Português, inglês, chinês, japonês, coreano e mais. Roda no navegador, sem upload.",
+          "steps": [
+                "Escolha seu PDF digitalizado.",
+                "Marque os idiomas do documento.",
+                "Clique em “Reconhecer texto” e baixe o PDF pesquisável."
+          ],
+          "faq": [
+                [
+                      "O OCR muda a aparência do PDF?",
+                      "Não. Uma camada de texto invisível é colocada sobre cada página; a imagem digitalizada continua igual."
+                ],
+                [
+                      "Por que é mais lento que outras ferramentas?",
+                      "O reconhecimento roda no seu dispositivo, não em um servidor, então o arquivo continua privado. Documentos longos podem levar alguns minutos."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "Cortar PDF online – remover margens grátis",
       desc: "Corte páginas de PDF: remova as mesmas margens em todas ou corte as bordas brancas automaticamente. Visualize antes de salvar. Grátis, sem upload e sem cadastro.",
@@ -613,6 +746,25 @@ export const TOOL_CONTENT_5 = {
                 ]
           ]
     },
+    "ocr-pdf": {
+          "title": "PDF-OCR online – gescannte PDFs durchsuchbar machen",
+          "desc": "Mache gescannte PDFs durchsuchbar und kopierbar. Deutsch, Englisch, Chinesisch, Japanisch, Koreanisch und mehr. Läuft im Browser – kein Upload.",
+          "steps": [
+                "Gescanntes PDF auswählen.",
+                "Die Sprachen des Dokuments ankreuzen.",
+                "„Text erkennen“ klicken und das durchsuchbare PDF herunterladen."
+          ],
+          "faq": [
+                [
+                      "Verändert OCR das Aussehen des PDFs?",
+                      "Nein. Über jede Seite wird eine unsichtbare Textebene gelegt; das gescannte Bild bleibt unverändert."
+                ],
+                [
+                      "Warum dauert es länger als andere Werkzeuge?",
+                      "Die Erkennung läuft auf deinem Gerät statt auf einem Server, damit die Datei privat bleibt. Lange Dokumente können ein paar Minuten dauern."
+                ]
+          ]
+    },
     "crop-pdf": {
       title: "PDF zuschneiden – Ränder entfernen, kostenlos",
       desc: "PDF-Seiten zuschneiden: gleiche Ränder auf allen Seiten entfernen oder weiße Ränder automatisch abschneiden. Mit Vorschau. Kostenlos, ohne Upload und Anmeldung.",
@@ -692,6 +844,25 @@ export const TOOL_CONTENT_5 = {
                 [
                       "Ça marche si les pages ont bougé ?",
                       "Oui. Tout le document est comparé : un contenu déplacé sur une autre page n’est pas compté comme modifié."
+                ]
+          ]
+    },
+    "ocr-pdf": {
+          "title": "OCR de PDF en ligne – rendre un scan consultable",
+          "desc": "Rendez vos PDF numérisés consultables et copiables. Français, anglais, chinois, japonais, coréen et plus. Tout se fait dans le navigateur, sans envoi.",
+          "steps": [
+                "Choisissez votre PDF numérisé.",
+                "Cochez les langues du document.",
+                "Cliquez sur « Reconnaître le texte » et téléchargez le PDF consultable."
+          ],
+          "faq": [
+                [
+                      "L’OCR modifie-t-il l’aspect du PDF ?",
+                      "Non. Une couche de texte invisible est ajoutée sur chaque page ; l’image numérisée reste identique."
+                ],
+                [
+                      "Pourquoi est-ce plus lent que les autres outils ?",
+                      "La reconnaissance se fait sur votre appareil et non sur un serveur : le fichier reste privé. Un long document peut prendre quelques minutes."
                 ]
           ]
     },

@@ -9,6 +9,7 @@ import * as box from "./pagebox";
 import * as docinfo from "./docinfo";
 import * as forms from "./forms";
 import * as cmp from "./compare";
+import * as ocr from "./ocr";
 
 const files = new Map<number, Uint8Array>();
 const opened = new Map<number, mupdf.PDFDocument>();
@@ -66,6 +67,13 @@ const methods = {
   fillForm: (key: number, opt: forms.FillOptions) => forms.fill(bytesOf(key), opt),
   compare: (a: number, b: number) => cmp.compare(bytesOf(a), bytesOf(b)),
   markup: (key: number, list: { page: number; quads: cmp.Quad[] }[], color: [number, number, number]) => cmp.markup(bytesOf(key), list, color),
+  /** 每頁是否已經有文字 */
+  textPages(key: number) {
+    let doc = opened.get(key);
+    if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }
+    return Array.from({ length: doc.countPages() }, (_, i) => ocr.pageHasText(doc!, i));
+  },
+  ocrApply: (key: number, layers: { page: number; pdf: Uint8Array }[]) => ocr.applyLayers(bytesOf(key), layers),
   renderImages(key: number, pages: number[], opt: ops.RenderOptions) {
     let doc = opened.get(key);
     if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }

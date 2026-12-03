@@ -480,3 +480,79 @@ export function compareTool() {
   const toolName = () => document.querySelector("h1")?.textContent ?? "";
   start();
 }
+
+// ---------- OCR ----------
+/** 語言用各自的名稱顯示，任何介面語言都看得懂 */
+const OCR_LANGS: [string, string][] = [["eng", "English"], ["chi_tra", "繁體中文"], ["chi_sim", "简体中文"], ["jpn", "日本語"], ["kor", "한국어"],
+  ["spa", "Español"], ["por", "Português"], ["deu", "Deutsch"], ["fra", "Français"]];
+const OCR_DEFAULT: Record<string, string[]> = { en: ["eng"], "zh-TW": ["chi_tra", "eng"], "zh-CN": ["chi_sim", "eng"], ja: ["jpn", "eng"], ko: ["kor", "eng"],
+  es: ["spa"], "pt-BR": ["por"], de: ["deu"], fr: ["fra"] };
+const OCR_DPI = 200;
+
+export function ocrTool() {
+  singleFile((file, restart) => {
+    const langBox = h("div", { class: "ocr-langs", id: "ocrLangs" });
+    const defaults = OCR_DEFAULT[locale] ?? ["eng"];
+    for (const [code, name] of OCR_LANGS) {
+      const c = check(`lang-${code}`, name, defaults.includes(code));
+      c.input.value = code;
+      langBox.append(c.el);
+    }
+    const skip = check("skipText", m.ocrSkipText, true);
+    const saveTxt = check("saveText", m.ocrSaveText, false);
+    const pagesIn = pagesField(file);
+    const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.runOcr) as HTMLButtonElement;
+    runBtn.addEventListener("click", () => runMore(runBtn, async () => {
+      const langs = [...langBox.querySelectorAll<HTMLInputElement>("input:checked")].map(i => i.value);
+      if (!langs.length) { status(m.ocrNoLang, "error"); return; }
+      let pages = await pagesFrom(pagesIn.value, file) ?? Array.from({ length: file.pages }, (_, i) => i);
+      if (skip.input.checked) {
+        const has = await ops.textPages(file.key);
+        pages = pages.filter(p => !has[p]);
+      }
+      if (!pages.length) { status(m.ocrNothing, "error"); return; }
+      status(m.ocrLoading);
+      // 引擎與語言資料都由本站提供（public/ocr/），不連外部 CDN；不存進 IndexedDB，靠瀏覽器 HTTP 快取
+      const { createWorker, OEM } = await import("tesseract.js");
+      let current = 0;
+      let worker: Awaited<ReturnType<typeof createWorker>>;
+      try {
+        worker = await createWorker(langs, OEM.LSTM_ONLY, {
+          workerPath: "/ocr/worker.min.js", corePath: "/ocr/core", langPath: "/ocr/lang", gzip: true, cacheMethod: "none", workerBlobURL: false,
+          logger: (msg: { status: string; progress: number }) => {
+            if (msg.status === "recognizing text" && current) status(m.ocrProgress(current, pages.length, Math.round(msg.progress * 100)));
+          },
+        });
+      } catch { status(m.ocrFailed, "error"); return; }
+      const layers: { page: number; pdf: Uint8Array }[] = [];
+      const texts: string[] = [];
+      try {
+        await worker.setParameters({ user_defined_dpi: String(OCR_DPI) });
+        for (const [k, p] of pages.entries()) {
+          current = k + 1;
+          status(m.ocrProgress(current, pages.length, 0));
+          // 長邊最多約 3500 像素（A3 以上的大頁面降低解析度，避免手機記憶體不夠）
+          const sz = file.sizes[p];
+          const dpi = Math.min(OCR_DPI, Math.floor(3500 / Math.max(sz.width, sz.height) * 72));
+          const [img] = await ops.renderImages(file.key, [p], { format: "png", dpi });
+          if (dpi !== OCR_DPI) await worker.setParameters({ user_defined_dpi: String(dpi) });
+          const r = await worker.recognize(new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: "image/png" }), { pdfTitle: "", pdfTextOnly: true }, { pdf: true, text: true });
+          if (dpi !== OCR_DPI) await worker.setParameters({ user_defined_dpi: String(OCR_DPI) });
+          if (r.data.text.trim()) { layers.push({ page: p, pdf: new Uint8Array(r.data.pdf!) }); texts.push(r.data.text.trim()); }
+        }
+      } finally { await worker.terminate(); }
+      if (!layers.length) { status(m.ocrNoTextFound, "error"); return; }
+      const bytes = await ops.ocrApply(file.key, layers);
+      const outputs: Output[] = [{ name: outName(file.name, "_ocr"), bytes }];
+      if (saveTxt.input.checked) outputs.push({ name: file.name.replace(/\.pdf$/i, "") + "_ocr.txt", bytes: new TextEncoder().encode(texts.join("\n\n\f")), type: "text/plain" });
+      showResult(outputs, m.ocrDone(layers.length), restart, file.name.replace(/\.pdf$/i, "") + "_ocr.zip");
+    }));
+    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
+    ops.thumbnails(file.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
+    return {
+      main: h("div", { class: "preview-box" }, first),
+      side: [h("h2", {}, m.runOcr), h("div", { class: "lbl" }, m.ocrLangs, langBox), h("p", { class: "hint small" }, m.ocrLangHint), skip.el, saveTxt.el,
+        field(pagesLabel(), pagesIn), h("p", { class: "hint small" }, m.ocrNote), runBtn],
+    };
+  });
+}

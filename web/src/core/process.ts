@@ -104,7 +104,7 @@ export function viewFrame(page: mupdf.PDFPage) {
 const num = (v: number) => +v.toFixed(4);
 
 /** 在頁面最上層加一段內容；原本的內容包在 q…Q 裡，避免它沒還原的座標影響我們 */
-function overlay(doc: mupdf.PDFDocument, page: mupdf.PDFPage, content: string, resources: Record<string, Record<string, mupdf.PDFObject>>) {
+export function overlay(doc: mupdf.PDFDocument, page: mupdf.PDFPage, content: string, resources: Record<string, Record<string, mupdf.PDFObject>>) {
   const po = page.getObject();
   let res = po.getInheritable("Resources");
   if (res.isNull()) res = doc.newDictionary();
