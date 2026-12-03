@@ -1,4 +1,4 @@
-# Browser PDF Editor
+# Samefontpdf
 
 Free PDF tools that run **entirely in your browser** — edit text in its original font, sign, merge, split, convert, compress and protect PDFs. Files are never uploaded: all processing happens locally with [MuPDF.js](https://mupdf.com/) compiled to WebAssembly.
 
