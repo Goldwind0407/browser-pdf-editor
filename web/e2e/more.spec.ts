@@ -326,3 +326,26 @@ test("OCR：已經有文字的頁面略過；沒選語言會提示", async ({ pa
   await page.click("#run");
   await expect(page.locator("#status")).toContainText("already has text");
 });
+
+test("編輯器版面：縮圖點了換頁、左側分頁記住選擇、浮動換頁列、編輯中收起標題區", async ({ page }) => {
+  const done = watch(page);
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pdf("multipage.pdf"));
+  await expect(page.locator(".thumb-item")).toHaveCount(20);
+  await expect(page.locator(".thumb-item.current")).toHaveAttribute("data-page", "0");
+  await expect(page.locator(".page-nav")).toBeInViewport();
+  await expect(page.locator(".tool-hero")).toBeHidden(); // 編輯中收起標題區
+  await page.locator('.thumb-item[data-page="2"]').click();
+  await expect(page.locator("#page")).toHaveValue("2");
+  await expect(page.locator(".thumb-item.current")).toHaveAttribute("data-page", "2");
+  await expect(page.locator('.box[title*="Page 3 heading"]')).toBeVisible();
+  // 換到「文字區塊」分頁，重新整理後還記得
+  await page.click("#tabText");
+  await expect(page.locator("#spanList")).toBeVisible();
+  await expect(page.locator("#thumbs")).toBeHidden();
+  await page.reload();
+  await page.setInputFiles("#file", pdf("multipage.pdf"));
+  await expect(page.locator("#tabText")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".span-item").first()).toBeVisible();
+  done();
+});

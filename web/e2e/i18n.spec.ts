@@ -4,6 +4,9 @@ const SITE = process.env.BASE_URL ?? "http://localhost:4173";
 import path from "node:path";
 import fs from "node:fs";
 
+// 編輯器左側預設是「頁面」縮圖；這裡的測試會點文字清單，所以先記成「文字區塊」分頁
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem("pdfedit-side-tab", "text"); } catch { /* ignore */ } }); });
+
 const FIX = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../tests/fixtures");
 
 // [首頁網址, html lang, 首頁標題, 編輯器標題]

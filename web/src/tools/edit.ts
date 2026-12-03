@@ -78,31 +78,33 @@ app.innerHTML = `
     <p class="drop-note">${esc(t.dropNote(MAX_MB))}</p>
   </section>
   <section id="editor" class="editor" hidden>
-    <div class="toolbar">
-      <label class="btn">${esc(t.openOther)}<input id="file2" type="file" accept="application/pdf,.pdf" hidden></label>
-      <button id="download" class="btn primary">${esc(t.download)}</button>
-      <span class="sep"></span>
-      <button id="undo" class="btn icon" title="${esc(t.undo)}" aria-label="${esc(t.undo)}">↶</button>
-      <button id="redo" class="btn icon" title="${esc(t.redo)}" aria-label="${esc(t.redo)}">↷</button>
-      <span class="sep"></span>
-      <button id="prev" class="btn icon" aria-label="${esc(t.prevPage)}">‹</button>
-      <select id="page" aria-label="${esc(t.pageLabel)}"></select>
-      <button id="next" class="btn icon" aria-label="${esc(t.nextPage)}">›</button>
-      <span class="sep"></span>
-      <button id="zoomOut" class="btn icon" aria-label="${esc(t.zoomOut)}">−</button>
-      <span id="zoomLabel" class="zoom">100%</span>
-      <button id="zoomIn" class="btn icon" aria-label="${esc(t.zoomIn)}">＋</button>
-    </div>
-    <div class="modebar" id="modebar" role="toolbar" aria-label="${esc(ANNOT_UI[locale].tools)}">
-      ${(["edit", "text", "image", "sign", "highlight", "draw", "whiteout", "redact"] as Mode[]).map(m =>
-        `<button type="button" class="mode-btn" data-mode="${m}" aria-pressed="${m === "edit"}">${MODE_ICONS[m]}<span>${esc(ANNOT_UI[locale].modes[m])}</span></button>`).join("")}
+    <div class="ed-head">
+      <div class="toolbar">
+        <strong id="docName" class="doc-name"></strong>
+        <label class="btn">${esc(t.openOther)}<input id="file2" type="file" accept="application/pdf,.pdf" hidden></label>
+        <span class="sep"></span>
+        <button id="undo" class="btn icon" title="${esc(t.undo)}" aria-label="${esc(t.undo)}">↶</button>
+        <button id="redo" class="btn icon" title="${esc(t.redo)}" aria-label="${esc(t.redo)}">↷</button>
+        <span class="grow"></span>
+        <button id="download" class="btn primary">${esc(t.download)}</button>
+      </div>
+      <div class="modebar" id="modebar" role="toolbar" aria-label="${esc(ANNOT_UI[locale].tools)}">
+        ${(["edit", "text", "image", "sign", "highlight", "draw", "whiteout", "redact"] as Mode[]).map(m =>
+          `<button type="button" class="mode-btn" data-mode="${m}" aria-pressed="${m === "edit"}">${MODE_ICONS[m]}<span>${esc(ANNOT_UI[locale].modes[m])}</span></button>`).join("")}
+      </div>
     </div>
     <div class="workspace">
-      <aside class="panel list-panel">
-        <h2>${esc(t.blocks)}</h2>
-        <label class="toggle" title="${esc(t.lineModeHint)}"><input type="checkbox" id="lineMode"> ${esc(t.lineMode)}</label>
-        <input id="filter" class="field" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}">
-        <ul id="spanList" class="span-list"></ul>
+      <aside class="panel side-panel">
+        <div class="side-tabs" role="tablist">
+          <button type="button" id="tabPages" role="tab" class="side-tab">${esc(t.pagesTab)}</button>
+          <button type="button" id="tabText" role="tab" class="side-tab">${esc(t.blocks)}</button>
+        </div>
+        <div id="thumbs" class="thumbs" role="tabpanel"></div>
+        <div id="textTab" class="list-panel" role="tabpanel" hidden>
+          <label class="toggle" title="${esc(t.lineModeHint)}"><input type="checkbox" id="lineMode"> ${esc(t.lineMode)}</label>
+          <input id="filter" class="field" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}">
+          <ul id="spanList" class="span-list"></ul>
+        </div>
       </aside>
       <div class="canvas-wrap" id="canvasWrap">
         <div class="page" id="pageBox">
@@ -110,6 +112,15 @@ app.innerHTML = `
           <div id="overlay" class="overlay"></div>
           <div id="inlineLayer" class="inline-layer"></div>
           <div id="drawLayer" class="draw-layer" hidden></div>
+        </div>
+        <div class="page-nav" role="group" aria-label="${esc(t.pageLabel)}">
+          <button id="prev" class="nav-btn" aria-label="${esc(t.prevPage)}">‹</button>
+          <select id="page" aria-label="${esc(t.pageLabel)}"></select>
+          <button id="next" class="nav-btn" aria-label="${esc(t.nextPage)}">›</button>
+          <span class="nav-sep"></span>
+          <button id="zoomOut" class="nav-btn" aria-label="${esc(t.zoomOut)}">−</button>
+          <span id="zoomLabel" class="zoom">100%</span>
+          <button id="zoomIn" class="nav-btn" aria-label="${esc(t.zoomIn)}">＋</button>
         </div>
       </div>
       <aside class="panel edit-panel" id="editPanel">
@@ -192,6 +203,12 @@ async function openFile(file: File) {
       for (let i = 0; i < pageCount; i++) sel.append(h("option", { value: String(i) }, `${i + 1} / ${pageCount}`));
       $("#drop").hidden = true;
       $("#editor").hidden = false;
+      // 編輯中：收起工具標題區，編輯器佔滿畫面（像文件編輯器）
+      document.body.classList.add("editing");
+      window.scrollTo({ top: 0 });
+      $("#docName").textContent = file.name;
+      $("#docName").title = file.name;
+      buildThumbs();
       await loadPage();
       status(info.hasText ? t.opened(file.name, pageCount) : t.scanned, info.hasText ? "ok" : "error");
       prefetchFallbackFont();
@@ -232,7 +249,79 @@ async function loadPage() {
   renderList();
   if (!selected) { closeInline(false); showEditor(null); }
   else styleInline();
+  syncThumb();
   await refreshState();
+}
+
+// ---------------- 左側：頁面縮圖／文字清單 ----------------
+const SIDE_KEY = "pdfedit-side-tab";
+function setSideTab(tab: "pages" | "text") {
+  $("#thumbs").hidden = tab !== "pages";
+  $("#textTab").hidden = tab !== "text";
+  $("#tabPages").setAttribute("aria-selected", String(tab === "pages"));
+  $("#tabText").setAttribute("aria-selected", String(tab === "text"));
+  try { localStorage.setItem(SIDE_KEY, tab); } catch { /* 私密模式 */ }
+  if (tab === "pages") revealThumb();
+}
+/** 只捲動縮圖清單本身（scrollIntoView 會連整個網頁一起捲） */
+function revealThumb() {
+  const box = $("#thumbs");
+  const item = box.querySelector<HTMLElement>(".thumb-item.current");
+  if (!item || box.hidden) return;
+  box.scrollTo({ top: item.offsetTop - (box.clientHeight - item.offsetHeight) / 2, left: item.offsetLeft - (box.clientWidth - item.offsetWidth) / 2 });
+}
+const THUMB_W = 132;
+let thumbObserver: IntersectionObserver | null = null;
+/** 縮圖：捲到才畫；目前頁在每次重畫後直接從主畫面縮小複製（改字後也會更新） */
+function buildThumbs() {
+  thumbObserver?.disconnect();
+  const box = $("#thumbs");
+  box.innerHTML = "";
+  thumbObserver = new IntersectionObserver(entries => {
+    for (const en of entries) if (en.isIntersecting) {
+      thumbObserver!.unobserve(en.target);
+      const i = Number((en.target as HTMLElement).dataset.page);
+      if (i !== pageIndex) drawThumb(i).catch(() => {});
+    }
+  }, { root: box, rootMargin: "400px" });
+  for (let i = 0; i < pageCount; i++) {
+    const b = h("button", { type: "button", class: "thumb-item", "data-page": String(i), "aria-label": `${t.pageLabel} ${i + 1}` });
+    const c = document.createElement("canvas");
+    c.className = "thumb-canvas";
+    b.append(c, h("span", { class: "thumb-num" }, String(i + 1)));
+    b.addEventListener("click", () => {
+      if (i === pageIndex) return;
+      const sel = $<HTMLSelectElement>("#page");
+      sel.value = String(i);
+      sel.dispatchEvent(new Event("change"));
+    });
+    box.append(b);
+    thumbObserver.observe(b);
+  }
+}
+async function drawThumb(i: number) {
+  const size = await engine.pageSize(i);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const img = await engine.render(i, THUMB_W / size.width * dpr);
+  const c = document.querySelector<HTMLCanvasElement>(`.thumb-item[data-page="${i}"] canvas`);
+  if (!c) return;
+  c.width = img.width; c.height = img.height;
+  c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
+  c.dataset.loaded = "1";
+}
+function syncThumb() {
+  document.querySelectorAll(".thumb-item.current").forEach(e => { e.classList.remove("current"); e.removeAttribute("aria-current"); });
+  const item = document.querySelector<HTMLElement>(`.thumb-item[data-page="${pageIndex}"]`);
+  if (!item) return;
+  item.classList.add("current");
+  item.setAttribute("aria-current", "page");
+  const main = $<HTMLCanvasElement>("#canvas");
+  const c = item.querySelector("canvas")!;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  c.width = Math.round(THUMB_W * dpr); c.height = Math.round(THUMB_W * dpr * main.height / main.width);
+  c.getContext("2d")!.drawImage(main, 0, 0, c.width, c.height);
+  c.dataset.loaded = "1";
+  revealThumb();
 }
 
 function renderOverlay() {
@@ -1089,6 +1178,9 @@ drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", () => drop.classList.remove("over"));
 
 const reload = (msg: string) => settle().then(() => withBusy(msg, loadPage)).then(() => status(""));
+setSideTab((() => { try { return localStorage.getItem(SIDE_KEY) === "text" ? "text" : "pages"; } catch { return "pages"; } })());
+$("#tabPages").addEventListener("click", () => setSideTab("pages"));
+$("#tabText").addEventListener("click", () => setSideTab("text"));
 $("#page").addEventListener("change", (e) => { pageIndex = Number((e.target as HTMLSelectElement).value); selected = null; reload(t.loadingPage); });
 $("#prev").addEventListener("click", () => { if (pageIndex > 0) { pageIndex--; selected = null; reload(t.loadingPage); } });
 $("#next").addEventListener("click", () => { if (pageIndex < pageCount - 1) { pageIndex++; selected = null; reload(t.loadingPage); } });

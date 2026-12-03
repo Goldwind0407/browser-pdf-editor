@@ -5,6 +5,9 @@ import path from "node:path";
 import fs from "node:fs";
 import * as mupdf from "mupdf";
 
+// 編輯器左側預設是「頁面」縮圖；這裡的測試會點文字清單，所以先記成「文字區塊」分頁
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem("pdfedit-side-tab", "text"); } catch { /* ignore */ } }); });
+
 const FIX = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../tests/fixtures");
 const textOf = (file: string) =>
   mupdf.Document.openDocument(fs.readFileSync(file), "application/pdf").loadPage(0).toStructuredText("preserve-whitespace").asText();
@@ -216,7 +219,7 @@ test.describe("直接在頁面上編輯", () => {
     await boxFor(page, "Total").click();
     await page.locator(".inline-edit").press("End");
     await page.locator(".inline-edit").pressSequentially(" net");
-    await page.locator(".tool-hero h1").click();
+    await page.locator("#docName").click(); // 編輯框外（編輯中工具標題區會收起，改點上方的檔名）
     await expect(page.locator(".span-item", { hasText: "USD net" })).toHaveCount(1);
     // 編輯中點另一段：先套用再打開新的
     await boxFor(page, "報價單").click();

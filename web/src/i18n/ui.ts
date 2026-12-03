@@ -8,7 +8,7 @@ export interface UIStrings {
   dropTitle: string; choose: string; dropNote: (limitMb: number) => string;
   openOther: string; download: string; undo: string; redo: string; prevPage: string; nextPage: string; pageLabel: string;
   zoomIn: string; zoomOut: string;
-  blocks: string; search: string; editTitle: string; editHint: string;
+  blocks: string; pagesTab: string; search: string; editTitle: string; editHint: string;
   text: string; size: string; textColor: string; bgColor: string; range: string; reset: string;
   left: string; top: string; right: string; bottom: string; apply: string;
   editBlock: (t: string) => string;
@@ -40,7 +40,7 @@ const en: UIStrings = {
   dropTitle: "Drop a PDF here, or", choose: "Choose PDF", dropNote: n => `Your file is processed only in your browser and never uploaded. Max ${n} MB.`,
   openOther: "Open another file", download: "Download PDF", undo: "Undo", redo: "Redo", prevPage: "Previous page", nextPage: "Next page", pageLabel: "Page",
   zoomIn: "Zoom in", zoomOut: "Zoom out",
-  blocks: "Text blocks", search: "Search text…", editTitle: "Edit text", editHint: "Click a blue box on the page, or a line in the list.",
+  blocks: "Text blocks", pagesTab: "Pages", search: "Search text…", editTitle: "Edit text", editHint: "Click any outlined text on the page, or find it in the Text blocks tab.",
   text: "Text", size: "Font size", textColor: "Text color", bgColor: "Background (auto-detected)", range: "Area to replace (pt)", reset: "Reset",
   left: "Left", top: "Top", right: "Right", bottom: "Bottom", apply: "Apply change",
   editBlock: t => `Edit “${t}”`,
@@ -81,7 +81,7 @@ const zhTW: UIStrings = {
   dropTitle: "把 PDF 拖到這裡，或", choose: "選擇 PDF", dropNote: n => `檔案只在你的瀏覽器裡處理，不會上傳。上限 ${n} MB。`,
   openOther: "開啟其他檔案", download: "下載 PDF", undo: "上一步", redo: "下一步", prevPage: "上一頁", nextPage: "下一頁", pageLabel: "頁面",
   zoomIn: "放大", zoomOut: "縮小",
-  blocks: "文字區塊", search: "搜尋文字…", editTitle: "編輯文字", editHint: "點選頁面上的藍框，或左側清單中的文字。",
+  blocks: "文字區塊", pagesTab: "頁面", search: "搜尋文字…", editTitle: "編輯文字", editHint: "點頁面上有虛線框的文字，或在「文字區塊」分頁中尋找。",
   text: "文字內容", size: "字級", textColor: "文字顏色", bgColor: "背景色（自動偵測）", range: "塗改範圍（pt）", reset: "還原",
   left: "左", top: "上", right: "右", bottom: "下", apply: "套用修改",
   editBlock: t => `編輯「${t}」`,
@@ -122,7 +122,7 @@ const zhCN: UIStrings = {
   dropTitle: "把 PDF 拖到这里，或", choose: "选择 PDF", dropNote: n => `文件只在你的浏览器里处理，不会上传。上限 ${n} MB。`,
   openOther: "打开其他文件", download: "下载 PDF", undo: "撤销", redo: "重做", prevPage: "上一页", nextPage: "下一页", pageLabel: "页面",
   zoomIn: "放大", zoomOut: "缩小",
-  blocks: "文字块", search: "搜索文字…", editTitle: "编辑文字", editHint: "点击页面上的蓝框，或左侧列表中的文字。",
+  blocks: "文字块", pagesTab: "页面", search: "搜索文字…", editTitle: "编辑文字", editHint: "点击页面上有虚线框的文字，或在“文字块”标签中查找。",
   text: "文字内容", size: "字号", textColor: "文字颜色", bgColor: "背景色（自动检测）", range: "替换范围（pt）", reset: "还原",
   left: "左", top: "上", right: "右", bottom: "下", apply: "应用修改",
   editBlock: t => `编辑“${t}”`,
@@ -163,7 +163,7 @@ const ja: UIStrings = {
   dropTitle: "PDF をここにドロップ、または", choose: "PDF を選択", dropNote: n => `ファイルはブラウザ内だけで処理され、アップロードされません。最大 ${n} MB。`,
   openOther: "別のファイルを開く", download: "PDF をダウンロード", undo: "元に戻す", redo: "やり直す", prevPage: "前のページ", nextPage: "次のページ", pageLabel: "ページ",
   zoomIn: "拡大", zoomOut: "縮小",
-  blocks: "テキストブロック", search: "テキストを検索…", editTitle: "テキストを編集", editHint: "ページ上の青い枠、または一覧のテキストをクリックしてください。",
+  blocks: "テキストブロック", pagesTab: "ページ", search: "テキストを検索…", editTitle: "テキストを編集", editHint: "ページ上の点線で囲まれた文字をクリックするか、「テキストブロック」タブで探してください。",
   text: "テキスト", size: "文字サイズ", textColor: "文字色", bgColor: "背景色（自動検出）", range: "置き換える範囲（pt）", reset: "元に戻す",
   left: "左", top: "上", right: "右", bottom: "下", apply: "変更を適用",
   editBlock: t => `「${t}」を編集`,
@@ -204,7 +204,7 @@ const ko: UIStrings = {
   dropTitle: "PDF를 여기에 끌어다 놓거나", choose: "PDF 선택", dropNote: n => `파일은 브라우저 안에서만 처리되며 업로드되지 않습니다. 최대 ${n}MB.`,
   openOther: "다른 파일 열기", download: "PDF 다운로드", undo: "실행 취소", redo: "다시 실행", prevPage: "이전 페이지", nextPage: "다음 페이지", pageLabel: "페이지",
   zoomIn: "확대", zoomOut: "축소",
-  blocks: "텍스트 블록", search: "텍스트 검색…", editTitle: "텍스트 편집", editHint: "페이지의 파란 상자나 목록의 텍스트를 클릭하세요.",
+  blocks: "텍스트 블록", pagesTab: "페이지", search: "텍스트 검색…", editTitle: "텍스트 편집", editHint: "페이지에서 점선으로 둘러싸인 텍스트를 클릭하거나 ‘텍스트 블록’ 탭에서 찾으세요.",
   text: "텍스트", size: "글자 크기", textColor: "글자 색", bgColor: "배경색(자동 감지)", range: "바꿀 영역(pt)", reset: "되돌리기",
   left: "왼쪽", top: "위", right: "오른쪽", bottom: "아래", apply: "변경 적용",
   editBlock: t => `“${t}” 편집`,
@@ -245,7 +245,7 @@ const es: UIStrings = {
   dropTitle: "Arrastra un PDF aquí, o", choose: "Elegir PDF", dropNote: n => `Tu archivo se procesa solo en tu navegador y nunca se sube. Máximo ${n} MB.`,
   openOther: "Abrir otro archivo", download: "Descargar PDF", undo: "Deshacer", redo: "Rehacer", prevPage: "Página anterior", nextPage: "Página siguiente", pageLabel: "Página",
   zoomIn: "Acercar", zoomOut: "Alejar",
-  blocks: "Bloques de texto", search: "Buscar texto…", editTitle: "Editar texto", editHint: "Haz clic en un recuadro azul de la página o en una línea de la lista.",
+  blocks: "Bloques de texto", pagesTab: "Páginas", search: "Buscar texto…", editTitle: "Editar texto", editHint: "Haz clic en un texto con borde punteado de la página o búscalo en la pestaña Bloques de texto.",
   text: "Texto", size: "Tamaño", textColor: "Color del texto", bgColor: "Fondo (detectado automáticamente)", range: "Área a reemplazar (pt)", reset: "Restablecer",
   left: "Izq.", top: "Arriba", right: "Der.", bottom: "Abajo", apply: "Aplicar cambio",
   editBlock: t => `Editar «${t}»`,
@@ -286,7 +286,7 @@ const ptBR: UIStrings = {
   dropTitle: "Arraste um PDF para cá, ou", choose: "Escolher PDF", dropNote: n => `Seu arquivo é processado só no seu navegador e nunca é enviado. Máximo de ${n} MB.`,
   openOther: "Abrir outro arquivo", download: "Baixar PDF", undo: "Desfazer", redo: "Refazer", prevPage: "Página anterior", nextPage: "Próxima página", pageLabel: "Página",
   zoomIn: "Aumentar zoom", zoomOut: "Diminuir zoom",
-  blocks: "Blocos de texto", search: "Buscar texto…", editTitle: "Editar texto", editHint: "Clique em uma caixa azul na página ou em uma linha da lista.",
+  blocks: "Blocos de texto", pagesTab: "Páginas", search: "Buscar texto…", editTitle: "Editar texto", editHint: "Clique em um texto com borda pontilhada na página ou procure na aba Blocos de texto.",
   text: "Texto", size: "Tamanho", textColor: "Cor do texto", bgColor: "Fundo (detectado automaticamente)", range: "Área a substituir (pt)", reset: "Redefinir",
   left: "Esq.", top: "Topo", right: "Dir.", bottom: "Base", apply: "Aplicar alteração",
   editBlock: t => `Editar “${t}”`,
@@ -327,7 +327,7 @@ const de: UIStrings = {
   dropTitle: "PDF hierher ziehen oder", choose: "PDF auswählen", dropNote: n => `Die Datei wird nur in deinem Browser verarbeitet und nie hochgeladen. Max. ${n} MB.`,
   openOther: "Andere Datei öffnen", download: "PDF herunterladen", undo: "Rückgängig", redo: "Wiederholen", prevPage: "Vorherige Seite", nextPage: "Nächste Seite", pageLabel: "Seite",
   zoomIn: "Vergrößern", zoomOut: "Verkleinern",
-  blocks: "Textblöcke", search: "Text suchen…", editTitle: "Text bearbeiten", editHint: "Klicke auf einen blauen Rahmen auf der Seite oder auf eine Zeile in der Liste.",
+  blocks: "Textblöcke", pagesTab: "Seiten", search: "Text suchen…", editTitle: "Text bearbeiten", editHint: "Klicke auf einen gestrichelt umrandeten Text auf der Seite oder suche ihn im Tab „Textblöcke“.",
   text: "Text", size: "Schriftgröße", textColor: "Textfarbe", bgColor: "Hintergrund (automatisch erkannt)", range: "Zu ersetzender Bereich (pt)", reset: "Zurücksetzen",
   left: "Links", top: "Oben", right: "Rechts", bottom: "Unten", apply: "Änderung übernehmen",
   editBlock: t => `„${t}“ bearbeiten`,
@@ -368,7 +368,7 @@ const fr: UIStrings = {
   dropTitle: "Déposez un PDF ici, ou", choose: "Choisir un PDF", dropNote: n => `Votre fichier est traité uniquement dans votre navigateur et n’est jamais envoyé. ${n} Mo maximum.`,
   openOther: "Ouvrir un autre fichier", download: "Télécharger le PDF", undo: "Annuler", redo: "Rétablir", prevPage: "Page précédente", nextPage: "Page suivante", pageLabel: "Page",
   zoomIn: "Zoom avant", zoomOut: "Zoom arrière",
-  blocks: "Blocs de texte", search: "Rechercher du texte…", editTitle: "Modifier le texte", editHint: "Cliquez sur un cadre bleu de la page ou sur une ligne de la liste.",
+  blocks: "Blocs de texte", pagesTab: "Pages", search: "Rechercher du texte…", editTitle: "Modifier le texte", editHint: "Cliquez sur un texte encadré en pointillés sur la page, ou cherchez-le dans l’onglet Blocs de texte.",
   text: "Texte", size: "Taille", textColor: "Couleur du texte", bgColor: "Fond (détecté automatiquement)", range: "Zone à remplacer (pt)", reset: "Réinitialiser",
   left: "Gauche", top: "Haut", right: "Droite", bottom: "Bas", apply: "Appliquer",
   editBlock: t => `Modifier « ${t} »`,

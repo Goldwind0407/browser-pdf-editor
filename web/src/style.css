@@ -430,3 +430,69 @@ textarea.form-field { resize: none; padding-top: calc(2px * var(--k)); font-size
 .cmp-text { min-width: 0; overflow-wrap: anywhere; }
 .cmp-text del { color: #b91c1c; } .cmp-text ins { color: #15803d; text-decoration: none; }
 .ocr-langs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; }
+
+/* ============ 編輯器版面（2026-12 改版：上方工具列、左側縮圖、浮動換頁列、虛線文字框） ============ */
+.editor .ed-head { position: sticky; top: 64px; z-index: 6; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.editor .toolbar { position: static; border: 0; border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; box-shadow: none; padding: 8px 12px; }
+.editor .toolbar .grow { flex: 1; }
+.doc-name { font-size: 14px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor .modebar { margin: 0; border: 0; border-radius: 0 0 var(--radius) var(--radius); box-shadow: none; padding: 4px 8px; gap: 2px; }
+.editor .mode-btn { flex-direction: column; gap: 3px; min-height: 52px; min-width: 64px; padding: 6px 10px; font-size: 12px; }
+.editor .mode-btn svg { width: 20px; height: 20px; }
+.editor .workspace { grid-template-columns: 172px minmax(0, 1fr) 300px; gap: 12px; }
+.side-panel { position: sticky; top: 196px; max-height: calc(100vh - 212px); display: flex; flex-direction: column; padding: 10px; overflow: hidden; }
+.side-tabs { display: flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; margin-bottom: 10px; flex: none; }
+.side-tab { flex: 1; border: 0; background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; padding: 7px 4px; cursor: pointer; }
+.side-tab + .side-tab { border-left: 1px solid var(--border-strong); }
+.side-tab[aria-selected="true"] { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.thumbs { position: relative; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 2px 4px 8px; }
+.thumb-item { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: none; padding: 0; cursor: pointer; color: var(--muted); font: inherit; font-size: 12px; }
+.thumb-canvas { width: 132px; height: auto; min-height: 60px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); border: 2px solid transparent; border-radius: 2px; }
+.thumb-canvas:not([data-loaded]) { height: 170px; background: linear-gradient(90deg, #f3f4f6, #fff, #f3f4f6); }
+.thumb-item:hover .thumb-canvas { border-color: var(--border-strong); }
+.thumb-item.current .thumb-canvas { border-color: var(--primary); }
+.thumb-item.current .thumb-num { color: var(--primary); font-weight: 600; }
+.side-panel .list-panel { position: static; max-height: none; overflow: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.side-panel .list-panel[hidden] { display: none; }
+.side-panel .span-list { margin: 0; }
+.editor .edit-panel { top: 196px; max-height: calc(100vh - 212px); }
+/* 頁面區佔滿畫面高度、自己捲動；下方留空間給浮動換頁列 */
+.editor .canvas-wrap { position: relative; height: calc(100vh - 212px); min-height: 420px; max-height: none; overflow: auto; padding: 20px 16px 76px; background: var(--surface-alt); }
+/* 文字區塊：虛線框，一眼看出哪些可以改 */
+.editor .box { border: 1px dashed color-mix(in srgb, var(--primary) 65%, transparent); }
+.editor .box:hover { border-style: solid; background: rgba(79, 70, 229, 0.07); }
+.editor .box.selected { border: 2px solid var(--primary); }
+/* 浮動換頁、縮放列 */
+.page-nav {
+  position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 4px; width: fit-content;
+  padding: 6px 10px; border-radius: 999px; background: #3b3a52; color: #fff; box-shadow: 0 6px 20px rgba(15, 17, 23, 0.3);
+}
+.page-nav select { background: transparent; color: #fff; border: 0; font: inherit; font-size: 14px; padding: 4px 2px; cursor: pointer; }
+.page-nav select option { color: #111; }
+.page-nav .zoom { color: #d6d6e7; font-size: 13px; min-width: 44px; }
+.nav-btn { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+.nav-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.nav-sep { width: 1px; height: 20px; background: rgba(255, 255, 255, 0.25); margin: 0 4px; }
+body.editing .tool-hero { display: none; }
+/* 浮動換頁列在下方：提示訊息移到它上面 */
+body.editing .status { bottom: 76px; }
+body:not(.editing) .page-nav { display: none; }
+body.editing .workspace-wrap { padding-top: 12px; }
+@media (max-width: 1200px) { .editor .workspace { grid-template-columns: 150px minmax(0, 1fr) 280px; } .thumb-canvas { width: 112px; } }
+@media (max-width: 1000px) {
+  .editor .ed-head { top: 56px; }
+  .editor .workspace { grid-template-columns: 1fr; }
+  .side-panel { position: static; max-height: none; order: 3; }
+  .thumbs { flex-direction: row; overflow-x: auto; overflow-y: hidden; align-items: flex-start; }
+  .thumb-canvas { width: 84px; }
+  .thumb-canvas:not([data-loaded]) { height: 110px; }
+  .side-panel .list-panel .span-list { max-height: 240px; }
+  .editor .edit-panel { position: static; max-height: none; }
+  .editor .canvas-wrap { min-height: 0; height: auto; padding: 8px 8px 64px; max-height: 75vh; overflow: auto; }
+  .doc-name { display: none; }
+  .editor .mode-btn { min-width: 56px; padding: 4px 6px; font-size: 11px; }
+  /* 手機：上方列不固定、單行可左右捲，避免擋住頁面 */
+  .editor .ed-head { position: static; }
+  .editor .toolbar { flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding: 6px 8px; }
+  .editor .toolbar .btn { min-height: 36px; padding: 0 12px; white-space: nowrap; flex: none; }
+}

@@ -3,6 +3,9 @@ import path from "node:path";
 import fs from "node:fs";
 import * as mupdf from "mupdf";
 
+// 編輯器左側預設是「頁面」縮圖；這裡的測試會點文字清單，所以先記成「文字區塊」分頁
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem("pdfedit-side-tab", "text"); } catch { /* ignore */ } }); });
+
 const FIX = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../tests/fixtures");
 const BASIC = fs.readFileSync(path.join(FIX, "basic.pdf"));
 // 整頁都要在畫面內（滑鼠才點得到頁面下半部）
