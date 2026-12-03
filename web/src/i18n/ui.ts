@@ -22,7 +22,7 @@ export interface UIStrings {
   errOpen: (m: string) => string; errApply: (m: string) => string;
   errEncrypted: string; errNotPdf: string; errNoPages: string;
   errOverflow: (w: number, a: number) => string; errNoFont: (missing: string) => string; errScript: string;
-  okOriginal: string; okOriginalOther: string; okStandard: string; okCatalog: (f: string) => string; okSame: string;
+  okOriginal: string; okOriginalOther: string; okNearby: (f: string) => string; symbolBox: string; okStandard: string; okCatalog: (f: string) => string; okSame: string;
   warnUserFile: (missing: string, f: string) => string; warnFallback: (missing: string, fb: string) => string;
   offerIntro: (f: string) => string; useLocal: string; localMissing: string; localDenied: string;
   pickFile: string; fontPrivacy: string;
@@ -57,7 +57,7 @@ const en: UIStrings = {
   errOverflow: (w, a) => `The new text is ${w} pt wide but the area is ${a} pt. Widen the area or use a smaller size.`,
   errNoFont: m => `No font available to write “${m}”.`,
   errScript: "Editing text in this script (Arabic, Hebrew, Hindi and other Indic scripts, Khmer, Myanmar…) isn’t supported (it needs complex text layout). The other tools work normally.",
-  okOriginal: "✓ Uses the original font — identical", okOriginalOther: "✓ Uses the original font (some characters from other pages) — identical",
+  okOriginal: "✓ Uses the original font — identical", okOriginalOther: "✓ Uses the original font (some characters from other pages) — identical", okNearby: f => `✓ The symbol stays as it is; new characters use “${f}”, the font of the text next to it in this document`, symbolBox: "Symbol (e.g. a root sign or fraction bar). The PDF stores it as a letter, so the box shows a letter. Keep that letter to keep the symbol; new characters use the font of the nearby text.",
   okStandard: "✓ Uses the standard PDF font — identical", okCatalog: f => `✓ Uses the same open-source font “${f}” provided by this site — identical`, okSame: "✓ Uses the same font — identical",
   warnUserFile: (m, f) => `⚠ The original font has no “${m}”. This line will use the font file you chose, which differs from “${f}”.`,
   warnFallback: (m, fb) => `⚠ The original font has no “${m}”. This line will use ${fb}, which looks different from the original.`,
@@ -98,7 +98,7 @@ const zhTW: UIStrings = {
   errOverflow: (w, a) => `新文字寬 ${w} pt，超過範圍 ${a} pt。請加大範圍或縮小字級`,
   errNoFont: m => `找不到可用的字型來寫入「${m}」`,
   errScript: "這種文字（阿拉伯文、希伯來文、印地文等印度系文字、高棉文、緬甸文…）需要複雜排版，不支援改字；其他工具都可以正常使用。",
-  okOriginal: "✓ 使用原本的字型，完全一致", okOriginalOther: "✓ 使用原本的字型（部分字取自本文件其他頁），完全一致",
+  okOriginal: "✓ 使用原本的字型，完全一致", okOriginalOther: "✓ 使用原本的字型（部分字取自本文件其他頁），完全一致", okNearby: f => `✓ 符號保留原樣；新打的字用本文件旁邊文字的字型「${f}」，與文件一致`, symbolBox: "符號（例如根號、分數線）：PDF 把它記成字母，所以框裡顯示字母。保留那個字母符號就不變，新打的字會用旁邊文字的字型。",
   okStandard: "✓ 使用 PDF 標準字型，完全一致", okCatalog: f => `✓ 使用網站提供的同一套開源字型「${f}」，完全一致`, okSame: "✓ 使用同名字型，完全一致",
   warnUserFile: (m, f) => `⚠ 原字型沒有「${m}」，這段將改用你選的字型檔，與原字型「${f}」不同`,
   warnFallback: (m, fb) => `⚠ 原字型沒有「${m}」，這段將改用${fb}，與原字型不同`,
@@ -139,7 +139,7 @@ const zhCN: UIStrings = {
   errOverflow: (w, a) => `新文字宽 ${w} pt，超出范围 ${a} pt。请加大范围或缩小字号`,
   errNoFont: m => `找不到可用的字体来写入“${m}”`,
   errScript: "这种文字（阿拉伯文、希伯来文、印地文等印度系文字、高棉文、缅甸文…）需要复杂排版，不支持改字；其他工具都可以正常使用。",
-  okOriginal: "✓ 使用原来的字体，完全一致", okOriginalOther: "✓ 使用原来的字体（部分字取自本文件其他页），完全一致",
+  okOriginal: "✓ 使用原来的字体，完全一致", okOriginalOther: "✓ 使用原来的字体（部分字取自本文件其他页），完全一致", okNearby: f => `✓ 符号保留原样；新输入的字用本文件旁边文字的字体「${f}」，与文件一致`, symbolBox: "符号（例如根号、分数线）：PDF 把它记成字母，所以框里显示字母。保留那个字母符号就不变，新输入的字会用旁边文字的字体。",
   okStandard: "✓ 使用 PDF 标准字体，完全一致", okCatalog: f => `✓ 使用本站提供的同一款开源字体“${f}”，完全一致`, okSame: "✓ 使用同名字体，完全一致",
   warnUserFile: (m, f) => `⚠ 原字体没有“${m}”，这段将改用你选择的字体文件，与原字体“${f}”不同`,
   warnFallback: (m, fb) => `⚠ 原字体没有“${m}”，这段将改用 ${fb}，与原字体不同`,
@@ -180,7 +180,7 @@ const ja: UIStrings = {
   errOverflow: (w, a) => `新しいテキストの幅は ${w} pt で、範囲 ${a} pt を超えています。範囲を広げるか文字サイズを小さくしてください`,
   errNoFont: m => `「${m}」を書き込めるフォントがありません`,
   errScript: "この文字（アラビア語、ヘブライ語、ヒンディー語などのインド系文字、クメール語、ミャンマー語など）は複雑な組版が必要なため、文字の編集には対応していません。ほかのツールは通常どおり使えます。",
-  okOriginal: "✓ 元のフォントを使用 — 完全に一致", okOriginalOther: "✓ 元のフォントを使用（一部の文字は他のページから）— 完全に一致",
+  okOriginal: "✓ 元のフォントを使用 — 完全に一致", okOriginalOther: "✓ 元のフォントを使用（一部の文字は他のページから）— 完全に一致", okNearby: f => `✓ 記号はそのまま。新しい文字は文書内の近くの文字と同じフォント「${f}」を使用`, symbolBox: "記号（根号や分数線など）：PDF では文字として記録されているため、枠には文字が表示されます。その文字を残せば記号はそのまま、新しい文字は近くの文字と同じフォントになります。",
   okStandard: "✓ PDF 標準フォントを使用 — 完全に一致", okCatalog: f => `✓ 当サイトが提供する同じオープンソースフォント「${f}」を使用 — 完全に一致`, okSame: "✓ 同名のフォントを使用 — 完全に一致",
   warnUserFile: (m, f) => `⚠ 元のフォントに「${m}」がありません。選択したフォントファイルを使用しますが、「${f}」とは異なります`,
   warnFallback: (m, fb) => `⚠ 元のフォントに「${m}」がありません。${fb} を使用するため、元のフォントとは見た目が異なります`,
@@ -221,7 +221,7 @@ const ko: UIStrings = {
   errOverflow: (w, a) => `새 텍스트 너비 ${w}pt가 영역 ${a}pt를 넘습니다. 영역을 넓히거나 글자 크기를 줄이세요`,
   errNoFont: m => `“${m}”을(를) 쓸 수 있는 글꼴이 없습니다`,
   errScript: "이 문자(아랍어, 히브리어, 힌디어 등 인도계 문자, 크메르어, 미얀마어 등)는 복잡한 조판이 필요해 텍스트 수정을 지원하지 않습니다. 다른 도구는 정상적으로 사용할 수 있습니다.",
-  okOriginal: "✓ 원래 글꼴 사용 — 완전히 동일", okOriginalOther: "✓ 원래 글꼴 사용(일부 글자는 다른 페이지에서) — 완전히 동일",
+  okOriginal: "✓ 원래 글꼴 사용 — 완전히 동일", okOriginalOther: "✓ 원래 글꼴 사용(일부 글자는 다른 페이지에서) — 완전히 동일", okNearby: f => `✓ 기호는 그대로 두고, 새 글자는 문서에서 옆 글자와 같은 글꼴 “${f}” 사용`, symbolBox: "기호(근호, 분수선 등): PDF에 문자로 기록되어 있어 상자에 문자가 표시됩니다. 그 문자를 남기면 기호는 그대로이고, 새 글자는 옆 글자와 같은 글꼴을 씁니다.",
   okStandard: "✓ PDF 표준 글꼴 사용 — 완전히 동일", okCatalog: f => `✓ 이 사이트가 제공하는 같은 오픈 소스 글꼴 “${f}” 사용 — 완전히 동일`, okSame: "✓ 같은 이름의 글꼴 사용 — 완전히 동일",
   warnUserFile: (m, f) => `⚠ 원래 글꼴에 “${m}”이(가) 없습니다. 선택한 글꼴 파일을 사용하며 “${f}”와(과) 다릅니다`,
   warnFallback: (m, fb) => `⚠ 원래 글꼴에 “${m}”이(가) 없습니다. ${fb}을(를) 사용하므로 원래 글꼴과 모양이 다릅니다`,
@@ -262,7 +262,7 @@ const es: UIStrings = {
   errOverflow: (w, a) => `El texto nuevo mide ${w} pt y el área ${a} pt. Amplía el área o usa un tamaño menor.`,
   errNoFont: m => `No hay ninguna fuente disponible para escribir «${m}».`,
   errScript: "Editar texto en esta escritura (árabe, hebreo, hindi y otras escrituras índicas, jemer, birmano…) no es compatible (requiere composición compleja). Las demás herramientas funcionan con normalidad.",
-  okOriginal: "✓ Usa la fuente original: idéntico", okOriginalOther: "✓ Usa la fuente original (algunos caracteres de otras páginas): idéntico",
+  okOriginal: "✓ Usa la fuente original: idéntico", okOriginalOther: "✓ Usa la fuente original (algunos caracteres de otras páginas): idéntico", okNearby: f => `✓ El símbolo se mantiene; los caracteres nuevos usan “${f}”, la fuente del texto cercano del documento`, symbolBox: "Símbolo (p. ej., raíz o raya de fracción). El PDF lo guarda como una letra, por eso el cuadro muestra una letra. Si la conservas, el símbolo no cambia; los caracteres nuevos usan la fuente del texto cercano.",
   okStandard: "✓ Usa la fuente estándar de PDF: idéntico", okCatalog: f => `✓ Usa la misma fuente libre «${f}» que ofrece este sitio: idéntico`, okSame: "✓ Usa la misma fuente: idéntico",
   warnUserFile: (m, f) => `⚠ La fuente original no tiene «${m}». Se usará el archivo de fuente que elegiste, distinto de «${f}».`,
   warnFallback: (m, fb) => `⚠ La fuente original no tiene «${m}». Se usará ${fb}, que se ve distinta.`,
@@ -303,7 +303,7 @@ const ptBR: UIStrings = {
   errOverflow: (w, a) => `O novo texto tem ${w} pt de largura e a área tem ${a} pt. Aumente a área ou use um tamanho menor.`,
   errNoFont: m => `Nenhuma fonte disponível para escrever “${m}”.`,
   errScript: "Editar texto nesta escrita (árabe, hebraico, hindi e outras escritas índicas, khmer, birmanês…) não é suportado (exige composição complexa). As outras ferramentas funcionam normalmente.",
-  okOriginal: "✓ Usa a fonte original — idêntico", okOriginalOther: "✓ Usa a fonte original (alguns caracteres de outras páginas) — idêntico",
+  okOriginal: "✓ Usa a fonte original — idêntico", okOriginalOther: "✓ Usa a fonte original (alguns caracteres de outras páginas) — idêntico", okNearby: f => `✓ O símbolo fica como está; caracteres novos usam “${f}”, a fonte do texto ao lado no documento`, symbolBox: "Símbolo (ex.: raiz ou traço de fração). O PDF o guarda como uma letra, por isso a caixa mostra uma letra. Mantendo essa letra, o símbolo não muda; caracteres novos usam a fonte do texto ao lado.",
   okStandard: "✓ Usa a fonte padrão do PDF — idêntico", okCatalog: f => `✓ Usa a mesma fonte livre “${f}” oferecida por este site — idêntico`, okSame: "✓ Usa a mesma fonte — idêntico",
   warnUserFile: (m, f) => `⚠ A fonte original não tem “${m}”. Será usado o arquivo de fonte que você escolheu, diferente de “${f}”.`,
   warnFallback: (m, fb) => `⚠ A fonte original não tem “${m}”. Será usada a ${fb}, com aparência diferente.`,
@@ -344,7 +344,7 @@ const de: UIStrings = {
   errOverflow: (w, a) => `Der neue Text ist ${w} pt breit, der Bereich nur ${a} pt. Bereich vergrößern oder kleinere Schrift wählen.`,
   errNoFont: m => `Keine Schrift verfügbar, um „${m}“ zu schreiben.`,
   errScript: "Text in dieser Schrift (Arabisch, Hebräisch, Hindi und andere indische Schriften, Khmer, Birmanisch …) erfordert komplexen Textsatz und kann nicht bearbeitet werden. Die anderen Werkzeuge funktionieren normal.",
-  okOriginal: "✓ Originalschrift – identisch", okOriginalOther: "✓ Originalschrift (einige Zeichen von anderen Seiten) – identisch",
+  okOriginal: "✓ Originalschrift – identisch", okOriginalOther: "✓ Originalschrift (einige Zeichen von anderen Seiten) – identisch", okNearby: f => `✓ Das Symbol bleibt erhalten; neue Zeichen verwenden „${f}“, die Schrift des Textes daneben`, symbolBox: "Symbol (z. B. Wurzelzeichen oder Bruchstrich). Das PDF speichert es als Buchstaben, daher zeigt das Feld einen Buchstaben. Behalten Sie ihn, bleibt das Symbol; neue Zeichen verwenden die Schrift des Textes daneben.",
   okStandard: "✓ PDF-Standardschrift – identisch", okCatalog: f => `✓ Dieselbe freie Schrift „${f}“ von dieser Website – identisch`, okSame: "✓ Gleichnamige Schrift – identisch",
   warnUserFile: (m, f) => `⚠ Der Originalschrift fehlt „${m}“. Es wird die von dir gewählte Schriftdatei verwendet, die sich von „${f}“ unterscheidet.`,
   warnFallback: (m, fb) => `⚠ Der Originalschrift fehlt „${m}“. Es wird ${fb} verwendet, die anders aussieht.`,
@@ -385,7 +385,7 @@ const fr: UIStrings = {
   errOverflow: (w, a) => `Le nouveau texte fait ${w} pt de large pour une zone de ${a} pt. Agrandissez la zone ou réduisez la taille.`,
   errNoFont: m => `Aucune police disponible pour écrire « ${m} ».`,
   errScript: "Modifier du texte dans cette écriture (arabe, hébreu, hindi et autres écritures indiennes, khmer, birman…) n’est pas pris en charge (mise en forme complexe). Les autres outils fonctionnent normalement.",
-  okOriginal: "✓ Police d’origine : identique", okOriginalOther: "✓ Police d’origine (certains caractères pris sur d’autres pages) : identique",
+  okOriginal: "✓ Police d’origine : identique", okOriginalOther: "✓ Police d’origine (certains caractères pris sur d’autres pages) : identique", okNearby: f => `✓ Le symbole reste tel quel ; les nouveaux caractères utilisent « ${f} », la police du texte voisin`, symbolBox: "Symbole (racine, barre de fraction…). Le PDF l’enregistre comme une lettre, d’où la lettre affichée. Gardez-la pour conserver le symbole ; les nouveaux caractères utilisent la police du texte voisin.",
   okStandard: "✓ Police PDF standard : identique", okCatalog: f => `✓ Même police libre « ${f} » fournie par ce site : identique`, okSame: "✓ Police du même nom : identique",
   warnUserFile: (m, f) => `⚠ La police d’origine n’a pas « ${m} ». Le fichier de police choisi sera utilisé, différent de « ${f} ».`,
   warnFallback: (m, fb) => `⚠ La police d’origine n’a pas « ${m} ». ${fb} sera utilisée, d’apparence différente.`,

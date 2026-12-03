@@ -345,7 +345,8 @@ function renderOverlay() {
   const overlay = $("#overlay");
   overlay.innerHTML = "";
   for (const s of spans) {
-    const el = h("button", { class: "box" + (selected?.id === s.id ? " selected" : ""), title: s.text, "aria-label": t.editBlock(s.text) });
+    // 符號字型畫的符號（根號、分數線…）：框改成灰色點線，滑鼠移上去說明框裡的字母其實是符號
+    const el = h("button", { class: "box" + (s.symbol ? " sym" : "") + (selected?.id === s.id ? " selected" : ""), title: s.symbol ? `${s.text} — ${t.symbolBox}` : s.text, "aria-label": t.editBlock(s.text) });
     Object.assign(el.style, { left: `${s.bbox[0] * scale}px`, top: `${s.bbox[1] * scale}px`, width: `${(s.bbox[2] - s.bbox[0]) * scale}px`, height: `${(s.bbox[3] - s.bbox[1]) * scale}px` });
     el.addEventListener("click", (ev) => activate(s, ev.clientX));
     overlay.append(el);
@@ -627,7 +628,8 @@ async function updatePlan() {
     cls = "plan error"; msg = "✕ " + t.errScript;
   } else if (p.exact) {
     cls = "plan ok";
-    msg = p.source === "original" ? (p.fromOtherSubset ? t.okOriginalOther : t.okOriginal)
+    msg = p.nearby ? t.okNearby(p.nearby)
+      : p.source === "original" ? (p.fromOtherSubset ? t.okOriginalOther : t.okOriginal)
       : p.source === "standard" ? t.okStandard
       : registeredFrom.get(baseFont) === "catalog" ? t.okCatalog(label)
       : t.okSame;
@@ -638,6 +640,8 @@ async function updatePlan() {
   } else {
     cls = "plan error"; msg = "✕ " + t.errNoFont(missing);
   }
+  // 點到符號（根號等）還沒打新字：先說明框裡的字母其實是符號
+  if (selected.symbol && p.exact && !p.nearby) msg = "ⓘ " + t.symbolBox;
   // 內容沒變就不要重建：重建會換掉「選擇字型檔」的 <input>，Safari 在 input 被移除後就讀不到已選的檔案
   const key = [cls, msg, p.exact, baseFont, label, localFontTried.get(baseFont) ?? ""].join("|");
   if (note.dataset.key === key) return;

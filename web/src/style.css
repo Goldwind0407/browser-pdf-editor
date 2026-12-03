@@ -102,11 +102,16 @@ textarea.field { resize: vertical; }
 .langs li [aria-current] { font-weight: 600; color: var(--primary); }
 /* 切換語言提示：浮在畫面下方（不佔版面位置，出現時頁面不會被往下推） */
 .lang-suggest {
-  position: fixed; z-index: 40; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
+  /* 放右下角：不和置中的狀態提示、編輯器的換頁列重疊 */
+  position: fixed; z-index: 40; right: 16px; bottom: 16px; width: max-content; max-width: min(420px, calc(100vw - 32px));
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 10px 14px;
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: 0 8px 28px rgba(15, 17, 23, 0.22); font-size: 14px;
 }
-body.editing .lang-suggest { bottom: 76px; }
+/* 手機：寬度不夠放角落，改放在狀態提示（與編輯器換頁列）上方 */
+@media (max-width: 900px) {
+  .lang-suggest { left: 16px; right: 16px; width: auto; max-width: none; bottom: 72px; }
+  body.editing .lang-suggest { bottom: 128px; }
+}
 
 /* ============ 首頁 ============ */
 .hero { padding: 56px 0 36px; text-align: center; background: radial-gradient(1200px 300px at 50% -60px, color-mix(in srgb, var(--primary) 16%, transparent), transparent); }
@@ -497,6 +502,7 @@ textarea.form-field { resize: none; padding-top: calc(2px * var(--k)); font-size
 .editor .box { border: 1px dashed color-mix(in srgb, var(--primary) 65%, transparent); }
 .editor .box:hover { border-style: solid; background: rgba(79, 70, 229, 0.07); }
 .editor .box.selected { border: 2px solid var(--primary); }
+.editor .box.sym:not(.selected) { border: 1px dotted color-mix(in srgb, var(--muted) 70%, transparent); }
 /* 浮動換頁、縮放列 */
 .page-nav {
   position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 4px; width: fit-content;

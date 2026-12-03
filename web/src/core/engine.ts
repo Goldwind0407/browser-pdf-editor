@@ -59,6 +59,11 @@ export interface Span {
   dir: [number, number];
   bold: boolean;
   italic: boolean;
+  /**
+   * 符號字型畫的符號（根號、分數線、圈號、選項框…）：字型標成 Symbolic，PDF 裡的文字卻是 a、l、1 這種普通字元，
+   * 畫面上看到的不是這個字。改成別的字會變成別的符號或缺字，介面據此提醒使用者。
+   */
+  symbol?: true;
 }
 
 /** 整行：同一行裡相鄰的區塊合併（欄位與 Span 相同，樣式取第一段） */
@@ -100,6 +105,8 @@ export interface EditPlan {
   fromOtherSubset?: boolean;
   /** source 為 fallback 時用的備援字型名稱 */
   fallbackName?: string;
+  /** 改的是符號（根號等）區塊：新打的字改用這一頁附近一般文字的字型（這裡是它的名稱） */
+  nearby?: string;
   /** 結果最不一致的那一段原本用的字型（整行編輯時可能不是第一段） */
   font?: { baseFont: string; realName?: string };
   /** 原內嵌字型缺的字（source 不是 original 時才有） */
@@ -232,6 +239,8 @@ interface PdfFontInfo {
   widths?: Map<number, number>;
   /** ToUnicode 來自 PDF 本身（不是由 WinAnsi 編碼表推出來的） */
   tuFromPdf?: boolean;
+  /** FontDescriptor 的 Flags 標成符號字型（Symbolic 且不是 Nonsymbolic） */
+  symbolic?: boolean;
 }
 /**
  * 需要複雜排版（字形依前後文變形、重排或疊加）的文字：希伯來文、阿拉伯文、敘利亞文、印度系文字、
@@ -404,7 +413,9 @@ export class PdfEditorEngine {
     const page = this.requireDoc().loadPage(i);
     const spans: Span[] = [];
     const fonts: mupdf.Font[] = [];
-    let cur: (Span & { lastRight: number }) | null = null;
+    let cur: (Span & { lastRight: number; keys: string[] }) | null = null;
+    // 每個字的位置（找符號字型的精確範圍用）
+    const charKey = (c: string, o: mupdf.Point) => `${c}@${o[0].toFixed(2)},${o[1].toFixed(2)}`;
     let lineDir: [number, number] = [1, 0];
     page.toStructuredText("preserve-whitespace").walk({
       beginLine(_bbox, _wmode, direction) {
@@ -432,13 +443,14 @@ export class PdfEditorEngine {
         if (cur && same) {
           if (!cur.inkOrigin && c.trim()) cur.inkOrigin = [origin[0], origin[1]];
           cur.text += c;
+          cur.keys.push(charKey(c, origin));
           cur.bbox = [Math.min(cur.bbox[0], box[0]), Math.min(cur.bbox[1], box[1]), Math.max(cur.bbox[2], box[2]), Math.max(cur.bbox[3], box[3])];
           cur.lastRight = hi;
         } else {
           cur = {
             id: spans.length, text: c, bbox: box, fontName: name, baseFont: name, size, color: rgb,
             origin: [origin[0], origin[1]], dir: [...lineDir], bold: font.isBold(), italic: font.isItalic(), lastRight: hi,
-            inkOrigin: c.trim() ? [origin[0], origin[1]] : undefined,
+            inkOrigin: c.trim() ? [origin[0], origin[1]] : undefined, keys: [charKey(c, origin)],
           };
           spans.push(cur);
           fonts.push(font);
@@ -449,16 +461,35 @@ export class PdfEditorEngine {
     const pdfFonts = this.pageFonts(i);
     const out: Span[] = [];
     const outFonts: mupdf.Font[] = [];
+    const keysOf: string[][] = [];
     spans.forEach((s, k) => {
       if (!s.text.trim()) return;
-      const { lastRight: _drop, ...clean } = s as Span & { lastRight: number };
+      const { lastRight: _drop, keys: _keys, ...clean } = s as Span & { lastRight: number; keys: string[] };
       const info = this.matchPdfFont(pdfFonts, s.fontName);
       clean.baseFont = info ? info.baseFont : s.fontName;
       if (info?.realName && fontKey(info.realName) !== fontKey(info.baseFont)) clean.realName = info.realName;
+      if (info?.symbolic && /^[\x20-\x7e]+$/.test(s.text)) clean.symbol = true;
       clean.id = out.length;
       out.push(clean);
       outFonts.push(fonts[k]);
+      keysOf.push((s as Span & { keys: string[] }).keys);
     });
+    // 符號字型的字框是依字型設定算的，常比畫出來的符號高很多（12 pt 的根號框高 31 pt，會蓋到上一行的分子）：
+    // 改用實際筆畫的範圍，框才對得上、改字時也不會把旁邊的字一起刪掉
+    if (out.some(s => s.symbol)) {
+      const tight = new Map<string, Rect>();
+      page.toStructuredText("preserve-whitespace,accurate-bboxes").walk({
+        onChar(c, origin, _f, _s, quad) {
+          const xs = [quad[0], quad[2], quad[4], quad[6]], ys = [quad[1], quad[3], quad[5], quad[7]];
+          tight.set(charKey(c, origin), [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+        },
+      });
+      out.forEach((s, k) => {
+        if (!s.symbol) return;
+        const boxes = keysOf[k].map(key => tight.get(key)).filter((b): b is Rect => !!b && b[2] > b[0] && b[3] > b[1]);
+        if (boxes.length) s.bbox = [Math.min(...boxes.map(b => b[0])), Math.min(...boxes.map(b => b[1])), Math.max(...boxes.map(b => b[2])), Math.max(...boxes.map(b => b[3]))];
+      });
+    }
     // 依閱讀順序排列（由上而下、同一行由左而右）；改過的字寫在內容串流尾端，不排序會跑到清單最後
     const order = out.map((_, k) => k).sort((a, b) => {
       const A = out[a].bbox, B = out[b].bbox;
@@ -497,6 +528,8 @@ export class PdfEditorEngine {
       const fd = descendant.get("FontDescriptor");
       const embedded = !fd.isNull() && ["FontFile", "FontFile2", "FontFile3"].some(k => !fd.resolve().get(k).isNull());
       const realName = embedded ? this.embeddedFontName(fd.resolve()) : undefined;
+      const flags = fd.isNull() ? 0 : (fd.resolve().get("Flags").isNumber() ? fd.resolve().get("Flags").asNumber() : 0);
+      const symbolic = (flags & 4) !== 0 && (flags & 32) === 0;
       const tu = obj.get("ToUnicode");
       let toUnicode = tu.isNull() || !tu.isStream() ? new Map<string, string>() : parseToUnicode(tu.readStream().asString());
       const tuFromPdf = toUnicode.size > 0;
@@ -528,7 +561,7 @@ export class PdfEditorEngine {
       // 要複製一份：asUint8Array() 只是 WASM 記憶體上的檢視，緩衝區被回收後內容會變（瀏覽器裡會讀到錯的字形編號）
       const c2gBytes = c2g && c2g.isStream() ? c2g.readStream().asUint8Array().slice() : null;
       list.push({
-        ref, baseFont: stripSubset(base.asName()), realName, embedded, type0, toUnicode, widths, tuFromPdf,
+        ref, baseFont: stripSubset(base.asName()), realName, embedded, type0, toUnicode, widths, tuFromPdf, symbolic,
         gidOf: (code) => {
           const cid = parseInt(code, 16);
           // 超出 CIDToGIDMap 範圍的 CID 沒有字形（回傳 0＝.notdef）
@@ -790,16 +823,26 @@ export class PdfEditorEngine {
    * 用原字型（含同一份文件其他頁的同名子集）組出整段文字。
    * 每個字取第一個有這個字的子集；全部字都找得到才成功。
    */
-  private originalRuns(i: number, spanId: number, text: string, size: number): { runs: Run[]; missing: string[]; usedOther: boolean } {
+  private originalRuns(i: number, spanId: number, text: string, size: number): { runs: Run[]; missing: string[]; usedOther: boolean; nearby?: string; fallback?: { name: string; missing: string[] } } {
     const { spans, fonts } = this.loadSpans(i);
     const s = spans[spanId];
     const own = this.matchPdfFont(this.pageFonts(i), s.fontName);
     const cands: SubsetCandidate[] = [];
     if (own && own.embedded) cands.push({ info: own, font: fonts[spanId] });
     const chars = [...text];
+    // 符號字型（根號、分數線…，PDF 裡記成 a、l 這種字母）：原本就有的字照原樣留著（還是那個符號），
+    // 新打的字不能用符號字型寫（會變成別的符號或缺字），改用這一頁附近一般文字的字型（例如講義裡的 Times New Roman 斜體）
+    let isNew: boolean[] | null = null;
+    let donors: SubsetCandidate[] = [];
+    if (s.symbol) {
+      const o = [...s.text];
+      let p = 0;
+      isNew = chars.map(ch => { if (p < o.length && ch === o[p]) { p++; return false; } return true; });
+      if (isNew.some(Boolean)) donors = this.nearbyFonts(i, spanId);
+    }
     // 空白：子集裡有就照用；沒有就當成位移（不算缺字，才不會整行被換成備援字型）
     const pick = (cs: SubsetCandidate[]): (SubsetCandidate | typeof GAP | null)[] =>
-      chars.map(ch => (ZERO_WIDTH.test(ch) ? GAP : cs.find(c => this.subsetHas(c, ch)) ?? (/\s/.test(ch) ? GAP : null)));
+      chars.map((ch, k) => (ZERO_WIDTH.test(ch) ? GAP : (isNew?.[k] ? donors : cs).find(c => this.subsetHas(c, ch)) ?? (/\s/.test(ch) ? GAP : null)));
     let chosen = pick(cands);
     let missing = [...new Set(chars.filter((_, k) => !chosen[k]))];
     let usedOther = false;
@@ -812,15 +855,24 @@ export class PdfEditorEngine {
         usedOther = missing.length === 0 && chosen.some(c => c && c !== GAP && c !== cands[0]);
       }
     }
-    if (missing.length) return { runs: [], missing: missing.length ? missing : chars, usedOther: false };
+    // 符號區塊：附近的字型也沒有的新字，只有這些字用備援字型（符號本身仍用原字型，不會整段被換掉）
+    let fb: { name: string; font: mupdf.Font } | undefined;
+    if (missing.length && isNew && chars.every((_, k) => chosen[k] || isNew![k])) {
+      fb = this.fallbacks.find(f => this.fontCovers(f.font, missing.join("").replace(/\s/g, "")));
+    }
+    if (missing.length && !fb) return { runs: [], missing: missing.length ? missing : chars, usedOther: false };
     // 連續使用同一個子集的字合成一段；空白位移放進 TJ 陣列
     type Cur = { c: SubsetCandidate; hex: string; parts: (string | number)[]; width: number; gaps: boolean };
     const runs: Run[] = [];
     let cur: Cur | null = null;
+    let fbText = "";
+    const flushFb = () => { if (fbText) { runs.push(this.fullFontRun(fb!.font, fbText, size)); fbText = ""; } };
     const gapW = size * spaceEm(s.realName ?? s.baseFont);
     let pendingGap = 0;
     chars.forEach((ch, k) => {
-      const c = chosen[k]!;
+      const c = chosen[k];
+      if (!c) { if (cur) { runs.push(toRun(cur)); cur = null; } fbText += ch; return; }
+      flushFb();
       if (c === GAP) {
         if (ZERO_WIDTH.test(ch)) return;
         if (cur) { cur.parts.push(-Math.round(gapW / size * 1000)); cur.width += gapW; cur.gaps = true; }
@@ -840,11 +892,36 @@ export class PdfEditorEngine {
       }
     });
     if (cur) runs.push(toRun(cur));
-    return { runs, missing: [], usedOther };
+    flushFb();
+    const nearby = isNew ? chosen.find((c, k) => isNew![k] && c && c !== GAP) as SubsetCandidate | undefined : undefined;
+    return { runs, missing: [], usedOther, nearby: nearby?.info.baseFont, fallback: fb ? { name: fb.name, missing } : undefined };
     function toRun(r: Cur): Run {
       return { makeRef: () => r.c.info.ref, hex: r.hex, width: r.width,
         ...(r.gaps ? { tj: r.parts.map(x => (typeof x === "number" ? String(x) : `<${x}>`)).join(" ") } : {}) };
     }
+  }
+
+  /**
+   * 這一頁一般文字（不是符號字型）用到的內嵌字型，依離 spanId 的距離由近到遠。
+   * 給符號區塊寫新字用：講義裡根號旁邊的 a、b 用 Times New Roman 斜體，新打的 b 也用它，看起來才一致。
+   */
+  private nearbyFonts(i: number, spanId: number): SubsetCandidate[] {
+    const { spans, fonts } = this.loadSpans(i);
+    const pf = this.pageFonts(i);
+    const s = spans[spanId];
+    const mid = (b: Rect) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+    const [x, y] = mid(s.bbox);
+    const best = new Map<string, { c: SubsetCandidate; d: number }>();
+    spans.forEach((o, k) => {
+      if (o.symbol || k === spanId) return;
+      const info = this.matchPdfFont(pf, o.fontName);
+      if (!info || !info.embedded || info.symbolic) return;
+      const [ox, oy] = mid(o.bbox);
+      const d = Math.hypot(ox - x, oy - y);
+      const prev = best.get(o.fontName);
+      if (!prev || d < prev.d) best.set(o.fontName, { c: { info, font: fonts[k] }, d });
+    });
+    return [...best.values()].sort((a, b) => a.d - b.d).map(v => v.c);
   }
 
   /** 用一套完整字型（Type0 / Identity-H）寫整段 */
@@ -891,6 +968,7 @@ export class PdfEditorEngine {
       exact: results.every(r => r.plan.exact),
       missing: [...new Set(results.filter(r => r.plan.source !== "original" && r.plan.source !== "standard").flatMap(r => r.plan.missing))],
       fromOtherSubset: results.some(r => r.plan.fromOtherSubset) || undefined,
+      nearby: results.find(r => r.plan.nearby)?.plan.nearby,
       fallbackName: results.find(r => r.plan.fallbackName)?.plan.fallbackName,
     };
     return { plan, lines: results.map(r => r.runs) };
@@ -911,7 +989,8 @@ export class PdfEditorEngine {
     // 1. 原字型（含同一份文件其他頁的同名子集）
     const orig = this.originalRuns(i, spanId, text, size);
     const missing = orig.missing;
-    if (orig.runs.length) return { plan: { source: "original", exact: true, missing: [], fromOtherSubset: orig.usedOther }, runs: orig.runs };
+    if (orig.fallback) return { plan: { source: "fallback", exact: false, missing: orig.fallback.missing, fallbackName: orig.fallback.name, nearby: orig.nearby }, runs: orig.runs };
+    if (orig.runs.length) return { plan: { source: "original", exact: true, missing: [], fromOtherSubset: orig.usedOther, nearby: orig.nearby }, runs: orig.runs };
 
     // 2. 註冊的完整字型（本機字型 / 使用者選的字型檔 / 網站提供的同名開源字型）
     const key = normalizeFontName(s.baseFont);
@@ -1374,7 +1453,7 @@ export class PdfEditorEngine {
         Math.min(...members.map(m => m.bbox[0])), Math.min(...members.map(m => m.bbox[1])),
         Math.max(...members.map(m => m.bbox[2])), Math.max(...members.map(m => m.bbox[3])),
       ];
-      return { ...first, id, text: chars.map(c => c.ch).join(""), bbox, spanIds: members.map(m => m.id), chars };
+      return { ...first, id, text: chars.map(c => c.ch).join(""), bbox, spanIds: members.map(m => m.id), chars, symbol: members.every(m => m.symbol) ? true : undefined };
     });
     this.lineCache.set(i, lines);
     return lines;
@@ -1469,6 +1548,7 @@ export class PdfEditorEngine {
       exact: plans.every(p => p.exact),
       missing: [...new Set(plans.filter(p => p.source !== "original" && p.source !== "standard").flatMap(p => p.missing))],
       fromOtherSubset: plans.some(p => p.fromOtherSubset) || undefined,
+      nearby: plans.find(p => p.nearby)?.nearby,
       fallbackName: plans.find(p => p.fallbackName)?.fallbackName,
     };
     return { line, plan, visual };
