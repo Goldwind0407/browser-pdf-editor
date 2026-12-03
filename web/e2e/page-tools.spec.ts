@@ -1,4 +1,6 @@
 import { test, expect, type Page, type Request } from "@playwright/test";
+/** 測試目標網站（本機預覽或 BASE_URL 指定的正式網站）：只允許對它發出 GET 請求 */
+const SITE = process.env.BASE_URL ?? "http://localhost:4173";
 import path from "node:path";
 import fs from "node:fs";
 import * as mupdf from "mupdf";
@@ -21,7 +23,7 @@ async function download(page: Page, out: string) {
 /** 全程不能把檔案送出去：只允許同站的 GET（頁面、程式、字型） */
 function watchUploads(page: Page) {
   const bad: string[] = [];
-  page.on("request", (r: Request) => { if (r.method() !== "GET" || !r.url().startsWith("http://localhost:4173")) bad.push(`${r.method()} ${r.url()}`); });
+  page.on("request", (r: Request) => { if (r.method() !== "GET" || !r.url().startsWith(SITE)) bad.push(`${r.method()} ${r.url()}`); });
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
   return () => { expect(bad).toEqual([]); expect(errors).toEqual([]); };

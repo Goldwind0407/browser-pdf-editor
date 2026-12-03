@@ -1,7 +1,7 @@
 // 產生各語言的靜態頁面：
 //   /{語言}/                首頁（工具總覽）
 //   /{語言}/{工具}/          每個已完成工具的頁面（例：/zh-tw/edit-pdf/）
-//   /{語言}/privacy.html、terms.html
+//   /{語言}/privacy/、terms/
 // 英文在根目錄（/、/edit-pdf/ …）。設定 SITE_URL 時另外輸出 hreflang、canonical、sitemap.xml、robots.txt。
 // 執行：node scripts/gen-pages.mjs（npm run dev / build 會自動執行）
 import fs from "node:fs";
@@ -22,13 +22,11 @@ const READY = TOOLS.filter(t => t.ready);
 /** 頁面代號 → 網址：index（首頁）、privacy、terms、或工具 slug */
 function url(loc, page) {
   if (page === "index") return `/${loc.dir}`;
-  if (page === "privacy" || page === "terms") return `/${loc.dir}${page}.html`;
   return `/${loc.dir}${page}/`;
 }
 /** 頁面代號 → 輸出檔案路徑 */
 function file(loc, page) {
   if (page === "index") return path.join(ROOT, loc.dir, "index.html");
-  if (page === "privacy" || page === "terms") return path.join(ROOT, loc.dir, `${page}.html`);
   return path.join(ROOT, loc.dir, page, "index.html");
 }
 

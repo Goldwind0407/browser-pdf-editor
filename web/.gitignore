@@ -33,8 +33,8 @@ tests/compare/*.pdf
 
 # ¥Ñ scripts/gen-pages.mjs ²£¥Í
 /index.html
-/privacy.html
-/terms.html
+/privacy/
+/terms/
 /zh-tw/
 /zh-cn/
 /ja/
