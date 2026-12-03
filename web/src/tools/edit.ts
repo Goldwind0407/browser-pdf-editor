@@ -1216,7 +1216,30 @@ pick($<HTMLInputElement>("#file2"));
 // 從首頁或上一個工具帶檔案過來：直接開啟
 if (arrivedWithHandoff()) takeHandoff().then(files => { const f = files?.find(x => /\.pdf$/i.test(x.name) || x.type === "application/pdf"); if (f) openFile(f); });
 for (const ev of ["dragover", "drop"]) window.addEventListener(ev, (e) => e.preventDefault());
-window.addEventListener("drop", (e) => { const f = (e as DragEvent).dataTransfer?.files[0]; if (f) openFile(f); });
+// 拖進來的檔案：PDF → 開啟；圖片 → 放到頁面上（滑鼠放開的位置）；其他 → 提示
+window.addEventListener("drop", async (e) => {
+  const ev = e as DragEvent;
+  const f = ev.dataTransfer?.files[0];
+  if (!f) return;
+  const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+  if (isPdf || !pageCount) { openFile(f); return; }
+  const isImage = f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif|tiff?)$/i.test(f.name);
+  if (!isImage) { status(t.errNotPdf, "error"); return; }
+  try {
+    const img = await readImage(f);
+    if (image) URL.revokeObjectURL(image.url);
+    image = { ...img, url: URL.createObjectURL(new Blob([img.bytes as Uint8Array<ArrayBuffer>])) };
+  } catch { status(a.errImage, "error"); return; }
+  await settle();
+  if (mode !== "image") await setMode("image"); else renderModePanel();
+  // 放開的位置換成頁面座標；不在頁面上就放在頁面中央
+  const box = $("#pageBox").getBoundingClientRect(), s = displayScale();
+  const inside = ev.clientX >= box.left && ev.clientX <= box.right && ev.clientY >= box.top && ev.clientY <= box.bottom;
+  const [cx, cy] = inside ? [(ev.clientX - box.left) / s, (ev.clientY - box.top) / s] : [pageW / 2, pageH / 2];
+  const w = Math.min(220, pageW * 0.6), hh = w * image.height / image.width;
+  const x0 = Math.max(0, Math.min(pageW - w, cx - w / 2)), y0 = Math.max(0, Math.min(pageH - hh, cy - hh / 2));
+  await addObj({ kind: "image", rect: [x0, y0, x0 + w, y0 + hh], bytes: image.bytes });
+});
 const drop = $("#drop");
 drop.addEventListener("dragenter", () => drop.classList.add("over"));
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));

@@ -23,7 +23,8 @@ function watch(page: Page) {
   const errors: string[] = [], leaks: string[] = [];
   // 測試中途換頁時，正在下載的 PDF 引擎會被中斷（WebKit 會記成 Aborted(NetworkError)）；使用者看不到，不算錯誤
   page.on("pageerror", e => { if (!/^Aborted\(NetworkError/.test(e.message)) errors.push(e.message); });
-  page.on("request", (r: Request) => { if (r.method() !== "GET" || !r.url().startsWith(SITE)) leaks.push(`${r.method()} ${r.url()}`); });
+  // blob:／data: 是瀏覽器記憶體裡的資料（例如圖片預覽），不是網路請求
+  page.on("request", (r: Request) => { if (r.method() !== "GET" || !(r.url().startsWith(SITE) || /^(blob|data):/.test(r.url()))) leaks.push(`${r.method()} ${r.url()}`); });
   return () => { expect(leaks).toEqual([]); expect(errors).toEqual([]); };
 }
 
@@ -482,5 +483,46 @@ test("編輯器：沒有 ToUnicode 的中文 CID 字型，載入 Adobe 字集表
   d.loadPage(0).getObject().get("Resources").get("Font").forEach((v: mupdf.PDFObject) =>
     orderings.push(v.resolve().get("DescendantFonts").get(0).resolve().get("CIDSystemInfo").resolve().get("Ordering").asString()));
   expect(orderings).toEqual(["CNS1"]);
+  done();
+});
+
+test("編輯器：把圖片拖到頁面上 → 放在放開的位置（不會當成要開新 PDF）", async ({ page }, info) => {
+  const done = watch(page);
+  page.on("dialog", d => { throw new Error("不應該跳出確認框：" + d.message()); });
+  await page.setViewportSize({ width: 1400, height: 1800 });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await expect(page.locator(".box").first()).toBeVisible();
+  // 先改一個字（有未下載的修改），確認拖圖片不會跳「開新檔」確認框
+  await page.locator('.box[title*="Total"]').click();
+  await page.locator(".inline-edit").press("End");
+  await page.locator(".inline-edit").pressSequentially("!");
+  await page.locator(".inline-edit").press("Control+Enter");
+  await expect(page.locator('.box[title*="USD!"]')).toBeVisible();
+  const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 40, 40], false); pix.clear(40);
+  const png = [...Buffer.from(pix.asPNG())];
+  const box = (await page.locator("#pageBox").boundingBox())!;
+  const x = box.x + box.width * 0.5, y = box.y + box.height * 0.6;
+  // 模擬從檔案總管拖一張圖片進來
+  await page.evaluate(({ png, x, y }) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(png)], "photo.png", { type: "image/png" }));
+    const target = document.elementFromPoint(x, y)!;
+    target.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }));
+    target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }));
+  }, { png, x, y });
+  await expect(page.locator("#status")).toContainText("已加入");
+  await expect(page.locator('#modebar [data-mode="image"]')).toHaveAttribute("aria-pressed", "true");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+  const file = path.join(info.outputDir, "dropped.pdf");
+  await dl.saveAs(file);
+  const out = fs.readFileSync(file);
+  expect(textOf(out)).toContain("USD!"); // 先前的修改還在（沒有被當成開新檔）
+  // 圖片畫在放開的位置附近：頁面 50%、60% 的地方是深灰色
+  const d = open(out);
+  const b = d.loadPage(0).getBounds();
+  const pg = d.loadPage(0).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false);
+  const px = pg.getPixels(), o = (Math.floor(b[3] * 0.6) * pg.getWidth() + Math.floor(b[2] * 0.5)) * 3;
+  expect(px[o]).toBeLessThan(80);
   done();
 });
