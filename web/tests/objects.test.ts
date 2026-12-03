@@ -221,3 +221,31 @@ describe("需要複雜排版的文字：明確拒絕，不畫出錯的字", () =
     expect(e.planLineEdit(0, line.id, "Tổng: 1,200 USD").unsupported).toBeUndefined();
   });
 });
+
+describe("上一步之後再加入（MuPDF 字型／圖片快取指向已撤銷的物件）", () => {
+  it("加中文文字 → 上一步 → 再加：字型物件存在、文字讀得到；之後的操作也不受影響", () => {
+    const e = open("basic.pdf", true);
+    e.addObject(0, { kind: "text", x: 300, y: 500, text: "你好世界", size: 14, color: [0, 0, 0] });
+    e.undo();
+    e.addObject(0, { kind: "text", x: 300, y: 500, text: "你好世界", size: 14, color: [0, 0, 0] });
+    const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 16, 16], false); pix.clear(60);
+    const png = new Uint8Array(pix.asPNG());
+    e.addObject(0, { kind: "image", rect: [100, 600, 140, 640], bytes: png });
+    e.undo();
+    e.addObject(0, { kind: "image", rect: [100, 600, 140, 640], bytes: png });
+    e.addObject(0, { kind: "rect", rect: [100, 650, 200, 670], color: [1, 0.9, 0.3], opacity: 0.4, multiply: true });
+    const out = e.save();
+    expect(textOf(out)).toContain("你好世界");
+    // 頁面上用到的字型、圖片都真的存在（不是指向撤銷掉的物件）
+    const d = docOf(out).asPDF()!;
+    const res = (d.loadPage(0) as mupdf.PDFPage).getObject().get("Resources");
+    const dangling: string[] = [];
+    for (const cat of ["Font", "XObject"]) {
+      const dict = res.get(cat);
+      if (dict.isNull()) continue;
+      dict.forEach((v: mupdf.PDFObject, k: string | number) => { const o = v.resolve(); if (!o || o.isNull()) dangling.push(`${cat}/${k}`); });
+    }
+    expect(dangling).toEqual([]);
+    expect(near(colorAt(out, 120, 620), [60, 60, 60])).toBe(true);
+  });
+});

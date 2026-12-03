@@ -432,3 +432,55 @@ test("編輯器：下載後出現「接著處理」，點了把改好的 PDF 帶
   expect(textOf(out.bytes)).toContain("9,999");
   done();
 });
+
+/** 排版軟體輸出的中文：CID 字型（Adobe-CNS1、Identity-H）沒有 ToUnicode（同 tests/cidorder.test.ts） */
+function cnsNoToUnicodePdf() {
+  const CNS1: number[] = JSON.parse(fs.readFileSync(path.join(FIX, "../../public/cmaps/Adobe-CNS1.json"), "utf8"));
+  const cidOf = (ch: string) => { const u = ch.codePointAt(0)!; for (let k = 0; k < CNS1.length; k += 3) if (u >= CNS1[k] && u <= CNS1[k + 1]) return CNS1[k + 2] + (u - CNS1[k]); throw new Error(ch); };
+  const SUBSET = "四、坐標與函數";
+  const font = new mupdf.Font("NotoSansTC", fs.readFileSync(path.join(FIX, "../../public/fonts/NotoSansTC-Regular.ttf")));
+  const doc = new mupdf.PDFDocument();
+  const ref = doc.addFont(font);
+  const t0 = ref.resolve();
+  t0.delete("ToUnicode"); t0.put("BaseFont", doc.newName("NotoSansTC-Regular"));
+  const desc = t0.get("DescendantFonts").get(0).resolve();
+  const si = doc.newDictionary(); si.put("Registry", doc.newString("Adobe")); si.put("Ordering", doc.newString("CNS1")); si.put("Supplement", 7);
+  desc.put("CIDSystemInfo", si); desc.delete("W"); desc.put("DW", 1000);
+  const cids = [...SUBSET].map(cidOf);
+  const map = new Uint8Array((Math.max(...cids) + 1) * 2);
+  [...SUBSET].forEach((ch, k) => { const g = font.encodeCharacter(ch); map[cids[k] * 2] = g >> 8; map[cids[k] * 2 + 1] = g & 255; });
+  desc.put("CIDToGIDMap", doc.addStream(map, doc.newDictionary()));
+  const res = doc.newDictionary(); const fonts = doc.newDictionary(); fonts.put("F1", ref); res.put("Font", fonts);
+  doc.insertPage(-1, doc.addPage([0, 0, 595, 842], 0, res, `BT /F1 14 Tf 72 700 Td <${cids.map(c => c.toString(16).padStart(4, "0")).join("")}> Tj ET`));
+  return Buffer.from(doc.saveToBuffer("compress=yes").asUint8Array());
+}
+
+test("編輯器：沒有 ToUnicode 的中文 CID 字型，載入 Adobe 字集表後沿用原字型（完全一致）", async ({ page }, info) => {
+  const done = watch(page);
+  const cmapReq: string[] = [];
+  page.on("request", r => { if (r.url().includes("/cmaps/")) cmapReq.push(new URL(r.url()).pathname); });
+  // 測試檔的字型剛好是思源黑體（網站字型目錄也有同名字型）：不載入目錄，確認走的是「原字型」這條路
+  await page.route("**/fonts/catalog.json", r => r.fulfill({ status: 404, body: "" }));
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", { name: "book.pdf", mimeType: "application/pdf", buffer: cnsNoToUnicodePdf() });
+  await expect(page.locator('.box[title*="坐標"]')).toBeVisible();
+  expect(cmapReq).toEqual(["/cmaps/Adobe-CNS1.json"]);
+  await page.locator('.box[title*="坐標"]').click();
+  await page.locator(".inline-edit").press("Control+a");
+  await page.locator(".inline-edit").pressSequentially("四、函數與坐標");
+  await expect(page.locator("#planNote")).toContainText("使用原本的字型");
+  await page.locator(".inline-edit").press("Control+Enter");
+  await expect(page.locator('.box[title*="函數與坐標"]')).toBeVisible();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+  const file = path.join(info.outputDir, "book.pdf");
+  await dl.saveAs(file);
+  const out = fs.readFileSync(file);
+  expect(textOf(out)).toContain("四、函數與坐標");
+  // 用的是原本的字型（字集是 Adobe-CNS1），不是網站的備援字型（Identity）
+  const d = open(out);
+  const orderings: string[] = [];
+  d.loadPage(0).getObject().get("Resources").get("Font").forEach((v: mupdf.PDFObject) =>
+    orderings.push(v.resolve().get("DescendantFonts").get(0).resolve().get("CIDSystemInfo").resolve().get("Ordering").asString()));
+  expect(orderings).toEqual(["CNS1"]);
+  done();
+});

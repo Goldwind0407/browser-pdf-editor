@@ -270,4 +270,10 @@
   - e2e：首頁 2 項、接著處理 1 項、編輯器版面 1 項；中途換頁的 WebKit 錯誤（Aborted(NetworkError)）是測試換頁造成，watch() 忽略。
 - 測試：單元 135 過；e2e 282 過（4 種瀏覽器；並行時 Firefox 偶有連線被拒，單獨重跑皆過）。
 - [x] 編輯器下載後的「接著處理」列（上方工具列下面）：沿用頁面的 next-tools 清單（簽署、壓縮、加密、合併），點了當下重新存檔（下載後又改的也帶過去）再帶到下一個工具。e2e 1 項（4 種瀏覽器）。測試：單元 135、e2e 286 全過。
-- 待查（使用者截圖）：數學講義 PDF 字型 ARStdSongB5-Medium 沒改字也判定「原字型缺字」並超出範圍 → 推測字型沒有內嵌（名稱無子集前綴）。可改為：沒內嵌的 CID 字型用原本的編碼（UniCNS-UCS2-H／B5pc-H 等）直接沿用原字型寫字，閱讀器照原樣代換，外觀與原文一致。需要使用者提供檔案驗證。
+- [x] 使用者數學講義（80 頁，排版軟體輸出）：原推測「字型沒內嵌」錯誤——實際有內嵌（子集），但中文 CID 字型（Identity-H、Adobe-CNS1）**沒有 ToUnicode**，引擎找不到字碼 → 每個字都判定缺字、整段換思源黑體、變寬超出範圍。
+  - 修正：`scripts/build_cmaps.mjs` 把 Adobe cmap-resources（BSD-3）的 Uni*-UTF16-H 轉成精簡 JSON（`public/cmaps/Adobe-CNS1/GB1/Japan1/Korea1.json`，140–320 KB，含授權檔）；引擎 `neededOrderings()`／`addOrderingMap()`，沒有 ToUnicode 的 Identity-H CID 字型用標準順序對應字碼；編輯器開檔時只下載需要的表。`/cmaps/*` 快取 30 天。
+  - 實測該講義：前 10 頁 106/106 行中文原樣可沿用原字型（原本幾乎 0）；改字、換順序、加字（文件其他頁有的字）都完全一致；罕用字（龘鬱）仍正確判定缺字。
+  - 順便修的舊問題：(1) CIDToGIDMap 用 asUint8Array() 只拿到 WASM 記憶體檢視，瀏覽器裡被回收後讀到錯的字形編號 → 改複製；(2) 字形 0（.notdef）有些字型畫得出方框，會被誤判為「有這個字」→ 一律視為缺字。
+  - 單元 `tests/cidorder.test.ts` 3 項（模擬檔）、e2e 1 項。
+- [x] 使用者回報：在該講義「加文字／圖片／螢光筆」都出錯（Cannot read properties of null (reading '_fromPDFObjectKeep')）。重現：加物件 → 上一步 → 再加。原因：MuPDF 依內容快取加過的字型／圖片，上一步撤銷物件後快取仍回傳舊編號（指向不存在的物件）；ToUnicode 修正讀到空物件丟錯，且失敗時沒清掉待處理清單 → 之後每個操作都失敗。修正：`safeRef()`（舊編號已不存在就在暫存文件建立再 graft 進來）、fixToUnicode 跳過不存在的物件、addObject 失敗時清掉清單。圖片讀不到時原本顯示「這不是有效的 PDF 檔」→ 新錯誤碼 bad-image，顯示「這張圖片無法讀取」。單元 1 項（加 → 上一步 → 再加，檢查沒有懸空參照）。
+- 測試：單元 139、e2e 290 全過（4 種瀏覽器）。

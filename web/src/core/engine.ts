@@ -20,7 +20,7 @@ export type NewObject =
   | { kind: "rect"; rect: Rect; color: RGB; opacity?: number; multiply?: boolean }
   | { kind: "redact"; rects: Rect[] };
 
-export type EngineErrorCode = "not-pdf" | "encrypted" | "no-pages" | "no-span" | "overflow" | "overflow-height" | "push-overflow" | "push-unsupported" | "no-font" | "no-doc" | "unsupported-script";
+export type EngineErrorCode = "not-pdf" | "bad-image" | "encrypted" | "no-pages" | "no-span" | "overflow" | "overflow-height" | "push-overflow" | "push-unsupported" | "no-font" | "no-doc" | "unsupported-script";
 export class EngineError extends Error {
   code: EngineErrorCode;
   /** 給介面組多語系訊息用的數值（例如 overflow 的寬度、no-font 的缺字） */
@@ -243,7 +243,7 @@ export class PdfEditorEngine {
   dirty = false;
 
   // ---------------- 開檔 ----------------
-  open(bytes: Uint8Array): { pageCount: number; hasText: boolean } {
+  open(bytes: Uint8Array): { pageCount: number; hasText: boolean; cmaps: string[] } {
     let d: mupdf.Document;
     try { d = mupdf.Document.openDocument(bytes, "application/pdf"); }
     catch { throw new EngineError("not-pdf", "無法開啟，這不是有效的 PDF 檔"); }
@@ -261,7 +261,66 @@ export class PdfEditorEngine {
     this.dirty = false;
     let hasText = false;
     for (let i = 0; i < Math.min(pageCount, 5) && !hasText; i++) hasText = this.getSpans(i).length > 0;
-    return { pageCount, hasText };
+    return { pageCount, hasText, cmaps: this.neededOrderings() };
+  }
+
+  // ---------------- 沒有 ToUnicode 的中日韓 CID 字型 ----------------
+  /**
+   * Adobe 標準字集順序（CNS1 繁中、GB1 簡中、Japan1、Korea1）的「字 → CID」表。
+   * 排版軟體輸出的講義、書籍常用 Identity-H 編碼的 CID 字型、卻沒有 ToUnicode；閱讀器靠這個標準順序顯示文字，
+   * 我們也用同一張表找出每個字的字碼，才能沿用原字型（再用字形墨跡檢查確認子集裡真的有這個字）。
+   */
+  private orderingMaps = new Map<string, Map<string, string>>();
+  static readonly ORDERINGS = ["Adobe-CNS1", "Adobe-GB1", "Adobe-Japan1", "Adobe-Korea1"];
+
+  /** 字型的 Registry-Ordering（例如 Adobe-CNS1）；需要用標準順序對應時才回傳 */
+  private orderingOf(obj: mupdf.PDFObject): string | null {
+    const enc = obj.get("Encoding");
+    if (!enc.isName() || !/^Identity-[HV]$/.test(enc.asName())) return null;
+    const desc = obj.get("DescendantFonts");
+    if (!desc.isArray()) return null;
+    const si = desc.get(0).resolve().get("CIDSystemInfo");
+    if (si.isNull()) return null;
+    const info = si.resolve();
+    const name = `${info.get("Registry").asString?.() ?? ""}-${info.get("Ordering").asString?.() ?? ""}`;
+    return PdfEditorEngine.ORDERINGS.includes(name) ? name : null;
+  }
+
+  /** 這份文件需要哪些標準字集表（有 CID 字型沒有 ToUnicode 時） */
+  neededOrderings(): string[] {
+    const doc = this.requireDoc();
+    const need = new Set<string>();
+    const seen = new Set<number>();
+    for (let i = 0; i < doc.countPages(); i++) {
+      const res = doc.findPage(i).getInheritable("Resources");
+      if (res.isNull()) continue;
+      const fonts = res.get("Font");
+      if (fonts.isNull()) continue;
+      fonts.forEach((ref) => {
+        if (ref.isIndirect()) { if (seen.has(ref.asIndirect())) return; seen.add(ref.asIndirect()); }
+        const o = ref.resolve();
+        if (o.get("Subtype").asName?.() !== "Type0" || !o.get("ToUnicode").isNull()) return;
+        const ord = this.orderingOf(o);
+        if (ord && !this.orderingMaps.has(ord)) need.add(ord);
+      });
+    }
+    return [...need];
+  }
+
+  /** 載入標準字集表（格式：[unicode 起點, 終點, CID 起點, …]，見 scripts/build_cmaps.mjs） */
+  addOrderingMap(name: string, flat: number[]) {
+    const m = new Map<string, string>();
+    for (let k = 0; k + 2 < flat.length; k += 3) {
+      for (let u = flat[k], cid = flat[k + 2]; u <= flat[k + 1]; u++, cid++) {
+        if (cid > 0xffff) continue;
+        const ch = String.fromCodePoint(u);
+        if (!m.has(ch)) m.set(ch, cid.toString(16).padStart(4, "0"));
+      }
+    }
+    this.orderingMaps.set(name, m);
+    // 字型資訊已經快取過（開檔時就讀了）：清掉重讀
+    this.pageFontsCache.clear();
+    this.invalidate();
   }
 
   private requireDoc(): mupdf.PDFDocument {
@@ -393,6 +452,12 @@ export class PdfEditorEngine {
       const tu = obj.get("ToUnicode");
       let toUnicode = tu.isNull() || !tu.isStream() ? new Map<string, string>() : parseToUnicode(tu.readStream().asString());
       const tuFromPdf = toUnicode.size > 0;
+      // 中日韓 CID 字型沒有 ToUnicode：用 Adobe 標準順序（字碼＝CID）
+      if (type0 && !toUnicode.size) {
+        const ord = this.orderingOf(obj);
+        const m = ord ? this.orderingMaps.get(ord) : undefined;
+        if (m) toUnicode = m;
+      }
       // 簡單字型的 /FirstChar ＋ /Widths：Type1（CFF）子集沒有 cmap，靠這個算寬度與判斷字形存在
       let widths: Map<number, number> | undefined;
       if (!type0) {
@@ -412,12 +477,15 @@ export class PdfEditorEngine {
         if (encName === "WinAnsiEncoding" && !hasDiff) toUnicode = winAnsiMap();
       }
       const c2g = type0 ? descendant.get("CIDToGIDMap") : null;
-      const c2gBytes = c2g && c2g.isStream() ? c2g.readStream().asUint8Array() : null;
+      // 要複製一份：asUint8Array() 只是 WASM 記憶體上的檢視，緩衝區被回收後內容會變（瀏覽器裡會讀到錯的字形編號）
+      const c2gBytes = c2g && c2g.isStream() ? c2g.readStream().asUint8Array().slice() : null;
       list.push({
         ref, baseFont: stripSubset(base.asName()), realName, embedded, type0, toUnicode, widths, tuFromPdf,
         gidOf: (code) => {
           const cid = parseInt(code, 16);
-          return c2gBytes ? (c2gBytes[cid * 2] << 8) | c2gBytes[cid * 2 + 1] : cid;
+          // 超出 CIDToGIDMap 範圍的 CID 沒有字形（回傳 0＝.notdef）
+          if (c2gBytes) return cid * 2 + 1 < c2gBytes.length ? (c2gBytes[cid * 2] << 8) | c2gBytes[cid * 2 + 1] : 0;
+          return cid;
         },
       });
     });
@@ -519,15 +587,31 @@ export class PdfEditorEngine {
       }
       const cmap = `/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${chunks.join("\n")}\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n`;
       const fontObj = doc.newIndirect(num).resolve();
-      if (fontObj.get("Subtype").asName?.() !== "Type0") continue;
+      if (!fontObj || fontObj.isNull() || fontObj.get("Subtype").asName?.() !== "Type0") continue;
       fontObj.put("ToUnicode", doc.addStream(cmap, {}));
     }
     this.dirtyFonts.clear();
+  }
+
+  /**
+   * 加字型／圖片到文件。MuPDF 會依內容快取加過的資源；「上一步」把物件撤掉後，快取仍回傳舊的物件編號
+   * （指向已不存在的物件，寫進去的字或圖會看不到、之後的操作也會出錯）。
+   * 遇到這種情況就在暫存文件建立，再搬進這份文件，得到一個真的存在的新物件。
+   */
+  private safeRef(make: (d: mupdf.PDFDocument) => mupdf.PDFObject): mupdf.PDFObject {
+    const doc = this.requireDoc();
+    const alive = (r: mupdf.PDFObject) => { try { const o = r.resolve(); return !!o && !o.isNull(); } catch { return false; } };
+    const ref = make(doc);
+    if (alive(ref)) return ref;
+    const tmp = new mupdf.PDFDocument();
+    try { return doc.graftObject(make(tmp)); } finally { tmp.destroy(); }
   }
   get hasFallbackFont() { return this.fallbacks.length > 0; }
   get fallbackNames() { return this.fallbacks.map(f => f.name); }
 
   private hasInk(font: mupdf.Font, gid: number): boolean {
+    // 字形 0 是 .notdef（缺字時顯示的方框），有些字型畫得出來，但代表「沒有這個字」
+    if (!(gid > 0)) return false;
     let m = this.inkCache.get(font);
     if (!m) { m = new Map(); this.inkCache.set(font, m); }
     if (!m.has(gid)) m.set(gid, glyphHasInk(font, gid));
@@ -725,7 +809,7 @@ export class PdfEditorEngine {
     gids.forEach((g, k) => { if (g > 0) notes!.set(g, chars[k]); });
     return {
       makeRef: () => {
-        const ref = this.requireDoc().addFont(font);
+        const ref = this.safeRef(d => d.addFont(font));
         if (ref.isIndirect()) this.dirtyFonts.set(ref.asIndirect(), font);
         return ref;
       },
@@ -793,7 +877,7 @@ export class PdfEditorEngine {
       return {
         plan: { source: "standard", exact: true, missing },
         runs: [{
-          makeRef: () => this.requireDoc().addSimpleFont(font, "Latin"),
+          makeRef: () => this.safeRef(d => d.addSimpleFont(font, "Latin")),
           hex: [...text].map(ch => ch.codePointAt(0)!.toString(16).padStart(2, "0")).join(""),
           width: [...text].reduce((w, ch) => w + font.advanceGlyph(font.encodeCharacter(ch)) * size, 0),
         }],
@@ -967,7 +1051,7 @@ export class PdfEditorEngine {
       moved.images.forEach((im, k) => {
         let key = `EdIm${k}`, j = k;
         while (!xobj.get(key).isNull()) key = `EdIm${++j}`;
-        xobj.put(key, doc.addImage(im.image));
+        xobj.put(key, this.safeRef(d => d.addImage(im.image)));
         // MuPDF 回報的圖片矩陣以第一列像素在 y=0；PDF 的 Do 則在 y=1，要先上下翻轉，否則圖會倒過來、位置差一個圖高
         artOps += `q ${toPdf(concat([1, 0, 0, -1, 0, 1], im.ctm))} cm /${key} Do Q\n`;
       });
@@ -1354,14 +1438,13 @@ export class PdfEditorEngine {
 
   /** 文字方塊要用的字型：全部是 Latin-1 → 內建 Helvetica；否則找能寫出全部字的備援字型 */
   private textBoxRuns(text: string, size: number, bold: boolean): { lines: Run[]; font: string } {
-    const doc = this.requireDoc();
     const lines = text.split("\n");
     if (/^[\x20-\x7e\xa0-\xff\n]*$/.test(text)) {
       const name = bold ? "Helvetica-Bold" : "Helvetica";
       const font = new mupdf.Font(name);
       let ref: mupdf.PDFObject | null = null;
       const runs = lines.map(l => ({
-        makeRef: () => (ref ??= doc.addSimpleFont(font, "Latin")),
+        makeRef: () => (ref ??= this.safeRef(d => d.addSimpleFont(font, "Latin"))),
         hex: [...l].map(ch => ch.charCodeAt(0).toString(16).padStart(2, "0")).join(""),
         width: [...l].reduce((w, ch) => w + font.advanceGlyph(font.encodeCharacter(ch)) * size, 0),
       }));
@@ -1406,7 +1489,7 @@ export class PdfEditorEngine {
       textRuns = this.textBoxRuns(obj.text, obj.size, !!obj.bold).lines;
     }
     if (obj.kind === "image") {
-      try { image = new mupdf.Image(obj.bytes); } catch { throw new EngineError("not-pdf", "無法讀取這張圖片", { kind: "image" }); }
+      try { image = new mupdf.Image(obj.bytes); } catch { throw new EngineError("bad-image", "無法讀取這張圖片"); }
     }
     doc.beginOperation(obj.kind);
     try {
@@ -1453,7 +1536,7 @@ export class PdfEditorEngine {
           ops = `q ${cm} cm ${alpha(obj)}${col(obj.color)} RG ${f(obj.width)} w 1 J 1 j\n${paths} S Q`;
         } else if (obj.kind === "image") {
           const [x0, y0, x1, y1] = obj.rect;
-          const key = put("XObject", "EdImg", doc.addImage(image!));
+          const key = put("XObject", "EdImg", this.safeRef(d => d.addImage(image!)));
           ops = `q ${cm} cm ${f(x1 - x0)} 0 0 ${f(-(y1 - y0))} ${f(x0)} ${f(y1)} cm /${key} Do Q`;
         } else if (obj.kind === "text") {
           const lh = obj.size * (obj.lineHeight ?? 1.25);
@@ -1473,6 +1556,8 @@ export class PdfEditorEngine {
       doc.endOperation();
     } catch (err) {
       doc.abandonOperation();
+      // 失敗時清掉這次記下的字型，否則之後每一次操作都會重複出錯
+      this.dirtyFonts.clear();
       this.invalidate();
       throw err;
     } finally { image?.destroy(); }

@@ -18,6 +18,11 @@
   ! Cache-Control
   Cache-Control: public, max-age=2592000, no-transform
 
+# 中日韓標準字集表（scripts/build_cmaps.mjs）：快取 30 天
+/cmaps/*
+  ! Cache-Control
+  Cache-Control: public, max-age=2592000, no-transform
+
 # OCR 引擎與語言資料：檔名固定，快取 30 天
 /ocr/*
   ! Cache-Control

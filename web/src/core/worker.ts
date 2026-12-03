@@ -21,6 +21,7 @@ const methods = {
   hasExactFontFor: (name: string) => engine.hasExactFontFor(name),
   setFallbackFont: (bytes: Uint8Array) => engine.setFallbackFont(bytes),
   addFallbackFont: (name: string, bytes: Uint8Array, aliases: string[]) => engine.addFallbackFont(name, bytes, aliases),
+  addOrderingMap: (name: string, flat: number[]) => engine.addOrderingMap(name, flat),
   addObject: (i: number, obj: NewObject) => engine.addObject(i, obj),
   planTextBox: (text: string, bold: boolean) => engine.planTextBox(text, bold),
   measureTextBox: (text: string, size: number, bold: boolean) => engine.measureTextBox(text, size, bold),

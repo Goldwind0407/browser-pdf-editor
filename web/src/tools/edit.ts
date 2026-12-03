@@ -47,6 +47,7 @@ function errText(err: unknown): string {
     switch (err.code) {
       case "encrypted": return t.errEncrypted;
       case "not-pdf": return t.errNotPdf;
+      case "bad-image": return ANNOT_UI[locale].errImage;
       case "no-pages": return t.errNoPages;
       case "overflow": return t.errOverflow(Number(d.width), Number(d.available));
       case "overflow-height": return t.errOverflowHeight(Number(d.extra));
@@ -197,6 +198,10 @@ async function openFile(file: File) {
       await engine.ready;
       const bytes = new Uint8Array(await file.arrayBuffer());
       const info = await engine.open(bytes);
+      // 中日韓 CID 字型沒有 ToUnicode（排版軟體輸出的書籍、講義常見）：下載 Adobe 標準字集表，才能沿用原字型改字
+      if (info.cmaps?.length) await Promise.all(info.cmaps.map(async (n) => {
+        try { const r = await fetch(`/cmaps/${n}.json`); if (r.ok) await engine.addOrderingMap(n, await r.json()); } catch { /* 沒有就退回備援字型 */ }
+      }));
       fileName = file.name;
       pageCount = info.pageCount;
       pageIndex = 0; zoom = 1; dirty = false;
