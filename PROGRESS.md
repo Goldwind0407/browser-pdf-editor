@@ -307,3 +307,4 @@
   - 隱私權政策 9 語言加一句：回饋信只收到使用者寫的內容與自己附的檔案，只用來回覆與改善網站。
   - e2e 1 項（4 種瀏覽器）。測試：單元 154、e2e 322 全過。
   - 2026-12-04 使用者已在 Cloudflare 啟用 Email Routing（MX route1–3.mx.cloudflare.net、DKIM TXT），feedback@samefontpdf.com 轉寄到使用者驗證過的信箱；全域捕獲維持停用（丟棄）。
+- [x] 外觀切換（2026-12-04，使用者同意）：頁首語言選單旁加「外觀」選單：跟隨系統（預設）／淺色／深色，選擇記在 localStorage（sfp-theme），`<head>` 內一小段程式在畫面出來前就套用（不會先閃白）。CSS 深色變數改為 `@media (prefers-color-scheme: dark) :root:not([data-theme="light"])` ＋ `:root[data-theme="dark"]`，並設 color-scheme。手機頁首：選單文字不換行、間距縮小，360px 以下只顯示 logo（320–414px 都不超出畫面）。e2e 1 項（4 種瀏覽器）。測試：單元 154、e2e 326 全過。

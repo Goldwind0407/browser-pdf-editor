@@ -33,14 +33,25 @@
 :root:lang(zh-Hans) { font-family: system-ui, "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; }
 :root:lang(ja) { font-family: system-ui, "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif; }
 :root:lang(ko) { font-family: system-ui, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+/* 深色：預設跟隨系統；使用者在頁首「外觀」選了淺色／深色時以 data-theme 為準 */
+:root { color-scheme: light; }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --bg: #0f1117; --surface: #171a22; --surface-alt: #1f232d; --border: #2a2f3b; --border-strong: #3a4050;
     --text: #e8eaf0; --muted: #a1a8b8; --primary: #8b85ff; --primary-hover: #a19cff; --primary-soft: #23214a; --primary-ink: #0f1117;
     --ok: #4ade80; --warn: #fbbf24; --danger: #f87171; --box: rgba(139, 133, 255, 0.5);
     --cat-edit: #a78bfa; --cat-pages: #60a5fa; --cat-convert: #fbbf24; --cat-secure: #34d399;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4); --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.5);
   }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+    --bg: #0f1117; --surface: #171a22; --surface-alt: #1f232d; --border: #2a2f3b; --border-strong: #3a4050;
+    --text: #e8eaf0; --muted: #a1a8b8; --primary: #8b85ff; --primary-hover: #a19cff; --primary-soft: #23214a; --primary-ink: #0f1117;
+    --ok: #4ade80; --warn: #fbbf24; --danger: #f87171; --box: rgba(139, 133, 255, 0.5);
+    --cat-edit: #a78bfa; --cat-pages: #60a5fa; --cat-convert: #fbbf24; --cat-secure: #34d399;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4); --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.5);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); }
@@ -86,7 +97,7 @@ textarea.field { resize: vertical; }
 .header-in { display: flex; align-items: center; gap: 16px; min-height: 60px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; font-size: 17px; }
 .dropdown { position: relative; }
-.dropdown > summary { list-style: none; display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 8px 12px; border-radius: var(--radius-sm); font-weight: 500; color: var(--text); user-select: none; }
+.dropdown > summary { list-style: none; display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 8px 12px; white-space: nowrap; border-radius: var(--radius-sm); font-weight: 500; color: var(--text); user-select: none; }
 .dropdown > summary::-webkit-details-marker { display: none; }
 .dropdown > summary:hover, .dropdown[open] > summary { background: var(--surface-alt); }
 .caret { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); opacity: .6; }
@@ -261,12 +272,17 @@ textarea.field { resize: vertical; }
   .lang-name { display: none; }
   .header-in { gap: 6px; }
   .tools-menu { margin-left: auto; }
+  .dropdown > summary { padding: 8px 7px; }
+  .theme-menu .caret { display: none; }
+  .brand { font-size: 16px; gap: 8px; }
   .menu-panel { position: fixed; left: 10px; right: 10px; top: 64px; grid-template-columns: 1fr 1fr; width: auto; max-height: calc(100vh - 80px); overflow: auto; }
   .hero { padding: 36px 0 20px; }
   .hero-sub { font-size: 16px; }
   .tool-grid { grid-template-columns: 1fr; }
   .content section { padding: 16px; }
 }
+/* 很窄的手機（約 360px 以下）：頁首只留 logo，選單才放得下 */
+@media (max-width: 360px) { .brand span { display: none; } }
 
 /* ============ 頁面工具（合併、分割、整理…） ============ */
 .drop-title.after { margin: 14px 0 0; }
@@ -594,3 +610,11 @@ body.editing .workspace-wrap { padding-top: 12px; }
 .fb-close:hover { background: var(--surface-alt); color: var(--text); }
 .result-feedback { display: inline-block; margin-top: 14px; font-size: 13px; color: var(--muted); }
 .fb-inline { align-self: flex-start; font-size: 12px; color: var(--muted); }
+
+/* ============ 外觀選單（跟隨系統／淺色／深色） ============ */
+.theme-menu summary .ico { display: none; }
+:root:not([data-theme]) .theme-menu summary .th-system, :root[data-theme="light"] .theme-menu summary .th-light, :root[data-theme="dark"] .theme-menu summary .th-dark { display: inline-block; }
+.themes { list-style: none; margin: 0; padding: 6px; min-width: 180px; right: 0; left: auto; }
+.themes button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+.themes button:hover { background: var(--surface-alt); }
+.themes button[aria-pressed="true"] { color: var(--primary); font-weight: 600; }

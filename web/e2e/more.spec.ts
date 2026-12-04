@@ -687,3 +687,31 @@ test("意見回饋：頁尾開視窗；信件預填工具、瀏覽器與最後�
   await expect(page.locator("main")).toContainText("意見回饋信");
   done();
 });
+
+test("外觀：頁首可選淺色／深色／跟隨系統，重新整理後仍記得，換頁也套用", async ({ page }) => {
+  const done = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/zh-tw/");
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const light = await bg();
+  await page.click(".theme-menu summary");
+  await page.click('[data-theme-choice="dark"]');
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  expect(await bg()).not.toBe(light);
+  await expect(page.locator('[data-theme-choice="dark"]')).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.goto("/zh-tw/merge-pdf/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // 系統是深色、使用者選淺色 → 淺色
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.click(".theme-menu summary");
+  await page.click('[data-theme-choice="light"]');
+  expect(await bg()).toBe(light);
+  // 跟隨系統：拿掉設定，系統深色就是深色
+  await page.click(".theme-menu summary");
+  await page.click('[data-theme-choice="system"]');
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.+/);
+  expect(await bg()).not.toBe(light);
+  done();
+});

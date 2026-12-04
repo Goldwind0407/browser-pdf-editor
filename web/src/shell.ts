@@ -145,3 +145,18 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   openFeedback();
 });
+
+// ---------- 外觀：跟隨系統／淺色／深色（頁首選單；<head> 的小段程式在畫面出來前就套用，不會先閃一下） ----------
+const THEME_KEY = "sfp-theme";
+function applyTheme(choice: string) {
+  if (choice === "light" || choice === "dark") document.documentElement.dataset.theme = choice;
+  else delete document.documentElement.dataset.theme;
+  document.querySelectorAll<HTMLButtonElement>("[data-theme-choice]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themeChoice === (choice || "system"))));
+}
+applyTheme(document.documentElement.dataset.theme ?? "system");
+document.querySelectorAll<HTMLButtonElement>("[data-theme-choice]").forEach(b => b.addEventListener("click", () => {
+  const choice = b.dataset.themeChoice!;
+  try { if (choice === "system") localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, choice); } catch { /* 無痕模式：只套用這一頁 */ }
+  applyTheme(choice);
+  b.closest("details")?.removeAttribute("open");
+}));

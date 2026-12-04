@@ -58,12 +58,20 @@ ${SITE ? `    <link rel="canonical" href="${SITE}${url(loc, page)}" />\n` : ""}$
     <meta property="og:locale" content="${loc.og}" />
 ${LOCALES.filter(l => l !== loc).map(l => `    <meta property="og:locale:alternate" content="${l.og}" />`).join("\n")}
     <meta name="theme-color" content="#4f46e5" />
+    <script>try{var t=localStorage.getItem("sfp-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 ${extra}  </head>`;
 }
 
 const LOGO = `<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--primary)"/><path d="M10 8h8l5 5v11a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z" fill="#fff"/><path d="M18 8v5h5" fill="none" stroke="var(--primary)" stroke-width="1.6"/><path d="M11.5 19.5l3 3 6-6" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const GLOBE = `<svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>`;
 const SHIELD = `<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>`;
+
+// 外觀選單圖示：跟隨系統／淺色／深色（頁首依目前設定只顯示其中一個）
+const THEME_ICONS = {
+  system: `<svg class="ico th-system" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>`,
+  light: `<svg class="ico th-light" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`,
+  dark: `<svg class="ico th-dark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`,
+};
 
 function header(loc, page) {
   const s = SHELL[loc.code];
@@ -83,6 +91,7 @@ function header(loc, page) {
         <a class="brand" href="${url(loc, "index")}">${LOGO}<span>${s.site}</span></a>
         <details class="dropdown tools-menu"><summary>${s.allTools}<span class="caret"></span></summary><div class="dropdown-panel menu-panel">${menu}</div></details>
         <span class="privacy-pill">${SHIELD}${s.badges[0]}</span>
+        <details class="dropdown theme-menu"><summary aria-label="${s.theme}" title="${s.theme}">${THEME_ICONS.system}${THEME_ICONS.light}${THEME_ICONS.dark}<span class="caret"></span></summary><ul class="dropdown-panel themes">${["system", "light", "dark"].map(k => `<li><button type="button" data-theme-choice="${k}">${THEME_ICONS[k]}<span>${s["theme" + k[0].toUpperCase() + k.slice(1)]}</span></button></li>`).join("")}</ul></details>
         <details class="dropdown lang-menu"><summary>${GLOBE}<span class="lang-name">${loc.name}</span><span class="caret"></span></summary><ul class="dropdown-panel langs">${langs}</ul></details>
       </div>
     </header>`;
