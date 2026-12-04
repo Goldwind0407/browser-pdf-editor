@@ -306,4 +306,4 @@
   - 頁尾「意見回饋」、結果畫面、編輯器字型提示下方都有連結（本身是 mailto，沒有 JavaScript 也能用）；有 JavaScript 時開視窗：信箱 feedback@samefontpdf.com＋複製、「用郵件程式寫信」（預填工具、頁面、語言、瀏覽器、畫面大小、最後的錯誤訊息、字型提示；不含檔案內容）、GitHub 回報（公開，不帶錯誤訊息與字型提示，避免洩漏文件裡的字或檔名）、「勿寄機密文件」提醒。`src/shell.ts`（MutationObserver 記下 #status 的最後一個錯誤）。
   - 隱私權政策 9 語言加一句：回饋信只收到使用者寫的內容與自己附的檔案，只用來回覆與改善網站。
   - e2e 1 項（4 種瀏覽器）。測試：單元 154、e2e 322 全過。
-  - **待使用者**：Cloudflare → samefontpdf.com → Email → Email Routing 啟用，新增 feedback@samefontpdf.com 轉寄到自己的信箱（目前網域沒有 MX，信會被退回）。設定好再推上線。
+  - 2026-12-04 使用者已在 Cloudflare 啟用 Email Routing（MX route1–3.mx.cloudflare.net、DKIM TXT），feedback@samefontpdf.com 轉寄到使用者驗證過的信箱；全域捕獲維持停用（丟棄）。
