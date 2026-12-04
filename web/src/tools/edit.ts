@@ -138,6 +138,7 @@ app.innerHTML = `
         <form id="editForm" hidden>
           <label class="lbl">${esc(t.text)}<textarea id="eText" class="field" rows="3"></textarea></label>
           <div id="planNote" class="plan"></div>
+          <a class="fb-inline" href="mailto:feedback@samefontpdf.com?subject=SameFontPDF" data-feedback>${esc(t.fbOpen)}</a>
           <label class="toggle" id="pushWrap" hidden><input type="checkbox" id="pushDown"> ${esc(t.pushDown)}</label>
           <div id="overlapNote" class="plan warn"></div>
           <div class="row">

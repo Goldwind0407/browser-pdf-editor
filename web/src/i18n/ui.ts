@@ -30,6 +30,9 @@ export interface UIStrings {
   readingFile: string; fileExact: (n: string) => string; fileMismatch: (n: string, f: string) => string; fileFailed: (m: string) => string;
   downloadingFont: (n: string, mb: string) => string; fontFailed: (s: number) => string;
   suggest: (lang: string) => string; suggestYes: string; suggestNo: string;
+  /** 意見回饋視窗 */
+  fbOpen: string; fbTitle: string; fbIntro: string; fbWrite: string; fbCopy: string; fbCopied: string;
+  fbGithub: string; fbNote: string; fbClose: string; fbAsk: string; fbInfo: string;
   lineMode: string; lineModeHint: string;
   inlineHint: string;
   pushDown: string; pushInfo: (pt: number) => string; errPushOverflow: (pt: number) => string; errPushUnsupported: string;
@@ -69,6 +72,7 @@ const en: UIStrings = {
   fileMismatch: (n, f) => `Loaded “${n}”, but its name differs from “${f}”. Text written with it will be marked as different.`, fileFailed: m => `Couldn’t read this font file: ${m}`,
   downloadingFont: (n, mb) => `Downloading font ${n} (${mb} MB)…`, fontFailed: s => `Font download failed (${s})`,
   suggest: l => `This page is also available in ${l}.`, suggestYes: "Switch", suggestNo: "No thanks",
+  fbOpen: "Feedback", fbTitle: "Send feedback", fbIntro: "Found a problem or have an idea? Email us — we read every message.", fbWrite: "Write an email", fbCopy: "Copy address", fbCopied: "Copied", fbGithub: "Report on GitHub (needs an account)", fbNote: "Your files never leave your device. If you want to attach a file that shows the problem, that’s your choice — please don’t send confidential documents.", fbClose: "Close", fbAsk: "What happened, or what would you like?", fbInfo: "Details that help us find the problem (you can delete them):",
   lineMode: "Edit whole lines", lineModeHint: "Join pieces of the same line (e.g. mixed Chinese/English) into one block",
   pushDown: "Push the content below down", pushInfo: pt => `Everything below this line will move down ${pt} pt.`,
   errPushOverflow: pt => `Pushing down would run ${pt} pt past the bottom of the page. Remove a line or untick “Push the content below down”.`,
@@ -110,6 +114,7 @@ const zhTW: UIStrings = {
   fileMismatch: (n, f) => `已載入「${n}」，但與原字型「${f}」名稱不同，補出的字會標示為不一致`, fileFailed: m => `無法讀取這個字型檔：${m}`,
   downloadingFont: (n, mb) => `下載字型 ${n}（${mb} MB）…`, fontFailed: s => `字型下載失敗（${s}）`,
   suggest: l => `這個頁面也有${/^[A-Za-zÀ-ÿ]/.test(l) ? ` ${l} ` : l}版本。`, suggestYes: "切換", suggestNo: "不用了",
+  fbOpen: "意見回饋", fbTitle: "意見回饋", fbIntro: "遇到問題或有建議嗎？寫信給我們，每封都會看。", fbWrite: "用郵件程式寫信", fbCopy: "複製信箱", fbCopied: "已複製", fbGithub: "在 GitHub 回報（需要帳號）", fbNote: "你的檔案不會離開你的裝置。要不要附上出問題的檔案由你決定，請勿寄送機密文件。", fbClose: "關閉", fbAsk: "發生了什麼事，或希望有什麼功能？", fbInfo: "以下資訊幫助我們找出問題（可以刪除）：",
   lineMode: "整行編輯", lineModeHint: "把同一行被拆開的文字（例如中英文混排）合在一起改",
   pushDown: "下方內容往下推", pushInfo: pt => `這一行以下的內容會往下移 ${pt} pt。`,
   errPushOverflow: pt => `往下推會超出頁面底部 ${pt} pt。請減少行數，或取消「下方內容往下推」。`,
@@ -151,6 +156,7 @@ const zhCN: UIStrings = {
   fileMismatch: (n, f) => `已加载“${n}”，但与原字体“${f}”名称不同，补上的字会标记为不一致`, fileFailed: m => `无法读取这个字体文件：${m}`,
   downloadingFont: (n, mb) => `正在下载字体 ${n}（${mb} MB）…`, fontFailed: s => `字体下载失败（${s}）`,
   suggest: l => `这个页面也有${/^[A-Za-zÀ-ÿ]/.test(l) ? ` ${l} ` : l}版本。`, suggestYes: "切换", suggestNo: "不用了",
+  fbOpen: "意见反馈", fbTitle: "意见反馈", fbIntro: "遇到问题或有建议吗？写信给我们，每封都会看。", fbWrite: "用邮件程序写信", fbCopy: "复制邮箱", fbCopied: "已复制", fbGithub: "在 GitHub 反馈（需要账号）", fbNote: "你的文件不会离开你的设备。是否附上出问题的文件由你决定，请勿发送机密文件。", fbClose: "关闭", fbAsk: "发生了什么事，或希望有什么功能？", fbInfo: "以下信息帮助我们找出问题（可以删除）：",
   lineMode: "整行编辑", lineModeHint: "把同一行被拆开的文字（例如中英文混排）合在一起改",
   pushDown: "下方内容往下推", pushInfo: pt => `这一行以下的内容会往下移 ${pt} pt。`,
   errPushOverflow: pt => `往下推会超出页面底部 ${pt} pt。请减少行数，或取消“下方内容往下推”。`,
@@ -192,6 +198,7 @@ const ja: UIStrings = {
   fileMismatch: (n, f) => `「${n}」を読み込みましたが、元のフォント「${f}」と名前が異なります。補った文字は「異なる」と表示されます`, fileFailed: m => `このフォントファイルを読み込めません：${m}`,
   downloadingFont: (n, mb) => `フォント ${n}（${mb} MB）をダウンロード中…`, fontFailed: s => `フォントのダウンロードに失敗しました（${s}）`,
   suggest: l => `このページは${l}でもご覧いただけます。`, suggestYes: "切り替える", suggestNo: "今はしない",
+  fbOpen: "ご意見・お問い合わせ", fbTitle: "ご意見・お問い合わせ", fbIntro: "不具合やご要望があればメールでお知らせください。すべて目を通します。", fbWrite: "メールを書く", fbCopy: "アドレスをコピー", fbCopied: "コピーしました", fbGithub: "GitHub で報告（アカウントが必要）", fbNote: "ファイルがお使いの端末から出ることはありません。問題のファイルを添付するかはご自身でご判断ください。機密文書は送らないでください。", fbClose: "閉じる", fbAsk: "何が起きましたか？ご要望は？", fbInfo: "問題の特定に役立つ情報（削除してもかまいません）：",
   lineMode: "行単位で編集", lineModeHint: "同じ行で分かれた文字（和文と欧文の混在など）をまとめて編集",
   pushDown: "下の内容を押し下げる", pushInfo: pt => `この行より下の内容が ${pt} pt 下に移動します。`,
   errPushOverflow: pt => `押し下げるとページ下端を ${pt} pt 超えます。行を減らすか「下の内容を押し下げる」をオフにしてください。`,
@@ -233,6 +240,7 @@ const ko: UIStrings = {
   fileMismatch: (n, f) => `“${n}”을(를) 불러왔지만 원래 글꼴 “${f}”와(과) 이름이 다릅니다. 이 글꼴로 쓴 글자는 ‘다름’으로 표시됩니다`, fileFailed: m => `이 글꼴 파일을 읽을 수 없습니다: ${m}`,
   downloadingFont: (n, mb) => `글꼴 ${n}(${mb}MB) 다운로드 중…`, fontFailed: s => `글꼴 다운로드 실패(${s})`,
   suggest: l => `이 페이지는 ${l}로도 볼 수 있습니다.`, suggestYes: "전환", suggestNo: "괜찮습니다",
+  fbOpen: "의견 보내기", fbTitle: "의견 보내기", fbIntro: "문제가 있거나 제안이 있나요? 이메일을 보내 주세요. 모두 읽어 봅니다.", fbWrite: "이메일 쓰기", fbCopy: "주소 복사", fbCopied: "복사됨", fbGithub: "GitHub에 보고(계정 필요)", fbNote: "파일은 기기 밖으로 나가지 않습니다. 문제가 된 파일을 첨부할지는 직접 결정하세요. 기밀 문서는 보내지 마세요.", fbClose: "닫기", fbAsk: "무슨 일이 있었나요, 또는 어떤 기능을 원하시나요?", fbInfo: "문제를 찾는 데 도움이 되는 정보(삭제해도 됩니다):",
   lineMode: "줄 단위 편집", lineModeHint: "같은 줄에서 나뉜 텍스트(한글·영문 혼용 등)를 한 번에 편집",
   pushDown: "아래 내용을 밀어 내리기", pushInfo: pt => `이 줄 아래의 내용이 ${pt}pt 아래로 이동합니다.`,
   errPushOverflow: pt => `밀어 내리면 페이지 아래로 ${pt}pt 넘칩니다. 줄을 줄이거나 ‘아래 내용을 밀어 내리기’를 끄세요.`,
@@ -274,6 +282,7 @@ const es: UIStrings = {
   fileMismatch: (n, f) => `«${n}» cargada, pero su nombre es distinto de «${f}». El texto escrito con ella se marcará como distinto.`, fileFailed: m => `No se pudo leer este archivo de fuente: ${m}`,
   downloadingFont: (n, mb) => `Descargando la fuente ${n} (${mb} MB)…`, fontFailed: s => `Error al descargar la fuente (${s})`,
   suggest: l => `Esta página también está disponible en ${l}.`, suggestYes: "Cambiar", suggestNo: "No, gracias",
+  fbOpen: "Comentarios", fbTitle: "Enviar comentarios", fbIntro: "¿Encontraste un problema o tienes una idea? Escríbenos: leemos todos los mensajes.", fbWrite: "Escribir un correo", fbCopy: "Copiar dirección", fbCopied: "Copiada", fbGithub: "Informar en GitHub (requiere cuenta)", fbNote: "Tus archivos nunca salen de tu dispositivo. Adjuntar un archivo que muestre el problema es decisión tuya; no envíes documentos confidenciales.", fbClose: "Cerrar", fbAsk: "¿Qué pasó o qué te gustaría?", fbInfo: "Datos que nos ayudan a encontrar el problema (puedes borrarlos):",
   lineMode: "Editar líneas completas", lineModeHint: "Une las partes de una misma línea (p. ej., textos con distintas fuentes) en un solo bloque",
   pushDown: "Desplazar hacia abajo el contenido siguiente", pushInfo: pt => `Todo lo que está debajo de esta línea bajará ${pt} pt.`,
   errPushOverflow: pt => `Al desplazar hacia abajo se saldría ${pt} pt del final de la página. Quita una línea o desmarca «Desplazar hacia abajo el contenido siguiente».`,
@@ -315,6 +324,7 @@ const ptBR: UIStrings = {
   fileMismatch: (n, f) => `“${n}” carregada, mas o nome é diferente de “${f}”. O texto escrito com ela será marcado como diferente.`, fileFailed: m => `Não foi possível ler este arquivo de fonte: ${m}`,
   downloadingFont: (n, mb) => `Baixando a fonte ${n} (${mb} MB)…`, fontFailed: s => `Falha ao baixar a fonte (${s})`,
   suggest: l => `Esta página também está disponível em ${l}.`, suggestYes: "Mudar", suggestNo: "Não, obrigado",
+  fbOpen: "Feedback", fbTitle: "Enviar feedback", fbIntro: "Encontrou um problema ou tem uma ideia? Mande um e-mail — lemos todas as mensagens.", fbWrite: "Escrever um e-mail", fbCopy: "Copiar endereço", fbCopied: "Copiado", fbGithub: "Relatar no GitHub (requer conta)", fbNote: "Seus arquivos nunca saem do seu dispositivo. Anexar um arquivo que mostre o problema é escolha sua; não envie documentos confidenciais.", fbClose: "Fechar", fbAsk: "O que aconteceu ou o que você gostaria?", fbInfo: "Informações que ajudam a encontrar o problema (você pode apagá-las):",
   lineMode: "Editar linhas inteiras", lineModeHint: "Junta as partes de uma mesma linha (por ex., textos com fontes diferentes) em um só bloco",
   pushDown: "Empurrar o conteúdo abaixo para baixo", pushInfo: pt => `Tudo abaixo desta linha vai descer ${pt} pt.`,
   errPushOverflow: pt => `Empurrar para baixo passaria ${pt} pt do fim da página. Remova uma linha ou desmarque “Empurrar o conteúdo abaixo para baixo”.`,
@@ -356,6 +366,7 @@ const de: UIStrings = {
   fileMismatch: (n, f) => `„${n}“ geladen, aber der Name weicht von „${f}“ ab. Damit geschriebener Text wird als abweichend markiert.`, fileFailed: m => `Diese Schriftdatei kann nicht gelesen werden: ${m}`,
   downloadingFont: (n, mb) => `Schrift ${n} wird geladen (${mb} MB)…`, fontFailed: s => `Download der Schrift fehlgeschlagen (${s})`,
   suggest: l => `Diese Seite gibt es auch auf ${l}.`, suggestYes: "Wechseln", suggestNo: "Nein, danke",
+  fbOpen: "Feedback", fbTitle: "Feedback senden", fbIntro: "Ein Problem gefunden oder eine Idee? Schreiben Sie uns – wir lesen jede Nachricht.", fbWrite: "E-Mail schreiben", fbCopy: "Adresse kopieren", fbCopied: "Kopiert", fbGithub: "Auf GitHub melden (Konto nötig)", fbNote: "Ihre Dateien verlassen nie Ihr Gerät. Ob Sie eine Datei anhängen, die das Problem zeigt, entscheiden Sie selbst – bitte keine vertraulichen Dokumente senden.", fbClose: "Schließen", fbAsk: "Was ist passiert, oder was wünschen Sie sich?", fbInfo: "Angaben, die bei der Fehlersuche helfen (dürfen gelöscht werden):",
   lineMode: "Ganze Zeilen bearbeiten", lineModeHint: "Teile derselben Zeile (z. B. mit verschiedenen Schriften) als einen Block bearbeiten",
   pushDown: "Nachfolgenden Inhalt nach unten schieben", pushInfo: pt => `Alles unter dieser Zeile rückt ${pt} pt nach unten.`,
   errPushOverflow: pt => `Beim Verschieben würde der Inhalt ${pt} pt über das Seitenende hinausragen. Zeile entfernen oder „Nachfolgenden Inhalt nach unten schieben“ abwählen.`,
@@ -397,6 +408,7 @@ const fr: UIStrings = {
   fileMismatch: (n, f) => `« ${n} » chargée, mais son nom diffère de « ${f} ». Le texte écrit avec elle sera signalé comme différent.`, fileFailed: m => `Impossible de lire ce fichier de police : ${m}`,
   downloadingFont: (n, mb) => `Téléchargement de la police ${n} (${mb} Mo)…`, fontFailed: s => `Échec du téléchargement de la police (${s})`,
   suggest: l => `Cette page existe aussi en ${l}.`, suggestYes: "Changer", suggestNo: "Non merci",
+  fbOpen: "Avis", fbTitle: "Donner votre avis", fbIntro: "Un problème ou une idée ? Écrivez-nous : nous lisons chaque message.", fbWrite: "Écrire un e-mail", fbCopy: "Copier l’adresse", fbCopied: "Copiée", fbGithub: "Signaler sur GitHub (compte requis)", fbNote: "Vos fichiers ne quittent jamais votre appareil. Joindre un fichier qui montre le problème est votre choix ; n’envoyez pas de documents confidentiels.", fbClose: "Fermer", fbAsk: "Que s’est-il passé, ou que souhaiteriez-vous ?", fbInfo: "Informations utiles pour trouver le problème (vous pouvez les supprimer) :",
   lineMode: "Modifier des lignes entières", lineModeHint: "Regrouper les morceaux d’une même ligne (par ex. polices différentes) en un seul bloc",
   pushDown: "Décaler le contenu suivant vers le bas", pushInfo: pt => `Tout ce qui est sous cette ligne descendra de ${pt} pt.`,
   errPushOverflow: pt => `Le décalage dépasserait le bas de la page de ${pt} pt. Retirez une ligne ou décochez « Décaler le contenu suivant vers le bas ».`,

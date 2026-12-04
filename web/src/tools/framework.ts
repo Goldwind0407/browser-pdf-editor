@@ -259,7 +259,9 @@ export function resultPanel(outputs: Output[], summary: string, onRestart: () =>
   });
   const again = h("button", { type: "button", class: "btn" }, t.startOver);
   again.addEventListener("click", onRestart);
-  panel.append(check, h("h2", {}, t.done), h("p", { class: "result-sub" }, summary), h("div", { class: "result-actions" }, main, again));
+  // 結果不如預期時可以直接回饋（shell.ts 會攔下 data-feedback 打開回饋視窗）
+  const fb = h("a", { class: "result-feedback", href: "mailto:feedback@samefontpdf.com?subject=SameFontPDF", "data-feedback": "" }, ui.fbOpen);
+  panel.append(check, h("h2", {}, t.done), h("p", { class: "result-sub" }, summary), h("div", { class: "result-actions" }, main, again), fb);
   // 接著處理：頁面上有 <template id="next-tools"> 就放到結果下方
   const next = document.getElementById("next-tools") as HTMLTemplateElement | null;
   if (next) queueMicrotask(() => panel.append(next.content.cloneNode(true)));

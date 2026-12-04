@@ -659,3 +659,31 @@ test("工具頁：程式載入前先佔住操作區，載入後下方說明不�
     await noJs.close(); await js.close();
   }
 });
+
+test("意見回饋：頁尾開視窗；信件預填工具、瀏覽器與最後的錯誤；公開的 GitHub 回報不帶錯誤內容", async ({ page }) => {
+  const done = watch(page);
+  await page.goto("/zh-tw/merge-pdf/");
+  // 製造一個錯誤：放一個不是 PDF 的檔
+  await page.setInputFiles("#file", { name: "x.pdf", mimeType: "application/pdf", buffer: Buffer.from("not a pdf") });
+  await expect(page.locator("#status.error")).toBeVisible();
+  const err = (await page.locator("#status").textContent())!.trim();
+  await page.click(".site-footer [data-feedback]");
+  const dlg = page.locator("#feedbackDialog");
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator("#fbAddr")).toHaveText("feedback@samefontpdf.com");
+  const mail = decodeURIComponent((await dlg.locator("#fbWrite").getAttribute("href"))!);
+  expect(mail).toMatch(/^mailto:feedback@samefontpdf\.com\?subject=SameFontPDF: merge-pdf&body=/);
+  expect(mail).toContain("Tool: merge-pdf");
+  expect(mail).toContain("Language: zh-TW");
+  expect(mail).toContain(`Last error: ${err}`);
+  const gh = decodeURIComponent((await dlg.locator("#fbGithub").getAttribute("href"))!);
+  expect(gh).toContain("github.com/Goldwind0407/browser-pdf-editor/issues/new");
+  expect(gh).toContain("Tool: merge-pdf");
+  expect(gh).not.toContain("Last error");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#feedbackDialog")).toHaveCount(0);
+  // 隱私權政策有寫回饋信的處理方式
+  await page.goto("/zh-tw/privacy/");
+  await expect(page.locator("main")).toContainText("意見回饋信");
+  done();
+});

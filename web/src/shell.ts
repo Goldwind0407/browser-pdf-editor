@@ -60,3 +60,88 @@ function suggestLanguage() {
 }
 document.querySelectorAll<HTMLAnchorElement>(".langs a[hreflang], .footer-langs a[hreflang]").forEach(a => a.addEventListener("click", () => store.set(a.hreflang)));
 suggestLanguage();
+
+// ---------- 意見回饋：網站沒有後端，用 email（＋GitHub）收意見 ----------
+// 不送出任何東西：按「寫信」只是打開使用者自己的郵件程式，內容預先填好、使用者看過才寄。
+// 預填的只有工具名稱、語言、瀏覽器、最後一個錯誤訊息；不含檔案內容。
+export const FEEDBACK_EMAIL = "feedback@samefontpdf.com";
+const GITHUB_ISSUES = "https://github.com/Goldwind0407/browser-pdf-editor/issues/new";
+let lastError = "";
+// 兩種狀態提示（工具頁、編輯器）都寫在 #status；看到錯誤就記下來，回饋時附上
+new MutationObserver(() => {
+  const el = document.getElementById("status");
+  if (el?.classList.contains("error") && el.textContent?.trim()) lastError = el.textContent.trim();
+}).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class"] });
+
+function browserName(): string {
+  const ua = navigator.userAgent;
+  const m = /(Edg|OPR|Firefox|SamsungBrowser|Chrome|CriOS|FxiOS|Version)\/([\d.]+)/.exec(ua);
+  const name = !m ? "?" : m[1] === "Edg" ? "Edge" : m[1] === "OPR" ? "Opera" : m[1] === "Version" ? "Safari" : m[1] === "CriOS" ? "Chrome iOS" : m[1] === "FxiOS" ? "Firefox iOS" : m[1];
+  const os = /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Mac OS X/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "?";
+  return `${name} ${m?.[2]?.split(".")[0] ?? ""} / ${os}`.trim();
+}
+function feedbackContext(): string[] {
+  const tool = document.getElementById("app")?.dataset.tool ?? (location.pathname.replace(/\/$/, "").split("/").pop() || "home");
+  const plan = document.getElementById("planNote")?.textContent?.trim();
+  return [
+    `Tool: ${tool}`,
+    `Page: ${location.pathname}`,
+    `Language: ${locale}`,
+    `Browser: ${browserName()}`,
+    `Screen: ${window.innerWidth}×${window.innerHeight}`,
+    ...(lastError ? [`Last error: ${lastError}`] : []),
+    ...(plan ? [`Font note: ${plan}`] : []),
+  ];
+}
+function openFeedback() {
+  const ctx = feedbackContext();
+  const tool = ctx[0].slice(6);
+  const subject = `SameFontPDF: ${tool}`;
+  const body = `${t.fbAsk}\n\n\n\n----\n${t.fbInfo}\n${ctx.join("\n")}\n`;
+  const mailto = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  // GitHub 的回報是公開的：不帶錯誤訊息與字型提示（可能含文件裡的字或檔名），只帶工具與瀏覽器
+  const pub = ctx.filter(l => !/^(Last error|Font note):/.test(l));
+  const ghBody = `${t.fbAsk}\n\n\n\n----\n${pub.join("\n")}\n`;
+  const gh = `${GITHUB_ISSUES}?title=${encodeURIComponent(subject + " — ")}&body=${encodeURIComponent(ghBody)}`;
+
+  const dlg = document.createElement("dialog");
+  dlg.className = "fb-dialog";
+  dlg.id = "feedbackDialog";
+  dlg.setAttribute("aria-labelledby", "fbTitle");
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, string>, ...kids: (Node | string)[]) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) e.setAttribute(k, v);
+    e.append(...kids);
+    return e;
+  };
+  const addr = el("code", { class: "fb-addr", id: "fbAddr" }, FEEDBACK_EMAIL);
+  const copy = el("button", { type: "button", class: "btn small", id: "fbCopy" }, t.fbCopy);
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(FEEDBACK_EMAIL); copy.textContent = t.fbCopied; }
+    catch { getSelection()?.selectAllChildren(addr); }
+  });
+  const close = el("button", { type: "button", class: "fb-close", "aria-label": t.fbClose }, "×");
+  close.addEventListener("click", () => dlg.close());
+  const inner = el("div", { class: "fb-body" });
+  dlg.append(inner);
+  inner.append(
+    close,
+    el("h2", { id: "fbTitle" }, t.fbTitle),
+    el("p", {}, t.fbIntro),
+    el("div", { class: "fb-row" }, addr, copy),
+    el("a", { class: "btn primary", id: "fbWrite", href: mailto }, t.fbWrite),
+    el("a", { class: "fb-gh", id: "fbGithub", href: gh, target: "_blank", rel: "noopener" }, t.fbGithub),
+    el("p", { class: "hint small" }, t.fbNote),
+  );
+  dlg.addEventListener("close", () => dlg.remove());
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); }); // 點背景關閉
+  document.body.append(dlg);
+  dlg.showModal();
+}
+// 頁尾的連結本身就是 mailto（沒有 JavaScript 也能用）；有 JavaScript 時改開視窗
+document.addEventListener("click", (e) => {
+  const a = (e.target as HTMLElement).closest?.("[data-feedback]");
+  if (!a || typeof HTMLDialogElement !== "function") return;
+  e.preventDefault();
+  openFeedback();
+});

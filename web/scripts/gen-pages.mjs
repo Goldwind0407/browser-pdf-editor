@@ -101,6 +101,7 @@ function footer(loc, page) {
           <a href="${url(loc, "privacy")}">${c.privacy}</a>
           <a href="${url(loc, "terms")}">${c.terms}</a>
           <a href="/source.zip">${c.source}</a>
+          <a href="mailto:feedback@samefontpdf.com?subject=SameFontPDF" data-feedback>${c.feedback}</a>
         </nav>
         <nav class="footer-langs" aria-label="${esc(c.langLabel)}">${langs}</nav>
         <p class="credits">${c.credits}</p>
