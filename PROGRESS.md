@@ -317,3 +317,10 @@
   - 實測使用者數學講義：ARStdSongB5-Medium→思源宋體 Medium、DFHeiStd-W5／W7→思源黑體 Medium／Bold、DFYuanStd→粉圓，字級微調 0.97–1.06。
   - 測試：`tests/make_style.py`（PyMuPDF＋fontTools，字型改名成華康名稱）→ fixtures/style.pdf；單元 `tests/fontstyle.test.ts` 5 項、e2e 2 項（4 種瀏覽器）。單元 159、e2e 338 全過。`web/.venv` 另裝了 PyMuPDF（只在專案虛擬環境）。
 - [x] 粗楷、粗圓（2026-12-07，使用者問「楷書和圓體只有一種粗細能處理嗎」）：開源楷書／圓體沒有多種字重 → 仿粗體：替代字型最粗的字重仍比原字型細 150 以上時，寫字同時同色描邊（`2 Tr`，寬度 = 字級 × 差距/300 × 3%，最多 4.5%），寫完換回 `0 Tr`；`fauxBoldFor()`、Run.bolden、plan.fauxBold，介面提示「原字型比較粗，已加粗筆畫補上粗細」（9 語言）。W5 對一般粗細不加。測試檔加 DFKaiStd-W7、DFYuanStd-W9 兩行；單元 1 項。單元 160、e2e 338 全過。
+- [x] 其他功能的弱點改進（2026-12-07，使用者貼了一份分析、要求「都幫我做一做」）：
+  1. 合併：所有檔案同時在記憶體 → 加總超過單檔上限（電腦 200 MB）顯示提醒，超過兩倍（400 MB）停用並請使用者分批。實測 2×194 MB 提醒、3×194 MB 擋下。9 語言。
+  2. 壓縮：加上字型子集化（`doc.subsetFonts()`，頁面與註解外觀用到的字都會保留，已實測註解外觀 0 像素差異）；有表單欄位時不做（之後在欄位打新字需要沒用到的字）。內嵌整套思源黑體的純文字 PDF 7 MB → 200 KB 以下。單元 2 項。
+  3. OCR 精準模式：tessdata_best（9 語言，壓縮後共 87 MB，`public/ocr/lang-best/`，`scripts/fetch_ocr_lang.mjs best`），介面「辨識品質：快速／精準」。精準模式（浮點數模型）要用一般完整版核心 `tesseract-core.wasm.js`（精簡版與 SIMD 版缺 DotProductSSE 會中止），`copy-ocr.mjs` 另複製它。e2e 1 項（4 種瀏覽器）。
+  4. PDF 轉 Word 保留表格：`src/core/tables.ts` 收集頁面的水平／垂直線（描邊線段、矩形邊框、細長填色矩形），互相接觸的連成一組，≥2 橫 ≥2 直就是表格；少了分隔線＝合併儲存格；逐字依位置分到格子（一行跨格也切得開）；`docx.ts` 輸出 w:tbl（gridSpan、vMerge、固定欄寬、框線）。沒有框線的表格仍照段落。順便：相容表意字、康熙部首（ToUnicode 常把 量、兩 對應成 U+F97E、U+F978）換成一般的字，Word 裡才搜尋得到。實測運費表 7 頁抓到 8 個表格（25 列 × 16 欄等），格子內容正確。單元 2 項（含 python-docx 讀表格），轉 Word 說明（9 語言）同步。
+  5. 數位憑證簽章（新工具 /digital-sign-pdf/）：`src/core/digisign.ts`。MuPDF.js 沒有簽章 API → 用 MuPDF 加簽章欄位與簽章字典（ByteRange、Contents 佔位）存檔，再在位元組裡填 ByteRange、對其餘位元組算 SHA-256，用 node-forge（1.4.4，BSD）產生分離式 PKCS#7（adbe.pkcs7.detached，含 signingTime、憑證鏈）寫進 Contents。注意：MuPDF 整數是 32 位元，佔位數字不能超過 2147483647。已簽過的 PDF 不再簽（整份重寫會讓舊簽章失效）。可選擇在最後一頁右下角顯示簽章外觀（瀏覽器畫成 PNG，任何語言的名字都可）。憑證、密碼只在瀏覽器 Worker 使用；node-forge 只在簽章時才載入（ops-worker 方法改為可非同步）。**pyHanko 獨立驗證：INTACT、TRUSTED（信任測試根憑證時）、ENTIRE_FILE、UNTOUCHED**。自然人憑證等 IC 卡網頁無法讀取（介面說明）。9 語言介面＋SEO 內容；單元 6 項、e2e 1 項（4 種瀏覽器）。頁面 243 → 252。
+  - 測試：單元 170、e2e 346 全過（4 種瀏覽器）。`web/.venv` 另裝了 pyhanko（只在專案虛擬環境，驗證用）。

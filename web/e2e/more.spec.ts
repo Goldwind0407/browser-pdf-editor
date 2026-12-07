@@ -781,3 +781,41 @@ test("OCR 精準模式：從本站載入 tessdata_best，辨識結果正確", as
   expect(textOf(out.bytes)).toContain("Invoice number 2024-117");
   done();
 });
+
+test("數位憑證簽章：選憑證、輸入密碼、顯示在頁面上；下載後簽章有效、涵蓋整份檔案；密碼錯誤有提示", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const done = watch(page);
+  const forge = (await import("node-forge")).default;
+  const { verifySignature } = await import("../src/core/digisign");
+  const keys = forge.pki.rsa.generateKeyPair({ bits: 2048, e: 0x10001 });
+  const cert = forge.pki.createCertificate();
+  cert.publicKey = keys.publicKey; cert.serialNumber = "03";
+  cert.validity.notBefore = new Date(Date.now() - 86400000); cert.validity.notAfter = new Date(Date.now() + 365 * 86400000);
+  const attrs = [{ name: "commonName", value: forge.util.encodeUtf8("陳測試") }];
+  cert.setSubject(attrs); cert.setIssuer(attrs);
+  cert.sign(keys.privateKey, forge.md.sha256.create());
+  const der = forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(keys.privateKey, [cert], "pw1234", { algorithm: "3des" })).getBytes();
+  const p12 = Buffer.from(der, "binary");
+
+  await page.goto("/zh-tw/digital-sign-pdf/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await page.setInputFiles("#certFile", { name: "me.p12", mimeType: "application/x-pkcs12", buffer: p12 });
+  await page.fill("#certPassword", "wrong");
+  await page.click("#run");
+  await expect(page.locator("#status")).toContainText("憑證密碼錯誤", { timeout: 60_000 });
+  await page.fill("#certPassword", "pw1234");
+  await page.fill("#signReason", "同意");
+  await page.check("#signVisible");
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("陳測試", { timeout: 60_000 });
+  await expect(page.locator(".result-sub")).toContainText("自簽憑證");
+  const out = await download(page, info.outputDir);
+  expect(out.name).toBe("basic_signed.pdf");
+  expect(verifySignature(new Uint8Array(out.bytes))).toEqual({ ok: true, coversWholeFile: true, signer: "陳測試" });
+  // 簽章外觀圖在最後一頁右下角
+  const pg = open(out.bytes).loadPage(0) as mupdf.PDFPage;
+  const w = pg.getObject().get("Annots").get(0).resolve();
+  expect(w.get("FT").asName()).toBe("Sig");
+  expect(w.get("Rect").get(2).asNumber()).toBeGreaterThan(450);
+  done();
+});

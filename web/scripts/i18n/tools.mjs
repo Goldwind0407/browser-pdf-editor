@@ -26,9 +26,11 @@ export const NEXT = {
   "redact-pdf": ["pdf-metadata", "protect-pdf", "compress-pdf", "merge-pdf"],
   "pdf-metadata": ["redact-pdf", "protect-pdf", "compress-pdf", "edit-pdf"],
   "repair-pdf": ["compress-pdf", "edit-pdf", "merge-pdf", "pdf-metadata"],
-  "fill-pdf-form": ["sign-pdf", "protect-pdf", "compress-pdf", "merge-pdf"],
+  "fill-pdf-form": ["sign-pdf", "digital-sign-pdf", "protect-pdf", "compress-pdf"],
   "compare-pdf": ["edit-pdf", "redact-pdf", "merge-pdf", "compress-pdf"],
   "ocr-pdf": ["edit-pdf", "pdf-to-word", "compress-pdf", "merge-pdf"],
+  // 數位簽章後再改檔案會讓簽章失效：只建議不改原檔的工具
+  "digital-sign-pdf": ["pdf-to-jpg", "pdf-to-word", "compare-pdf", "extract-pages"],
 };
 
 export const TOOLS = [
@@ -56,6 +58,7 @@ export const TOOLS = [
   { slug: "fill-pdf-form", cat: "edit", icon: "form", ready: true },
   { slug: "compare-pdf", cat: "edit", icon: "compare", ready: true },
   { slug: "ocr-pdf", cat: "convert", icon: "ocr", ready: true },
+  { slug: "digital-sign-pdf", cat: "secure", icon: "cert", ready: true },
 ];
 
 // 線條圖示（24×24，stroke），自行繪製
@@ -83,6 +86,7 @@ const P = {
   form: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h5"/><path d="M8 16l2 2 4-4"/>',
   compare: '<rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/><path d="M5.5 9h2M5.5 13h2M16.5 9h2M16.5 13h2"/>',
   ocr: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/>',
+  cert: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 8h10M7 11h5"/><circle cx="16" cy="16" r="3"/><path d="M14.5 18.6L14 22l2-1 2 1-.5-3.4"/>',
   wrench: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
 };
 export const icon = (name, size = 24) =>
@@ -115,6 +119,7 @@ const T = {
     ["Fill PDF form", "Type into PDF form fields, tick boxes and save."],
     ["Compare PDF", "Find the differences between two versions of a document."],
     ["OCR PDF", "Make scanned PDFs searchable and copyable."],
+    ["Digitally sign PDF", "Sign with your .p12 / .pfx certificate so changes can be detected."],
   ],
   "zh-TW": [
     ["編輯 PDF", "直接在頁面上修改原有文字，保留原字型。"],
@@ -141,6 +146,7 @@ const T = {
     ["填寫 PDF 表單", "在表單欄位打字、勾選，再存檔。"],
     ["比較 PDF", "找出兩個版本文件之間的差異。"],
     ["OCR 文字辨識", "讓掃描的 PDF 可以搜尋、複製文字。"],
+    ["數位憑證簽章", "用 .p12／.pfx 憑證簽署，簽後被改過就驗得出來。"],
   ],
   "zh-CN": [
     ["编辑 PDF", "直接在页面上修改原有文字，保留原字体。"],
@@ -167,6 +173,7 @@ const T = {
     ["填写 PDF 表单", "在表单字段输入、勾选，再保存。"],
     ["比较 PDF", "找出两个版本文件之间的差异。"],
     ["OCR 文字识别", "让扫描的 PDF 可以搜索、复制文字。"],
+    ["数字证书签名", "用 .p12／.pfx 证书签名，签后被改过就能验出来。"],
   ],
   ja: [
     ["PDF 編集", "ページ上で既存の文字を元のフォントのまま修正。"],
@@ -193,6 +200,7 @@ const T = {
     ["PDF フォーム入力", "PDF のフォーム項目に入力・チェックして保存。"],
     ["PDF 比較", "2 つの版の文書の違いを見つける。"],
     ["PDF の OCR", "スキャンした PDF を検索・コピーできるように。"],
+    ["デジタル署名", ".p12／.pfx 証明書で署名し、改ざんを検出できるようにします。"],
   ],
   ko: [
     ["PDF 편집", "페이지에서 기존 텍스트를 원래 글꼴 그대로 수정."],
@@ -219,6 +227,7 @@ const T = {
     ["PDF 양식 작성", "PDF 양식 항목에 입력·체크하고 저장."],
     ["PDF 비교", "두 버전 문서의 차이점 찾기."],
     ["PDF OCR", "스캔한 PDF를 검색·복사 가능하게."],
+    ["디지털 인증서 서명", ".p12/.pfx 인증서로 서명해 변경 여부를 확인할 수 있게 합니다."],
   ],
   es: [
     ["Editar PDF", "Cambia el texto existente con su fuente original, en la página."],
@@ -245,6 +254,7 @@ const T = {
     ["Rellenar formulario PDF", "Escribe en los campos, marca casillas y guarda."],
     ["Comparar PDF", "Encuentra las diferencias entre dos versiones de un documento."],
     ["OCR de PDF", "Haz que los PDF escaneados se puedan buscar y copiar."],
+    ["Firmar PDF con certificado", "Firma con tu certificado .p12 / .pfx para detectar cambios."],
   ],
   "pt-BR": [
     ["Editar PDF", "Altere o texto existente na fonte original, na própria página."],
@@ -271,6 +281,7 @@ const T = {
     ["Preencher formulário PDF", "Digite nos campos, marque caixas e salve."],
     ["Comparar PDF", "Encontre as diferenças entre duas versões de um documento."],
     ["OCR de PDF", "Torne PDFs digitalizados pesquisáveis e copiáveis."],
+    ["Assinar PDF com certificado", "Assine com seu certificado .p12 / .pfx para detectar alterações."],
   ],
   de: [
     ["PDF bearbeiten", "Vorhandenen Text in der Originalschrift direkt auf der Seite ändern."],
@@ -297,6 +308,7 @@ const T = {
     ["PDF-Formular ausfüllen", "Felder ausfüllen, Kästchen ankreuzen und speichern."],
     ["PDF vergleichen", "Unterschiede zwischen zwei Versionen eines Dokuments finden."],
     ["PDF-Texterkennung (OCR)", "Gescannte PDFs durchsuchbar und kopierbar machen."],
+    ["PDF digital signieren", "Mit Ihrem .p12- / .pfx-Zertifikat signieren, damit Änderungen erkennbar sind."],
   ],
   fr: [
     ["Modifier un PDF", "Changez le texte existant dans sa police d’origine, sur la page."],
@@ -323,6 +335,7 @@ const T = {
     ["Remplir un formulaire PDF", "Saisissez les champs, cochez les cases et enregistrez."],
     ["Comparer des PDF", "Trouvez les différences entre deux versions d’un document."],
     ["OCR de PDF", "Rendez les PDF numérisés consultables et copiables."],
+    ["Signer un PDF numériquement", "Signez avec votre certificat .p12 / .pfx pour détecter toute modification."],
   ],
 };
 

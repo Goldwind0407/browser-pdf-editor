@@ -591,3 +591,70 @@ export function ocrTool() {
     };
   });
 }
+
+// ---------- 數位憑證簽章 ----------
+/** 簽章外觀圖（顯示在頁面上時）：瀏覽器畫成 PNG，任何語言的名字都能顯示 */
+async function stampPng(lines: string[], w: number, h: number): Promise<Uint8Array> {
+  const k = 3;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
+  const g = canvas.getContext("2d")!;
+  g.scale(k, k);
+  g.fillStyle = "rgba(255,255,255,0.85)"; g.fillRect(0, 0, w, h);
+  g.strokeStyle = "#1d4ed8"; g.lineWidth = 1.2; g.strokeRect(0.6, 0.6, w - 1.2, h - 1.2);
+  const fs = Math.min(11, (h - 8) / lines.length / 1.25);
+  lines.forEach((t, i) => {
+    g.fillStyle = i === 0 ? "#1d4ed8" : "#111827";
+    g.font = `${i === 0 ? "bold " : ""}${fs}px system-ui, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif`;
+    g.fillText(t, 6, 4 + fs * (i + 1) * 1.2, w - 12);
+  });
+  const blob = await new Promise<Blob>(r => canvas.toBlob(b => r(b!), "image/png"));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+export function digitalSignTool() {
+  singleFile((file, restart) => {
+    const certIn = h("input", { type: "file", class: "field", id: "certFile", accept: ".p12,.pfx,application/x-pkcs12" }) as HTMLInputElement;
+    const pw = h("input", { type: "password", class: "field", id: "certPassword", autocomplete: "off" }) as HTMLInputElement;
+    const reason = h("input", { type: "text", class: "field", id: "signReason", maxlength: "120" }) as HTMLInputElement;
+    const place = h("input", { type: "text", class: "field", id: "signLocation", maxlength: "120" }) as HTMLInputElement;
+    const visible = check("signVisible", m.dsVisible, false);
+    const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.dsRun) as HTMLButtonElement;
+    // 選到檔案就先讀進記憶體（Safari 在 input 被移除後讀不到檔案）
+    let cert: Uint8Array | null = null;
+    certIn.addEventListener("change", async () => { const f = certIn.files?.[0]; cert = f ? new Uint8Array(await f.arrayBuffer()) : null; });
+    const fmt = (d: Date) => new Date(d).toLocaleDateString(locale);
+    runBtn.addEventListener("click", () => run(runBtn, async () => {
+      if (!cert) { status(m.dsNeedCert, "error"); return; }
+      try {
+        const info = await ops.certInfo(cert.slice(), pw.value);
+        const now = Date.now();
+        if (now < new Date(info.notBefore).getTime() || now > new Date(info.notAfter).getTime()) { status(m.dsExpired(fmt(info.notBefore), fmt(info.notAfter)), "error"); return; }
+        let appearance: { page: number; rect: [number, number, number, number]; png: Uint8Array } | undefined;
+        if (visible.input.checked) {
+          // 最後一頁右下角，距離邊緣 36 pt
+          const last = file.pages - 1, sz = file.sizes[last];
+          // sizes 已經是畫面上看到的大小（含旋轉），與簽章欄位用的頁面座標一致
+          const pw2 = sz.width, ph = sz.height;
+          const w = 210, hh = reason.value.trim() ? 64 : 52;
+          const lines = [m.dsStampTitle, m.dsStampBy(info.name || "—"), m.dsStampDate(new Date().toLocaleString(locale)), ...(reason.value.trim() ? [m.dsStampReason(reason.value.trim())] : [])];
+          appearance = { page: last, rect: [pw2 - 36 - w, ph - 36 - hh, pw2 - 36, ph - 36], png: await stampPng(lines, w, hh) };
+        }
+        const r = await ops.digitalSign(file.key, { p12: cert.slice(), password: pw.value, reason: reason.value.trim() || undefined, location: place.value.trim() || undefined, appearance });
+        showResult([{ name: outName(file.name, "_signed"), bytes: r.bytes }], m.dsDone(info.name || "—") + (info.selfSigned ? " " + m.dsSelfSigned : ""), restart);
+      } catch (e) {
+        const code = e instanceof EngineCallError ? e.code : "";
+        const msg = code === "bad-password" ? m.dsBadPassword : code === "bad-certificate" ? m.dsBadCert : code === "no-key" ? m.dsNoKey
+          : code === "already-signed" ? m.dsAlready : code === "too-big" ? m.dsTooBig : moreErr(e);
+        status(msg, "error");
+      }
+    }));
+    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
+    ops.thumbnails(file.key, 360, [file.pages - 1]).then(([th]) => drawThumb(first, th)).catch(() => {});
+    return {
+      main: h("div", { class: "preview-box" }, first),
+      side: [h("h2", {}, m.dsRun), field(m.dsCert, certIn), field(m.dsPassword, pw), field(m.dsReason, reason), field(m.dsLocation, place), visible.el,
+        h("p", { class: "callout" }, m.dsNote), runBtn],
+    };
+  });
+}

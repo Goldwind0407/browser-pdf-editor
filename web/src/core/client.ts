@@ -12,7 +12,7 @@ export class EngineCallError extends Error {
   }
 }
 
-type Async<T> = { [K in keyof T]: T[K] extends (...a: infer A) => infer R ? (...a: A) => Promise<R> : never };
+type Async<T> = { [K in keyof T]: T[K] extends (...a: infer A) => infer R ? (...a: A) => Promise<Awaited<R>> : never };
 export type Client<T> = Async<T> & { ready: Promise<void> };
 
 /** 把一個 Worker 包成「呼叫方法回傳 Promise」的物件（協定見 worker.ts） */

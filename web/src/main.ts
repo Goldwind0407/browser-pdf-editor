@@ -28,5 +28,6 @@ const loaders: Record<string, () => Promise<unknown>> = {
   "fill-pdf-form": () => import("./tools/more-tools").then(m => m.fillFormTool()),
   "compare-pdf": () => import("./tools/more-tools").then(m => m.compareTool()),
   "ocr-pdf": () => import("./tools/more-tools").then(m => m.ocrTool()),
+  "digital-sign-pdf": () => import("./tools/more-tools").then(m => m.digitalSignTool()),
 };
 loaders[tool ?? ""]?.();

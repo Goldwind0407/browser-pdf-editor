@@ -10,6 +10,9 @@ import * as docinfo from "./docinfo";
 import * as forms from "./forms";
 import * as cmp from "./compare";
 import * as ocr from "./ocr";
+import type * as digi from "./digisign";
+// 數位簽章用的加密函式庫（node-forge）只在簽章時才載入，其他工具不必下載
+const digisign = () => import("./digisign");
 
 const files = new Map<number, Uint8Array>();
 const opened = new Map<number, mupdf.PDFDocument>();
@@ -74,6 +77,9 @@ const methods = {
     return Array.from({ length: doc.countPages() }, (_, i) => ocr.pageHasText(doc!, i));
   },
   ocrApply: (key: number, layers: { page: number; pdf: Uint8Array }[]) => ocr.applyLayers(bytesOf(key), layers),
+  /** 數位憑證簽章：先讀憑證（名字、有效期，畫簽章外觀用），再簽 */
+  certInfo: async (p12: Uint8Array, password: string) => (await digisign()).readP12(p12, password).info,
+  digitalSign: async (key: number, opt: digi.SignOptions) => (await digisign()).signPdf(bytesOf(key), opt),
   renderImages(key: number, pages: number[], opt: ops.RenderOptions) {
     let doc = opened.get(key);
     if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }
@@ -90,13 +96,15 @@ function transferables(v: unknown, out: Transferable[] = [], depth = 0): Transfe
   return out;
 }
 
-self.onmessage = (ev: MessageEvent<{ id: number; method: keyof OpsMethods; args: unknown[] }>) => {
+self.onmessage = async (ev: MessageEvent<{ id: number; method: keyof OpsMethods; args: unknown[] }>) => {
   const { id, method, args } = ev.data;
   try {
-    const result = (methods[method] as (...a: unknown[]) => unknown)(...args);
+    // 方法可以是非同步的（例如要先載入數位簽章的函式庫）
+    const result = await (methods[method] as (...a: unknown[]) => unknown)(...args);
     self.postMessage({ id, ok: true, result }, { transfer: transferables(result) });
   } catch (err) {
-    const code = err instanceof ops.OpsError ? err.code : "internal";
+    const signCode = (err as { name?: string; code?: string })?.name === "SignError" ? (err as { code: string }).code : null;
+    const code = err instanceof ops.OpsError ? err.code : signCode ?? "internal";
     const message = err instanceof Error ? err.message : String(err);
     const detail = err instanceof ops.OpsError ? err.detail : {};
     self.postMessage({ id, ok: false, code, message, detail });
