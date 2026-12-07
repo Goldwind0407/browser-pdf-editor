@@ -15,6 +15,7 @@ Free PDF tools that run **entirely in your browser** — edit text in its origin
 
 - **No upload, no account, no usage limits.** Files up to 200 MB on desktop (60–100 MB on phones).
 - **Same-font text editing.** Reuses the glyphs already embedded in the PDF (including other subsets of the same font elsewhere in the document), then matching local / user-supplied / bundled open fonts, and only falls back to Noto fonts when a character truly isn't available — and says so in the UI.
+- **Closest-style substitutes.** When the original is a commercial font you don't have, the fallback follows its style and weight (sans → Noto Sans TC, Ming/Song → Noto Serif TC, Kai → TW-Kai, rounded → jf open huninn; Light/Regular/Medium/Bold), and the size is tuned so the new characters match the old ones' height.
 - **Real redaction.** "Redact" deletes the text, image pixels and vector art under the box; "White-out" only covers (the UI explains the difference).
 - **9 languages:** English, 繁體中文, 简体中文, 日本語, 한국어, Español, Português (Brasil), Deutsch, Français — UI, tool pages, FAQ and legal pages.
 
@@ -84,7 +85,7 @@ Setting `SITE_URL` adds `hreflang` / canonical links, `sitemap.xml` and `robots.
 
 **GNU AGPL-3.0** (see [`LICENSE`](LICENSE)), because MuPDF.js is AGPL-3.0. If you run this as a public service, you must offer the complete source code — the build already produces `source.zip` and the site footer links to it.
 
-Bundled fonts (Noto Sans / Serif, Roboto, Open Sans, Lato, Montserrat, Inter, Source Sans 3, Poppins) are under the SIL Open Font License 1.1.
+Bundled fonts (Noto Sans / Serif, Roboto, Open Sans, Lato, Montserrat, Inter, Source Sans 3, Poppins, jf open huninn) are under the SIL Open Font License 1.1. TW-Kai (全字庫正楷體, subset to Big5) is provided by Taiwan's National Development Council (CNS11643) under the Open Government Data License, version 1.0.
 
 ## Acceptable use
 
@@ -100,6 +101,8 @@ Only edit documents you have the right to modify. Do not use this project to alt
 
 **開發**：見上方 [Development](#development)（`cd web && npm install && npm run dev`）。開發紀錄與驗收報告在 `PROGRESS.md`、`ACCEPTANCE.md`。
 
-**授權**：AGPL-3.0（因為使用 MuPDF.js）。公開提供服務時必須同時提供完整原始碼，網站頁尾已附原始碼下載。
+**授權**：AGPL-3.0（因為使用 MuPDF.js）。公開提供服務時必須同時提供完整原始碼，網站頁尾已附原始碼下載。內附字型：思源黑體／宋體、jf open 粉圓等為 SIL OFL 1.1；全字庫正楷體（裁成 Big5 字集）由國家發展委員會「全字庫」提供，依政府資料開放授權條款－第1版。
+
+**原字型是商用字型、電腦也沒有時**：依原字型的風格與粗細挑最像的免費字型（黑體→思源黑體、明體／宋體→思源宋體、楷書→全字庫正楷體、圓體→jf open 粉圓；細／一般／中／粗），字級也會依實際字高微調；也可以選電腦上已安裝的其他字型。
 
 **使用限制**：僅限修改你有權修改的文件；禁止用於變造證明、契約、官方文件或任何不實文件。

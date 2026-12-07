@@ -715,3 +715,52 @@ test("外觀：頁首可選淺色／深色／跟隨系統，重新整理後仍�
   expect(await bg()).not.toBe(light);
   done();
 });
+
+test("替代字型依原字型風格：明體缺字改用思源宋體 Medium，並建議可安裝的免費字型；字型檔從本站載入", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const done = watch(page);
+  const fonts: string[] = [];
+  page.on("request", r => { if (/\/fonts\/.*\.ttf$/.test(r.url())) fonts.push(r.url().split("/").pop()!); });
+  await page.addInitScript(() => { try { localStorage.setItem("pdfedit-side-tab", "text"); } catch { /* ignore */ } });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pdf("style.pdf"));
+  await page.locator(".span-item", { hasText: "明體測試" }).click();
+  await page.fill("#eText", "明體測試文件");
+  await expect(page.locator("#planNote")).toContainText("思源宋體", { timeout: 60_000 });
+  await expect(page.locator("#planNote")).toContainText("Noto Serif TC Medium");
+  await expect(page.locator("#planNote")).toContainText("風格與粗細");
+  await expect(page.locator("#planNote .alt-fonts a", { hasText: "源樣明體" })).toHaveAttribute("href", /genyo-font/);
+  expect(fonts).toContain("NotoSerifTC-Medium.ttf");
+  await page.click("#apply");
+  await expect(page.locator(".span-item", { hasText: "明體測試文件" })).toHaveCount(1);
+  const out = await download(page, info.outputDir, "#download");
+  const names = new Set<string>();
+  open(out.bytes).loadPage(0).toStructuredText().walk({ onChar(c, _o, f) { if (c === "件") names.add(f.getName()); } });
+  expect([...names].join()).toMatch(/Noto ?Serif ?TC/i);
+  done();
+});
+
+test("用電腦上名稱不同的字型補字：列出已安裝字型（同風格排前面），選了就用它，並標示與原字型不同", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.route("**/__local_font__/genyo.ttf", async r => r.fulfill({ body: fs.readFileSync(path.join(FIX, "../../public/fonts/NotoSerifTC-Regular.ttf")) }));
+  await page.addInitScript(() => {
+    try { localStorage.setItem("pdfedit-side-tab", "text"); } catch { /* ignore */ }
+    (window as unknown as { queryLocalFonts: unknown }).queryLocalFonts = async () => [
+      { postscriptName: "Arial", fullName: "Arial", family: "Arial", style: "Regular", blob: async () => new Blob([]) },
+      { postscriptName: "GenYoMinTW-R", fullName: "源樣明體 TW R", family: "源樣明體 TW", style: "R",
+        blob: async () => (await fetch("/__local_font__/genyo.ttf")).blob() },
+    ];
+  });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pdf("style.pdf"));
+  await page.locator(".span-item", { hasText: "明體測試" }).click();
+  await page.fill("#eText", "明體測試文件");
+  await page.click("#useOtherLocal", { timeout: 60_000 });
+  const sel = page.locator("#otherLocalFont");
+  await expect(sel).toBeVisible();
+  // 明體排在 Arial 前面
+  await expect(sel.locator("option").first()).toHaveText("源樣明體 TW R");
+  await page.click("#otherLocalUse");
+  await expect(page.locator("#status")).toContainText("源樣明體 TW R");
+  await expect(page.locator("#planNote")).not.toContainText("Noto Serif TC Medium");
+});

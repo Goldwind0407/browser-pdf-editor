@@ -309,3 +309,10 @@
   - 2026-12-04 使用者已在 Cloudflare 啟用 Email Routing（MX route1–3.mx.cloudflare.net、DKIM TXT），feedback@samefontpdf.com 轉寄到使用者驗證過的信箱；全域捕獲維持停用（丟棄）。
 - [x] 外觀切換（2026-12-04，使用者同意）：頁首語言選單旁加「外觀」選單：跟隨系統（預設）／淺色／深色，選擇記在 localStorage（sfp-theme），`<head>` 內一小段程式在畫面出來前就套用（不會先閃白）。CSS 深色變數改為 `@media (prefers-color-scheme: dark) :root:not([data-theme="light"])` ＋ `:root[data-theme="dark"]`，並設 color-scheme。手機頁首：選單文字不換行、間距縮小，360px 以下只顯示 logo（320–414px 都不超出畫面）。e2e 1 項（4 種瀏覽器）。測試：單元 154、e2e 326 全過。
 - [x] 塗黑 vs 白底遮蓋實測（2026-12-04，使用者要求「你確定嗎？實測一次」）：在網站編輯器實際拖拉、下載後直接檢查檔案內容。白底遮蓋的文字仍在檔案裡（複製、搜尋得到）；塗黑的文字從檔案中刪除、框內圖片像素清掉。**發現**：線條只有「整條在框內」才刪，穿出黑框的線（例如手寫板簽名的筆畫）整條留在檔案裡。使用者選擇安全優先 → 塗黑改用 `REDACT_LINE_ART_REMOVE_IF_TOUCHED`（碰到黑框的線整條刪除；代價是穿過的表格框線也會消失）。編輯器的塗黑說明與塗黑工具頁 FAQ（9 語言）補上這一點。新 e2e `e2e/redact.spec.ts`（4 種瀏覽器）。測試：單元 154、e2e 330 全過。
+- [x] 依原字型風格挑替代字型（2026-12-07，使用者要求「第二點都做一做」：原字型是商用字型、電腦也沒有時用最像的免費字型）：
+  - 風格與粗細：`fontname.ts` 的 `fontKindOf`（名稱：Hei／Gothic→黑體、Ming／Song／SimSun／Times→明體、Kai／Biau→楷書、Yuan／Round→圓體；看不出來時用 FontDescriptor 的 Serif 旗標）、`weightFromName`（華康／文鼎的 W3／W5／W7、Lt／Md／Bd、Light／Medium／Bold；「細明」不算細體、DFKai-SB 的 SB 不算半粗）、`weightFromStemV`。名稱優先，因為排版軟體的 FontWeight 常一律寫 400。
+  - 新字型（`scripts/build_fonts.py`）：思源黑體／思源宋體各加 Light、Medium（共 4 種字重）；全字庫正楷體 TW-Kai（國發會，政府資料開放授權條款第1版，37 MB 裁成 Big5 字集 18 MB，Cloudflare 單檔上限 25 MB）；jf open 粉圓 2.1（OFL）。catalog 加 kind／weight。頁尾 9 語言與 README 加授權說明。
+  - 引擎：`addFallbackFont(name, bytes, aliases, {kind, weight})`、`pickFallback`（風格不同扣分最重，其次粗細差距）；`sizeMatch`：比較原字型與替代字型同一個字的實際筆畫高度，字級乘 0.9–1.1（差不到 2% 不調），寫入時 Run.scale。
+  - 介面：依原字型風格與粗細下載對的替代字型（已載入的黑體風格不合時也改下載）；背景預載改成文件最常見的風格與粗細；提示加「已依原字型的風格與粗細挑選…字級也已微調」；「用我電腦上的其他字型」（Local Font Access，列出已安裝字型、同風格排前面，選了就用、標示與原字型不同）；各風格的免費字型建議與下載連結（思源黑體／台北黑體、思源宋體／源樣明體、全字庫正楷體／霞鶩文楷 TC、jf open 粉圓／源泉圓體）。FAQ（9 語言）同步。
+  - 實測使用者數學講義：ARStdSongB5-Medium→思源宋體 Medium、DFHeiStd-W5／W7→思源黑體 Medium／Bold、DFYuanStd→粉圓，字級微調 0.97–1.06。
+  - 測試：`tests/make_style.py`（PyMuPDF＋fontTools，字型改名成華康名稱）→ fixtures/style.pdf；單元 `tests/fontstyle.test.ts` 5 項、e2e 2 項（4 種瀏覽器）。單元 159、e2e 338 全過。`web/.venv` 另裝了 PyMuPDF（只在專案虛擬環境）。

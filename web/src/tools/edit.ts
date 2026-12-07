@@ -6,7 +6,7 @@ import { arrivedWithHandoff, goWithFiles, takeHandoff } from "../handoff";
 
 /** 多行文字行距倍數（與引擎一致） */
 const LINE_HEIGHT = 1.2;
-import { matchLocalFont, matchCatalog, type LocalFontLike, type CatalogFace } from "../core/fontname";
+import { matchLocalFont, matchCatalog, fontKindOf, type LocalFontLike, type CatalogFace, type FontKind } from "../core/fontname";
 import { UI, HAN_FALLBACK, type LocaleCode } from "../i18n/ui";
 
 // 檔案上限：全部在瀏覽器裡處理，受裝置記憶體限制。
@@ -616,7 +616,10 @@ async function updatePlan() {
     // 原文用的是網站有提供的開源字型 → 自動下載同一套來補字
     p = await plan(text);
   }
-  if (!p.source && p.needFontFor && (await ensureFallbackFont(text, bold))) {
+  // 原字型缺字 → 依原字型的風格與粗細挑替代字型；已經在用的備援字型風格不合（例如原文是明體、卻用了先載好的黑體），也改下載對的那套
+  const want: FallbackWant = { bold, kind: p.font?.kind ?? selected.kind, weight: p.font?.weight ?? selected.weight };
+  const needBetter = p.source === "fallback" && !fallbackDone.has(fallbackSpec(text, want).file);
+  if (((!p.source && p.needFontFor) || needBetter) && (await ensureFallbackFont(text, want))) {
     // 原字型缺字 → 依文字的書寫系統下載對應的備援字型（第一次較久）
     p = await plan(text);
   }
@@ -638,6 +641,7 @@ async function updatePlan() {
     cls = "plan warn"; msg = t.warnUserFile(missing, label);
   } else if (p.source === "fallback") {
     cls = "plan warn"; msg = t.warnFallback(missing, fallbackDisplayName(p.fallbackName ?? "Noto Sans"));
+    if (want.kind || (want.weight && want.weight !== 400)) msg += " " + t.styleMatched;
   } else {
     cls = "plan error"; msg = "✕ " + t.errNoFont(missing);
   }
@@ -649,7 +653,7 @@ async function updatePlan() {
   note.dataset.key = key;
   note.className = cls;
   note.textContent = msg;
-  if (!p.exact) offerFontOptions(note, baseFont, label);
+  if (!p.exact) offerFontOptions(note, baseFont, label, want.kind, /[㐀-鿿]/.test(text));
 }
 
 // ---------------- 網站提供的開源字型（方法 4） ----------------
@@ -689,12 +693,12 @@ const FALLBACKS = {
 type FallbackKey = keyof typeof FALLBACKS;
 /** 備援字型在中日文介面用當地通稱，例如「思源黑體（Noto Sans TC）」 */
 const LOCAL_FONT_NAMES: Partial<Record<LocaleCode, Record<string, string>>> = {
-  "zh-TW": { "Noto Sans TC": "思源黑體", "Noto Sans SC": "思源黑體簡體", "Noto Sans JP": "思源黑體日文", "Noto Sans KR": "思源黑體韓文" },
-  "zh-CN": { "Noto Sans TC": "思源黑体繁体", "Noto Sans SC": "思源黑体", "Noto Sans JP": "思源黑体日文", "Noto Sans KR": "思源黑体韩文" },
+  "zh-TW": { "Noto Sans TC": "思源黑體", "Noto Serif TC": "思源宋體", "TW-Kai": "全字庫正楷體", "jf open huninn": "jf open 粉圓", "Noto Sans SC": "思源黑體簡體", "Noto Sans JP": "思源黑體日文", "Noto Sans KR": "思源黑體韓文" },
+  "zh-CN": { "Noto Sans TC": "思源黑体繁体", "Noto Serif TC": "思源宋体繁体", "TW-Kai": "全字库正楷体", "jf open huninn": "jf open 粉圆", "Noto Sans SC": "思源黑体", "Noto Sans JP": "思源黑体日文", "Noto Sans KR": "思源黑体韩文" },
   ja: { "Noto Sans JP": "源ノ角ゴシック" },
 };
 function fallbackDisplayName(name: string): string {
-  const family = name.replace(/ Bold$/, "");
+  const family = name.replace(/ (Light|Medium|Bold)$/, "");
   const local = LOCAL_FONT_NAMES[locale]?.[family];
   return local ? `${local}（${name}）` : name;
 }
@@ -705,19 +709,48 @@ function fallbackFor(text: string): FallbackKey {
   if (/[㐀-鿿豈-﫿　-〿＀-￯]/.test(text)) return HAN_FALLBACK[locale];
   return "LATIN";
 }
+/**
+ * 繁中替代字型依原字型的風格挑（原字型是商用字型、電腦也沒有時）：
+ * 黑體 → 思源黑體、明體／宋體／仿宋 → 思源宋體、楷書 → 全字庫正楷體、圓體 → jf open 粉圓；再挑最接近的字重。
+ */
+const TC_STYLES: Record<FontKind, { family: string; file: string; weights: Record<number, string>; aliases: string[] }> = {
+  sans: { family: "Noto Sans TC", file: "NotoSansTC", weights: { 300: "Light", 400: "Regular", 500: "Medium", 700: "Bold" }, aliases: [...FALLBACKS.TC.aliases] },
+  serif: { family: "Noto Serif TC", file: "NotoSerifTC", weights: { 300: "Light", 400: "Regular", 500: "Medium", 700: "Bold" }, aliases: ["Noto Serif CJK TC", "Source Han Serif TC", "思源宋體"] },
+  kai: { family: "TW-Kai", file: "TWKai", weights: { 400: "Regular" }, aliases: ["全字庫正楷體", "TW-Kai-98_1"] },
+  rounded: { family: "jf open huninn", file: "JfOpenHuninn", weights: { 400: "Regular" }, aliases: ["jf open 粉圓", "jf-openhuninn-2.1"] },
+};
+/** 想要的替代字型：粗體、原字型風格、原字型粗細 */
+export interface FallbackWant { bold: boolean; kind?: FontKind; weight?: number }
+/** 這段文字、這種風格該用哪一個備援字型檔 */
+function fallbackSpec(text: string, want: FallbackWant) {
+  const key = fallbackFor(text);
+  const weight = want.weight ?? (want.bold ? 700 : 400);
+  const nearest = (weights: Record<number, string>) =>
+    Object.keys(weights).map(Number).sort((a, b) => Math.abs(a - weight) - Math.abs(b - weight) || b - a)[0];
+  if (key === "TC" || (key === "LATIN" && want.kind === "serif")) {
+    const st = key === "TC" ? TC_STYLES[want.kind ?? "sans"]
+      : { family: "Noto Serif", file: "NotoSerif", weights: { 400: "Regular", 700: "Bold" } as Record<number, string>, aliases: [] as string[] };
+    const w = nearest(st.weights);
+    const style = st.weights[w];
+    return { file: `${st.file}-${style}.ttf`, name: style === "Regular" ? st.family : `${st.family} ${style}`,
+      aliases: style === "Regular" ? st.aliases : [], meta: { kind: key === "TC" ? (want.kind ?? "sans") : "serif" as FontKind, weight: w } };
+  }
+  const fb = FALLBACKS[key];
+  const bold = weight >= 600;
+  return { file: `${fb.file}-${bold ? "Bold" : "Regular"}.ttf`, name: `${fb.family}${bold ? " Bold" : ""}`,
+    aliases: bold ? [] : [...fb.aliases], meta: { kind: "sans" as FontKind, weight: bold ? 700 : 400 } };
+}
 /** 備援字型下載工作（同一個檔只下載一次；背景預載與使用者觸發共用） */
 const fallbackJobs = new Map<string, Promise<void>>();
 const fallbackDone = new Set<string>();
-function loadFallback(text: string, bold: boolean) {
-  const fb = FALLBACKS[fallbackFor(text)];
-  const file = `${fb.file}-${bold ? "Bold" : "Regular"}.ttf`;
-  const name = `${fb.family}${bold ? " Bold" : ""}`;
+function loadFallback(text: string, want: FallbackWant) {
+  const { file, name, aliases, meta } = fallbackSpec(text, want);
   let job = fallbackJobs.get(file);
   if (!job) {
     job = (async () => {
       const res = await fetch(`${FONT_BASE}${file}`);
       if (!res.ok) throw new Error(t.fontFailed(res.status));
-      await engine.addFallbackFont(name, new Uint8Array(await res.arrayBuffer()), bold ? [] : [...fb.aliases]);
+      await engine.addFallbackFont(name, new Uint8Array(await res.arrayBuffer()), aliases, meta);
       fallbackDone.add(file);
     })();
     // 失敗就移除，下次需要時重新下載
@@ -727,8 +760,8 @@ function loadFallback(text: string, bold: boolean) {
   return { job, file, name };
 }
 /** 需要備援字型時：已下載好就直接用；還在下載（例如背景預載中）就顯示進度等它完成 */
-async function ensureFallbackFont(text: string, bold: boolean): Promise<boolean> {
-  const { job, file, name } = loadFallback(text, bold);
+async function ensureFallbackFont(text: string, want: FallbackWant): Promise<boolean> {
+  const { job, file, name } = loadFallback(text, want);
   if (fallbackDone.has(file)) return true;
   try {
     const size = (await getCatalog()).find((c: CatalogFace) => c.file === file)?.bytes ?? 0;
@@ -749,7 +782,12 @@ function prefetchFallbackFont() {
   if (conn?.saveData || /2g/.test(conn?.effectiveType ?? "")) return;
   const text = spans.map(s => s.text).join("");
   if (!text.trim()) return;
-  const run = () => { loadFallback(text, false).job.catch(() => {}); };
+  // 預載這份文件最常見的風格與粗細（例如整份是明體，就預載思源宋體）
+  const count = new Map<string, number>();
+  for (const s of spans) if (/[\u3400-\u9fff]/.test(s.text)) { const k = `${s.kind ?? "sans"}|${s.weight ?? 400}`; count.set(k, (count.get(k) ?? 0) + s.text.length); }
+  const top = [...count].sort((a, b) => b[1] - a[1])[0]?.[0].split("|");
+  const want: FallbackWant = { bold: false, kind: (top?.[0] as FontKind) ?? undefined, weight: top ? Number(top[1]) : undefined };
+  const run = () => { loadFallback(text, want).job.catch(() => {}); };
   const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
   if (idle) idle(run, { timeout: 3000 }); else setTimeout(run, 1500);
 }
@@ -759,7 +797,14 @@ type LocalFontData = LocalFontLike & { blob(): Promise<Blob> };
 const localFontApi = (window as unknown as { queryLocalFonts?: () => Promise<LocalFontData[]> }).queryLocalFonts;
 const localFontTried = new Map<string, "missing" | "denied">();
 
-function offerFontOptions(note: HTMLElement, baseFont: string, label: string) {
+/** 各風格可以自己安裝的免費字型（都可商用）：裝好後用「用我電腦上的其他字型」選它 */
+const FREE_ALTERNATIVES: Record<FontKind, [string, string, string][]> = {
+  sans: [["思源黑體", "Noto Sans TC", "https://fonts.google.com/noto/specimen/Noto+Sans+TC"], ["台北黑體", "Taipei Sans TC", "https://github.com/max32002/TaipeiSansTCBeta"]],
+  serif: [["思源宋體", "Noto Serif TC", "https://fonts.google.com/noto/specimen/Noto+Serif+TC"], ["源樣明體", "GenYoMin", "https://github.com/ButTaiwan/genyo-font"]],
+  kai: [["全字庫正楷體", "TW-Kai", "https://www.cns11643.gov.tw/"], ["霞鶩文楷 TC", "LXGW WenKai TC", "https://github.com/lxgw/LxgwWenkaiTC"]],
+  rounded: [["jf open 粉圓", "jf open huninn", "https://github.com/justfont/open-huninn-font"], ["源泉圓體", "GenSen Rounded", "https://github.com/ButTaiwan/gensen-font"]],
+};
+function offerFontOptions(note: HTMLElement, baseFont: string, label: string, kind?: FontKind, han = false) {
   const tried = localFontTried.get(baseFont);
   const extra = h("div", { class: "plan-extra" });
   extra.append(h("span", {}, t.offerIntro(label)));
@@ -773,6 +818,12 @@ function offerFontOptions(note: HTMLElement, baseFont: string, label: string) {
   } else if (tried === "denied") {
     extra.append(h("span", { class: "hint small" }, t.localDenied));
   }
+  // 電腦上名稱不同的字型（例如自己裝了源樣明體）：列出全部讓使用者挑
+  if (localFontApi) {
+    const other = h("button", { type: "button", class: "btn small", id: "useOtherLocal" }, t.useOtherLocal);
+    other.addEventListener("click", () => chooseOtherLocalFont(extra, other, baseFont, label, kind));
+    extra.append(other);
+  }
   // 方法 3：自己選字型檔（所有瀏覽器）
   const pickBtn = h("label", { class: "btn small" }, t.pickFile);
   const input = h("input", { type: "file", accept: ".ttf,.otf,.ttc,.otc,font/ttf,font/otf,font/collection", hidden: "" }) as HTMLInputElement;
@@ -781,7 +832,51 @@ function offerFontOptions(note: HTMLElement, baseFont: string, label: string) {
   input.addEventListener("change", () => { const f = input.files?.[0]; if (f) useFontFile(baseFont, label, f.arrayBuffer()); });
   pickBtn.append(input);
   extra.append(pickBtn, h("span", { class: "hint small" }, t.fontPrivacy));
+  // 免費字型建議（中文字）：依原字型的風格
+  if (han) {
+    const list = h("span", { class: "hint small alt-fonts" }, t.altFontsIntro + " ");
+    FREE_ALTERNATIVES[kind ?? "sans"].forEach(([zh, en, url], k) => {
+      if (k) list.append("、");
+      list.append(h("a", { href: url, target: "_blank", rel: "noopener" }, /^zh/.test(locale) ? zh : en));
+    });
+    extra.append(list);
+  }
   note.append(extra);
+}
+
+/** 列出電腦上已安裝的字型讓使用者挑（同風格的排前面），選了就用它補字（名稱不同，標示與原字型不同） */
+async function chooseOtherLocalFont(extra: HTMLElement, btn: HTMLElement, baseFont: string, label: string, kind?: FontKind) {
+  let fonts: LocalFontData[];
+  try { fonts = await localFontApi!(); }
+  catch { localFontTried.set(baseFont, "denied"); await updatePlan(); return; }
+  if (!fonts.length) { localFontTried.set(baseFont, "denied"); await updatePlan(); return; }
+  const byName = new Map<string, LocalFontData>();
+  for (const f of fonts) if (!byName.has(f.fullName)) byName.set(f.fullName, f);
+  const names = [...byName.keys()];
+  const sameKind = (n: string) => (kind && fontKindOf([n]) === kind ? 0 : 1);
+  names.sort((a, b) => sameKind(a) - sameKind(b) || a.localeCompare(b));
+  const select = h("select", { class: "field", id: "otherLocalFont" }) as HTMLSelectElement;
+  for (const n of names) select.append(h("option", { value: n }, n));
+  const use = h("button", { type: "button", class: "btn small primary", id: "otherLocalUse" }, t.otherLocalUse);
+  use.addEventListener("click", async () => {
+    const f = byName.get(select.value);
+    if (!f) return;
+    try {
+      await withBusy(t.readingLocal, async () => {
+        const bytes = new Uint8Array(await (await f.blob()).arrayBuffer());
+        await engine.registerFont(baseFont, bytes, { matchName: label });
+        registeredFrom.set(baseFont, "local");
+        status(t.otherLocalLoaded(f.fullName), "ok");
+      });
+    } catch (err) {
+      status(t.localFailed(errText(err)), "error");
+    }
+    await updatePlan();
+  });
+  const box = h("span", { class: "other-local" });
+  box.append(select, use);
+  btn.replaceWith(box);
+  void extra;
 }
 
 async function useFontFile(baseFont: string, label: string, data: Promise<ArrayBuffer>) {
@@ -1138,7 +1233,7 @@ function commitText(): Promise<void> {
   textCommitting = (async () => {
     const p = await engine.planTextBox(text, opts.textBold);
     if (p.unsupported) { status(t.errScript, "error"); el.classList.add("error"); el.focus(); return; }
-    if (p.missing) await ensureFallbackFont(text, opts.textBold);
+    if (p.missing) await ensureFallbackFont(text, { bold: opts.textBold });
     const ok = await addObj({ kind: "text", x, y, text, size: opts.textSize, color: rgb(opts.textColor), bold: opts.textBold });
     if (ok) { el.remove(); textBox = null; } else { el.classList.add("error"); el.focus(); }
   })().finally(() => { textCommitting = null; });

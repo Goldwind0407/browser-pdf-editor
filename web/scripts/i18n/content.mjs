@@ -26,7 +26,7 @@ export const CONTENT = {
     faq: [
       ["Is my PDF uploaded?", "No. From opening to downloading, your PDF stays in your browser. The server only delivers the web page and font files and never receives your document. You can confirm this in the Network tab of your browser’s developer tools."],
       ["Is it really free? Do I have to pay to download?", "Yes, it’s completely free. No payment, no account and no limits."],
-      ["Will the new text use the same font?", "If the characters you type already exist in the PDF, the original font is reused and the result is identical. PDFs usually embed only the characters they use, so for new characters the tool tries, in order: the same font on other pages of the PDF; the same open-source font provided by this site (Noto, Roboto, Open Sans, Lato, Inter and more); the same font installed on your computer (Chrome and Edge, with your permission); a font file you choose (any browser). If none is available, a substitute font is used and the editor shows which characters differ. Fonts are used only in your browser."],
+      ["Will the new text use the same font?", "If the characters you type already exist in the PDF, the original font is reused and the result is identical. PDFs usually embed only the characters they use, so for new characters the tool tries, in order: the same font on other pages of the PDF; the same open-source font provided by this site (Noto, Roboto, Open Sans, Lato, Inter and more); the same font installed on your computer (Chrome and Edge, with your permission); a font file you choose (any browser). If none is available, it uses the free font closest to the original's style (sans, Ming/serif, Kai or rounded) and weight, fine-tunes the size, and shows which characters differ. Fonts are used only in your browser."],
       ["Is the old text really deleted?", "Yes. It’s removed from the PDF’s content, not just covered with a white box. Searching for it in another PDF reader finds nothing."],
       ["The new text is longer and doesn’t fit. What can I do?", "Increase the “Right” value under “Area to replace”, or reduce the font size, then apply again."],
       ["Can I edit scanned or password-protected PDFs?", "Scanned PDFs are images without a text layer, so their text can’t be edited directly. PDFs that require a password to open can’t be edited either."],
@@ -35,7 +35,7 @@ export const CONTENT = {
     noticeTitle: "Acceptable use",
     notice: "Only edit documents you have the right to edit. Don’t use this tool to alter certificates, contracts or official documents, or to create false documents. See the <a href=\"{terms}\">Terms of Use</a>.",
     privacy: "Privacy Policy", terms: "Terms of Use", source: "Source code (AGPL-3.0)", feedback: "Feedback",
-    credits: "PDF engine: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Fonts: Noto and other open-source fonts (SIL OFL 1.1).",
+    credits: "PDF engine: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Fonts: Noto and other open-source fonts (SIL OFL 1.1). TW-Kai: National Development Council (CNS11643), Open Government Data License v1.0.",
     langLabel: "Language", back: "← Back to Edit PDF Text", updated: "Last updated: December 2, 2026",
     privacyBody: `<h2>In one sentence</h2><p>Your PDF is processed only in your browser and is never uploaded to us or to any third party.</p><p>When you continue with another tool, or pick a tool after dropping a file on the home page, the file is kept briefly in your browser’s own storage on this device so the next page can open it, and is deleted as soon as it does. It is never sent anywhere.</p><p>If you email us feedback, we receive only what you write (and any file you choose to attach). We use it only to reply and to improve the site, and we don’t share it.</p>
 <h2>What we don’t collect</h2><ul><li><strong>Your PDF files and their contents</strong>: opening, editing and downloading all happen on your device. Our server never receives your file.</li><li><strong>Fonts on your computer and font files you choose</strong>: when you use “Use the same font from my computer” or “Choose a font file”, the font is used only in your browser and never uploaded. Reading local fonts requires your permission in the browser prompt.</li><li><strong>Account data</strong>: no sign-up or login is needed.</li></ul>
@@ -60,7 +60,7 @@ export const CONTENT = {
     faq: [
       ["我的 PDF 會被上傳嗎？", "不會。PDF 從開啟到下載都只在你的瀏覽器裡處理，網站伺服器只提供網頁程式與字型檔，收不到你的檔案。你可以打開瀏覽器的開發者工具，在「網路」分頁確認沒有任何上傳。"],
       ["真的免費嗎？下載要付錢嗎？", "完全免費，下載不用付費、不用註冊，也沒有次數限制。"],
-      ["改完的文字會跟原本的字型一樣嗎？", "新文字用到的字，原本 PDF 裡就有時，會直接沿用原本的字型，完全一致。PDF 通常只內嵌「原文用到的字」，遇到原文沒出現過的字，會依序嘗試：同一份 PDF 其他頁的同一套字型；網站提供的同一套開源字型（思源黑體、思源宋體、Roboto、Open Sans 等）；你電腦上的同名字型（Chrome、Edge，需你同意）；你自己選的字型檔（所有瀏覽器）。都沒有時改用替代字型，並標示哪些字與原字型不同。字型只在你的瀏覽器裡使用，不會上傳。"],
+      ["改完的文字會跟原本的字型一樣嗎？", "新文字用到的字，原本 PDF 裡就有時，會直接沿用原本的字型，完全一致。PDF 通常只內嵌「原文用到的字」，遇到原文沒出現過的字，會依序嘗試：同一份 PDF 其他頁的同一套字型；網站提供的同一套開源字型（思源黑體、思源宋體、Roboto、Open Sans 等）；你電腦上的同名字型（Chrome、Edge，需你同意）；你自己選的字型檔（所有瀏覽器）。都沒有時，依原字型的風格（黑體、明體、楷書、圓體）與粗細改用最接近的免費字型，字級自動微調，並標示哪些字與原字型不同。字型只在你的瀏覽器裡使用，不會上傳。"],
       ["舊的文字真的被刪掉了嗎？", "是。舊文字會從 PDF 內容中真正移除，不是只用白色方塊蓋住，用其他閱讀器搜尋也找不到。"],
       ["新文字比原本長，放不下怎麼辦？", "在「塗改範圍」把「右」的數值加大，或把字級調小，再按一次「套用修改」。"],
       ["掃描檔或有密碼的 PDF 可以改嗎？", "掃描檔是圖片，沒有文字層，目前無法直接改文字。有開啟密碼的 PDF 也無法編輯。"],
@@ -69,7 +69,7 @@ export const CONTENT = {
     noticeTitle: "使用須知",
     notice: "請只修改你有權修改的文件。不得用於變造證明、契約、官方文件或製作任何不實文件。詳見<a href=\"{terms}\">使用條款</a>。",
     privacy: "隱私權政策", terms: "使用條款", source: "原始碼（AGPL-3.0）", feedback: "意見回饋",
-    credits: "PDF 處理引擎：MuPDF（AGPL-3.0）。OCR：Tesseract（Apache-2.0）。字型：思源黑體等開源字型（SIL OFL 1.1）。",
+    credits: "PDF 處理引擎：MuPDF（AGPL-3.0）。OCR：Tesseract（Apache-2.0）。字型：思源黑體、jf open 粉圓等開源字型（SIL OFL 1.1）；全字庫正楷體：國家發展委員會「全字庫」，依政府資料開放授權條款－第1版。",
     langLabel: "語言", back: "← 回到 PDF 文字修改", updated: "最後更新：2026 年 12 月 2 日",
     privacyBody: `<h2>一句話說明</h2><p>你的 PDF 只在你的瀏覽器裡處理，不會上傳到我們或任何第三方的伺服器。</p><p>在工具之間「接著處理」，或在首頁丟檔案後選擇工具時，檔案會暫存在這台裝置的瀏覽器儲存空間，讓下一頁開啟，開啟後立即刪除，不會傳到任何地方。</p><p>你寄來的意見回饋信，我們只會收到你寫的內容（以及你自己選擇附上的檔案），只用來回覆與改善網站，不會提供給他人。</p>
 <h2>我們不蒐集的資料</h2><ul><li><strong>PDF 檔案與內容</strong>：開啟、編輯、下載都在你的裝置上完成，伺服器收不到檔案。</li><li><strong>你電腦上的字型與你選的字型檔</strong>：使用「用我電腦上的同名字型」或「選擇字型檔」時，字型只在你的瀏覽器裡使用，不會上傳。讀取本機字型需要你在瀏覽器的提示中同意才會啟用。</li><li><strong>帳號資料</strong>：本網站不需要註冊或登入。</li></ul>
@@ -94,7 +94,7 @@ export const CONTENT = {
     faq: [
       ["我的 PDF 会被上传吗？", "不会。PDF 从打开到下载都只在你的浏览器里处理，服务器只提供网页程序和字体文件，收不到你的文件。你可以在浏览器开发者工具的“网络”面板确认没有任何上传。"],
       ["真的免费吗？下载要付费吗？", "完全免费，下载不收费、无需注册，也没有次数限制。"],
-      ["改完的文字会和原来的字体一样吗？", "新文字用到的字如果原 PDF 里已有，会直接沿用原字体，完全一致。PDF 通常只内嵌原文用到的字，遇到新字时会依次尝试：同一个 PDF 其他页的同一款字体；本站提供的同一款开源字体（思源黑体、Roboto、Open Sans 等）；你电脑上的同名字体（Chrome、Edge，需你同意）；你自己选择的字体文件（所有浏览器）。都没有时改用替代字体，并标出哪些字与原字体不同。字体只在你的浏览器里使用，不会上传。"],
+      ["改完的文字会和原来的字体一样吗？", "新文字用到的字如果原 PDF 里已有，会直接沿用原字体，完全一致。PDF 通常只内嵌原文用到的字，遇到新字时会依次尝试：同一个 PDF 其他页的同一款字体；本站提供的同一款开源字体（思源黑体、Roboto、Open Sans 等）；你电脑上的同名字体（Chrome、Edge，需你同意）；你自己选择的字体文件（所有浏览器）。都没有时，按原字体的风格（黑体、宋体、楷书、圆体）与粗细改用最接近的免费字体，字号自动微调，并标出哪些字与原字体不同。字体只在你的浏览器里使用，不会上传。"],
       ["旧的文字真的被删除了吗？", "是的。旧文字会从 PDF 内容中真正移除，不只是用白色方块盖住，用其他阅读器搜索也找不到。"],
       ["新文字比原来长，放不下怎么办？", "在“替换范围”里把“右”的数值调大，或把字号调小，再点一次“应用修改”。"],
       ["扫描件或有密码的 PDF 可以修改吗？", "扫描件是图片，没有文字层，目前无法直接修改文字。需要密码才能打开的 PDF 也无法编辑。"],
@@ -103,7 +103,7 @@ export const CONTENT = {
     noticeTitle: "使用须知",
     notice: "请只修改你有权修改的文件。不得用于篡改证明、合同、官方文件或制作任何虚假文件。详见<a href=\"{terms}\">使用条款</a>。",
     privacy: "隐私政策", terms: "使用条款", source: "源代码（AGPL-3.0）", feedback: "意见反馈",
-    credits: "PDF 处理引擎：MuPDF（AGPL-3.0）。OCR：Tesseract（Apache-2.0）。字体：思源黑体等开源字体（SIL OFL 1.1）。",
+    credits: "PDF 处理引擎：MuPDF（AGPL-3.0）。OCR：Tesseract（Apache-2.0）。字体：思源黑体、jf open 粉圆等开源字体（SIL OFL 1.1）；全字库正楷体：台湾国家发展委员会“全字库”，依政府数据开放授权条款第1版。",
     langLabel: "语言", back: "← 返回 PDF 文字修改", updated: "最后更新：2026 年 12 月 2 日",
     privacyBody: `<h2>一句话说明</h2><p>你的 PDF 只在你的浏览器里处理，不会上传到我们或任何第三方的服务器。</p><p>在工具之间“接着处理”，或在首页拖入文件后选择工具时，文件会暂存在这台设备的浏览器存储空间，让下一页打开，打开后立即删除，不会传到任何地方。</p><p>你发来的意见反馈邮件，我们只会收到你写的内容（以及你自己选择附上的文件），只用于回复和改进网站，不会提供给他人。</p>
 <h2>我们不收集的数据</h2><ul><li><strong>PDF 文件及内容</strong>：打开、编辑、下载都在你的设备上完成，服务器收不到文件。</li><li><strong>你电脑上的字体和你选择的字体文件</strong>：使用“使用我电脑上的同名字体”或“选择字体文件”时，字体只在你的浏览器里使用，不会上传。读取本地字体需要你在浏览器提示中同意。</li><li><strong>账号数据</strong>：本网站无需注册或登录。</li></ul>
@@ -128,7 +128,7 @@ export const CONTENT = {
     faq: [
       ["PDF はアップロードされますか？", "されません。開いてからダウンロードするまで、PDF はブラウザ内だけで処理されます。サーバーはウェブページとフォントファイルを配信するだけで、文書を受け取ることはありません。ブラウザの開発者ツールの「ネットワーク」タブで確認できます。"],
       ["本当に無料ですか？ダウンロードは有料ですか？", "完全に無料です。支払い、アカウント登録、回数制限はありません。"],
-      ["新しい文字は元と同じフォントになりますか？", "入力した文字が PDF 内にすでにあれば、元のフォントをそのまま使うため完全に一致します。PDF には通常、使われている文字だけが埋め込まれているため、新しい文字は次の順に探します：同じ PDF の他のページにある同じフォント／当サイトが提供する同じオープンソースフォント（Noto、Roboto、Open Sans など）／パソコンにインストールされた同名フォント（Chrome・Edge、許可が必要）／自分で選んだフォントファイル（全ブラウザ）。どれもない場合は代替フォントを使い、異なる文字を表示します。フォントはブラウザ内でのみ使用され、アップロードされません。"],
+      ["新しい文字は元と同じフォントになりますか？", "入力した文字が PDF 内にすでにあれば、元のフォントをそのまま使うため完全に一致します。PDF には通常、使われている文字だけが埋め込まれているため、新しい文字は次の順に探します：同じ PDF の他のページにある同じフォント／当サイトが提供する同じオープンソースフォント（Noto、Roboto、Open Sans など）／パソコンにインストールされた同名フォント（Chrome・Edge、許可が必要）／自分で選んだフォントファイル（全ブラウザ）。どれもない場合は、元のフォントのスタイル（ゴシック・明朝・楷書・丸ゴシック）と太さに最も近い無料フォントを使い、サイズも微調整して、異なる文字を表示します。フォントはブラウザ内でのみ使用され、アップロードされません。"],
       ["古い文字は本当に削除されますか？", "はい。白い四角で覆うのではなく PDF の内容から削除されるため、他の PDF ビューアーで検索しても見つかりません。"],
       ["新しい文字が長くて収まりません。", "「置き換える範囲」の「右」の値を大きくするか、文字サイズを小さくしてから、もう一度「変更を適用」を押してください。"],
       ["スキャンした PDF やパスワード付き PDF は編集できますか？", "スキャンした PDF はテキストレイヤーのない画像なので、文字を直接編集できません。開くのにパスワードが必要な PDF も編集できません。"],
@@ -137,7 +137,7 @@ export const CONTENT = {
     noticeTitle: "ご利用にあたって",
     notice: "編集する権利のある文書だけを編集してください。証明書、契約書、公的文書の改ざんや虚偽文書の作成には使用できません。詳しくは<a href=\"{terms}\">利用規約</a>をご覧ください。",
     privacy: "プライバシーポリシー", terms: "利用規約", source: "ソースコード（AGPL-3.0）", feedback: "ご意見・お問い合わせ",
-    credits: "PDF エンジン：MuPDF（AGPL-3.0）。OCR：Tesseract（Apache-2.0）。フォント：Noto ほかオープンソースフォント（SIL OFL 1.1）。",
+    credits: "PDF エンジン：MuPDF（AGPL-3.0）。OCR：Tesseract（Apache-2.0）。フォント：Noto ほかオープンソースフォント（SIL OFL 1.1）。TW-Kai：台湾 国家発展委員会（全字庫）、政府オープンデータライセンス第1版。",
     langLabel: "言語", back: "← PDF テキスト編集に戻る", updated: "最終更新：2026 年 12 月 2 日",
     privacyBody: `<h2>ひとことで言うと</h2><p>PDF はブラウザ内だけで処理され、当サイトや第三者のサーバーにアップロードされることはありません。</p><p>「続けて使う」で別のツールに進むときや、トップページでファイルをドロップしてツールを選んだときは、次のページが開けるようにファイルをこの端末のブラウザ内ストレージに一時保存し、開いた時点ですぐに削除します。どこにも送信されません。</p><p>ご意見をメールでお送りいただいた場合、当方が受け取るのは書かれた内容（とご自身で添付したファイル）だけです。返信とサイトの改善にのみ使い、第三者に提供しません。</p>
 <h2>収集しない情報</h2><ul><li><strong>PDF ファイルとその内容</strong>：開く・編集・ダウンロードはすべてお使いの端末上で行われ、サーバーはファイルを受け取りません。</li><li><strong>パソコンのフォントと選択したフォントファイル</strong>：「パソコンの同名フォントを使う」「フォントファイルを選択」を使った場合も、フォントはブラウザ内でのみ使用され、アップロードされません。ローカルフォントの読み込みには、ブラウザの確認画面での許可が必要です。</li><li><strong>アカウント情報</strong>：登録やログインは不要です。</li></ul>
@@ -162,7 +162,7 @@ export const CONTENT = {
     faq: [
       ["PDF가 업로드되나요?", "아니요. 열기부터 다운로드까지 PDF는 브라우저 안에서만 처리됩니다. 서버는 웹페이지와 글꼴 파일만 제공하며 문서를 받지 않습니다. 브라우저 개발자 도구의 ‘네트워크’ 탭에서 확인할 수 있습니다."],
       ["정말 무료인가요? 다운로드에 비용이 드나요?", "완전히 무료입니다. 결제, 계정, 횟수 제한이 없습니다."],
-      ["새 텍스트가 원래 글꼴과 같나요?", "입력한 글자가 PDF에 이미 있으면 원래 글꼴을 그대로 사용하므로 완전히 같습니다. PDF에는 보통 사용된 글자만 포함되어 있어 새 글자는 다음 순서로 찾습니다: 같은 PDF의 다른 페이지에 있는 같은 글꼴, 이 사이트가 제공하는 같은 오픈 소스 글꼴(Noto, Roboto, Open Sans 등), 컴퓨터에 설치된 같은 이름의 글꼴(Chrome·Edge, 허용 필요), 직접 선택한 글꼴 파일(모든 브라우저). 모두 없으면 대체 글꼴을 사용하고 어떤 글자가 다른지 표시합니다. 글꼴은 브라우저 안에서만 사용되며 업로드되지 않습니다."],
+      ["새 텍스트가 원래 글꼴과 같나요?", "입력한 글자가 PDF에 이미 있으면 원래 글꼴을 그대로 사용하므로 완전히 같습니다. PDF에는 보통 사용된 글자만 포함되어 있어 새 글자는 다음 순서로 찾습니다: 같은 PDF의 다른 페이지에 있는 같은 글꼴, 이 사이트가 제공하는 같은 오픈 소스 글꼴(Noto, Roboto, Open Sans 등), 컴퓨터에 설치된 같은 이름의 글꼴(Chrome·Edge, 허용 필요), 직접 선택한 글꼴 파일(모든 브라우저). 모두 없으면 원래 글꼴의 스타일(고딕·명조·해서·둥근 글꼴)과 굵기에 가장 가까운 무료 글꼴을 쓰고 크기도 맞춘 뒤, 어떤 글자가 다른지 표시합니다. 글꼴은 브라우저 안에서만 사용되며 업로드되지 않습니다."],
       ["이전 텍스트가 정말 삭제되나요?", "네. 흰 상자로 덮는 것이 아니라 PDF 내용에서 삭제되므로 다른 PDF 뷰어에서 검색해도 나오지 않습니다."],
       ["새 텍스트가 길어서 들어가지 않아요.", "‘바꿀 영역’의 ‘오른쪽’ 값을 늘리거나 글자 크기를 줄인 뒤 다시 ‘변경 적용’을 누르세요."],
       ["스캔한 PDF나 암호가 있는 PDF도 편집할 수 있나요?", "스캔한 PDF는 텍스트 레이어가 없는 이미지라서 텍스트를 직접 편집할 수 없습니다. 열 때 암호가 필요한 PDF도 편집할 수 없습니다."],
@@ -171,7 +171,7 @@ export const CONTENT = {
     noticeTitle: "이용 안내",
     notice: "편집할 권한이 있는 문서만 편집하세요. 증명서, 계약서, 공문서를 변조하거나 허위 문서를 만드는 데 사용할 수 없습니다. 자세한 내용은 <a href=\"{terms}\">이용약관</a>을 참고하세요.",
     privacy: "개인정보처리방침", terms: "이용약관", source: "소스 코드(AGPL-3.0)", feedback: "의견 보내기",
-    credits: "PDF 엔진: MuPDF(AGPL-3.0). OCR: Tesseract(Apache-2.0). 글꼴: Noto 등 오픈 소스 글꼴(SIL OFL 1.1).",
+    credits: "PDF 엔진: MuPDF(AGPL-3.0). OCR: Tesseract(Apache-2.0). 글꼴: Noto 등 오픈 소스 글꼴(SIL OFL 1.1). TW-Kai: 대만 국가발전위원회(CNS11643), 정부 공개 데이터 라이선스 제1판.",
     langLabel: "언어", back: "← PDF 텍스트 편집으로 돌아가기", updated: "최종 업데이트: 2026년 12월 2일",
     privacyBody: `<h2>한 줄 요약</h2><p>PDF는 브라우저 안에서만 처리되며 당사나 제3자의 서버로 업로드되지 않습니다.</p><p>‘이어서 사용’으로 다른 도구로 넘어가거나 홈에서 파일을 놓고 도구를 고르면, 다음 페이지가 열 수 있도록 파일을 이 기기의 브라우저 저장소에 잠시 보관하고 열리는 즉시 삭제합니다. 어디로도 전송되지 않습니다.</p><p>의견을 이메일로 보내 주시면 작성하신 내용(과 직접 첨부한 파일)만 받습니다. 답장과 사이트 개선에만 사용하며 다른 사람에게 제공하지 않습니다.</p>
 <h2>수집하지 않는 정보</h2><ul><li><strong>PDF 파일과 내용</strong>: 열기, 편집, 다운로드가 모두 사용자의 기기에서 이루어지며 서버는 파일을 받지 않습니다.</li><li><strong>컴퓨터의 글꼴과 선택한 글꼴 파일</strong>: ‘내 컴퓨터의 같은 글꼴 사용’이나 ‘글꼴 파일 선택’을 사용해도 글꼴은 브라우저 안에서만 사용되며 업로드되지 않습니다. 로컬 글꼴을 읽으려면 브라우저 안내에서 허용해야 합니다.</li><li><strong>계정 정보</strong>: 가입이나 로그인이 필요 없습니다.</li></ul>
@@ -196,7 +196,7 @@ export const CONTENT = {
     faq: [
       ["¿Se sube mi PDF?", "No. Desde que lo abres hasta que lo descargas, tu PDF se queda en tu navegador. El servidor solo entrega la página web y los archivos de fuentes y nunca recibe tu documento. Puedes comprobarlo en la pestaña Red de las herramientas para desarrolladores."],
       ["¿De verdad es gratis? ¿Hay que pagar para descargar?", "Sí, es totalmente gratis. Sin pagos, sin cuenta y sin límites."],
-      ["¿El texto nuevo tendrá la misma fuente?", "Si los caracteres que escribes ya existen en el PDF, se reutiliza la fuente original y el resultado es idéntico. Los PDF suelen incrustar solo los caracteres que usan, así que para caracteres nuevos la herramienta prueba, en orden: la misma fuente en otras páginas del PDF; la misma fuente libre que ofrece este sitio (Noto, Roboto, Open Sans, Lato, Inter y más); la misma fuente instalada en tu equipo (Chrome y Edge, con tu permiso); un archivo de fuente que elijas (cualquier navegador). Si no hay ninguna, se usa una fuente sustituta y el editor indica qué caracteres son distintos. Las fuentes se usan solo en tu navegador."],
+      ["¿El texto nuevo tendrá la misma fuente?", "Si los caracteres que escribes ya existen en el PDF, se reutiliza la fuente original y el resultado es idéntico. Los PDF suelen incrustar solo los caracteres que usan, así que para caracteres nuevos la herramienta prueba, en orden: la misma fuente en otras páginas del PDF; la misma fuente libre que ofrece este sitio (Noto, Roboto, Open Sans, Lato, Inter y más); la misma fuente instalada en tu equipo (Chrome y Edge, con tu permiso); un archivo de fuente que elijas (cualquier navegador). Si no hay ninguna, se usa la fuente gratuita más parecida al estilo (sans, serif, Kai o redondeada) y grosor de la original, con el tamaño ajustado, y el editor indica qué caracteres son distintos. Las fuentes se usan solo en tu navegador."],
       ["¿Se borra de verdad el texto antiguo?", "Sí. Se elimina del contenido del PDF, no solo se cubre con un recuadro blanco. Si lo buscas en otro lector de PDF, no aparece."],
       ["El texto nuevo es más largo y no cabe. ¿Qué hago?", "Aumenta el valor «Der.» en «Área a reemplazar» o reduce el tamaño, y vuelve a aplicar."],
       ["¿Puedo editar PDF escaneados o protegidos con contraseña?", "Los PDF escaneados son imágenes sin capa de texto, así que su texto no se puede editar directamente. Tampoco se pueden editar PDF que piden contraseña para abrirse."],
@@ -205,7 +205,7 @@ export const CONTENT = {
     noticeTitle: "Uso aceptable",
     notice: "Edita solo documentos que tengas derecho a editar. No uses esta herramienta para alterar certificados, contratos o documentos oficiales, ni para crear documentos falsos. Consulta los <a href=\"{terms}\">Términos de uso</a>.",
     privacy: "Política de privacidad", terms: "Términos de uso", source: "Código fuente (AGPL-3.0)", feedback: "Comentarios",
-    credits: "Motor PDF: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Fuentes: Noto y otras fuentes libres (SIL OFL 1.1).",
+    credits: "Motor PDF: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Fuentes: Noto y otras fuentes libres (SIL OFL 1.1). TW-Kai: Consejo Nacional de Desarrollo de Taiwán (CNS11643), Licencia de Datos Abiertos del Gobierno v1.0.",
     langLabel: "Idioma", back: "← Volver a Editar texto de PDF", updated: "Última actualización: 2 de diciembre de 2026",
     privacyBody: `<h2>En una frase</h2><p>Tu PDF se procesa solo en tu navegador y nunca se sube a nuestros servidores ni a los de terceros.</p><p>Al continuar con otra herramienta, o al elegir una herramienta tras soltar un archivo en la página de inicio, el archivo se guarda un momento en el almacenamiento de tu navegador en este dispositivo para que la siguiente página lo abra, y se borra en cuanto lo hace. Nunca se envía a ningún sitio.</p><p>Si nos envías comentarios por correo, solo recibimos lo que escribes (y el archivo que decidas adjuntar). Lo usamos solo para responder y mejorar el sitio, y no lo compartimos.</p>
 <h2>Lo que no recopilamos</h2><ul><li><strong>Tus archivos PDF y su contenido</strong>: abrir, editar y descargar ocurre en tu dispositivo. Nuestro servidor nunca recibe tu archivo.</li><li><strong>Las fuentes de tu equipo y los archivos de fuente que elijas</strong>: al usar «Usar la misma fuente de mi equipo» o «Elegir archivo de fuente», la fuente se usa solo en tu navegador y nunca se sube. Leer las fuentes locales requiere tu permiso en el aviso del navegador.</li><li><strong>Datos de cuenta</strong>: no hace falta registrarse ni iniciar sesión.</li></ul>
@@ -230,7 +230,7 @@ export const CONTENT = {
     faq: [
       ["Meu PDF é enviado para algum servidor?", "Não. Do início ao download, seu PDF fica no navegador. O servidor só entrega a página e os arquivos de fonte e nunca recebe o documento. Você pode confirmar isso na aba Rede das ferramentas de desenvolvedor."],
       ["É mesmo grátis? Preciso pagar para baixar?", "Sim, é totalmente grátis. Sem pagamento, sem conta e sem limites."],
-      ["O novo texto terá a mesma fonte?", "Se os caracteres digitados já existem no PDF, a fonte original é reutilizada e o resultado é idêntico. Como os PDFs costumam incorporar só os caracteres usados, para caracteres novos a ferramenta tenta, em ordem: a mesma fonte em outras páginas do PDF; a mesma fonte livre oferecida por este site (Noto, Roboto, Open Sans, Lato, Inter e outras); a mesma fonte instalada no seu computador (Chrome e Edge, com sua permissão); um arquivo de fonte escolhido por você (qualquer navegador). Se nenhuma estiver disponível, é usada uma fonte substituta e o editor mostra quais caracteres são diferentes. As fontes são usadas só no seu navegador."],
+      ["O novo texto terá a mesma fonte?", "Se os caracteres digitados já existem no PDF, a fonte original é reutilizada e o resultado é idêntico. Como os PDFs costumam incorporar só os caracteres usados, para caracteres novos a ferramenta tenta, em ordem: a mesma fonte em outras páginas do PDF; a mesma fonte livre oferecida por este site (Noto, Roboto, Open Sans, Lato, Inter e outras); a mesma fonte instalada no seu computador (Chrome e Edge, com sua permissão); um arquivo de fonte escolhido por você (qualquer navegador). Se nenhuma estiver disponível, é usada a fonte gratuita mais próxima do estilo (sans, serif, Kai ou arredondada) e peso da original, com o tamanho ajustado, e o editor mostra quais caracteres são diferentes. As fontes são usadas só no seu navegador."],
       ["O texto antigo é mesmo apagado?", "Sim. Ele é removido do conteúdo do PDF, não apenas coberto por uma caixa branca. Buscando em outro leitor de PDF, ele não aparece."],
       ["O novo texto é maior e não cabe. O que faço?", "Aumente o valor “Dir.” em “Área a substituir” ou diminua o tamanho e aplique de novo."],
       ["Posso editar PDFs digitalizados ou protegidos por senha?", "PDFs digitalizados são imagens sem camada de texto, então o texto não pode ser editado diretamente. PDFs que pedem senha para abrir também não podem ser editados."],
@@ -239,7 +239,7 @@ export const CONTENT = {
     noticeTitle: "Uso aceitável",
     notice: "Edite apenas documentos que você tem o direito de editar. Não use esta ferramenta para alterar certificados, contratos ou documentos oficiais, nem para criar documentos falsos. Veja os <a href=\"{terms}\">Termos de uso</a>.",
     privacy: "Política de privacidade", terms: "Termos de uso", source: "Código-fonte (AGPL-3.0)", feedback: "Feedback",
-    credits: "Motor de PDF: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Fontes: Noto e outras fontes livres (SIL OFL 1.1).",
+    credits: "Motor de PDF: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Fontes: Noto e outras fontes livres (SIL OFL 1.1). TW-Kai: Conselho Nacional de Desenvolvimento de Taiwan (CNS11643), Licença de Dados Abertos do Governo v1.0.",
     langLabel: "Idioma", back: "← Voltar para Editar texto de PDF", updated: "Última atualização: 2 de dezembro de 2026",
     privacyBody: `<h2>Em uma frase</h2><p>Seu PDF é processado só no seu navegador e nunca é enviado para nós nem para terceiros.</p><p>Ao continuar com outra ferramenta, ou ao escolher uma ferramenta depois de soltar um arquivo na página inicial, o arquivo fica um instante no armazenamento do seu navegador neste dispositivo para a próxima página abri-lo, e é apagado assim que ela abre. Ele nunca é enviado a lugar nenhum.</p><p>Se você nos enviar feedback por e-mail, recebemos apenas o que escrever (e o arquivo que decidir anexar). Usamos isso só para responder e melhorar o site, e não compartilhamos.</p>
 <h2>O que não coletamos</h2><ul><li><strong>Seus arquivos PDF e o conteúdo deles</strong>: abrir, editar e baixar acontece no seu dispositivo. Nosso servidor nunca recebe o arquivo.</li><li><strong>Fontes do seu computador e arquivos de fonte escolhidos</strong>: ao usar “Usar a mesma fonte do meu computador” ou “Escolher arquivo de fonte”, a fonte é usada só no navegador e nunca é enviada. Ler as fontes locais exige sua permissão no aviso do navegador.</li><li><strong>Dados de conta</strong>: não é preciso cadastro nem login.</li></ul>
@@ -264,7 +264,7 @@ export const CONTENT = {
     faq: [
       ["Wird meine PDF hochgeladen?", "Nein. Vom Öffnen bis zum Herunterladen bleibt die PDF in deinem Browser. Der Server liefert nur die Webseite und Schriftdateien und erhält dein Dokument nie. Du kannst das im Netzwerk-Tab der Entwicklertools prüfen."],
       ["Ist es wirklich kostenlos? Kostet der Download etwas?", "Ja, es ist komplett kostenlos – ohne Bezahlung, ohne Konto und ohne Limits."],
-      ["Hat der neue Text dieselbe Schrift?", "Wenn die eingegebenen Zeichen schon in der PDF vorkommen, wird die Originalschrift verwendet und das Ergebnis ist identisch. PDFs enthalten meist nur die verwendeten Zeichen. Für neue Zeichen probiert das Tool der Reihe nach: dieselbe Schrift auf anderen Seiten der PDF; dieselbe freie Schrift von dieser Website (Noto, Roboto, Open Sans, Lato, Inter u. a.); dieselbe auf deinem Computer installierte Schrift (Chrome und Edge, mit deiner Erlaubnis); eine von dir gewählte Schriftdatei (jeder Browser). Ist nichts davon verfügbar, wird eine Ersatzschrift verwendet und der Editor zeigt, welche Zeichen abweichen. Schriften werden nur in deinem Browser verwendet."],
+      ["Hat der neue Text dieselbe Schrift?", "Wenn die eingegebenen Zeichen schon in der PDF vorkommen, wird die Originalschrift verwendet und das Ergebnis ist identisch. PDFs enthalten meist nur die verwendeten Zeichen. Für neue Zeichen probiert das Tool der Reihe nach: dieselbe Schrift auf anderen Seiten der PDF; dieselbe freie Schrift von dieser Website (Noto, Roboto, Open Sans, Lato, Inter u. a.); dieselbe auf deinem Computer installierte Schrift (Chrome und Edge, mit deiner Erlaubnis); eine von dir gewählte Schriftdatei (jeder Browser). Ist nichts davon verfügbar, wird die kostenlose Schrift verwendet, die Stil (Sans, Serif, Kai oder gerundet) und Stärke des Originals am nächsten kommt, die Größe angepasst, und der Editor zeigt, welche Zeichen abweichen. Schriften werden nur in deinem Browser verwendet."],
       ["Wird der alte Text wirklich gelöscht?", "Ja. Er wird aus dem Inhalt der PDF entfernt und nicht nur mit einem weißen Kasten überdeckt. In einem anderen PDF-Reader findet die Suche ihn nicht."],
       ["Der neue Text ist länger und passt nicht. Was tun?", "Unter „Zu ersetzender Bereich“ den Wert „Rechts“ erhöhen oder die Schrift verkleinern und erneut übernehmen."],
       ["Kann ich gescannte oder passwortgeschützte PDFs bearbeiten?", "Gescannte PDFs sind Bilder ohne Textebene, ihr Text kann nicht direkt bearbeitet werden. PDFs, die zum Öffnen ein Passwort brauchen, ebenfalls nicht."],
@@ -273,7 +273,7 @@ export const CONTENT = {
     noticeTitle: "Zulässige Nutzung",
     notice: "Bearbeite nur Dokumente, die du bearbeiten darfst. Nutze das Tool nicht, um Bescheinigungen, Verträge oder amtliche Dokumente zu verändern oder falsche Dokumente zu erstellen. Siehe <a href=\"{terms}\">Nutzungsbedingungen</a>.",
     privacy: "Datenschutzerklärung", terms: "Nutzungsbedingungen", source: "Quellcode (AGPL-3.0)", feedback: "Feedback",
-    credits: "PDF-Engine: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Schriften: Noto und andere freie Schriften (SIL OFL 1.1).",
+    credits: "PDF-Engine: MuPDF (AGPL-3.0). OCR: Tesseract (Apache-2.0). Schriften: Noto und andere freie Schriften (SIL OFL 1.1). TW-Kai: National Development Council Taiwan (CNS11643), Open Government Data License v1.0.",
     langLabel: "Sprache", back: "← Zurück zu PDF-Text bearbeiten", updated: "Zuletzt aktualisiert: 2. Dezember 2026",
     privacyBody: `<h2>In einem Satz</h2><p>Deine PDF wird nur in deinem Browser verarbeitet und nie an uns oder Dritte hochgeladen.</p><p>Wenn du mit einem anderen Werkzeug weitermachst oder nach dem Ablegen einer Datei auf der Startseite ein Werkzeug wählst, wird die Datei kurz im Browser-Speicher dieses Geräts abgelegt, damit die nächste Seite sie öffnen kann, und sofort danach gelöscht. Sie wird nirgendwohin gesendet.</p><p>Wenn Sie uns Feedback per E-Mail senden, erhalten wir nur, was Sie schreiben (und eine Datei, die Sie selbst anhängen). Wir nutzen es nur zum Antworten und zur Verbesserung der Website und geben es nicht weiter.</p>
 <h2>Was wir nicht erheben</h2><ul><li><strong>Deine PDF-Dateien und deren Inhalt</strong>: Öffnen, Bearbeiten und Herunterladen geschieht auf deinem Gerät. Unser Server erhält die Datei nie.</li><li><strong>Schriften auf deinem Computer und gewählte Schriftdateien</strong>: Bei „Gleiche Schrift von meinem Computer verwenden“ oder „Schriftdatei wählen“ wird die Schrift nur im Browser verwendet und nie hochgeladen. Das Lesen lokaler Schriften erfordert deine Zustimmung im Browserdialog.</li><li><strong>Kontodaten</strong>: Keine Registrierung oder Anmeldung nötig.</li></ul>
@@ -298,7 +298,7 @@ export const CONTENT = {
     faq: [
       ["Mon PDF est-il envoyé sur un serveur ?", "Non. De l’ouverture au téléchargement, votre PDF reste dans votre navigateur. Le serveur ne fournit que la page web et les fichiers de polices et ne reçoit jamais votre document. Vous pouvez le vérifier dans l’onglet Réseau des outils de développement."],
       ["Est-ce vraiment gratuit ? Faut-il payer pour télécharger ?", "Oui, c’est entièrement gratuit. Sans paiement, sans compte et sans limite."],
-      ["Le nouveau texte aura-t-il la même police ?", "Si les caractères saisis existent déjà dans le PDF, la police d’origine est réutilisée et le résultat est identique. Les PDF n’intègrent généralement que les caractères utilisés ; pour de nouveaux caractères, l’outil essaie dans l’ordre : la même police sur d’autres pages du PDF ; la même police libre fournie par ce site (Noto, Roboto, Open Sans, Lato, Inter, etc.) ; la même police installée sur votre ordinateur (Chrome et Edge, avec votre autorisation) ; un fichier de police que vous choisissez (tous navigateurs). À défaut, une police de remplacement est utilisée et l’éditeur signale les caractères différents. Les polices ne sont utilisées que dans votre navigateur."],
+      ["Le nouveau texte aura-t-il la même police ?", "Si les caractères saisis existent déjà dans le PDF, la police d’origine est réutilisée et le résultat est identique. Les PDF n’intègrent généralement que les caractères utilisés ; pour de nouveaux caractères, l’outil essaie dans l’ordre : la même police sur d’autres pages du PDF ; la même police libre fournie par ce site (Noto, Roboto, Open Sans, Lato, Inter, etc.) ; la même police installée sur votre ordinateur (Chrome et Edge, avec votre autorisation) ; un fichier de police que vous choisissez (tous navigateurs). À défaut, la police gratuite la plus proche du style (sans, serif, Kai ou arrondie) et de la graisse d’origine est utilisée, la taille ajustée, et l’éditeur signale les caractères différents. Les polices ne sont utilisées que dans votre navigateur."],
       ["L’ancien texte est-il vraiment supprimé ?", "Oui. Il est retiré du contenu du PDF, pas seulement recouvert d’un rectangle blanc. Une recherche dans un autre lecteur PDF ne le trouve pas."],
       ["Le nouveau texte est plus long et ne rentre pas. Que faire ?", "Augmentez la valeur « Droite » dans « Zone à remplacer » ou réduisez la taille, puis appliquez à nouveau."],
       ["Puis-je modifier un PDF scanné ou protégé par mot de passe ?", "Un PDF scanné est une image sans couche texte : son texte ne peut pas être modifié directement. Les PDF qui exigent un mot de passe à l’ouverture ne peuvent pas non plus être modifiés."],
@@ -307,7 +307,7 @@ export const CONTENT = {
     noticeTitle: "Utilisation autorisée",
     notice: "Ne modifiez que des documents que vous avez le droit de modifier. N’utilisez pas cet outil pour altérer des certificats, des contrats ou des documents officiels, ni pour créer de faux documents. Voir les <a href=\"{terms}\">Conditions d’utilisation</a>.",
     privacy: "Politique de confidentialité", terms: "Conditions d’utilisation", source: "Code source (AGPL-3.0)", feedback: "Avis",
-    credits: "Moteur PDF : MuPDF (AGPL-3.0). OCR : Tesseract (Apache-2.0). Polices : Noto et autres polices libres (SIL OFL 1.1).",
+    credits: "Moteur PDF : MuPDF (AGPL-3.0). OCR : Tesseract (Apache-2.0). Polices : Noto et autres polices libres (SIL OFL 1.1). TW-Kai : Conseil national du développement de Taïwan (CNS11643), licence Open Government Data v1.0.",
     langLabel: "Langue", back: "← Retour à Modifier le texte d’un PDF", updated: "Dernière mise à jour : 2 décembre 2026",
     privacyBody: `<h2>En une phrase</h2><p>Votre PDF est traité uniquement dans votre navigateur et n’est jamais envoyé chez nous ni chez un tiers.</p><p>Quand vous continuez avec un autre outil, ou choisissez un outil après avoir déposé un fichier sur l’accueil, le fichier est gardé un instant dans le stockage de votre navigateur sur cet appareil pour que la page suivante l’ouvre, puis supprimé aussitôt. Il n’est jamais envoyé nulle part.</p><p>Si vous nous envoyez un avis par e-mail, nous recevons uniquement ce que vous écrivez (et le fichier que vous choisissez de joindre). Nous l’utilisons seulement pour répondre et améliorer le site, sans le partager.</p>
 <h2>Ce que nous ne collectons pas</h2><ul><li><strong>Vos fichiers PDF et leur contenu</strong> : l’ouverture, la modification et le téléchargement se font sur votre appareil. Notre serveur ne reçoit jamais le fichier.</li><li><strong>Les polices de votre ordinateur et les fichiers de police choisis</strong> : avec « Utiliser la même police de mon ordinateur » ou « Choisir un fichier de police », la police n’est utilisée que dans votre navigateur et n’est jamais envoyée. La lecture des polices locales nécessite votre autorisation dans la fenêtre du navigateur.</li><li><strong>Données de compte</strong> : aucune inscription ni connexion n’est nécessaire.</li></ul>

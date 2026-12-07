@@ -85,7 +85,7 @@ test("缺字時可改用本機同名字型補字，結果完全一致", async ({
   await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
   await page.locator(".span-item", { hasText: "交貨" }).click();
   await page.fill("#eText", "交貨日期：十二月八日");
-  const btn = page.getByRole("button", { name: /用我電腦上的/ });
+  const btn = page.getByRole("button", { name: /用我電腦上的同名字型/ });
   await expect(btn).toBeVisible({ timeout: 30_000 });
   await btn.click();
   await expect(page.locator("#planNote")).toContainText("同名字型，完全一致", { timeout: 30_000 });

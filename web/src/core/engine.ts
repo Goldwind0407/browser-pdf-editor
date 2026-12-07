@@ -64,6 +64,9 @@ export interface Span {
    * 畫面上看到的不是這個字。改成別的字會變成別的符號或缺字，介面據此提醒使用者。
    */
   symbol?: true;
+  /** 原字型的風格（黑體／明體／楷書／圓體）與粗細，給挑替代字型用 */
+  kind?: FontKind;
+  weight?: number;
 }
 
 /** 整行：同一行裡相鄰的區塊合併（欄位與 Span 相同，樣式取第一段） */
@@ -108,7 +111,7 @@ export interface EditPlan {
   /** 改的是符號（根號等）區塊：新打的字改用這一頁附近一般文字的字型（這裡是它的名稱） */
   nearby?: string;
   /** 結果最不一致的那一段原本用的字型（整行編輯時可能不是第一段） */
-  font?: { baseFont: string; realName?: string };
+  font?: { baseFont: string; realName?: string; kind?: FontKind; weight?: number };
   /** 原內嵌字型缺的字（source 不是 original 時才有） */
   missing: string[];
   /** 找不到任何可用字型時，需要呼叫端提供的字型名稱 */
@@ -117,7 +120,7 @@ export interface EditPlan {
 
 const BG_SCALE = 2;
 
-import { normalizeFontName, fontKey, FALLBACK_ALIASES, readFontNames, matchFontFace } from "./fontname";
+import { normalizeFontName, fontKey, FALLBACK_ALIASES, readFontNames, matchFontFace, fontKindOf, weightFromName, weightFromStemV, type FontKind } from "./fontname";
 export { normalizeFontName, fontKey, FALLBACK_ALIASES };
 
 const stripSubset = (name: string) =>
@@ -225,6 +228,26 @@ function glyphHasInk(font: mupdf.Font, gid: number): boolean {
   return pix.getPixels().some(v => v < 250);
 }
 
+/** 字形筆畫的實際高度（像素，字級 100、畫布 140）：比較原字型與替代字型的字面大小用 */
+function glyphInkHeight(font: mupdf.Font, gid: number): number {
+  const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, [0, 0, 140, 140], false);
+  pix.clear(255);
+  const dev = new mupdf.DrawDevice([1, 0, 0, 1, 0, 0], pix);
+  const t = new mupdf.Text();
+  t.showGlyph(font, [100, 0, 0, -100, 10, 110], gid, 0);
+  dev.fillText(t, [1, 0, 0, 1, 0, 0], mupdf.ColorSpace.DeviceGray, [0], 1);
+  dev.close();
+  const px = pix.getPixels(), w = pix.getWidth(), h = pix.getHeight();
+  let top = -1, bottom = -1;
+  for (let y = 0; y < h; y++) {
+    let ink = false;
+    for (let x = 0; x < w; x++) if (px[y * w + x] < 128) { ink = true; break; }
+    if (ink) { if (top < 0) top = y; bottom = y; }
+  }
+  pix.destroy();
+  return top < 0 ? 0 : bottom - top + 1;
+}
+
 /** 頁面上一個 PDF 字型物件的資訊 */
 interface PdfFontInfo {
   ref: mupdf.PDFObject;
@@ -241,6 +264,9 @@ interface PdfFontInfo {
   tuFromPdf?: boolean;
   /** FontDescriptor 的 Flags 標成符號字型（Symbolic 且不是 Nonsymbolic） */
   symbolic?: boolean;
+  /** 風格（黑體／明體／楷書／圓體）與粗細（100–900）；看不出來時為 null／undefined */
+  kind?: FontKind | null;
+  weight?: number;
 }
 /**
  * 需要複雜排版（字形依前後文變形、重排或疊加）的文字：希伯來文、阿拉伯文、敘利亞文、印度系文字、
@@ -260,6 +286,8 @@ interface RegisteredFont { font: mupdf.Font; exactFor: string | null; exact: boo
 /** 一段用同一個字型寫的文字（一句話可能由好幾段組成） */
 interface Run {
   makeRef: () => mupdf.PDFObject; hex: string; width: number;
+  /** 替代字型的字面大小和原字型不同時，字級乘上這個比例讓字高對齊（寬度已照比例算進 width） */
+  scale?: number;
   /** 有空白間距時用 TJ 陣列輸出（例如 "<0012> -250 <0034>"）；沒有就用 <hex> Tj */
   tj?: string;
 }
@@ -469,6 +497,9 @@ export class PdfEditorEngine {
       clean.baseFont = info ? info.baseFont : s.fontName;
       if (info?.realName && fontKey(info.realName) !== fontKey(info.baseFont)) clean.realName = info.realName;
       if (info?.symbolic && /^[\x20-\x7e]+$/.test(s.text)) clean.symbol = true;
+      if (info?.kind) clean.kind = info.kind;
+      // 粗細：字型資訊看不出來時，stext 回報粗體就當 700
+      clean.weight = info?.weight ?? (s.bold ? 700 : 400);
       clean.id = out.length;
       out.push(clean);
       outFonts.push(fonts[k]);
@@ -530,6 +561,13 @@ export class PdfEditorEngine {
       const realName = embedded ? this.embeddedFontName(fd.resolve()) : undefined;
       const flags = fd.isNull() ? 0 : (fd.resolve().get("Flags").isNumber() ? fd.resolve().get("Flags").asNumber() : 0);
       const symbolic = (flags & 4) !== 0 && (flags & 32) === 0;
+      // 風格與粗細：原字型不能用時，挑風格、粗細最接近的替代字型
+      const fdNum = (k: string) => { if (fd.isNull()) return undefined; const v = fd.resolve().get(k); return v.isNumber() ? v.asNumber() : undefined; };
+      const baseName = stripSubset(base.asName());
+      const kind = fontKindOf([realName, baseName], (flags & 2) !== 0);
+      const fw = fdNum("FontWeight");
+      // 名稱裡的粗細（W5、Medium…）最可靠：很多排版軟體的 FontWeight 一律寫 400
+      const weight = weightFromName(baseName) ?? weightFromName(realName) ?? (fw && fw >= 100 && fw <= 900 ? fw : null) ?? weightFromStemV(fdNum("StemV")) ?? undefined;
       const tu = obj.get("ToUnicode");
       let toUnicode = tu.isNull() || !tu.isStream() ? new Map<string, string>() : parseToUnicode(tu.readStream().asString());
       const tuFromPdf = toUnicode.size > 0;
@@ -561,7 +599,7 @@ export class PdfEditorEngine {
       // 要複製一份：asUint8Array() 只是 WASM 記憶體上的檢視，緩衝區被回收後內容會變（瀏覽器裡會讀到錯的字形編號）
       const c2gBytes = c2g && c2g.isStream() ? c2g.readStream().asUint8Array().slice() : null;
       list.push({
-        ref, baseFont: stripSubset(base.asName()), realName, embedded, type0, toUnicode, widths, tuFromPdf, symbolic,
+        ref, baseFont: baseName, realName, embedded, type0, toUnicode, widths, tuFromPdf, symbolic, kind, weight,
         gidOf: (code) => {
           const cid = parseInt(code, 16);
           // 超出 CIDToGIDMap 範圍的 CID 沒有字形（回傳 0＝.notdef）
@@ -636,13 +674,60 @@ export class PdfEditorEngine {
   }
   /**
    * 加入一套備援字型（可多套：思源黑體 TC / SC / JP / KR、Noto Sans 拉丁字型…）。
-   * 依加入順序嘗試，第一套能寫出全部文字的就用它。aliases 同 setFallbackFont。
+   * 能寫出全部文字的備援字型裡，挑風格（黑體／明體／楷書／圓體）與粗細最接近原字型的；
+   * 都一樣接近時依加入順序。aliases 同 setFallbackFont。meta 標出這套備援字型的風格與粗細。
    */
-  addFallbackFont(name: string, bytes: Uint8Array, aliases: string[] = []) {
+  addFallbackFont(name: string, bytes: Uint8Array, aliases: string[] = [], meta: { kind?: FontKind; weight?: number } = {}) {
     if (this.fallbacks.some(f => f.name === name)) return;
-    this.fallbacks.push({ name, font: new mupdf.Font(name, bytes), aliases: new Set([name, ...aliases].map(fontKey)) });
+    this.fallbacks.push({ name, font: new mupdf.Font(name, bytes), aliases: new Set([name, ...aliases].map(fontKey)), kind: meta.kind, weight: meta.weight });
   }
-  private fallbacks: { name: string; font: mupdf.Font; aliases: Set<string> }[] = [];
+  private fallbacks: { name: string; font: mupdf.Font; aliases: Set<string>; kind?: FontKind; weight?: number }[] = [];
+
+  /** 依原字型的風格與粗細挑備援字型：風格不同扣分最重，其次是粗細差距 */
+  private pickFallback(text: string, want: { kind?: FontKind; weight?: number }) {
+    const covering = this.fallbacks.filter(f => this.fontCovers(f.font, text.replace(/\s/g, "")));
+    if (covering.length <= 1) return covering[0];
+    const kind = want.kind ?? "sans";
+    const weight = want.weight ?? 400;
+    const score = (f: (typeof covering)[number]) => (f.kind && f.kind !== kind ? 10 : 0) + Math.abs((f.weight ?? 400) - weight) / 100;
+    return covering.reduce((best, f) => (score(f) < score(best) ? f : best));
+  }
+
+  /**
+   * 替代字型和原字型的字面大小不同（例如思源黑體比華康黑體看起來大一點）：
+   * 拿原字型與替代字型都有的字比較筆畫的實際高度，回傳字級要乘上的比例（0.9–1.1，差不到 2% 就不調）。
+   */
+  private sizeMatch(i: number, spanId: number, fb: mupdf.Font): number {
+    const { spans, fonts } = this.loadSpans(i);
+    const s = spans[spanId];
+    const own = this.matchPdfFont(this.pageFonts(i), s.fontName);
+    if (!own || !own.embedded) return 1;
+    const key = `${own.ref.isIndirect() ? own.ref.asIndirect() : s.fontName}|${fb.getName()}`;
+    const hit = this.sizeMatchCache.get(key);
+    if (hit !== undefined) return hit;
+    const cand: SubsetCandidate = { info: own, font: fonts[spanId] };
+    // 取這一段原文裡的中日韓字或英文字母（標點、數字高度差異大，不適合比）
+    const sample = [...new Set([...s.text].filter(c => /[\p{Script=Han}\p{L}]/u.test(c) && !/\s/.test(c)))].slice(0, 8);
+    const ratios: number[] = [];
+    for (const ch of sample) {
+      const code = own.toUnicode.get(ch);
+      if (code === undefined) continue;
+      const g0 = own.type0 ? this.gidFor(cand, code, ch) : this.simpleGid(cand, code, ch);
+      const g1 = fb.encodeCharacter(ch.codePointAt(0)!);
+      if (!g0 || !g1) continue;
+      const h0 = glyphInkHeight(cand.font, g0), h1 = glyphInkHeight(fb, g1);
+      if (h0 > 4 && h1 > 4) ratios.push(h0 / h1);
+    }
+    let k = 1;
+    if (ratios.length) {
+      ratios.sort((a, b) => a - b);
+      const median = ratios[Math.floor(ratios.length / 2)];
+      k = Math.abs(median - 1) < 0.02 ? 1 : Math.min(1.1, Math.max(0.9, median));
+    }
+    this.sizeMatchCache.set(key, k);
+    return k;
+  }
+  private sizeMatchCache = new Map<string, number>();
   /** 完整字型寫過的字形 → 字（用來產生正確的 ToUnicode） */
   private glyphNotes = new Map<mupdf.Font, Map<number, string>>();
   /** 這次修改用到、需要更新 ToUnicode 的字型物件 */
@@ -978,7 +1063,7 @@ export class PdfEditorEngine {
   private resolveLine(i: number, spanId: number, text: string, size: number): { plan: EditPlan; runs: Run[] } {
     const r = this.resolveLineInner(i, spanId, text, size);
     const s = this.loadSpans(i).spans[spanId];
-    return { plan: { ...r.plan, font: { baseFont: s.baseFont, realName: s.realName } }, runs: r.runs };
+    return { plan: { ...r.plan, font: { baseFont: s.baseFont, realName: s.realName, kind: s.kind, weight: s.weight } }, runs: r.runs };
   }
   private resolveLineInner(i: number, spanId: number, text: string, size: number): { plan: EditPlan; runs: Run[] } {
     const { spans } = this.loadSpans(i);
@@ -1012,10 +1097,14 @@ export class PdfEditorEngine {
     }
 
     // 4. 備援字型（思源黑體）；原文本來就是思源黑體 Regular → 同一套字，完全一致
-    const fb = this.fallbacks.find(f => this.fontCovers(f.font, text.replace(/\s/g, "")));
+    // 有多套能用時，挑風格（黑體／明體／楷書／圓體）與粗細最接近原字型的
+    const fb = this.pickFallback(text, { kind: s.kind, weight: s.weight });
     if (fb) {
       const same = !s.bold && !s.italic && (fb.aliases.has(fontKey(s.baseFont)) || (!!s.realName && fb.aliases.has(fontKey(s.realName))));
-      return { plan: { source: same ? "registered" : "fallback", exact: same, missing, fallbackName: fb.name }, runs: [this.fullFontRun(fb.font, text, size)] };
+      // 不是同一套字型時，字級依實際字高微調，讓新字和旁邊的舊字一樣大
+      const k = same ? 1 : this.sizeMatch(i, spanId, fb.font);
+      const run = this.fullFontRun(fb.font, text, size * k);
+      return { plan: { source: same ? "registered" : "fallback", exact: same, missing, fallbackName: fb.name }, runs: [k === 1 ? run : { ...run, scale: k }] };
     }
     return { plan: { source: null, exact: false, missing, needFontFor: s.baseFont }, runs: [] };
   }
@@ -1056,7 +1145,7 @@ export class PdfEditorEngine {
     const color = req.color ?? s.color;
     const { plan, lines } = this.resolve(i, spanId, req.text, size);
     this.requireFonts(plan);
-    const styled = lines.map(runs => runs.map(r => ({ ...r, size, color })));
+    const styled = lines.map(runs => runs.map(r => ({ ...r, size: size * (r.scale ?? 1), color })));
     const origS = { text: s.text, bbox: [...s.bbox] as Rect };
     this.writeLines(i, { origin: req.origin ?? s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown }, styled);
     this.record(false, i, spanId, req, origS);
@@ -1537,7 +1626,7 @@ export class PdfEditorEngine {
       const size = override.size ?? s.size, color = override.color ?? s.color;
       const r = this.resolveLine(i, s.id, chars.slice(k, e).join(""), size);
       plans.push(r.plan);
-      visual.at(-1)!.push(...r.runs.map(run => ({ ...run, size, color })));
+      visual.at(-1)!.push(...r.runs.map(run => ({ ...run, size: size * (run.scale ?? 1), color })));
       k = e;
     }
     if (!plans.length) plans.push({ source: "original", exact: true, missing: [] });

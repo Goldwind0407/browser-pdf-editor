@@ -1,5 +1,18 @@
 [
  {
+  "file": "NotoSansTC-Light.ttf",
+  "family": "Noto Sans TC",
+  "style": "Light",
+  "aliases": [
+   "Noto Sans CJK TC Light",
+   "Source Han Sans TC Light",
+   "思源黑體 Light"
+  ],
+  "bytes": 7151044,
+  "kind": "sans",
+  "weight": 300
+ },
+ {
   "file": "NotoSansTC-Regular.ttf",
   "family": "Noto Sans TC",
   "style": "Regular",
@@ -8,7 +21,22 @@
    "Source Han Sans TC Regular",
    "思源黑體 Regular"
   ],
-  "bytes": 7149124
+  "bytes": 7149124,
+  "kind": "sans",
+  "weight": 400
+ },
+ {
+  "file": "NotoSansTC-Medium.ttf",
+  "family": "Noto Sans TC",
+  "style": "Medium",
+  "aliases": [
+   "Noto Sans CJK TC Medium",
+   "Source Han Sans TC Medium",
+   "思源黑體 Medium"
+  ],
+  "bytes": 7145248,
+  "kind": "sans",
+  "weight": 500
  },
  {
   "file": "NotoSansTC-Bold.ttf",
@@ -19,7 +47,22 @@
    "Source Han Sans TC Bold",
    "思源黑體 Bold"
   ],
-  "bytes": 7143652
+  "bytes": 7143652,
+  "kind": "sans",
+  "weight": 700
+ },
+ {
+  "file": "NotoSerifTC-Light.ttf",
+  "family": "Noto Serif TC",
+  "style": "Light",
+  "aliases": [
+   "Noto Serif CJK TC Light",
+   "Source Han Serif TC Light",
+   "思源宋體 Light"
+  ],
+  "bytes": 10001944,
+  "kind": "serif",
+  "weight": 300
  },
  {
   "file": "NotoSerifTC-Regular.ttf",
@@ -30,7 +73,22 @@
    "Source Han Serif TC Regular",
    "思源宋體 Regular"
   ],
-  "bytes": 10003576
+  "bytes": 10003576,
+  "kind": "serif",
+  "weight": 400
+ },
+ {
+  "file": "NotoSerifTC-Medium.ttf",
+  "family": "Noto Serif TC",
+  "style": "Medium",
+  "aliases": [
+   "Noto Serif CJK TC Medium",
+   "Source Han Serif TC Medium",
+   "思源宋體 Medium"
+  ],
+  "bytes": 10005156,
+  "kind": "serif",
+  "weight": 500
  },
  {
   "file": "NotoSerifTC-Bold.ttf",
@@ -41,7 +99,9 @@
    "Source Han Serif TC Bold",
    "思源宋體 Bold"
   ],
-  "bytes": 10006388
+  "bytes": 10006388,
+  "kind": "serif",
+  "weight": 700
  },
  {
   "file": "NotoSansSC-Regular.ttf",
@@ -374,5 +434,30 @@
   "style": "Bold Italic",
   "aliases": [],
   "bytes": 179108
+ },
+ {
+  "file": "TWKai-Regular.ttf",
+  "family": "TW-Kai",
+  "style": "Regular",
+  "aliases": [
+   "全字庫正楷體",
+   "TW-Kai-98_1"
+  ],
+  "bytes": 19199652,
+  "kind": "kai",
+  "weight": 400
+ },
+ {
+  "file": "JfOpenHuninn-Regular.ttf",
+  "family": "jf open huninn",
+  "style": "Regular",
+  "aliases": [
+   "jf-openhuninn-2.1",
+   "jf open 粉圓",
+   "jf-openhuninn"
+  ],
+  "bytes": 4911464,
+  "kind": "rounded",
+  "weight": 400
  }
 ]

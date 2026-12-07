@@ -83,7 +83,63 @@ export function matchFontFace(pdfFontName: string, faces: FontFaceNames[]): Font
 }
 
 /** 網站提供的開源字型目錄（public/fonts/catalog.json，由 scripts/build_fonts.py 產生） */
-export interface CatalogFace { file: string; family: string; style: string; aliases: string[]; bytes: number }
+export interface CatalogFace {
+  file: string; family: string; style: string; aliases: string[]; bytes: number;
+  /** 繁中替代字型的風格與粗細（依原字型挑最像的替代字型用） */
+  kind?: FontKind; weight?: number;
+}
+
+/** 字型風格：黑體／明體（宋體、仿宋）／楷書／圓體 */
+export type FontKind = "sans" | "serif" | "kai" | "rounded";
+const KIND_RULES: [FontKind, RegExp][] = [
+  // 先比對較特殊的風格：楷書、圓體（名稱常同時含 Hei／Ming 以外的字）
+  ["kai", /kai|楷|biau|kaiti|kaiu|xingkai|行書|行书/i],
+  ["rounded", /yuan|round|圓|圆|maru|huninn|粉圓|rounded/i],
+  ["serif", /ming|song|simsun|serif|宋|明|fangsong|仿宋|mincho|明朝|batang|myeongjo|times|georgia|garamond|cambria|palatino|minion|baskerville/i],
+  ["sans", /hei|黑|gothic|ゴシック|sans|jhenghei|yahei|arial|helvetica|meiryo|malgun|dotum|gulim|roboto|verdana|tahoma|segoe|calibri|inter(?![a-z])|lato|open ?sans/i],
+];
+/**
+ * 從字型名稱（BaseFont 或嵌入字型檔的真實名稱）判斷風格；名稱看不出來時用 FontDescriptor 的 Serif 旗標。
+ * 例：DFHei-Md-HK-BF → 黑體、MingLiU → 明體、DFKai-SB → 楷書、DFYuan → 圓體。
+ */
+export function fontKindOf(names: (string | undefined)[], serifFlag = false): FontKind | null {
+  for (const n of names) {
+    if (!n) continue;
+    const clean = n.replace(/^[A-Z]{6}\+/, "");
+    for (const [kind, re] of KIND_RULES) if (re.test(clean)) return kind;
+  }
+  return serifFlag ? "serif" : null;
+}
+
+/**
+ * 從字型名稱判斷粗細（100–900）。華康、文鼎常用 W3／W5／W7、Lt／Md／Bd 標示。看不出來時回傳 null。
+ */
+export function weightFromName(name: string | undefined): number | null {
+  if (!name) return null;
+  const n = name.replace(/^[A-Z]{6}\+/, "");
+  const w = /(?:^|[^a-z0-9])w(\d{1,2})(?:[^0-9]|$)/i.exec(n);
+  if (w) { const v = +w[1]; return v <= 2 ? 200 : v === 3 ? 300 : v === 4 ? 400 : v <= 6 ? 500 : v <= 8 ? 700 : 900; }
+  const t = (re: RegExp) => re.test(n);
+  if (t(/thin|hairline|extra ?light|ultra ?light|(?:^|[^a-z])(xl|el|ul)(?:[^a-z]|$)/i)) return 200;
+  // 「細黑」是細體，但「細明體」是一般粗細
+  if (t(/light|(?:^|[^a-z])(lt|l)(?:[^a-z]|$)|細(?!明)/i)) return 300;
+  if (t(/black|heavy|ultra ?bold|extra ?bold|(?:^|[^a-z])(xb|eb|ub|xbd|ubd|hv|bk)(?:[^a-z]|$)|特粗|超粗/i)) return 900;
+  // 不認 SB：華康的 DFKai-SB、DFMing-SB 等的 SB 不是半粗
+  if (t(/semi ?bold|demi ?bold|smbd/i)) return 600;
+  if (t(/bold|(?:^|[^a-z])(bd|b)(?:[^a-z]|$)|粗/i)) return 700;
+  if (t(/medium|(?:^|[^a-z])(md|m)(?:[^a-z]|$)|中/i)) return 500;
+  if (t(/regular|book|normal|roman|(?:^|[^a-z])(rg|r)(?:[^a-z]|$)/i)) return 400;
+  return null;
+}
+/** FontDescriptor 的 StemV（直筆粗細）換算成粗細 */
+export function weightFromStemV(stemV: number | undefined): number | null {
+  if (!stemV || stemV <= 0) return null;
+  return stemV < 60 ? 300 : stemV < 100 ? 400 : stemV < 130 ? 500 : 700;
+}
+/** 在同一套替代字型的各個字重裡挑最接近的 */
+export function nearestWeight<T extends { weight?: number }>(faces: T[], weight: number): T | undefined {
+  return [...faces].sort((a, b) => Math.abs((a.weight ?? 400) - weight) - Math.abs((b.weight ?? 400) - weight))[0];
+}
 
 /** PDF 字型名稱對應到目錄裡同一套字型（含別名，例如 Source Han Sans TC = Noto Sans TC） */
 export function matchCatalog(pdfFontName: string, catalog: CatalogFace[]): CatalogFace | null {
