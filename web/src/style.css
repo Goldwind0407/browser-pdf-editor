@@ -220,6 +220,11 @@ textarea.field { resize: vertical; }
   white-space: pre; outline: 2px solid var(--primary); outline-offset: 1px; box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.18);
   font-kerning: normal; z-index: 3;
 }
+.inline-edit.wrapping { white-space: pre-wrap; overflow-wrap: anywhere; }
+.inline-grip { position: absolute; width: 8px; margin-left: -1px; pointer-events: auto; cursor: ew-resize; z-index: 4; border-radius: 4px; background: var(--primary); opacity: .55; touch-action: none; }
+.inline-grip:hover, .inline-grip:active { opacity: 1; }
+.inline-grip::after { content: ""; position: absolute; inset: 0 -8px; }
+@media (hover: none) { .inline-grip { width: 12px; } }
 .inline-edit.error { outline-color: var(--danger); box-shadow: 0 0 0 4px rgba(198, 40, 40, 0.18); }
 
 /* ============ 狀態提示 ============ */

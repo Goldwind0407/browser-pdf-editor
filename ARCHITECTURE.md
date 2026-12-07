@@ -101,7 +101,9 @@ The per-locale folders in `web/` (`zh-tw/`, `edit-pdf/`, `index.html`, …) are 
 
 The plan's `source`, `exact`, `missing` and `fallbackName` drive the UI messages. CID fonts without ToUnicode are handled by loading Adobe CMaps (`neededOrderings` / `addOrderingMap`). Kangxi radicals and compatibility ideographs are normalized (`normalizeRadicalCMap`).
 
-`writeLines` removes the old text, draws the new text, and can push content below downward when a block grows (`captureBelow`).
+`writeLines` removes the old text, draws the new text, and can push content below downward when a block grows (`captureBelow`). Items that straddle the cut line but don't overlap the new text horizontally (a picture in the next column) stay where they are; they are erased with the rest and redrawn unmoved.
+
+Wrapping: the engine doesn't wrap on its own; lines come from newline characters in the text. The editor's inline box wraps visually (drag handle or page margin), and on commit calls `wrapText(page, id, text, width)`, which breaks lines using the same fonts and widths `writeLines` will use. The wrapped text (with its newlines) is what gets logged, so replay is deterministic.
 
 ### Added objects
 

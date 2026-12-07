@@ -578,12 +578,58 @@ function styleInline() {
   });
   autosizeInline();
 }
+/**
+ * 自動換行的寬度（pt，從文字起點算）：使用者拉過右邊的拉桿就用拉的寬度；
+ * 否則到頁面右邊界（留和左邊差不多的邊距）。直排、斜的文字不換行（null）。
+ */
+function wrapLimit(s: Span): number | null {
+  if (Math.abs(s.dir[0] - 1) > 0.01 || Math.abs(s.dir[1]) > 0.01) return null;
+  if (inlineW !== null) return inlineW;
+  const margin = Math.max(18, Math.min(54, s.bbox[0]));
+  return Math.max(s.bbox[2] - s.origin[0], pageW - margin - s.origin[0]);
+}
 function autosizeInline() {
-  const ta = inlineEl;
-  if (!ta) return;
+  const ta = inlineEl, s = inlineFor;
+  if (!ta || !s) return;
+  const scale = displayScale(), lh = parseFloat(ta.style.lineHeight);
+  const limit = wrapLimit(s);
+  // 先量不換行時的寬度；超過寬度上限（或使用者拉過寬度）就固定寬度、自動換行
+  ta.classList.remove("wrapping");
+  ta.style.minWidth = inlineW !== null ? "0px" : `${(s.bbox[2] - s.origin[0]) * scale}px`;
   ta.style.width = "0px";
-  ta.style.width = `${ta.scrollWidth + 4}px`;
-  ta.style.height = `${ta.value.split("\n").length * parseFloat(ta.style.lineHeight)}px`;
+  const natural = ta.scrollWidth + 4;
+  const maxPx = limit === null ? Infinity : limit * scale;
+  const wrap = inlineW !== null || natural > maxPx;
+  ta.classList.toggle("wrapping", wrap);
+  ta.style.width = `${wrap ? maxPx : natural}px`;
+  ta.style.height = "0px";
+  ta.style.height = `${Math.max(ta.value.split("\n").length * lh, wrap ? ta.scrollHeight : 0)}px`;
+  placeGrip();
+}
+/** 編輯框右邊的拉桿：拖拉調整寬度，文字依寬度自動換行 */
+let gripEl: HTMLElement | null = null;
+let inlineW: number | null = null;
+function placeGrip() {
+  const ta = inlineEl, s = inlineFor;
+  if (!ta || !s || wrapLimit(s) === null) { gripEl?.remove(); gripEl = null; return; }
+  if (!gripEl) {
+    const g = h("div", { class: "inline-grip", id: "inlineGrip", title: t.resizeHint, "aria-hidden": "true" });
+    g.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      g.setPointerCapture(e.pointerId);
+      const sp = inlineFor!, scale = displayScale(), left = $("#pageBox").getBoundingClientRect().left;
+      g.onpointermove = (ev) => {
+        const x = (ev.clientX - left) / scale;
+        inlineW = Math.max(Math.max(sp.size, 12), Math.min(pageW - sp.origin[0], x - sp.origin[0]));
+        $<HTMLInputElement>("#eX1").value = String(round1(sp.origin[0] + inlineW));
+        autosizeInline();
+      };
+      g.onpointerup = g.onpointercancel = () => { g.onpointermove = null; g.onpointerup = null; checkOverlap(); inlineEl?.focus(); };
+    });
+    $("#inlineLayer").append(g);
+    gripEl = g;
+  }
+  Object.assign(gripEl.style, { left: `${ta.offsetLeft + ta.offsetWidth + 3}px`, top: `${ta.offsetTop}px`, height: `${Math.max(16, ta.offsetHeight)}px` });
 }
 /** 點的位置換成游標位置（用同一個字型量每個字的寬度） */
 function caretAt(ta: HTMLTextAreaElement, clientX: number): number {
@@ -611,7 +657,7 @@ function openInline(s: Span, clientX?: number) {
   ta.setAttribute("aria-label", t.editBlock(s.text));
   ta.title = t.inlineHint;
   ta.value = $<HTMLTextAreaElement>("#eText").value;
-  inlineEl = ta; inlineFor = s; inlineOriginal = ta.value;
+  inlineEl = ta; inlineFor = s; inlineOriginal = ta.value; inlineW = null;
   $("#inlineLayer").append(ta);
   styleInline();
   renderOverlay();
@@ -639,7 +685,8 @@ function openInline(s: Span, clientX?: number) {
 }
 function closeInline(redraw = true) {
   inlineEl?.remove();
-  inlineEl = null; inlineFor = null;
+  gripEl?.remove();
+  inlineEl = null; inlineFor = null; gripEl = null; inlineW = null;
   if (redraw) renderOverlay();
 }
 function cancelInline() {
@@ -658,10 +705,21 @@ function commitInline(): Promise<void> {
   committing = (async () => {
     const scale = displayScale();
     const r = readRange();
-    const right = (parseFloat(ta.style.left) + ta.offsetWidth) / scale + 1;
-    if (r && right > r[2]) $<HTMLInputElement>("#eX1").value = String(Math.ceil(right * 2) / 2);
+    let text = ta.value;
+    if (ta.classList.contains("wrapping") && selected && inlineFor) {
+      // 自動換行：用引擎依實際字型寬度斷行（編輯框裡的換行只是瀏覽器字型的近似），範圍右緣 = 編輯框右緣
+      const w = ta.offsetWidth / scale;
+      const size = parseFloat($<HTMLInputElement>("#eSize").value) || inlineFor.size;
+      try {
+        text = await engine.wrapText(pageIndex, selected.id, text, w, { line: lineMode, size: lineMode && !sizeTouched ? undefined : size });
+      } catch { /* 量不到（例如缺字型）：照原文字套用，由套用流程顯示原因 */ }
+      $<HTMLInputElement>("#eX1").value = String(Math.ceil((inlineFor.origin[0] + w) * 2) / 2);
+    } else {
+      const right = (parseFloat(ta.style.left) + ta.offsetWidth) / scale + 1;
+      if (r && right > r[2]) $<HTMLInputElement>("#eX1").value = String(Math.ceil(right * 2) / 2);
+    }
     const panel = $<HTMLTextAreaElement>("#eText");
-    panel.value = ta.value;
+    panel.value = text;
     fitLines();
     const ok = await apply(new Event("submit"));
     if (!ok && inlineEl) { inlineEl.classList.add("error"); inlineEl.focus(); }
@@ -671,7 +729,7 @@ function commitInline(): Promise<void> {
 // 點編輯框以外的地方（側邊面板、其他文字框除外）= 套用
 document.addEventListener("pointerdown", (e) => {
   const target = e.target as HTMLElement;
-  if (!inlineEl || inlineEl.contains(target) || $("#editPanel").contains(target) || target.closest(".box, .span-item")) return;
+  if (!inlineEl || inlineEl.contains(target) || $("#editPanel").contains(target) || target.closest(".box, .span-item, .inline-grip")) return;
   // 按「上一步／下一步」= 放棄還沒套用的直接編輯（不是先套用再復原）
   if (target.closest("#undo, #redo")) return;
   commitInline();
@@ -1719,6 +1777,13 @@ let planTimer = 0;
 $("#eText").addEventListener("input", () => { if (inlineEl && inlineEl.value !== $<HTMLTextAreaElement>("#eText").value) { inlineEl.value = $<HTMLTextAreaElement>("#eText").value; autosizeInline(); } fitLines(); renderOverlay(); clearTimeout(planTimer); planTimer = window.setTimeout(updatePlan, 250); });
 for (const id of ["eSize", "eColor", "eColorPick", "eBg", "eBgPick"]) $(`#${id}`).addEventListener("input", () => styleInline());
 for (const id of ["eSize", "eX0", "eY0", "eX1", "eY1"]) $(`#${id}`).addEventListener("input", () => { if (id === "eSize") fitLines(); else checkOverlap(); renderOverlay(); });
+// 面板改了範圍右緣：直接編輯的框跟著變寬／變窄（自動換行）
+$("#eX1").addEventListener("input", () => {
+  const x1 = parseFloat($<HTMLInputElement>("#eX1").value);
+  if (!inlineEl || !inlineFor || !(x1 > inlineFor.origin[0])) return;
+  inlineW = x1 - inlineFor.origin[0];
+  autosizeInline();
+});
 
 /** 多行時把範圍的「下」自動延伸到放得下所有行（只延伸、不縮小），再檢查會不會蓋到其他文字 */
 function fitLines() {

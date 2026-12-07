@@ -15,6 +15,7 @@ const methods = {
   planLineEdit: (i: number, lineId: number, text: string) => engine.planLineEdit(i, lineId, text),
   applyLineEdit: (i: number, lineId: number, req: Parameters<PdfEditorEngine["applyLineEdit"]>[2]) => engine.applyLineEdit(i, lineId, req),
   planEdit: (i: number, spanId: number, text: string) => engine.planEdit(i, spanId, text),
+  wrapText: (i: number, id: number, text: string, width: number, opts: { size?: number; line?: boolean }) => engine.wrapText(i, id, text, width, opts),
   detectBackground: (i: number, bbox: [number, number, number, number]) => engine.detectBackground(i, bbox),
   applyEdit: (i: number, spanId: number, req: Parameters<PdfEditorEngine["applyEdit"]>[2]) => engine.applyEdit(i, spanId, req),
   registerExactFont: (name: string, bytes: Uint8Array) => engine.registerExactFont(name, bytes),

@@ -239,6 +239,44 @@ test.describe("直接在頁面上編輯", () => {
     await ed.press("Control+Enter");
     await expect(page.locator(".span-item", { hasText: "paid in full" })).toHaveCount(1);
   });
+
+  test("編輯框可以伸縮：拖右邊的拉桿變窄，文字自動換行，套用後變成多行", async ({ page }) => {
+    await openBasic(page);
+    await boxFor(page, "Total").click();
+    const ed = page.locator(".inline-edit");
+    await ed.press("End");
+    await ed.pressSequentially(" tax included");
+    const grip = page.locator("#inlineGrip");
+    await expect(grip).toBeVisible();
+    const e0 = (await ed.boundingBox())!, g = (await grip.boundingBox())!;
+    // 拉桿往左拉到大約一半寬
+    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(e0.x + e0.width * 0.5, g.y + g.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect(ed).toHaveClass(/wrapping/);
+    await expect(ed).toBeFocused();
+    const e1 = (await ed.boundingBox())!;
+    expect(e1.width).toBeLessThan(e0.width * 0.7);
+    expect(e1.height).toBeGreaterThan(e0.height * 1.5);
+    await ed.press("Control+Enter");
+    await expect(page.locator(".inline-edit")).toHaveCount(0);
+    // 套用後是兩行以上：開頭與結尾在不同的區塊
+    await expect(page.locator(".span-item", { hasText: "included" })).toHaveCount(1);
+    const first = (await page.locator(".span-item", { hasText: "Total" }).first().textContent()) ?? "";
+    expect(first).not.toContain("included");
+  });
+
+  test("一直打字超過頁面右邊界：自動換行，不會跑出頁面", async ({ page }) => {
+    await openBasic(page);
+    await boxFor(page, "Total").click();
+    const ed = page.locator(".inline-edit");
+    await ed.press("End");
+    await ed.pressSequentially(" and this sentence keeps going on and on so that it would run off the right edge of the page");
+    await expect(ed).toHaveClass(/wrapping/);
+    const pb = (await page.locator("#pageBox").boundingBox())!, e = (await ed.boundingBox())!;
+    expect(e.x + e.width).toBeLessThanOrEqual(pb.x + pb.width);
+  });
 });
 
 test("密碼保護與掃描檔顯示提示，不當機", async ({ page }) => {  await page.goto("/zh-tw/edit-pdf/");
