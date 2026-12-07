@@ -23,7 +23,15 @@ export type NewObject =
 type LogEntry =
   | { kind: "edit"; line: boolean; page: number; id: number; req: EditRequest; orig?: { text: string; bbox: Rect } }
   | { kind: "add"; obj: NewObject; page: number; oid: number }
-  | { kind: "change"; page: number; oid: number; obj: NewObject | null };
+  | { kind: "change"; page: number; oid: number; obj: NewObject | null }
+  | { kind: "page"; op: PageOp };
+
+/** 編輯器裡的頁面管理（旋轉、刪除、插入空白頁、搬移），和改字一樣記在修改清單裡，可以上一步／下一步 */
+export type PageOp =
+  | { type: "rotate"; page: number; deg: number }
+  | { type: "delete"; page: number }
+  | { type: "insert"; at: number }
+  | { type: "move"; from: number; to: number };
 
 export type EngineErrorCode = "not-pdf" | "bad-image" | "encrypted" | "no-pages" | "no-span" | "overflow" | "overflow-height" | "push-overflow" | "push-unsupported" | "no-font" | "no-doc" | "unsupported-script";
 export class EngineError extends Error {
@@ -1919,8 +1927,8 @@ export class PdfEditorEngine {
   listObjects(page: number): { oid: number; kind: NewObject["kind"]; rect: Rect; multiply?: boolean }[] {
     const changed = this.effectiveObjects(this.pos);
     const out: { oid: number; kind: NewObject["kind"]; rect: Rect; multiply?: boolean }[] = [];
-    for (const e of this.log.slice(0, this.pos)) {
-      if (e.kind !== "add" || e.page !== page) continue;
+    for (const [k, e] of this.log.slice(0, this.pos).entries()) {
+      if (e.kind !== "add" || this.mapPage(e.page, k + 1, this.pos) !== page) continue;
       const o = changed.has(e.oid) ? changed.get(e.oid)! : e.obj;
       if (!o) continue;
       const rect = this.objectRect(o);
@@ -1961,6 +1969,66 @@ export class PdfEditorEngine {
     if (!entry || !obj) throw new EngineError("no-span", "找不到這個物件");
     return { entry, obj };
   }
+  // ---------------- 頁面管理 ----------------
+  /** 旋轉、刪除、插入空白頁、搬移：記進修改清單後重開原始檔重放（頁碼會變，journal 不適用） */
+  pageOp(op: PageOp) {
+    const n = this.pageCount;
+    if (op.type === "delete" && n <= 1) throw new EngineError("no-pages", "至少要保留一頁");
+    const ok = (i: number, max: number) => Number.isInteger(i) && i >= 0 && i < max;
+    if ((op.type === "rotate" || op.type === "delete") && !ok(op.page, n)) throw new EngineError("no-pages", "頁碼超出範圍");
+    if (op.type === "insert" && !ok(op.at, n + 1)) throw new EngineError("no-pages", "頁碼超出範圍");
+    if (op.type === "move" && (!ok(op.from, n) || !ok(op.to, n))) throw new EngineError("no-pages", "頁碼超出範圍");
+    this.log = this.log.slice(0, this.pos);
+    this.log.push({ kind: "page", op: structuredClone(op) });
+    this.rebuild(this.log.length);
+    this.dirty = true;
+  }
+  private applyPageOp(op: PageOp) {
+    const doc = this.requireDoc();
+    const n = doc.countPages();
+    // journal 開著時，每個改動都要包在一個 operation 裡
+    doc.beginOperation("page");
+    try {
+    if (op.type === "rotate") {
+      const page = doc.loadPage(op.page) as mupdf.PDFPage;
+      const cur = page.getObject().getInheritable("Rotate");
+      const r = cur.isNumber() ? cur.asNumber() : 0;
+      page.getObject().put("Rotate", (((r + op.deg) % 360) + 360) % 360);
+    } else if (op.type === "delete") {
+      doc.deletePage(op.page);
+    } else if (op.type === "insert") {
+      // 空白頁的大小同旁邊那一頁（前一頁；插在最前面時用第一頁）
+      const ref = doc.loadPage(Math.max(0, Math.min(n - 1, op.at - 1))) as mupdf.PDFPage;
+      const box = ref.getObject().getInheritable("MediaBox");
+      const r: [number, number, number, number] = box.isArray() ? [0, 1, 2, 3].map(k => box.get(k).asNumber()) as [number, number, number, number] : [0, 0, 595, 842];
+      doc.insertPage(op.at, doc.addPage(r, 0, doc.newDictionary(), ""));
+    } else {
+      const order = Array.from({ length: n }, (_, i) => i);
+      const [m] = order.splice(op.from, 1);
+      order.splice(op.to, 0, m);
+      doc.rearrangePages(order);
+    }
+    doc.endOperation();
+    } catch (err) { doc.abandonOperation(); throw err; }
+    this.invalidate();
+  }
+  /** 修改清單第 from 筆之後的頁面管理，對某一頁的頁碼造成的變化（被刪除回傳 -1） */
+  private mapPage(page: number, from: number, to: number): number {
+    let p = page;
+    for (const e of this.log.slice(from, to)) {
+      if (e.kind !== "page" || p < 0) continue;
+      const op = e.op;
+      if (op.type === "delete") p = p === op.page ? -1 : p > op.page ? p - 1 : p;
+      else if (op.type === "insert") p = p >= op.at ? p + 1 : p;
+      else if (op.type === "move") {
+        if (p === op.from) p = op.to;
+        else if (op.from < op.to && p > op.from && p <= op.to) p--;
+        else if (op.from > op.to && p >= op.to && p < op.from) p++;
+      }
+    }
+    return p;
+  }
+
   /** 移動／縮放：重開原始檔、照修改清單重放（物件用新的位置），所以「上一步」也能還原 */
   moveObject(oid: number, rect: Rect) {
     const { entry, obj } = this.currentObject(oid);
@@ -1988,6 +2056,7 @@ export class PdfEditorEngine {
       const changed = this.effectiveObjects(n);
       for (const op of this.log.slice(0, n)) {
         if (op.kind === "change") continue;
+        if (op.kind === "page") { this.applyPageOp(op.op); continue; }
         if (op.kind === "add") {
           const o = changed.has(op.oid) ? changed.get(op.oid) : op.obj;
           if (o) this.addObject(op.page, o);
@@ -1999,7 +2068,7 @@ export class PdfEditorEngine {
     }
     this.pos = n;
     // journal 只有在「每筆修改都對應一個 journal 操作」時才可靠（有移動／刪除物件就不是）
-    this.journalValid = !this.log.slice(0, n).some(e => e.kind === "change" || (e.kind === "add" && this.effectiveObjects(n).get(e.oid) === null));
+    this.journalValid = !this.log.slice(0, n).some(e => e.kind === "change" || e.kind === "page" || (e.kind === "add" && this.effectiveObjects(n).get(e.oid) === null));
   }
   get canUndo() { return this.pos > 0; }
   /** 目前的修改清單裡有移動／刪除物件時，journal 和清單對不上，一律重放 */

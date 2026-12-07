@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 // 在 Web Worker 裡跑 MuPDF，避免大檔處理時畫面卡住。
 // 協定：{ id, method, args } → { id, ok: true, result } | { id, ok: false, code, message }
-import { PdfEditorEngine, EngineError, type NewObject } from "./engine";
+import { PdfEditorEngine, EngineError, type NewObject, type PageOp } from "./engine";
 import type { FontKind } from "./fontname";
 
 const engine = new PdfEditorEngine();
@@ -31,7 +31,9 @@ const methods = {
   measureTextBox: (text: string, size: number, bold: boolean) => engine.measureTextBox(text, size, bold),
   undo: () => engine.undo(),
   redo: () => engine.redo(),
-  state: () => ({ canUndo: engine.canUndo, canRedo: engine.canRedo, dirty: engine.dirty, hasFallbackFont: engine.hasFallbackFont }),
+  state: () => ({ canUndo: engine.canUndo, canRedo: engine.canRedo, dirty: engine.dirty, hasFallbackFont: engine.hasFallbackFont, pages: engine.pageCount }),
+  /** 編輯器裡的頁面管理；回傳新的總頁數 */
+  pageOp: (op: PageOp) => { engine.pageOp(op); return engine.pageCount; },
   save: () => engine.save(),
 };
 export type EngineMethods = typeof methods;

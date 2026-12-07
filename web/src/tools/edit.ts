@@ -308,6 +308,7 @@ function buildThumbs() {
   thumbObserver?.disconnect();
   const box = $("#thumbs");
   box.innerHTML = "";
+  box.title = t.pgMoveHint;
   thumbObserver = new IntersectionObserver(entries => {
     for (const en of entries) if (en.isIntersecting) {
       thumbObserver!.unobserve(en.target);
@@ -321,13 +322,98 @@ function buildThumbs() {
     c.className = "thumb-canvas";
     b.append(c, h("span", { class: "thumb-num" }, String(i + 1)));
     b.addEventListener("click", () => {
+      if (thumbDragJustEnded) return;
       if (i === pageIndex) return;
       const sel = $<HTMLSelectElement>("#page");
       sel.value = String(i);
       sel.dispatchEvent(new Event("change"));
     });
-    box.append(b);
+    // 頁面管理：旋轉、插入空白頁、刪除；整格可以拖曳調整順序
+    const cell = h("div", { class: "thumb-cell", "data-cell": String(i) });
+    const acts = h("div", { class: "thumb-actions" });
+    const act = (label: string, icon: string, op: () => Promise<void>, cls = "") => {
+      const a = h("button", { type: "button", class: `thumb-act ${cls}`, title: label, "aria-label": `${label}（${t.pageLabel} ${i + 1}）` }, icon);
+      a.addEventListener("click", (e) => { e.stopPropagation(); op(); });
+      acts.append(a);
+    };
+    act(t.pgRotL, "⟲", () => doPageOp({ type: "rotate", page: i, deg: 270 }, i));
+    act(t.pgRotR, "⟳", () => doPageOp({ type: "rotate", page: i, deg: 90 }, i));
+    act(t.pgInsert, "＋", () => doPageOp({ type: "insert", at: i + 1 }, i + 1));
+    act(t.pgDelete, "🗑", async () => {
+      if (pageCount <= 1) { status(t.pgLastPage, "error"); return; }
+      await doPageOp({ type: "delete", page: i }, Math.min(i, pageCount - 2));
+    }, "danger");
+    cell.append(b, acts);
+    enableThumbDrag(cell, b, i);
+    box.append(cell);
     thumbObserver.observe(b);
+  }
+}
+
+/**
+ * 縮圖拖曳排序（用 pointer 事件自己做：瀏覽器不會從 <button> 開始原生拖曳，觸控也能用）。
+ * 滑鼠：按住移動超過 6 px 開始拖；觸控：按住 300 ms 才開始（直接滑動仍是捲動清單）。
+ */
+let thumbDragJustEnded = false;
+function enableThumbDrag(cell: HTMLElement, handle: HTMLElement, i: number) {
+  let sx = 0, sy = 0, active = false, armed = false, timer = 0, pid = -1;
+  const targetAt = (x: number, y: number) => (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>(".thumb-cell");
+  const clear = () => document.querySelectorAll(".thumb-cell.drop-target").forEach(e => e.classList.remove("drop-target"));
+  const start = () => { active = true; cell.classList.add("dragging"); try { handle.setPointerCapture(pid); } catch { /* */ } };
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    sx = e.clientX; sy = e.clientY; pid = e.pointerId; active = false; armed = true;
+    if (e.pointerType === "touch") timer = window.setTimeout(() => { if (armed) start(); }, 300);
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (!armed) return;
+    const moved = Math.hypot(e.clientX - sx, e.clientY - sy) > 6;
+    if (!active) {
+      if (e.pointerType === "touch") { if (moved) { armed = false; clearTimeout(timer); } return; } // 觸控先滑動＝捲動清單
+      if (moved) start(); else return;
+    }
+    e.preventDefault();
+    clear();
+    const over = targetAt(e.clientX, e.clientY);
+    if (over && over !== cell) over.classList.add("drop-target");
+  });
+  const end = (e: PointerEvent) => {
+    clearTimeout(timer);
+    if (!armed) return;
+    armed = false;
+    if (!active) return;
+    active = false;
+    cell.classList.remove("dragging");
+    const over = targetAt(e.clientX, e.clientY);
+    clear();
+    thumbDragJustEnded = true;
+    setTimeout(() => { thumbDragJustEnded = false; }, 0);
+    const to = over ? Number(over.dataset.cell) : -1;
+    if (to >= 0 && to !== i) doPageOp({ type: "move", from: i, to }, to);
+  };
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", () => { clearTimeout(timer); armed = false; active = false; cell.classList.remove("dragging"); clear(); });
+}
+
+/** 執行頁面管理，之後重建頁碼選單與縮圖，跳到 goTo 頁 */
+async function doPageOp(op: Parameters<typeof engine.pageOp>[0], goTo: number) {
+  await settle();
+  closeInline(false);
+  try {
+    await withBusy(t.applying, async () => {
+      pageCount = await engine.pageOp(op);
+      const sel = $<HTMLSelectElement>("#page");
+      sel.innerHTML = "";
+      for (let k = 0; k < pageCount; k++) sel.append(h("option", { value: String(k) }, `${k + 1} / ${pageCount}`));
+      pageIndex = Math.max(0, Math.min(pageCount - 1, goTo));
+      selected = null;
+      findDirty = true;
+      buildThumbs();
+      await loadPage();
+      await refreshState();
+    });
+  } catch (err) {
+    status(err instanceof EngineCallError ? errText(err) : t.errApply(errText(err)), "error");
   }
 }
 async function drawThumb(i: number) {
@@ -971,6 +1057,17 @@ async function apply(ev: Event): Promise<boolean> {
 async function refreshState() {
   const st = await engine.state();
   dirty = st.dirty;
+  // 上一步／下一步可能還原了頁面管理（頁數改變）：重建頁碼選單與縮圖
+  if (st.pages !== pageCount) {
+    pageCount = st.pages;
+    const sel = $<HTMLSelectElement>("#page");
+    sel.innerHTML = "";
+    for (let k = 0; k < pageCount; k++) sel.append(h("option", { value: String(k) }, `${k + 1} / ${pageCount}`));
+    if (pageIndex >= pageCount) { pageIndex = pageCount - 1; await loadPage(); }
+    sel.value = String(pageIndex);
+    buildThumbs();
+    syncThumb();
+  }
   $<HTMLButtonElement>("#undo").disabled = !st.canUndo;
   $<HTMLButtonElement>("#redo").disabled = !st.canRedo;
 }
@@ -981,6 +1078,9 @@ async function undoRedo(which: "undo" | "redo") {
     await engine[which]();
     findDirty = true;
     selected = null;
+    // 還原的是刪頁／插頁時，目前頁碼可能超出範圍
+    const st = await engine.state();
+    if (pageIndex >= st.pages) pageIndex = st.pages - 1;
     await loadPage();
     status("");
   });

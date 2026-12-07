@@ -651,3 +651,14 @@ body.editing .workspace-wrap { max-width: none; padding-left: 16px; padding-righ
 .find-hit { position: absolute; z-index: 3; pointer-events: none; border-radius: 2px; background: rgba(250, 204, 21, 0.38); outline: 1px solid rgba(202, 138, 4, 0.7); }
 .find-hit.current { background: rgba(249, 115, 22, 0.42); outline: 2px solid #ea580c; }
 @media (max-width: 640px) { .find-bar .field { width: 100%; } }
+
+/* 編輯器縮圖：頁面管理（旋轉、插入空白頁、刪除、拖曳排序） */
+.thumb-cell { position: relative; display: flex; flex-direction: column; align-items: center; border-radius: 6px; padding: 2px; cursor: grab; }
+.thumb-cell.dragging { opacity: .4; }
+.thumb-cell.drop-target { outline: 2px dashed var(--primary); outline-offset: 2px; }
+.thumb-actions { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; opacity: 0; transition: opacity .15s; }
+.thumb-cell:hover .thumb-actions, .thumb-cell:focus-within .thumb-actions, .thumb-cell:has(.thumb-item.current) .thumb-actions { opacity: 1; }
+.thumb-act { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font-size: 13px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; box-shadow: var(--shadow); }
+.thumb-act:hover { border-color: var(--primary); color: var(--primary); }
+.thumb-act.danger:hover { border-color: var(--danger); color: var(--danger); }
+@media (hover: none) { .thumb-actions { opacity: 1; } }

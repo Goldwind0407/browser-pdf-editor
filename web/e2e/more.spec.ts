@@ -856,3 +856,44 @@ test("尋找與取代：Ctrl+F 搜尋整份文件、跳到結果所在頁；取�
   await expect(page.locator("#findBar")).toBeHidden();
   done();
 });
+
+test("編輯器頁面管理：縮圖旋轉、插入空白頁、刪除、拖曳排序，上一步可還原，下載結果正確", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const done = watch(page);
+  await page.setViewportSize({ width: 1400, height: 1800 }); // 前幾張縮圖都在畫面內（拖曳要看得到）
+  await page.addInitScript(() => { try { localStorage.setItem("pdfedit-side-tab", "pages"); } catch { /* ignore */ } });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pdf("multipage.pdf"));
+  await expect(page.locator("#editor")).toBeVisible();
+  const cell = (i: number) => page.locator(`.thumb-cell[data-cell="${i}"]`);
+  await cell(0).hover();
+  await cell(0).getByRole("button", { name: /向右旋轉/ }).click();
+  await expect(page.locator("#page option")).toHaveCount(20);
+  await cell(1).hover();
+  await cell(1).getByRole("button", { name: /刪除這一頁/ }).click(); // 刪第 2 頁
+  await expect(page.locator("#page option")).toHaveCount(19);
+  await cell(0).hover();
+  await cell(0).getByRole("button", { name: /插入空白頁/ }).click(); // 第 1 頁後面插空白頁
+  await expect(page.locator("#page option")).toHaveCount(20);
+  // 把第 3 格（原第 3 頁）拖到最前面
+  const from = (await cell(2).boundingBox())!, to = (await cell(0).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.locator("#undo")).toBeEnabled();
+  let out = await download(page, info.outputDir, "#download");
+  const heads = (b: Buffer) => { const d = open(b); return Array.from({ length: d.countPages() }, (_, i) => (/Page \d+ heading/.exec(d.loadPage(i).toStructuredText().asText()) ?? [""])[0]); };
+  let hs = heads(out.bytes);
+  expect(hs.slice(0, 3)).toEqual(["Page 3 heading", "Page 1 heading", ""]);
+  expect(hs).not.toContain("Page 2 heading");
+  expect((open(out.bytes).loadPage(1) as mupdf.PDFPage).getObject().getInheritable("Rotate").asNumber()).toBe(90);
+  // 上一步兩次：取消拖曳與插入
+  await page.click("#undo");
+  await page.click("#undo");
+  await expect(page.locator("#page option")).toHaveCount(19);
+  out = await download(page, info.outputDir, "#download");
+  hs = heads(out.bytes);
+  expect(hs.slice(0, 2)).toEqual(["Page 1 heading", "Page 3 heading"]);
+  done();
+});
