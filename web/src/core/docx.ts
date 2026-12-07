@@ -1,5 +1,5 @@
 /**
- * 最小的 Word（.docx）產生器：段落（字型、字級、粗斜體、顏色、對齊、縮排、段前距）、圖片、分頁。
+ * 最小的 Word（.docx）產生器：段落（字型、字級、粗斜體、顏色、對齊、縮排、段前距）、圖片、表格（含合併儲存格）、分頁。
  * 不依賴其他套件，用 fflate 打包成 zip。
  */
 import { zipSync, strToU8 } from "fflate";
@@ -7,7 +7,10 @@ import { zipSync, strToU8 } from "fflate";
 export interface DocxRun { text: string; font?: string; size?: number; bold?: boolean; italic?: boolean; color?: string }
 export interface DocxPara { kind: "p"; runs: DocxRun[]; align?: "left" | "center" | "right"; indent?: number; spaceBefore?: number }
 export interface DocxImage { kind: "img"; png: Uint8Array; width: number; height: number; indent?: number; spaceBefore?: number }
-export interface DocxPage { width: number; height: number; items: (DocxPara | DocxImage)[] }
+/** 表格的一格：gridSpan＝往右合併幾欄；vMerge＝和上一列合併（restart 是合併區的第一格，continue 是被合併的格子） */
+export interface DocxCell { paras: DocxPara[]; gridSpan?: number; vMerge?: "restart" | "continue" }
+export interface DocxTable { kind: "table"; colWidths: number[]; rows: DocxCell[][]; rowHeights?: number[]; indent?: number; spaceBefore?: number }
+export interface DocxPage { width: number; height: number; items: (DocxPara | DocxImage | DocxTable)[] }
 
 /** XML 文字跳脫，並移除 XML 不允許的控制字元 */
 const esc = (s: string) => s
@@ -38,6 +41,35 @@ function pPr(o: { align?: string; indent?: number; spaceBefore?: number; pageBre
   return `<w:pPr>${pr.join("")}</w:pPr>`;
 }
 
+function tableXml(t: DocxTable, usable: number): string {
+  // 表格比版面寬就等比例縮小欄寬
+  const total = t.colWidths.reduce((a, b) => a + b, 0);
+  const k = total > usable ? usable / total : 1;
+  const cols = t.colWidths.map(w => twip(w * k));
+  const border = (side: string) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`;
+  const pr = `<w:tblPr><w:tblW w:w="${cols.reduce((a, b) => a + b, 0)}" w:type="dxa"/>` +
+    (t.indent && t.indent > 1 ? `<w:tblInd w:w="${twip(t.indent)}" w:type="dxa"/>` : "") +
+    `<w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map(border).join("")}</w:tblBorders>` +
+    `<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="57" w:type="dxa"/><w:right w:w="57" w:type="dxa"/></w:tblCellMar></w:tblPr>`;
+  const grid = `<w:tblGrid>${cols.map(w => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>`;
+  const rows = t.rows.map((row, r) => {
+    let c = 0;
+    const cells = row.map(cell => {
+      const span = cell.gridSpan ?? 1;
+      const w = cols.slice(c, c + span).reduce((a, b) => a + b, 0);
+      c += span;
+      const tcPr = `<w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}` +
+        `${cell.vMerge === "restart" ? '<w:vMerge w:val="restart"/>' : cell.vMerge === "continue" ? "<w:vMerge/>" : ""}</w:tcPr>`;
+      // 每一格至少要有一個段落（Word 規定）
+      const paras = cell.paras.length ? cell.paras.map(p => `<w:p>${pPr(p)}${p.runs.map(runXml).join("")}</w:p>`).join("") : "<w:p/>";
+      return `<w:tc>${tcPr}${paras}</w:tc>`;
+    }).join("");
+    const h = t.rowHeights?.[r];
+    return `<w:tr>${h ? `<w:trPr><w:trHeight w:val="${twip(h * k)}"/></w:trPr>` : ""}${cells}</w:tr>`;
+  }).join("");
+  return `<w:tbl>${pr}${grid}${rows}</w:tbl>`;
+}
+
 function imageXml(rid: string, id: number, w: number, h: number) {
   const cx = emu(w), cy = emu(h);
   return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Picture ${id}"/>` +
@@ -61,6 +93,10 @@ export function buildDocx(pages: DocxPage[], title = ""): Uint8Array {
       const first = pi > 0 && k === 0;
       if (it.kind === "p") {
         body.push(`<w:p>${pPr({ ...it, pageBreakBefore: first })}${it.runs.map(runXml).join("")}</w:p>`);
+      } else if (it.kind === "table") {
+        // 表格前的間距與分頁用一個空段落表示（表格本身不能設段前距、分頁）
+        if (first || (it.spaceBefore ?? 0) > 2) body.push(`<w:p>${pPr({ spaceBefore: Math.max(0, (it.spaceBefore ?? 0) - 12), pageBreakBefore: first })}</w:p>`);
+        body.push(tableXml(it, usable));
       } else {
         img++;
         const rid = `rIdImg${img}`;
@@ -72,6 +108,8 @@ export function buildDocx(pages: DocxPage[], title = ""): Uint8Array {
       }
     });
   });
+  // 文件最後是表格時，Word 要求後面還有一個段落
+  if (body.length && body[body.length - 1].startsWith("<w:tbl>")) body.push("<w:p/>");
   const p0 = pages[0] ?? { width: 595, height: 842 };
   const sect = `<w:sectPr><w:pgSz w:w="${twip(p0.width)}" w:h="${twip(p0.height)}"${p0.width > p0.height ? ' w:orient="landscape"' : ""}/>` +
     `<w:pgMar w:top="${twip(MARGIN)}" w:right="${twip(MARGIN)}" w:bottom="${twip(MARGIN)}" w:left="${twip(MARGIN)}" w:header="360" w:footer="360" w:gutter="0"/></w:sectPr>`;

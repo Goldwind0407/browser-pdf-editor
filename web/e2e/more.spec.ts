@@ -635,7 +635,7 @@ test("編輯器工具列：手機寬度放不下時，顯示還有更多按鈕�
 test("PDF 轉 Word：開始前醒目說明會重新排版", async ({ page }) => {
   await page.goto("/zh-tw/pdf-to-word/");
   await page.setInputFiles("#file", pdf("basic.pdf"));
-  await expect(page.locator("#wordNote.callout")).toContainText("複雜表格");
+  await expect(page.locator("#wordNote.callout")).toContainText("有框線的表格");
 });
 
 test("工具頁：程式載入前先佔住操作區，載入後下方說明不會被往下推", async ({ browser }) => {

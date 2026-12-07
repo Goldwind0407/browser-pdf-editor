@@ -1,12 +1,14 @@
 /**
  * PDF 轉 Word：用 MuPDF 的結構化文字（逐字的字型、字級、顏色）重建段落，圖片原樣放入，每頁一個分頁。
- * 適合文字型 PDF；版面是「重新排版的流動文字」，複雜表格、多欄、文字方塊不會完全一樣。
+ * 有框線的表格會轉成 Word 表格（含合併儲存格，見 tables.ts）；其他是「重新排版的流動文字」，多欄、文字方塊不會完全一樣。
  */
 import * as mupdf from "mupdf";
 import { openPdf } from "./ops";
-import { buildDocx, MARGIN, type DocxPage, type DocxPara, type DocxRun } from "./docx";
+import { buildDocx, MARGIN, type DocxCell, type DocxPage, type DocxPara, type DocxRun, type DocxTable } from "./docx";
+import { cellAt, findTables, type FoundTable } from "./tables";
 
-interface Line { bbox: number[]; runs: DocxRun[] }
+/** cx：每個字的水平中心（與 runs 串起來的文字逐字對應），表格裡一行跨好幾格時用來切開 */
+interface Line { bbox: number[]; runs: DocxRun[]; cx: number[] }
 type Block = { kind: "text"; bbox: number[]; lines: Line[] } | { kind: "img"; bbox: number[]; png: Uint8Array };
 
 /** "ABCDEF+NotoSans-Bold" → "Noto Sans" 這類 Word 認得的家族名稱 */
@@ -53,10 +55,14 @@ function readPage(page: mupdf.Page): Block[] {
       },
       beginTextBlock(bbox) { block = { kind: "text", bbox: [...bbox], lines: [] }; },
       endTextBlock() { if (block?.lines.length) blocks.push(block); block = null; },
-      beginLine(bbox) { line = { bbox: [...bbox], runs: [] }; },
+      beginLine(bbox) { line = { bbox: [...bbox], runs: [], cx: [] }; },
       endLine() { if (line && block && line.runs.some(r => r.text.trim())) block.lines.push(line); line = null; },
-      onChar(c, _o, font, size, _q, color) {
+      onChar(ch, _o, font, size, q, color) {
         if (!line) return;
+        // 相容表意字、康熙部首（ToUnicode 常把 量、兩 對應成 U+F97E、U+F978 這類「長得一樣的字」）換成一般的字，
+        // Word 裡搜尋、複製才找得到；全形標點不動（NFKC 會把它們變半形，所以只處理這兩個範圍）
+        const c = /^[⺀-⿟豈-﫿]$/.test(ch) && [...ch.normalize("NFKC")].length === 1 ? ch.normalize("NFKC") : ch;
+        line.cx.push((q[0] + q[2] + q[4] + q[6]) / 4);
         const name = font.getName();
         const run: DocxRun = {
           text: c, font: familyName(name), size: Math.round(size * 2) / 2,
@@ -111,19 +117,120 @@ function toParas(b: Extract<Block, { kind: "text" }>, pageW: number): DocxPara[]
   });
 }
 
-export interface WordResult { bytes: Uint8Array; pages: number; chars: number; images: number }
+/** 表格裡的一段文字（一行在某一格裡的部分） */
+interface Piece { x0: number; x1: number; y0: number; y1: number; runs: DocxRun[] }
+const sameStyle = (a: DocxRun, b: DocxRun) => a.font === b.font && a.size === b.size && a.bold === b.bold && a.italic === b.italic && a.color === b.color;
+
+/** 把一行依每個字所在的格子切開 */
+function splitLine(l: Line, t: FoundTable): Map<number, Piece> {
+  const out = new Map<number, Piece>();
+  const y = (l.bbox[1] + l.bbox[3]) / 2;
+  let k = 0;
+  for (const r of l.runs) for (const ch of [...r.text]) {
+    const x = l.cx[k++] ?? l.bbox[0];
+    const id = cellAt(t, x, y);
+    if (id < 0) continue;
+    let p = out.get(id);
+    if (!p) { p = { x0: x, x1: x, y0: l.bbox[1], y1: l.bbox[3], runs: [] }; out.set(id, p); }
+    p.x0 = Math.min(p.x0, x); p.x1 = Math.max(p.x1, x);
+    const last = p.runs[p.runs.length - 1];
+    if (last && sameStyle(last, r)) last.text += ch; else p.runs.push({ ...r, text: ch });
+  }
+  return out;
+}
+
+/** 一格裡的文字片段 → 段落：同一行接起來，行距小的連續行合成一段；依在格子裡的位置判斷置中、靠右 */
+function cellParas(pieces: Piece[], x0: number, x1: number): DocxPara[] {
+  const sorted = pieces.filter(p => p.runs.some(r => r.text.trim())).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+  const paras: { pieces: Piece[] }[] = [];
+  for (const p of sorted) {
+    const cur = paras[paras.length - 1];
+    const prev = cur?.pieces[cur.pieces.length - 1];
+    const h = prev ? prev.y1 - prev.y0 : 0;
+    if (prev && p.y0 - prev.y1 < h * 0.8) cur.pieces.push(p); else paras.push({ pieces: [p] });
+  }
+  return paras.map(({ pieces: ps }) => {
+    const runs: DocxRun[] = [];
+    ps.forEach((p, k) => {
+      if (k > 0) {
+        const prevText = runs[runs.length - 1]?.text ?? "";
+        const next = p.runs[0]?.text[0] ?? "";
+        if (!(isCJK(prevText[prevText.length - 1] ?? "") && isCJK(next)) && !/[\s-]$/.test(prevText)) runs[runs.length - 1].text += " ";
+      }
+      for (const r of p.runs) { const last = runs[runs.length - 1]; if (last && sameStyle(last, r)) last.text += r.text; else runs.push({ ...r }); }
+    });
+    const left = Math.min(...ps.map(p => p.x0)) - x0, right = x1 - Math.max(...ps.map(p => p.x1));
+    let align: DocxPara["align"] = "left";
+    if (left > 6 && Math.abs(left - right) < Math.max(6, (x1 - x0) * 0.12)) align = "center";
+    else if (right < 8 && left > (x1 - x0) * 0.35) align = "right";
+    return { kind: "p" as const, runs, align };
+  });
+}
+
+/** 偵測到的表格 → Word 表格（合併儲存格用 gridSpan／vMerge） */
+function buildTable(t: FoundTable, pieces: Map<number, Piece[]>): DocxTable {
+  const cols = t.xs.length - 1, rows = t.ys.length - 1;
+  const rowsOut: DocxCell[][] = [];
+  for (let r = 0; r < rows; r++) {
+    const row: DocxCell[] = [];
+    for (let c = 0; c < cols;) {
+      const id = t.cells.findIndex(cell => r >= cell.r && r < cell.r + cell.rowSpan && c >= cell.c && c < cell.c + cell.colSpan);
+      const cell = t.cells[id];
+      if (!cell) { row.push({ paras: [] }); c++; continue; }
+      const top = cell.r === r;
+      row.push({
+        paras: top ? cellParas(pieces.get(id) ?? [], t.xs[cell.c], t.xs[cell.c + cell.colSpan]) : [],
+        gridSpan: cell.colSpan > 1 ? cell.colSpan : undefined,
+        vMerge: cell.rowSpan > 1 ? (top ? "restart" : "continue") : undefined,
+      });
+      c += cell.colSpan;
+    }
+    rowsOut.push(row);
+  }
+  return {
+    kind: "table", rows: rowsOut,
+    colWidths: t.xs.slice(1).map((x, k) => x - t.xs[k]),
+    rowHeights: t.ys.slice(1).map((y, k) => y - t.ys[k]),
+    indent: Math.max(0, t.bbox[0] - MARGIN),
+  };
+}
+
+export interface WordResult { bytes: Uint8Array; pages: number; chars: number; images: number; tables: number }
 
 export function pdfToDocx(bytes: Uint8Array, title = ""): WordResult {
   const doc = openPdf(bytes);
   try {
     const pages: DocxPage[] = [];
-    let chars = 0, images = 0;
+    let chars = 0, images = 0, tables = 0;
     for (let i = 0; i < doc.countPages(); i++) {
       const page = doc.loadPage(i);
       const b = page.getBounds();
       const w = b[2] - b[0], h = b[3] - b[1];
       const items: (DocxPara | (DocxPage["items"][number] & { _top: number; _bottom: number }))[] = [];
+      // 有框線的表格：表格裡的行搬進儲存格，其他照一般段落
+      const found = findTables(page);
+      const cellText = found.map(() => new Map<number, Piece[]>());
+      const inTable = (l: Line) => {
+        const cx = (l.bbox[0] + l.bbox[2]) / 2, cy = (l.bbox[1] + l.bbox[3]) / 2;
+        return found.findIndex(t => cx >= t.bbox[0] && cx <= t.bbox[2] && cy >= t.bbox[1] && cy <= t.bbox[3]);
+      };
       for (const blk of readPage(page)) {
+        if (blk.kind === "text" && found.length) {
+          const rest: Line[] = [];
+          for (const l of blk.lines) {
+            const ti = inTable(l);
+            if (ti < 0) { rest.push(l); continue; }
+            for (const [id, piece] of splitLine(l, found[ti])) {
+              const list = cellText[ti].get(id) ?? [];
+              list.push(piece);
+              cellText[ti].set(id, list);
+              chars += piece.runs.reduce((n, r) => n + r.text.trim().length, 0);
+            }
+          }
+          if (!rest.length) continue;
+          blk.lines = rest;
+          blk.bbox = [Math.min(...rest.map(l => l.bbox[0])), Math.min(...rest.map(l => l.bbox[1])), Math.max(...rest.map(l => l.bbox[2])), Math.max(...rest.map(l => l.bbox[3]))];
+        }
         if (blk.kind === "img") {
           images++;
           items.push({ kind: "img", png: blk.png, width: blk.bbox[2] - blk.bbox[0], height: blk.bbox[3] - blk.bbox[1], indent: Math.max(0, blk.bbox[0] - MARGIN), _top: blk.bbox[1], _bottom: blk.bbox[3] });
@@ -131,6 +238,10 @@ export function pdfToDocx(bytes: Uint8Array, title = ""): WordResult {
           for (const p of toParas(blk, w)) { chars += p.runs.reduce((n, r) => n + r.text.trim().length, 0); items.push(p); }
         }
       }
+      found.forEach((t, k) => {
+        tables++;
+        items.push({ ...buildTable(t, cellText[k]), _top: t.bbox[1], _bottom: t.bbox[3] });
+      });
       // 依位置由上而下排，段前距 = 與上一個項目的間距
       const sorted = (items as (DocxPara & { _top: number; _bottom: number })[]).sort((p, q) => p._top - q._top);
       let prevBottom = MARGIN;
@@ -140,6 +251,6 @@ export function pdfToDocx(bytes: Uint8Array, title = ""): WordResult {
       }
       pages.push({ width: w, height: h, items: sorted.map(({ _top, _bottom, ...rest }) => { void _top; void _bottom; return rest as DocxPara; }) });
     }
-    return { bytes: buildDocx(pages, title), pages: pages.length, chars, images };
+    return { bytes: buildDocx(pages, title), pages: pages.length, chars, images, tables };
   } finally { doc.destroy(); }
 }
