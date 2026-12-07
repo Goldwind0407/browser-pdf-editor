@@ -267,6 +267,45 @@ test.describe("直接在頁面上編輯", () => {
     expect(first).not.toContain("included");
   });
 
+  test("拖曳移動文字：拖曳中顯示距離與參考線，放開後移到新位置；上一步還原；編輯框把手也能拖", async ({ page }) => {
+    await openBasic(page);
+    const box = boxFor(page, "Total");
+    const b0 = (await box.boundingBox())!;
+    await page.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b0.x + b0.width / 2 + 30, b0.y + b0.height / 2 + 20, { steps: 4 });
+    await page.mouse.move(b0.x + b0.width / 2 + 60, b0.y + b0.height / 2 + 45, { steps: 4 });
+    await expect(page.locator(".move-ghost")).toBeVisible();
+    await expect(page.locator(".measure-label").first()).toContainText("pt");
+    await page.mouse.up();
+    await expect(page.locator("#status")).toContainText("已移動");
+    await expect(page.locator(".inline-edit")).toHaveCount(0);
+    const b1 = (await boxFor(page, "Total").boundingBox())!;
+    // 會吸附到附近的對齊線，位置大約是拖到的地方
+    expect(Math.abs(b1.x - b0.x - 60)).toBeLessThan(12);
+    expect(Math.abs(b1.y - b0.y - 45)).toBeLessThan(12);
+    await page.click("#undo");
+    await expect(async () => {
+      const b2 = (await boxFor(page, "Total").boundingBox())!;
+      expect(Math.abs(b2.x - b0.x)).toBeLessThan(1.5);
+      expect(Math.abs(b2.y - b0.y)).toBeLessThan(1.5);
+    }).toPass();
+    // 編輯中：用左上角的把手拖（改過的字一起移過去）
+    await boxFor(page, "Total").click();
+    const ed = page.locator(".inline-edit");
+    await ed.press("End");
+    await ed.pressSequentially("!");
+    const mv = (await page.locator("#inlineMove").boundingBox())!;
+    await page.mouse.move(mv.x + mv.width / 2, mv.y + mv.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(mv.x + mv.width / 2, mv.y + mv.height / 2 + 70, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.locator("#status")).toContainText("已移動");
+    await expect(page.locator('.box[title*="Total"][title*="!"]')).toHaveCount(1);
+    const b3 = (await page.locator('.box[title*="Total"][title*="!"]').boundingBox())!;
+    expect(Math.abs(b3.y - b0.y - 70)).toBeLessThan(12);
+  });
+
   test("一直打字超過頁面右邊界：自動換行，不會跑出頁面", async ({ page }) => {
     await openBasic(page);
     await boxFor(page, "Total").click();

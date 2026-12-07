@@ -102,6 +102,8 @@ export interface EditRequest {
   lineHeight?: number;
   /** 多行時把下方內容往下推（像文書處理器），而不是覆蓋 */
   pushDown?: boolean;
+  /** 移動：文字寫到原位置 + offset（頁面座標，pt）；原位置照常刪掉、補底色。移動時不往下推 */
+  offset?: [number, number];
 }
 
 /** 多行文字預設行距倍數 */
@@ -1179,7 +1181,7 @@ export class PdfEditorEngine {
     this.requireFonts(plan);
     const styled = lines.map(runs => runs.map(r => ({ ...r, size: size * (r.scale ?? 1), color })));
     const origS = { text: s.text, bbox: [...s.bbox] as Rect };
-    this.writeLines(i, { origin: req.origin ?? s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown }, styled);
+    this.writeLines(i, { origin: req.origin ?? s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown && !req.offset, shift: req.offset }, styled);
     this.record(false, i, spanId, req, origS);
     return plan;
   }
@@ -1192,7 +1194,7 @@ export class PdfEditorEngine {
    * 共用的寫入：檢查寬高 → redaction 刪除舊字 → 補底色 → 每行一個文字矩陣，每段各自的字型、字級、顏色。
    * 放不下時丟 overflow / overflow-height，不會改動文件。
    */
-  private writeLines(i: number, g: { origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; lineHeight: number; maxSize: number; push?: boolean }, lines: StyledRun[][]) {
+  private writeLines(i: number, g: { origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; lineHeight: number; maxSize: number; push?: boolean; shift?: [number, number] }, lines: StyledRun[][]) {
     const doc = this.requireDoc();
     const { origin, dir, bbox, lineHeight } = g;
     const bg = g.bg ?? this.detectBackground(i, bbox);
@@ -1275,7 +1277,8 @@ export class PdfEditorEngine {
     // 每一行一個文字矩陣：第 k 行的基線 = 原基線往下 k 個行距；每段先設顏色與字型字級
     const textOps = lines.map((runs, k) => {
       if (!runs.length) return "";
-      return tm([origin[0] + down[0] * lineHeight * k, origin[1] + down[1] * lineHeight * k]) +
+      const [sx, sy] = g.shift ?? [0, 0];
+      return tm([origin[0] + down[0] * lineHeight * k + sx, origin[1] + down[1] * lineHeight * k + sy]) +
         `${f(hscale[k] * 100)} Tz ` +
         runs.map((r, j) => {
           const c = r.color.map(f).join(" ");
@@ -1756,7 +1759,7 @@ export class PdfEditorEngine {
    * 改到兩個以上區塊、改字級／顏色、換行時回傳 null（照整行處理）。
    */
   private singleSpanEdit(i: number, lineId: number, req: EditRequest): { spanId: number; text: string; bbox: Rect; origin?: [number, number] } | null {
-    if (req.size !== undefined || req.color !== undefined || req.text.includes(String.fromCharCode(10))) return null;
+    if (req.size !== undefined || req.color !== undefined || req.offset || req.text.includes(String.fromCharCode(10))) return null;
     const line = this.getLines(i)[lineId];
     if (!line || line.spanIds.length < 2) return null;
     const old = line.chars, nw = [...req.text];
@@ -1807,7 +1810,7 @@ export class PdfEditorEngine {
     this.requireFonts(plan);
     const maxSize = Math.max(...visual.flat().map(r => r.size), line.size);
     const origL = { text: line.text, bbox: [...line.bbox] as Rect };
-    this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown }, visual);
+    this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown && !req.offset, shift: req.offset }, visual);
     this.record(true, i, lineId, req, origL);
     return plan;
   }

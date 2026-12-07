@@ -43,7 +43,7 @@ export interface UIStrings {
   /** 替代字型：依風格挑選、電腦上的其他字型、免費字型建議 */
   styleMatched: string; fauxBold: string; useOtherLocal: string; otherLocalUse: string; otherLocalLoaded: (name: string) => string; altFontsIntro: string;
   lineMode: string; lineModeHint: string;
-  inlineHint: string; resizeHint: string;
+  inlineHint: string; resizeHint: string; moveHint: string; moving: string; moved: string;
   pushDown: string; pushInfo: (pt: number) => string; errPushOverflow: (pt: number) => string; errPushUnsupported: string;
 }
 
@@ -89,6 +89,7 @@ const en: UIStrings = {
   pushDown: "Push the content below down", pushInfo: pt => `Everything below this line will move down ${pt} pt.`,
   errPushOverflow: pt => `Pushing down would run ${pt} pt past the bottom of the page. Remove a line or untick “Push the content below down”.`,
   errPushUnsupported: "This page can’t be pushed down here (an image or text block crosses the line, or a font can’t be rewritten). Untick “Push the content below down” to overwrite instead.",
+  moveHint: "Drag to move this text (Shift: straight, Alt: no snapping)", moving: "Moving…", moved: "Moved. Undo puts it back.",
   resizeHint: "Drag to change the width; text wraps automatically",
   inlineHint: "Type right on the page. Click outside or press Ctrl+Enter to apply, Esc to cancel.",
 };
@@ -135,6 +136,7 @@ const zhTW: UIStrings = {
   pushDown: "下方內容往下推", pushInfo: pt => `這一行以下的內容會往下移 ${pt} pt。`,
   errPushOverflow: pt => `往下推會超出頁面底部 ${pt} pt。請減少行數，或取消「下方內容往下推」。`,
   errPushUnsupported: "這裡無法往下推（有圖片或文字跨在這一行上，或有字型無法原樣重寫）。可以取消「下方內容往下推」改為覆蓋。",
+  moveHint: "拖曳移動這段文字（Shift：只水平／垂直，Alt：不吸附）", moving: "正在移動…", moved: "已移動。按上一步可以還原。",
   resizeHint: "拖拉調整寬度，文字會自動換行",
   inlineHint: "直接在頁面上輸入。點框外或按 Ctrl+Enter 套用，Esc 取消。",
 };
@@ -181,6 +183,7 @@ const zhCN: UIStrings = {
   pushDown: "下方内容往下推", pushInfo: pt => `这一行以下的内容会往下移 ${pt} pt。`,
   errPushOverflow: pt => `往下推会超出页面底部 ${pt} pt。请减少行数，或取消“下方内容往下推”。`,
   errPushUnsupported: "这里无法往下推（有图片或文字跨在这一行上，或有字体无法原样重写）。可以取消“下方内容往下推”改为覆盖。",
+  moveHint: "拖动移动这段文字（Shift：只水平／垂直，Alt：不吸附）", moving: "正在移动…", moved: "已移动。按撤销可以还原。",
   resizeHint: "拖动调整宽度，文字会自动换行",
   inlineHint: "直接在页面上输入。点框外或按 Ctrl+Enter 应用，Esc 取消。",
 };
@@ -227,6 +230,7 @@ const ja: UIStrings = {
   pushDown: "下の内容を押し下げる", pushInfo: pt => `この行より下の内容が ${pt} pt 下に移動します。`,
   errPushOverflow: pt => `押し下げるとページ下端を ${pt} pt 超えます。行を減らすか「下の内容を押し下げる」をオフにしてください。`,
   errPushUnsupported: "ここでは押し下げられません（画像や文字がこの行にまたがっている、またはフォントを再現できません）。「下の内容を押し下げる」をオフにすると上書きになります。",
+  moveHint: "ドラッグでこの文字を移動（Shift：水平・垂直のみ、Alt：スナップなし）", moving: "移動中…", moved: "移動しました。元に戻すで戻せます。",
   resizeHint: "ドラッグで幅を変更（文字は自動で折り返します）",
   inlineHint: "ページ上で直接入力できます。枠の外をクリックするか Ctrl+Enter で適用、Esc で取り消し。",
 };
@@ -273,6 +277,7 @@ const ko: UIStrings = {
   pushDown: "아래 내용을 밀어 내리기", pushInfo: pt => `이 줄 아래의 내용이 ${pt}pt 아래로 이동합니다.`,
   errPushOverflow: pt => `밀어 내리면 페이지 아래로 ${pt}pt 넘칩니다. 줄을 줄이거나 ‘아래 내용을 밀어 내리기’를 끄세요.`,
   errPushUnsupported: "여기서는 밀어 내릴 수 없습니다(이미지나 텍스트가 이 줄에 걸쳐 있거나 글꼴을 다시 쓸 수 없음). ‘아래 내용을 밀어 내리기’를 끄면 덮어씁니다.",
+  moveHint: "끌어서 이 텍스트 이동(Shift: 수평/수직만, Alt: 맞춤 없음)", moving: "이동 중…", moved: "이동했습니다. 실행 취소로 되돌릴 수 있습니다.",
   resizeHint: "끌어서 너비 조정(텍스트 자동 줄바꿈)",
   inlineHint: "페이지에서 바로 입력하세요. 상자 밖을 클릭하거나 Ctrl+Enter로 적용, Esc로 취소합니다.",
 };
@@ -319,6 +324,7 @@ const es: UIStrings = {
   pushDown: "Desplazar hacia abajo el contenido siguiente", pushInfo: pt => `Todo lo que está debajo de esta línea bajará ${pt} pt.`,
   errPushOverflow: pt => `Al desplazar hacia abajo se saldría ${pt} pt del final de la página. Quita una línea o desmarca «Desplazar hacia abajo el contenido siguiente».`,
   errPushUnsupported: "Aquí no se puede desplazar hacia abajo (una imagen o un bloque de texto cruza la línea, o una fuente no se puede reescribir). Desmarca la opción para sobrescribir.",
+  moveHint: "Arrastra para mover este texto (Mayús: en línea recta, Alt: sin ajuste)", moving: "Moviendo…", moved: "Movido. Deshacer lo devuelve.",
   resizeHint: "Arrastra para cambiar el ancho; el texto se ajusta solo",
   inlineHint: "Escribe directamente en la página. Haz clic fuera o pulsa Ctrl+Intro para aplicar; Esc para cancelar.",
 };
@@ -365,6 +371,7 @@ const ptBR: UIStrings = {
   pushDown: "Empurrar o conteúdo abaixo para baixo", pushInfo: pt => `Tudo abaixo desta linha vai descer ${pt} pt.`,
   errPushOverflow: pt => `Empurrar para baixo passaria ${pt} pt do fim da página. Remova uma linha ou desmarque “Empurrar o conteúdo abaixo para baixo”.`,
   errPushUnsupported: "Não é possível empurrar aqui (uma imagem ou bloco de texto cruza a linha, ou uma fonte não pode ser reescrita). Desmarque a opção para sobrescrever.",
+  moveHint: "Arraste para mover este texto (Shift: em linha reta, Alt: sem encaixe)", moving: "Movendo…", moved: "Movido. Desfazer traz de volta.",
   resizeHint: "Arraste para mudar a largura; o texto quebra automaticamente",
   inlineHint: "Digite direto na página. Clique fora ou pressione Ctrl+Enter para aplicar; Esc para cancelar.",
 };
@@ -411,6 +418,7 @@ const de: UIStrings = {
   pushDown: "Nachfolgenden Inhalt nach unten schieben", pushInfo: pt => `Alles unter dieser Zeile rückt ${pt} pt nach unten.`,
   errPushOverflow: pt => `Beim Verschieben würde der Inhalt ${pt} pt über das Seitenende hinausragen. Zeile entfernen oder „Nachfolgenden Inhalt nach unten schieben“ abwählen.`,
   errPushUnsupported: "Hier kann nicht nach unten geschoben werden (ein Bild oder Textblock kreuzt die Zeile oder eine Schrift lässt sich nicht neu schreiben). Option abwählen, um stattdessen zu überschreiben.",
+  moveHint: "Ziehen, um diesen Text zu verschieben (Umschalt: gerade, Alt: ohne Einrasten)", moving: "Wird verschoben…", moved: "Verschoben. Rückgängig stellt es wieder her.",
   resizeHint: "Ziehen, um die Breite zu ändern; der Text wird automatisch umbrochen",
   inlineHint: "Direkt auf der Seite tippen. Außerhalb klicken oder Strg+Enter zum Übernehmen, Esc zum Abbrechen.",
 };
@@ -457,6 +465,7 @@ const fr: UIStrings = {
   pushDown: "Décaler le contenu suivant vers le bas", pushInfo: pt => `Tout ce qui est sous cette ligne descendra de ${pt} pt.`,
   errPushOverflow: pt => `Le décalage dépasserait le bas de la page de ${pt} pt. Retirez une ligne ou décochez « Décaler le contenu suivant vers le bas ».`,
   errPushUnsupported: "Impossible de décaler ici (une image ou un bloc de texte chevauche la ligne, ou une police ne peut pas être réécrite). Décochez l’option pour écraser à la place.",
+  moveHint: "Faites glisser pour déplacer ce texte (Maj : en ligne droite, Alt : sans magnétisme)", moving: "Déplacement…", moved: "Déplacé. Annuler le remet en place.",
   resizeHint: "Faites glisser pour changer la largeur ; le texte revient à la ligne automatiquement",
   inlineHint: "Tapez directement sur la page. Cliquez à l’extérieur ou appuyez sur Ctrl+Entrée pour appliquer, Échap pour annuler.",
 };

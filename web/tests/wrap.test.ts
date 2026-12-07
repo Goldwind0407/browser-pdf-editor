@@ -113,3 +113,31 @@ describe("往下推：旁邊一欄的圖片跨在這一行上", () => {
     expect(images(e.save())).toHaveLength(1);
   });
 });
+
+describe("拖曳移動文字", () => {
+  it("移到新位置：原位置的字刪掉，新位置用原字型寫出同樣的字；上一步還原", () => {
+    const e = open(makePdf());
+    const b = find(e, "Line B");
+    e.applyEdit(0, b.id, { text: b.text, offset: [100, 40] });
+    const moved = find(e, "Line B");
+    expect(moved.origin[0] - b.origin[0]).toBeCloseTo(100, 1);
+    expect(moved.origin[1] - b.origin[1]).toBeCloseTo(40, 1);
+    expect(moved.baseFont).toBe(b.baseFont);
+    expect(moved.size).toBeCloseTo(b.size, 2);
+    expect(e.getSpans(0).filter(s => s.text.includes("Line B"))).toHaveLength(1);
+    // 其他行不動
+    expect(find(e, "Line C").origin[1]).toBeCloseTo(160, 0);
+    e.undo();
+    expect(find(e, "Line B").origin[0]).toBeCloseTo(b.origin[0], 1);
+    e.redo();
+    expect(find(e, "Line B").origin[0]).toBeCloseTo(b.origin[0] + 100, 1);
+  });
+
+  it("整行模式也能移動，同時改字", () => {
+    const e = open(makePdf());
+    const l = e.getLines(0).find(x => x.text.includes("Line A"))!;
+    e.applyLineEdit(0, l.id, { text: "Line A moved", offset: [0, 300], bbox: [l.bbox[0], l.bbox[1], 250, l.bbox[3]] });
+    const a = find(e, "Line A moved");
+    expect(a.origin[1] - l.origin[1]).toBeCloseTo(300, 1);
+  });
+});

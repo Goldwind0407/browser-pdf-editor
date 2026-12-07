@@ -684,3 +684,24 @@ body.editing .workspace-wrap { max-width: none; padding-left: 16px; padding-righ
 .keys-table td { padding: 6px 0; color: var(--muted); }
 .keys-table tr + tr { border-top: 1px solid var(--border); }
 kbd { display: inline-block; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 1px 6px; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 4px; background: var(--surface-alt); color: var(--text); }
+
+/* ============ 拖曳移動文字：分身、參考線、距離 ============ */
+.inline-move { position: absolute; width: 22px; height: 22px; display: grid; place-items: center; pointer-events: auto; cursor: move; z-index: 4; border-radius: 6px; background: var(--primary); color: var(--primary-ink); box-shadow: var(--shadow); touch-action: none; }
+.overlay .box { touch-action: manipulation; }
+body:not(.moving-text) .page[data-mode="edit"] .box:hover { cursor: text; }
+.inline-edit.dimmed { opacity: .25; }
+.guide-layer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+.move-ghost { position: absolute; opacity: .85; outline: 1.5px solid var(--primary); background: rgba(255, 255, 255, .6); }
+.move-from { position: absolute; outline: 1.5px dashed var(--muted); }
+.guide { position: absolute; background: #e5398f; }
+.guide.v { top: 0; bottom: 0; width: 1px; }
+.guide.h { left: 0; right: 0; height: 1px; }
+.measure { position: absolute; }
+.measure.v { width: 0; border-left: 1px solid #f97316; }
+.measure.h { height: 0; border-top: 1px solid #f97316; }
+.measure.eq { border-color: #16a34a; }
+.measure-label { position: absolute; white-space: nowrap; font: 600 11px/1.2 system-ui, sans-serif; color: #fff; background: #f97316; padding: 1px 5px; border-radius: 4px; }
+.measure.eq .measure-label { background: #16a34a; }
+.measure.v .measure-label { top: 50%; left: 4px; transform: translateY(-50%); }
+.measure.h .measure-label { left: 50%; top: -18px; transform: translateX(-50%); }
+body.moving-text, body.moving-text * { cursor: move !important; user-select: none; }

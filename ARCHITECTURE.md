@@ -138,6 +138,7 @@ A single module; read it top to bottom.
 - Modes (`MODE_ORDER`): edit, text, image, sign, highlight, draw, shape, whiteout, redact. Number keys 1–9 switch modes; `?` shows all shortcuts.
 - Text editing happens in place: `openInline` opens a textarea over the block, and `commitInline` calls `applyEdit`.
 - Find and replace (Ctrl+F) searches every page's spans or lines. Replace goes through the same inline-edit path, so the font rules still apply.
+- Moving text: dragging a text box (or the inline editor's move handle) shows snap guides and distances (`snapMove` / `drawGuides`), then applies an edit with `offset`. The engine erases the original spot and writes the text, in the same fonts, at origin + offset.
 - Saved signatures live only in `localStorage` (`sfp-signatures`, PNG base64, max 8).
 
 ## Other tools
