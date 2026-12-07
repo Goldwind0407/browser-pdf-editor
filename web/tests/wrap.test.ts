@@ -84,11 +84,11 @@ describe("往下推：旁邊一欄的圖片跨在這一行上", () => {
     const src = makePdf({ x: 300, w: 100 });
     const e = open(src);
     const b = find(e, "Line B"), c = find(e, "Line C");
-    e.applyEdit(0, b.id, { text: "Line B\nInserted", pushDown: true, bbox: wide(b) });
+    e.applyEdit(0, b.id, { text: "Line B\nInserted\nMore", pushDown: true, bbox: wide(b) });
     const out = e.save();
     const t = mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText().asText();
-    for (const w of ["Line A", "Line B", "Inserted", "Line C"]) expect(t).toContain(w);
-    expect(find(e, "Line C").origin[1] - c.origin[1]).toBeCloseTo(12 * 1.2, 1);
+    for (const w of ["Line A", "Line B", "Inserted", "More", "Line C"]) expect(t).toContain(w);
+    expect(find(e, "Line C").origin[1] - c.origin[1]).toBeCloseTo(2 * 12 * 1.2, 1);
     // 圖片只有一張，位置、大小不變
     const before = images(src), after = images(out);
     expect(after).toHaveLength(1);
@@ -106,7 +106,7 @@ describe("往下推：旁邊一欄的圖片跨在這一行上", () => {
   it("上一步、重做（重放）結果一樣", () => {
     const e = open(makePdf({ x: 300, w: 100 }));
     const b = find(e, "Line B");
-    e.applyEdit(0, b.id, { text: "Line B\nInserted", pushDown: true, bbox: wide(b) });
+    e.applyEdit(0, b.id, { text: "Line B\nInserted\nMore", pushDown: true, bbox: wide(b) });
     const y = find(e, "Line C").origin[1];
     e.undo(); e.redo();
     expect(find(e, "Line C").origin[1]).toBeCloseTo(y, 1);
@@ -139,5 +139,23 @@ describe("拖曳移動文字", () => {
     e.applyLineEdit(0, l.id, { text: "Line A moved", offset: [0, 300], bbox: [l.bbox[0], l.bbox[1], 250, l.bbox[3]] });
     const a = find(e, "Line A moved");
     expect(a.origin[1] - l.origin[1]).toBeCloseTo(300, 1);
+  });
+});
+
+describe("往下推：下方有空位就不推", () => {
+  it("多一行放得進下方的空位 → 下方內容不動，新的行照樣寫出來", () => {
+    const e = open(makePdf());
+    const a = find(e, "Line A"), b = find(e, "Line B");
+    expect(e.pushPreview(0, a.id, "Line A\nNew")).toBe(0);
+    e.applyEdit(0, a.id, { text: "Line A\nNew", pushDown: true });
+    expect(find(e, "Line B").origin[1]).toBeCloseTo(b.origin[1], 1);
+    expect(find(e, "New").origin[1] - a.origin[1]).toBeCloseTo(12 * 1.2, 1);
+  });
+  it("放不下（會壓到下一行）→ 照常整片往下推", () => {
+    const e = open(makePdf());
+    const a = find(e, "Line A"), b = find(e, "Line B");
+    expect(e.pushPreview(0, a.id, "Line A\nNew\nMore")).toBeCloseTo(2 * 12 * 1.2, 1);
+    e.applyEdit(0, a.id, { text: "Line A\nNew\nMore", pushDown: true });
+    expect(find(e, "Line B").origin[1] - b.origin[1]).toBeCloseTo(2 * 12 * 1.2, 1);
   });
 });

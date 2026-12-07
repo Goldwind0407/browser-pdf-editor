@@ -14,7 +14,8 @@ export type Rect = [number, number, number, number];
 export type RGB = [number, number, number];
 /** 加到頁面上的新物件（頁面座標：左上原點、y 向下） */
 export type NewObject =
-  | { kind: "text"; x: number; y: number; text: string; size: number; color: RGB; bold?: boolean; lineHeight?: number }
+  /** font：沿用文件裡的字型（PDF 字型名稱，見 docFonts）；省略＝Helvetica／備援字型 */
+  | { kind: "text"; x: number; y: number; text: string; size: number; color: RGB; bold?: boolean; lineHeight?: number; font?: string }
   | { kind: "image"; rect: Rect; bytes: Uint8Array }
   | { kind: "ink"; paths: [number, number][][]; color: RGB; width: number; opacity?: number; multiply?: boolean }
   | { kind: "rect"; rect: Rect; color: RGB; opacity?: number; multiply?: boolean }
@@ -1196,7 +1197,8 @@ export class PdfEditorEngine {
    */
   private writeLines(i: number, g: { origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; lineHeight: number; maxSize: number; push?: boolean; shift?: [number, number] }, lines: StyledRun[][]) {
     const doc = this.requireDoc();
-    const { origin, dir, bbox, lineHeight } = g;
+    const { origin, dir, lineHeight } = g;
+    let bbox = g.bbox;
     const bg = g.bg ?? this.detectBackground(i, bbox);
     // 在頁面座標量範圍：沿文字方向（寬）與往下方向（高）；往下 = 文字方向轉 90°
     const corners: [number, number][] = [[bbox[0], bbox[1]], [bbox[2], bbox[1]], [bbox[0], bbox[3]], [bbox[2], bbox[3]]];
@@ -1213,8 +1215,19 @@ export class PdfEditorEngine {
       throw new EngineError("overflow", `新文字寬 ${width.toFixed(1)} pt，超過範圍 ${available.toFixed(1)} pt。請加大範圍或縮小字級`,
         { width: Math.round(width * 10) / 10, available: Math.round(available * 10) / 10 });
     }
-    // 往下推：多出來的行把下方內容整片往下移，騰出空間
-    const pushBy = g.push && lines.length > 1 ? (lines.length - 1) * lineHeight : 0;
+    // 往下推：新的行放不進下方的空位時，才把下方內容整片往下移（只推不夠的那一段）；
+    // 下方有空位（例如段落之間的空行）就直接寫進去，下方內容不動
+    let pushBy = 0;
+    if (g.push && lines.length > 1) {
+      const xs: [number, number] = [Math.min(origin[0], g.orig[0], bbox[0]), Math.max(origin[0] + width, g.orig[2], bbox[2])];
+      pushBy = this.pushAmount(i, g.orig[3], xs, origin, lines.length, lineHeight, g.maxSize, dir);
+      if (pushBy === 0) {
+        // 不推：範圍往下延伸到新的最後一行（那裡是空的），底色與刪字範圍跟著涵蓋
+        const lastBottom = origin[1] + (lines.length - 1) * lineHeight + g.maxSize * DESCENT;
+        bbox = [bbox[0], bbox[1], bbox[2], Math.max(bbox[3], Math.ceil(lastBottom * 10) / 10)];
+        corners.splice(0, 4, [bbox[0], bbox[1]], [bbox[2], bbox[1]], [bbox[0], bbox[3]], [bbox[2], bbox[3]]);
+      }
+    }
     // 不往下推時，最後一行的下緣也要在範圍內，否則新行會蓋到範圍外、而那裡的舊內容不會被清掉
     if (lines.length > 1 && !pushBy) {
       const need = proj(origin, down) + (lines.length - 1) * lineHeight + g.maxSize * DESCENT;
@@ -1474,6 +1487,69 @@ export class PdfEditorEngine {
     });
     try { page.runPageContents(dev, mupdf.Matrix.identity); } finally { dev.close(); }
     return paths;
+  }
+
+  /**
+   * 新增的行要不要把下方內容往下推：只看左右和新文字重疊的東西。
+   * 下方的文字：基線要離新的最後一行至少一個行距（容許 10%）；線條、圖片：上緣要在新最後一行的字母下緣以下。
+   * 有東西擋到 → 推「多出來的行數 × 行距」（和原本一樣，下方的間距不變）；都沒擋到 → 0，直接寫進空位。橫排以外的文字一律推。
+   */
+  private pushAmount(i: number, cutY: number, xs: [number, number], origin: [number, number], n: number, lh: number, maxSize: number, dir: [number, number]): number {
+    const full = (n - 1) * lh;
+    if (Math.abs(dir[0] - 1) > 0.01 || Math.abs(dir[1]) > 0.01) return full;
+    const last = origin[1] + full;
+    const inX = (b: Rect) => b[0] < xs[1] - 0.5 && b[2] > xs[0] + 0.5;
+    const below = (b: Rect) => b[1] >= cutY - 0.5;
+    // 跨在切線上、又和新文字左右重疊的東西（例如同一欄的圖）：新的行一定會壓到它
+    const crosses = (b: Rect) => b[1] < cutY - 0.5 && b[3] > cutY + 0.5;
+    let need = 0;
+    for (const s of this.loadSpans(i).spans) {
+      if (s.text.trim() && crosses(s.bbox) && inX(s.bbox)) { need = Infinity; continue; }
+      if (!s.text.trim() || !below(s.bbox) || !inX(s.bbox)) continue;
+      need = Math.max(need, last + lh * 0.9 - s.origin[1]);
+    }
+    const artTop = last + maxSize * DESCENT + 1;
+    const page = this.requireDoc().loadPage(i) as mupdf.PDFPage;
+    const hairline = new mupdf.StrokeState({ lineCap: "Butt", lineJoin: "Miter", lineWidth: 0, miterLimit: 10 });
+    // 線條跨在切線上沒關係（範圍內的線條補完底色後會畫回去）；圖片跨在切線上就會被新的行蓋到
+    const consider = (b: Rect, image = false) => {
+      if (!inX(b)) return;
+      if (below(b)) need = Math.max(need, artTop - b[1]);
+      else if (image && crosses(b)) need = Infinity;
+    };
+    const imageBox = (ctm: mupdf.Matrix): Rect => {
+      const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [x * ctm[0] + y * ctm[2] + ctm[4], x * ctm[1] + y * ctm[3] + ctm[5]]);
+      return [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
+    };
+    const dev = new mupdf.Device({
+      fillPath(path, _e, ctm) { consider(path.getBounds(hairline, ctm)); },
+      strokePath(path, stroke, ctm) { consider(path.getBounds(stroke, ctm)); },
+      fillImage(_im, ctm) { consider(imageBox(ctm), true); },
+      fillImageMask(_im, ctm) { consider(imageBox(ctm), true); },
+    });
+    try { page.runPageContents(dev, mupdf.Matrix.identity); } finally { dev.close(); }
+    return need > 0.5 ? full : 0;
+  }
+  /** 介面預覽：這次修改（多行、勾選往下推）會把下方內容往下推多少 pt；0 = 下方有空位，不用推 */
+  pushPreview(i: number, id: number, text: string, opts: { line?: boolean; size?: number; bbox?: Rect } = {}): number {
+    const n = text.split(/\r?\n/).length;
+    if (n < 2) return 0;
+    let origin: [number, number], orig: Rect, dir: [number, number], widths: number[], maxSize: number;
+    if (opts.line) {
+      const { line, visual } = this.resolveLineGroup(i, id, text, { size: opts.size });
+      origin = line.origin; orig = line.bbox; dir = line.dir;
+      widths = visual.map(rs => rs.reduce((w, r) => w + r.width, 0));
+      maxSize = Math.max(...visual.flat().map(r => r.size), line.size);
+    } else {
+      const s = this.loadSpans(i).spans[id];
+      if (!s) return 0;
+      const size = opts.size ?? s.size;
+      origin = s.origin; orig = s.bbox; dir = s.dir; maxSize = size;
+      widths = this.resolve(i, id, text, size).lines.map(rs => rs.reduce((w, r) => w + r.width, 0));
+    }
+    const b = opts.bbox ?? orig;
+    const xs: [number, number] = [Math.min(origin[0], orig[0], b[0]), Math.max(origin[0] + Math.max(...widths), orig[2], b[2])];
+    return this.pushAmount(i, orig[3], xs, origin, n, maxSize * LINE_HEIGHT, maxSize, dir);
   }
 
   private captureBelow(i: number, cutY: number, pushBy: number, dir: [number, number], cols: [number, number] = [-Infinity, Infinity]) {
@@ -1819,17 +1895,64 @@ export class PdfEditorEngine {
   // 全部直接寫進頁面內容（不是註解），任何閱讀器看起來都一樣。座標用頁面座標（左上原點、y 向下，與 getSpans 相同）。
 
   /** 文字方塊要用的字型：全部是 Latin-1 → 內建 Helvetica；否則找能寫出全部字的備援字型 */
-  private textBoxRuns(text: string, size: number, bold: boolean): { lines: Run[]; font: string } {
+  /**
+   * 文件裡用到的字型（給「加文字」選）：依使用的字數排序，最常用的在前面。
+   * 只掃前 40 頁（大檔不必全部讀）；符號字型（根號等）不列。sample 是這套字型在文件裡的一小段文字。
+   */
+  docFonts(): { name: string; label: string; kind?: FontKind; weight?: number; bold: boolean; italic: boolean; sample: string; chars: number; pages: number[] }[] {
+    const doc = this.requireDoc();
+    const map = new Map<string, { name: string; label: string; kind?: FontKind; weight?: number; bold: boolean; italic: boolean; sample: string; chars: number; pages: number[] }>();
+    const n = Math.min(doc.countPages(), 40);
+    for (let p = 0; p < n; p++) {
+      for (const s of this.loadSpans(p).spans) {
+        const t = s.text.trim();
+        if (!t || s.symbol) continue;
+        let f = map.get(s.baseFont);
+        if (!f) {
+          const label = (s.realName ?? s.baseFont).replace(/^[A-Z]{6}\+/, "");
+          f = { name: s.baseFont, label, kind: s.kind, weight: s.weight, bold: s.bold, italic: s.italic, sample: "", chars: 0, pages: [] };
+          map.set(s.baseFont, f);
+        }
+        f.chars += [...t].length;
+        if (!f.pages.includes(p)) f.pages.push(p);
+        if ([...f.sample].length < 12) f.sample = [...(f.sample ? `${f.sample} ${t}` : t)].slice(0, 12).join("");
+      }
+    }
+    return [...map.values()].sort((a, b) => b.chars - a.chars);
+  }
+  /** 找一段用這套字型的文字（優先 page 這一頁），用它的字型邏輯寫新字 */
+  private fontSpan(name: string, page = 0): { page: number; id: number } | null {
+    const doc = this.requireDoc();
+    const order = [page, ...Array.from({ length: doc.countPages() }, (_, k) => k).filter(k => k !== page)];
+    for (const p of order) {
+      if (p < 0 || p >= doc.countPages()) continue;
+      const s = this.loadSpans(p).spans.find(x => x.baseFont === name && x.text.trim() && !x.symbol);
+      if (s) return { page: p, id: s.id };
+    }
+    return null;
+  }
+
+  private textBoxRuns(text: string, size: number, bold: boolean, fontName?: string, page = 0): { lines: Run[][]; font: string; plan?: EditPlan } {
     const lines = text.split("\n");
+    // 沿用文件裡的字型：原字型（含同家族其他子集）寫得出的字照用，缺的字依原字型風格挑替代字型（同改字）
+    const src = fontName ? this.fontSpan(fontName, page) : null;
+    if (src) {
+      const results = lines.map(l => (l ? this.resolveLine(src.page, src.id, l, size) : { plan: { source: "original" as FontSource, exact: true, missing: [] as string[] }, runs: [] as Run[] }));
+      const bad = results.find(r => !r.plan.source);
+      if (bad) throw new EngineError("no-font", `需要字型才能寫入這些字：${bad.plan.missing.join("")}`, { font: fontName!, missing: [...new Set(results.flatMap(r => (r.plan.source ? [] : r.plan.missing)))].join("") });
+      const worst = results.find(r => !r.plan.exact)?.plan ?? results[0].plan;
+      const plan: EditPlan = { ...worst, exact: results.every(r => r.plan.exact), missing: [...new Set(results.filter(r => r.plan.source === "fallback" || (r.plan.source === "registered" && !r.plan.exact)).flatMap(r => r.plan.missing))] };
+      return { lines: results.map(r => r.runs), font: fontName!, plan };
+    }
     if (/^[\x20-\x7e\xa0-\xff\n]*$/.test(text)) {
       const name = bold ? "Helvetica-Bold" : "Helvetica";
       const font = new mupdf.Font(name);
       let ref: mupdf.PDFObject | null = null;
-      const runs = lines.map(l => ({
+      const runs = lines.map(l => [{
         makeRef: () => (ref ??= this.safeRef(d => d.addSimpleFont(font, "Latin"))),
         hex: [...l].map(ch => ch.charCodeAt(0).toString(16).padStart(2, "0")).join(""),
         width: [...l].reduce((w, ch) => w + font.advanceGlyph(font.encodeCharacter(ch)) * size, 0),
-      }));
+      }]);
       return { lines: runs, font: name };
     }
     const chars = text.replace(/\s/g, "");
@@ -1841,22 +1964,28 @@ export class PdfEditorEngine {
     // 同一次加入裡同一套字型只嵌入一次
     let ref: mupdf.PDFObject | null = null;
     return {
-      lines: lines.map(l => { const r = this.fullFontRun(fb.font, l, size); return { ...r, makeRef: () => (ref ??= r.makeRef()) }; }),
+      lines: lines.map(l => { const r = this.fullFontRun(fb.font, l, size); return [{ ...r, makeRef: () => (ref ??= r.makeRef()) }]; }),
       font: fb.name,
     };
   }
 
-  /** 檢查文字方塊需要的字型（給介面先下載備援字型） */
-  planTextBox(text: string, bold = false): { font?: string; missing?: string; unsupported?: "script" } {
+  /**
+   * 檢查文字方塊需要的字型（給介面先下載備援字型）。font：文件裡的字型名稱。
+   * 回傳 exact = 全部用原字型寫得出來；substitute = 缺的字改用的替代字型名稱與缺哪些字。
+   */
+  planTextBox(text: string, bold = false, font?: string, page = 0): { font?: string; missing?: string; unsupported?: "script"; exact?: boolean; substitute?: { name: string; missing: string } } {
     if (COMPLEX_SCRIPT.test(text)) return { unsupported: "script" };
-    try { return { font: this.textBoxRuns(text, 12, bold).font }; }
-    catch (e) { if (e instanceof EngineError && e.code === "no-font") return { missing: String(e.detail.missing) }; throw e; }
+    try {
+      const r = this.textBoxRuns(text, 12, bold, font, page);
+      if (!r.plan) return { font: r.font };
+      return { font: r.font, exact: r.plan.exact, ...(r.plan.exact ? {} : { substitute: { name: r.plan.fallbackName ?? "", missing: r.plan.missing.join("") } }) };
+    } catch (e) { if (e instanceof EngineError && e.code === "no-font") return { missing: String(e.detail.missing) }; throw e; }
   }
 
   /** 文字方塊的寬高（給介面畫外框） */
-  measureTextBox(text: string, size: number, bold = false, lineHeight = 1.25): { width: number; height: number } {
-    const { lines } = this.textBoxRuns(text, size, bold);
-    return { width: Math.max(0, ...lines.map(l => l.width)), height: size * lineHeight * (lines.length - 1) + size * 1.15 };
+  measureTextBox(text: string, size: number, bold = false, lineHeight = 1.25, font?: string, page = 0): { width: number; height: number } {
+    const { lines } = this.textBoxRuns(text, size, bold, font, page);
+    return { width: Math.max(0, ...lines.map(l => l.reduce((w, r) => w + r.width, 0))), height: size * lineHeight * (lines.length - 1) + size * 1.15 };
   }
 
   addObject(i: number, obj: NewObject): number {
@@ -1864,11 +1993,11 @@ export class PdfEditorEngine {
     if (i < 0 || i >= doc.countPages()) throw new EngineError("no-span", "頁碼超出範圍");
     // 會失敗的準備工作（字型、圖片）先做，失敗就不動文件
     let image: mupdf.Image | null = null;
-    let textRuns: Run[] = [];
+    let textRuns: Run[][] = [];
     if (obj.kind === "text") {
       if (!obj.text.trim()) throw new EngineError("no-span", "沒有文字");
       if (COMPLEX_SCRIPT.test(obj.text)) throw scriptError();
-      textRuns = this.textBoxRuns(obj.text, obj.size, !!obj.bold).lines;
+      textRuns = this.textBoxRuns(obj.text, obj.size, !!obj.bold, obj.font, i).lines;
     }
     if (obj.kind === "image") {
       try { image = new mupdf.Image(obj.bytes); } catch { throw new EngineError("bad-image", "無法讀取這張圖片"); }
@@ -1927,9 +2056,17 @@ ${shapeOps(obj, f)} Q`;
           ops = `q ${cm} cm ${f(x1 - x0)} 0 0 ${f(-(y1 - y0))} ${f(x0)} ${f(y1)} cm /${key} Do Q`;
         } else if (obj.kind === "text") {
           const lh = obj.size * (obj.lineHeight ?? 1.25);
-          const keys = textRuns.map(r => (r.hex ? put("Font", "EdTx", r.makeRef()) : ""));
-          const body = textRuns.map((r, k) => r.hex
-            ? `1 0 0 -1 ${f(obj.x)} ${f(obj.y + obj.size * 0.88 + lh * k)} Tm /${keys[k]} ${f(obj.size)} Tf <${r.hex}> Tj` : "").filter(Boolean).join("\n");
+          // 每一行可能有好幾段（文件字型寫得出的字＋缺字改用的替代字型），各段自己的字型與字級比例
+          const body = textRuns.map((runs, k) => {
+            const parts = runs.filter(r => r.hex || r.tj).map(r => {
+              const key = put("Font", "EdTx", r.makeRef());
+              const sz = obj.size * (r.scale ?? 1);
+              return r.bolden
+                ? `${col(obj.color)} RG ${f(sz * r.bolden)} w 2 Tr /${key} ${f(sz)} Tf ${showOp(r)} 0 Tr`
+                : `/${key} ${f(sz)} Tf ${showOp(r)}`;
+            });
+            return parts.length ? `1 0 0 -1 ${f(obj.x)} ${f(obj.y + obj.size * 0.88 + lh * k)} Tm ${parts.join(" ")}` : "";
+          }).filter(Boolean).join("\n");
           ops = `q ${cm} cm ${col(obj.color)} rg BT\n${body}\nET Q`;
         }
         const old = pageObj.get("Contents");
@@ -2002,12 +2139,12 @@ ${shapeOps(obj, f)} Q`;
       if (e.kind !== "add" || this.mapPage(e.page, k + 1, this.pos) !== page) continue;
       const o = changed.has(e.oid) ? changed.get(e.oid)! : e.obj;
       if (!o) continue;
-      const rect = this.objectRect(o);
+      const rect = this.objectRect(o, page);
       if (rect) out.push({ oid: e.oid, kind: o.kind, rect, multiply: "multiply" in o ? !!o.multiply : undefined });
     }
     return out;
   }
-  private objectRect(o: NewObject): Rect | null {
+  private objectRect(o: NewObject, page = 0): Rect | null {
     if (o.kind === "image" || o.kind === "rect") return [...o.rect] as Rect;
     if (o.kind === "redact") {
       if (!o.rects.length) return null;
@@ -2024,7 +2161,7 @@ ${shapeOps(obj, f)} Q`;
       return [Math.min(...pts.map(p => p[0])) - w, Math.min(...pts.map(p => p[1])) - w, Math.max(...pts.map(p => p[0])) + w, Math.max(...pts.map(p => p[1])) + w];
     }
     let size = { width: o.text.length * o.size * 0.6, height: o.size * 1.2 };
-    try { size = this.measureTextBox(o.text, o.size, !!o.bold, o.lineHeight ?? 1.25); } catch { /* 字型還沒載入：估計 */ }
+    try { size = this.measureTextBox(o.text, o.size, !!o.bold, o.lineHeight ?? 1.25, o.font, page); } catch { /* 字型還沒載入：估計 */ }
     return [o.x, o.y, o.x + size.width, o.y + size.height];
   }
   /** 把物件移到／縮放成新的範圍（畫面座標，同 listObjects） */
@@ -2108,7 +2245,7 @@ ${shapeOps(obj, f)} Q`;
   /** 移動／縮放：重開原始檔、照修改清單重放（物件用新的位置），所以「上一步」也能還原 */
   moveObject(oid: number, rect: Rect) {
     const { entry, obj } = this.currentObject(oid);
-    const from = this.objectRect(obj)!;
+    const from = this.objectRect(obj, entry.page)!;
     this.pushChange(entry.page, oid, this.reshape(obj, from, rect));
   }
   deleteObject(oid: number) {

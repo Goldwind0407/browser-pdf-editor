@@ -306,6 +306,20 @@ test.describe("直接在頁面上編輯", () => {
     expect(Math.abs(b3.y - b0.y - 70)).toBeLessThan(12);
   });
 
+  test("打了原字型沒有的半形標點：提議改用原字型有的全形標點，按了就完全一致", async ({ page }) => {
+    await openBasic(page);
+    await boxFor(page, "交貨日期").click();
+    const ed = page.locator(".inline-edit");
+    await ed.press("End");
+    await ed.pressSequentially(":");
+    const offer = page.locator("#useFullWidth");
+    await expect(offer).toBeVisible();
+    await expect(offer).toContainText("：");
+    await offer.click();
+    await expect(ed).toHaveValue(/十二月五日：$/);
+    await expect(page.locator("#planNote")).toHaveClass(/ok/);
+  });
+
   test("一直打字超過頁面右邊界：自動換行，不會跑出頁面", async ({ page }) => {
     await openBasic(page);
     await boxFor(page, "Total").click();

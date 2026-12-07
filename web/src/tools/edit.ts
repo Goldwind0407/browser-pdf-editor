@@ -213,6 +213,7 @@ async function openFile(file: File) {
   await settle();
   closeInline(false);
   if (dirty && !confirm(t.unsaved)) return;
+  docFontList = null; opts.textFont = ""; opts.textFontTouched = false;
   if (file.size > MAX_BYTES) { status(t.tooLarge(mb(file.size), MAX_MB), "error"); return; }
   try {
     await withBusy(t.opening(file.name), async () => {
@@ -823,12 +824,33 @@ async function updatePlan() {
   }
   // 點到符號（根號等）還沒打新字：先說明框裡的字母其實是符號
   if (selected.symbol && p.exact && !p.nearby) msg = "ⓘ " + t.symbolBox;
+  // 半形標點、英數字原字型沒有，但有全形的（中文字型的子集常見，例如原文是「！」、使用者打了「!」）→ 提議改用全形
+  let fw: { text: string; chars: string } | null = null;
+  const halves = p.missing.filter(ch => /^[\x21-\x7e]$/.test(ch));
+  if (!p.exact && halves.length) {
+    const full = (ch: string) => String.fromCodePoint(ch.codePointAt(0)! + 0xfee0);
+    const q = await plan([...text].map(ch => (halves.includes(ch) ? full(ch) : ch)).join(""));
+    if (seq !== planSeq || !selected) return;
+    const ok = halves.filter(ch => !q.missing.includes(full(ch)) && (q.source === "original" || q.missing.length < p.missing.length));
+    if (ok.length) fw = { text: [...text].map(ch => (ok.includes(ch) ? full(ch) : ch)).join(""), chars: ok.map(full).join("") };
+  }
   // 內容沒變就不要重建：重建會換掉「選擇字型檔」的 <input>，Safari 在 input 被移除後就讀不到已選的檔案
-  const key = [cls, msg, p.exact, baseFont, label, localFontTried.get(baseFont) ?? ""].join("|");
+  const key = [cls, msg, p.exact, baseFont, label, localFontTried.get(baseFont) ?? "", fw?.text ?? ""].join("|");
   if (note.dataset.key === key) return;
   note.dataset.key = key;
   note.className = cls;
   note.textContent = msg;
+  if (fw) {
+    const use = fw;
+    const b = h("button", { type: "button", class: "btn small fw-offer", id: "useFullWidth" }, t.fullWidthOffer(use.chars));
+    b.addEventListener("click", () => {
+      const panel = $<HTMLTextAreaElement>("#eText");
+      panel.value = use.text;
+      panel.dispatchEvent(new Event("input"));
+      inlineEl?.focus();
+    });
+    note.append(h("br"), b);
+  }
   if (!p.exact) offerFontOptions(note, baseFont, label, want.kind, /[㐀-鿿]/.test(text));
 }
 
@@ -1219,6 +1241,7 @@ const layer = $("#drawLayer");
 const opts = {
   textSize: 14, textColor: "#000000", textBold: false,
   hlColor: "#ffe14d", penColor: "#d32f2f", penWidth: 2, sigColor: "#1a237e",
+  textFont: "", textFontTouched: false,
   shapeKind: "rect" as ShapeKind, shapeColor: "#d32f2f", shapeWidth: 2,
   sigTab: "draw" as "draw" | "type" | "upload" | "saved", sigName: "", sigRemember: true, sigSavedPick: -1,
 };
@@ -1264,6 +1287,7 @@ async function setMode(m: Mode) {
   modePanel.hidden = m === "edit";
   renderModePanel();
   status(a.hints[m]);
+  if (m === "text") loadDocFonts();
 }
 
 function colorField(label: string, value: string, onInput: (v: string) => void, id: string) {
@@ -1285,7 +1309,21 @@ function renderModePanel() {
     bold.checked = opts.textBold;
     bold.addEventListener("change", () => { opts.textBold = bold.checked; styleTextBox(); });
     const bl = h("label", { class: "toggle" }); bl.append(bold, ` ${a.bold}`);
-    modePanel.append(h("div", { class: "row" }), sl, colorField(a.color, opts.textColor, v => { opts.textColor = v; styleTextBox(); }, "tbColor"), bl);
+    // 字型：預設用這一頁最常用的文件字型（和原文一致）；也可以選標準字型
+    const font = h("select", { class: "field", id: "tbFont" }) as HTMLSelectElement;
+    font.append(h("option", { value: "" }, a.fontAuto));
+    if (docFontList?.length) {
+      const grp = h("optgroup", { label: a.fontDoc });
+      for (const f of docFontList) grp.append(h("option", { value: f.name }, f.sample ? `${f.label} — ${f.sample}` : f.label));
+      font.append(grp);
+    }
+    font.value = opts.textFont;
+    font.addEventListener("change", () => { opts.textFont = font.value; opts.textFontTouched = true; bl.hidden = !!opts.textFont; styleTextBox(); updateTextFontNote(); });
+    const fl = h("label", { class: "lbl" }); fl.append(a.font, font);
+    bl.hidden = !!opts.textFont;
+    modePanel.append(fl, h("div", { class: "row" }), sl, colorField(a.color, opts.textColor, v => { opts.textColor = v; styleTextBox(); }, "tbColor"), bl,
+      h("p", { class: "plan", id: "tbFontNote", "aria-live": "polite" }));
+    updateTextFontNote();
   } else if (mode === "image") {
     const input = h("input", { type: "file", id: "annotImage", accept: "image/*", hidden: "" }) as HTMLInputElement;
     const btn = h("label", { class: "btn wide" }, image ? a.changeImage : a.pickImage); btn.append(input);
@@ -1481,13 +1519,66 @@ async function signatureImage(): Promise<{ bytes: Uint8Array; width: number; hei
 
 // ----- 新增文字方塊 -----
 let textBox: { el: HTMLTextAreaElement; x: number; y: number } | null = null;
+// ----- 加文字的字型：文件裡的字型 -----
+type DocFont = Awaited<ReturnType<typeof engine.docFonts>>[number];
+let docFontList: DocFont[] | null = null;
+/** 進入加文字模式時讀文件字型；使用者沒選過就預設這一頁最常用的那一套 */
+async function loadDocFonts() {
+  try { docFontList = await engine.docFonts(); } catch { docFontList = []; }
+  if (!opts.textFontTouched || !docFontList.some(f => f.name === opts.textFont)) {
+    opts.textFont = (docFontList.find(f => f.pages.includes(pageIndex)) ?? docFontList[0])?.name ?? "";
+  }
+  if (mode === "text") renderModePanel();
+}
+const currentDocFont = () => docFontList?.find(f => f.name === opts.textFont) ?? null;
+/**
+ * 這段文字實際要用哪一套字型。使用者選過就照選的；沒選過（預設）時：
+ * 文件裡有整段都寫得出來的字型 → 用它（目前預設的那套優先）；
+ * 都缺字 → 缺得最少、而且缺不到一半的那套（缺的字用風格最接近的替代字型）；否則用標準字型。
+ */
+async function pickTextFont(text: string): Promise<DocFont | null> {
+  const cur = currentDocFont();
+  if (opts.textFontTouched || !docFontList?.length || !text.trim()) return cur;
+  const distinct = new Set([...text.replace(/\s/g, "")]).size || 1;
+  let best: { f: DocFont; miss: number } | null = null;
+  for (const f of [...(cur ? [cur] : []), ...docFontList.filter(x => x !== cur)]) {
+    const p = await engine.planTextBox(text, false, f.name, pageIndex);
+    if (p.unsupported) return cur;
+    if (p.exact) return f;
+    const miss = new Set([...(p.substitute?.missing ?? p.missing ?? "")]).size;
+    if (!best || miss < best.miss) best = { f, miss };
+  }
+  return best && best.miss / distinct <= 0.5 ? best.f : null;
+}
+let fontNoteTimer = 0;
+function updateTextFontNote() {
+  clearTimeout(fontNoteTimer);
+  fontNoteTimer = window.setTimeout(async () => {
+    const note = document.getElementById("tbFontNote");
+    if (!note) return;
+    const typed = textBox?.el.value.trim() ?? "";
+    const f = typed ? await pickTextFont(typed) : currentDocFont();
+    const text = typed || f?.sample || "";
+    if (!f || !text) { note.textContent = ""; note.className = "plan"; return; }
+    const p = await engine.planTextBox(text, false, f.name, pageIndex);
+    if (p.exact) { note.className = "plan ok"; note.textContent = a.fontExact.replace("{font}", f.label); }
+    else if (p.substitute || p.missing) {
+      note.className = "plan warn";
+      note.textContent = a.fontSubst.replace("{font}", f.label).replace("{missing}", p.substitute?.missing ?? p.missing ?? "")
+        .replace("{sub}", fallbackDisplayName(p.substitute?.name || "Noto Sans"));
+    } else { note.textContent = ""; note.className = "plan"; }
+  }, 250);
+}
 function styleTextBox() {
   if (!textBox) return;
   const s = displayScale(), size = opts.textSize;
+  const f = currentDocFont();
   Object.assign(textBox.el.style, {
     left: `${textBox.x * s}px`, top: `${(textBox.y - size * 0.06) * s}px`,
     fontSize: `${size * s}px`, lineHeight: `${size * 1.25 * s}px`, color: opts.textColor,
-    fontWeight: opts.textBold ? "700" : "400", fontFamily: "Helvetica, Arial, 'Noto Sans', 'Microsoft JhengHei', sans-serif",
+    fontWeight: f ? (f.bold || (f.weight ?? 400) >= 600 ? "700" : "400") : opts.textBold ? "700" : "400",
+    fontStyle: f?.italic ? "italic" : "normal",
+    fontFamily: f ? cssFamilies({ realName: f.label, baseFont: f.name } as Span) : "Helvetica, Arial, 'Noto Sans', 'Microsoft JhengHei', sans-serif",
   });
   textBox.el.style.width = "0px";
   textBox.el.style.width = `${Math.max(40, textBox.el.scrollWidth + 6)}px`;
@@ -1499,7 +1590,7 @@ function openTextBox(x: number, y: number) {
   layer.append(el);
   styleTextBox();
   el.focus();
-  el.addEventListener("input", styleTextBox);
+  el.addEventListener("input", () => { styleTextBox(); updateTextFontNote(); });
   el.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); el.remove(); textBox = null; }
     else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(); }
@@ -1513,11 +1604,20 @@ function commitText(): Promise<void> {
   const text = el.value.replace(/\s+$/, "");
   if (!text.trim()) { el.remove(); textBox = null; return Promise.resolve(); }
   textCommitting = (async () => {
-    const p = await engine.planTextBox(text, opts.textBold);
+    const f = await pickTextFont(text);
+    let p = await engine.planTextBox(text, opts.textBold, f?.name, pageIndex);
     if (p.unsupported) { status(t.errScript, "error"); el.classList.add("error"); el.focus(); return; }
-    if (p.missing) await ensureFallbackFont(text, { bold: opts.textBold });
-    const ok = await addObj({ kind: "text", x, y, text, size: opts.textSize, color: rgb(opts.textColor), bold: opts.textBold });
-    if (ok) { el.remove(); textBox = null; } else { el.classList.add("error"); el.focus(); }
+    // 缺字：依文件字型的風格與粗細下載替代字型（和改字一樣）
+    const want: FallbackWant = f ? { bold: f.bold, kind: f.kind, weight: f.weight } : { bold: opts.textBold };
+    if (p.missing || (p.substitute && !fallbackDone.has(fallbackSpec(text, want).file))) {
+      await ensureFallbackFont(text, want);
+      p = await engine.planTextBox(text, opts.textBold, f?.name, pageIndex);
+    }
+    const ok = await addObj({ kind: "text", x, y, text, size: opts.textSize, color: rgb(opts.textColor), bold: f ? false : opts.textBold, ...(f ? { font: f.name } : {}) });
+    if (ok) {
+      el.remove(); textBox = null;
+      if (f && p.substitute) status(a.fontSubst.replace("{font}", f.label).replace("{missing}", p.substitute.missing).replace("{sub}", fallbackDisplayName(p.substitute.name || "Noto Sans")), "info");
+    } else { el.classList.add("error"); el.focus(); }
   })().finally(() => { textCommitting = null; });
   return textCommitting;
 }
@@ -1800,6 +1900,7 @@ $("#eX1").addEventListener("input", () => {
 });
 
 /** 多行時把範圍的「下」自動延伸到放得下所有行（只延伸、不縮小），再檢查會不會蓋到其他文字 */
+let pushSeq = 0;
 function fitLines() {
   if (!selected) return;
   const lines = $<HTMLTextAreaElement>("#eText").value.split(/\r?\n/).length;
@@ -1811,6 +1912,11 @@ function fitLines() {
     if (r && r[3] > selected.bbox[3]) $<HTMLInputElement>("#eY1").value = String(round1(selected.bbox[3]));
     $("#overlapNote").className = "plan info";
     $("#overlapNote").textContent = t.pushInfo(round1((lines - 1) * size * LINE_HEIGHT));
+    // 下方有空位就不推：問引擎實際要推多少
+    const sel = selected, text = $<HTMLTextAreaElement>("#eText").value, seq = ++pushSeq;
+    engine.pushPreview(pageIndex, sel.id, text, { line: lineMode, size: lineMode && !sizeTouched ? undefined : size, ...(r ? { bbox: r } : {}) })
+      .then(n => { if (seq === pushSeq && selected === sel) $("#overlapNote").textContent = n > 0 ? t.pushInfo(round1(n)) : t.pushNone; })
+      .catch(() => { /* 字型還沒準備好等：維持預估 */ });
     return;
   }
   $("#overlapNote").className = "plan warn";

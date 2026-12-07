@@ -9,6 +9,7 @@ export interface AnnotStrings {
   tools: string; color: string; size: string; width: string; bold: string;
   pickImage: string; changeImage: string; sigDraw: string; sigType: string; sigUpload: string; sigClear: string; sigSaved: string; sigRemember: string; sigNoneSaved: string; sigUse: string; sigForget: string;
   shapes: { line: string; arrow: string; rect: string; ellipse: string }; shapeTip: string;
+  font: string; fontAuto: string; fontDoc: string; fontExact: string; fontSubst: string;
   sigName: string; sigReady: string; needImage: string; needSignature: string;
   whiteoutNote: string; redactNote: string; added: string; errImage: string; deleteObj: string; objHint: string;
 }
@@ -25,6 +26,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     tools: "Tools", color: "Color", size: "Font size", width: "Line width", bold: "Bold",
     pickImage: "Choose image", changeImage: "Change image", sigDraw: "Draw", sigType: "Type", sigUpload: "Upload", sigClear: "Clear", sigSaved: "Saved", sigRemember: "Remember this signature (stored only in this browser)", sigNoneSaved: "No saved signatures yet. Signatures you place are saved here when “Remember” is ticked.", sigUse: "Use this signature", sigForget: "Delete saved signature",
     shapes: { line: "Line", arrow: "Arrow", rect: "Rectangle", ellipse: "Ellipse" }, shapeTip: "Hold Shift for straight angles or a perfect square/circle.",
+    font: "Font", fontAuto: "Standard (Helvetica / Noto Sans)", fontDoc: "Fonts in this PDF", fontExact: "✓ Uses “{font}” from this PDF — identical to the original text.", fontSubst: "“{font}” in this PDF doesn’t have: {missing}. Those characters use {sub}, the closest match in style.",
     sigName: "Type your name", sigReady: "Now click or drag on the page to place it.", needImage: "Choose an image first.", needSignature: "Create your signature first.",
     whiteoutNote: "White-out only covers what’s underneath — the text can still be copied. Use Redact to delete it for good.",
     redactNote: "Redact permanently deletes the text and images under the black box. Any line it touches is deleted in full (for example a table border running through it).", added: "Added.", errImage: "This image can’t be read.", deleteObj: "Delete", objHint: "Drag to move · drag a corner to resize · Delete key removes it",
@@ -40,6 +42,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     tools: "工具", color: "顏色", size: "字級", width: "粗細", bold: "粗體",
     pickImage: "選擇圖片", changeImage: "換一張圖片", sigDraw: "手寫", sigType: "打字", sigUpload: "上傳", sigClear: "清除", sigSaved: "已儲存", sigRemember: "記住這個簽名（只存在這台裝置的瀏覽器）", sigNoneSaved: "還沒有儲存的簽名。勾選「記住」後，放到頁面上的簽名會存在這裡。", sigUse: "使用這個簽名", sigForget: "刪除這個已儲存的簽名",
     shapes: { line: "直線", arrow: "箭頭", rect: "方框", ellipse: "圓形" }, shapeTip: "按住 Shift 可畫水平／垂直／45° 的線，或正方形、正圓。",
+    font: "字型", fontAuto: "標準字型（Helvetica／思源黑體）", fontDoc: "這份 PDF 裡的字型", fontExact: "✓ 使用這份 PDF 裡的「{font}」，和原文完全一致。", fontSubst: "這份 PDF 裡的「{font}」沒有這些字：{missing}。這幾個字改用風格最接近的「{sub}」。",
     sigName: "輸入你的名字", sigReady: "到頁面上點一下或拖拉出大小放置。", needImage: "請先選擇圖片。", needSignature: "請先做好簽名。",
     whiteoutNote: "白底遮蓋只是蓋住，底下的文字仍可被複製；要真正刪除請用「塗黑」。",
     redactNote: "塗黑會永久刪除黑框底下的文字與圖片；碰到黑框的線條會整條刪除（例如穿過的表格框線）。", added: "已加入。", errImage: "這張圖片無法讀取。", deleteObj: "刪除", objHint: "拖曳移動・拉角落調整大小・按 Delete 鍵刪除",
@@ -55,6 +58,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     tools: "工具", color: "颜色", size: "字号", width: "粗细", bold: "粗体",
     pickImage: "选择图片", changeImage: "换一张图片", sigDraw: "手写", sigType: "打字", sigUpload: "上传", sigClear: "清除", sigSaved: "已保存", sigRemember: "记住这个签名（只保存在这台设备的浏览器）", sigNoneSaved: "还没有保存的签名。勾选“记住”后，放到页面上的签名会保存在这里。", sigUse: "使用这个签名", sigForget: "删除这个已保存的签名",
     shapes: { line: "直线", arrow: "箭头", rect: "方框", ellipse: "圆形" }, shapeTip: "按住 Shift 可画水平／垂直／45° 的线，或正方形、正圆。",
+    font: "字体", fontAuto: "标准字体（Helvetica／思源黑体）", fontDoc: "这份 PDF 里的字体", fontExact: "✓ 使用这份 PDF 里的“{font}”，和原文完全一致。", fontSubst: "这份 PDF 里的“{font}”没有这些字：{missing}。这几个字改用风格最接近的“{sub}”。",
     sigName: "输入你的名字", sigReady: "在页面上点击或拖出大小放置。", needImage: "请先选择图片。", needSignature: "请先制作签名。",
     whiteoutNote: "白底遮盖只是盖住，下面的文字仍可被复制；要真正删除请用“涂黑”。",
     redactNote: "涂黑会永久删除黑框下面的文字和图片；碰到黑框的线条会整条删除（例如穿过的表格框线）。", added: "已添加。", errImage: "这张图片无法读取。", deleteObj: "删除", objHint: "拖动移动・拉角落调整大小・按 Delete 键删除",
@@ -70,6 +74,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     tools: "ツール", color: "色", size: "文字サイズ", width: "太さ", bold: "太字",
     pickImage: "画像を選択", changeImage: "画像を変更", sigDraw: "手書き", sigType: "入力", sigUpload: "アップロード", sigClear: "クリア", sigSaved: "保存済み", sigRemember: "この署名を記憶する（このブラウザだけに保存）", sigNoneSaved: "保存された署名はまだありません。「記憶する」をオンにすると、配置した署名がここに保存されます。", sigUse: "この署名を使う", sigForget: "保存した署名を削除",
     shapes: { line: "直線", arrow: "矢印", rect: "四角", ellipse: "円" }, shapeTip: "Shift キーを押しながらで水平・垂直・45° の線、正方形・正円になります。",
+    font: "フォント", fontAuto: "標準（Helvetica／Noto Sans）", fontDoc: "この PDF のフォント", fontExact: "✓ この PDF の「{font}」を使用（元の文字と同じ）。", fontSubst: "この PDF の「{font}」にない文字：{missing}。これらは雰囲気が最も近い「{sub}」で書きます。",
     sigName: "名前を入力", sigReady: "ページをクリックまたはドラッグして配置してください。", needImage: "先に画像を選んでください。", needSignature: "先に署名を作成してください。",
     whiteoutNote: "白塗りは上から隠すだけで、下の文字はコピーできます。完全に削除するには「墨消し」を使ってください。",
     redactNote: "墨消しは黒い枠の下の文字と画像を完全に削除します。枠にかかる線は線全体が削除されます（通り抜ける表の罫線など）。", added: "追加しました。", errImage: "この画像は読み込めません。", deleteObj: "削除", objHint: "ドラッグで移動・角をドラッグでサイズ変更・Delete キーで削除",
@@ -85,6 +90,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     tools: "도구", color: "색상", size: "글자 크기", width: "굵기", bold: "굵게",
     pickImage: "이미지 선택", changeImage: "이미지 변경", sigDraw: "손글씨", sigType: "입력", sigUpload: "업로드", sigClear: "지우기", sigSaved: "저장됨", sigRemember: "이 서명 기억하기(이 브라우저에만 저장)", sigNoneSaved: "저장된 서명이 아직 없습니다. ‘기억하기’를 켜면 배치한 서명이 여기에 저장됩니다.", sigUse: "이 서명 사용", sigForget: "저장된 서명 삭제",
     shapes: { line: "직선", arrow: "화살표", rect: "사각형", ellipse: "원" }, shapeTip: "Shift 키를 누르면 수평·수직·45° 선, 정사각형·정원을 그립니다.",
+    font: "글꼴", fontAuto: "기본(Helvetica/Noto Sans)", fontDoc: "이 PDF의 글꼴", fontExact: "✓ 이 PDF의 '{font}' 사용 — 원문과 동일합니다.", fontSubst: "이 PDF의 '{font}'에 없는 글자: {missing}. 이 글자들은 스타일이 가장 비슷한 '{sub}'(으)로 씁니다.",
     sigName: "이름 입력", sigReady: "페이지를 클릭하거나 끌어서 배치하세요.", needImage: "먼저 이미지를 선택하세요.", needSignature: "먼저 서명을 만드세요.",
     whiteoutNote: "흰색 가리기는 덮기만 하므로 아래 텍스트는 복사될 수 있습니다. 완전히 지우려면 ‘검게 지우기’를 사용하세요.",
     redactNote: "검게 지우기는 검은 상자 아래의 텍스트와 이미지를 영구 삭제합니다. 상자에 닿은 선은 선 전체가 삭제됩니다(지나가는 표 테두리 등).", added: "추가했습니다.", errImage: "이 이미지를 읽을 수 없습니다.", deleteObj: "삭제", objHint: "드래그해 이동 · 모서리를 끌어 크기 조절 · Delete 키로 삭제",
@@ -100,6 +106,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     tools: "Herramientas", color: "Color", size: "Tamaño de letra", width: "Grosor", bold: "Negrita",
     pickImage: "Elegir imagen", changeImage: "Cambiar imagen", sigDraw: "Dibujar", sigType: "Escribir", sigUpload: "Subir", sigClear: "Borrar", sigSaved: "Guardadas", sigRemember: "Recordar esta firma (solo en este navegador)", sigNoneSaved: "Aún no hay firmas guardadas. Si marcas «Recordar», las firmas que coloques se guardan aquí.", sigUse: "Usar esta firma", sigForget: "Eliminar firma guardada",
     shapes: { line: "Línea", arrow: "Flecha", rect: "Rectángulo", ellipse: "Elipse" }, shapeTip: "Mantén Mayús para ángulos rectos o un cuadrado/círculo perfecto.",
+    font: "Fuente", fontAuto: "Estándar (Helvetica / Noto Sans)", fontDoc: "Fuentes de este PDF", fontExact: "✓ Usa «{font}» de este PDF: idéntica al texto original.", fontSubst: "«{font}» de este PDF no tiene: {missing}. Esos caracteres usan {sub}, la más parecida en estilo.",
     sigName: "Escribe tu nombre", sigReady: "Ahora haz clic o arrastra en la página para colocarla.", needImage: "Primero elige una imagen.", needSignature: "Primero crea tu firma.",
     whiteoutNote: "Tapar en blanco solo cubre el contenido: el texto aún se puede copiar. Usa Censurar para borrarlo definitivamente.",
     redactNote: "Censurar elimina para siempre el texto y las imágenes bajo el recuadro negro. Las líneas que lo tocan se eliminan enteras (por ejemplo, un borde de tabla que lo cruza).", added: "Añadido.", errImage: "No se puede leer esta imagen.", deleteObj: "Eliminar", objHint: "Arrastra para mover · arrastra una esquina para cambiar el tamaño · tecla Supr para eliminar",
@@ -115,6 +122,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     tools: "Ferramentas", color: "Cor", size: "Tamanho da fonte", width: "Espessura", bold: "Negrito",
     pickImage: "Escolher imagem", changeImage: "Trocar imagem", sigDraw: "Desenhar", sigType: "Digitar", sigUpload: "Enviar", sigClear: "Limpar", sigSaved: "Salvas", sigRemember: "Lembrar esta assinatura (só neste navegador)", sigNoneSaved: "Ainda não há assinaturas salvas. Com “Lembrar” marcado, as assinaturas que você colocar ficam salvas aqui.", sigUse: "Usar esta assinatura", sigForget: "Excluir assinatura salva",
     shapes: { line: "Linha", arrow: "Seta", rect: "Retângulo", ellipse: "Elipse" }, shapeTip: "Segure Shift para ângulos retos ou um quadrado/círculo perfeito.",
+    font: "Fonte", fontAuto: "Padrão (Helvetica / Noto Sans)", fontDoc: "Fontes deste PDF", fontExact: "✓ Usa “{font}” deste PDF — idêntica ao texto original.", fontSubst: "“{font}” deste PDF não tem: {missing}. Esses caracteres usam {sub}, a mais parecida no estilo.",
     sigName: "Digite seu nome", sigReady: "Agora clique ou arraste na página para posicioná-la.", needImage: "Escolha uma imagem primeiro.", needSignature: "Crie sua assinatura primeiro.",
     whiteoutNote: "Cobrir de branco apenas esconde o conteúdo: o texto ainda pode ser copiado. Use Tarjar para apagá-lo de vez.",
     redactNote: "Tarjar apaga para sempre o texto e as imagens sob a tarja preta. Linhas que tocam a tarja são apagadas inteiras (por exemplo, uma borda de tabela que a atravessa).", added: "Adicionado.", errImage: "Não foi possível ler esta imagem.", deleteObj: "Excluir", objHint: "Arraste para mover · arraste um canto para redimensionar · tecla Delete para excluir",
@@ -130,6 +138,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     tools: "Werkzeuge", color: "Farbe", size: "Schriftgröße", width: "Strichstärke", bold: "Fett",
     pickImage: "Bild auswählen", changeImage: "Anderes Bild", sigDraw: "Zeichnen", sigType: "Tippen", sigUpload: "Hochladen", sigClear: "Löschen", sigSaved: "Gespeichert", sigRemember: "Diese Unterschrift merken (nur in diesem Browser)", sigNoneSaved: "Noch keine gespeicherten Unterschriften. Mit „Merken“ werden platzierte Unterschriften hier gespeichert.", sigUse: "Diese Unterschrift verwenden", sigForget: "Gespeicherte Unterschrift löschen",
     shapes: { line: "Linie", arrow: "Pfeil", rect: "Rechteck", ellipse: "Ellipse" }, shapeTip: "Mit gedrückter Umschalttaste: gerade Winkel bzw. Quadrat/Kreis.",
+    font: "Schrift", fontAuto: "Standard (Helvetica / Noto Sans)", fontDoc: "Schriften in dieser PDF", fontExact: "✓ Verwendet „{font}“ aus dieser PDF – identisch mit dem Originaltext.", fontSubst: "„{font}“ in dieser PDF enthält nicht: {missing}. Diese Zeichen verwenden {sub}, die im Stil ähnlichste Schrift.",
     sigName: "Namen eingeben", sigReady: "Klicken oder ziehen Sie jetzt auf der Seite, um sie zu platzieren.", needImage: "Wählen Sie zuerst ein Bild.", needSignature: "Erstellen Sie zuerst Ihre Unterschrift.",
     whiteoutNote: "Weiß abdecken verdeckt nur – der Text lässt sich weiterhin kopieren. Zum endgültigen Entfernen „Schwärzen“ verwenden.",
     redactNote: "Schwärzen löscht Text und Bilder unter dem schwarzen Balken dauerhaft. Linien, die ihn berühren, werden vollständig gelöscht (z. B. eine durchlaufende Tabellenlinie).", added: "Hinzugefügt.", errImage: "Dieses Bild kann nicht gelesen werden.", deleteObj: "Löschen", objHint: "Ziehen zum Verschieben · Ecke ziehen zum Skalieren · Entf-Taste löscht",
@@ -145,6 +154,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
     tools: "Outils", color: "Couleur", size: "Taille du texte", width: "Épaisseur", bold: "Gras",
     pickImage: "Choisir une image", changeImage: "Changer d’image", sigDraw: "Dessiner", sigType: "Saisir", sigUpload: "Importer", sigClear: "Effacer", sigSaved: "Enregistrées", sigRemember: "Mémoriser cette signature (uniquement dans ce navigateur)", sigNoneSaved: "Aucune signature enregistrée. Avec « Mémoriser » coché, les signatures placées sont enregistrées ici.", sigUse: "Utiliser cette signature", sigForget: "Supprimer la signature enregistrée",
     shapes: { line: "Ligne", arrow: "Flèche", rect: "Rectangle", ellipse: "Ellipse" }, shapeTip: "Maintenez Maj pour des angles droits ou un carré/cercle parfait.",
+    font: "Police", fontAuto: "Standard (Helvetica / Noto Sans)", fontDoc: "Polices de ce PDF", fontExact: "✓ Utilise « {font} » de ce PDF — identique au texte d’origine.", fontSubst: "« {font} » dans ce PDF n’a pas : {missing}. Ces caractères utilisent {sub}, la plus proche en style.",
     sigName: "Saisissez votre nom", sigReady: "Cliquez ou faites glisser sur la page pour la placer.", needImage: "Choisissez d’abord une image.", needSignature: "Créez d’abord votre signature.",
     whiteoutNote: "Masquer en blanc ne fait que recouvrir : le texte reste copiable. Utilisez Caviarder pour le supprimer définitivement.",
     redactNote: "Caviarder supprime définitivement le texte et les images sous le rectangle noir. Les traits qui le touchent sont supprimés en entier (par exemple une bordure de tableau qui le traverse).", added: "Ajouté.", errImage: "Impossible de lire cette image.", deleteObj: "Supprimer", objHint: "Glissez pour déplacer · tirez un coin pour redimensionner · touche Suppr pour supprimer",

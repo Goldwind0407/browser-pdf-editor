@@ -276,3 +276,43 @@ describe("上一步之後再加入（MuPDF 字型／圖片快取指向已撤銷�
     expect(near(colorAt(out, 120, 620), [60, 60, 60])).toBe(true);
   });
 });
+
+describe("加文字：沿用文件裡的字型", () => {
+  const fontsOf = (b: Uint8Array) => {
+    const out: { text: string; font: string }[] = [];
+    for (const blk of JSON.parse(docOf(b).loadPage(0).toStructuredText().asJSON()).blocks)
+      for (const l of blk.lines ?? []) out.push({ text: l.text, font: l.font.name });
+    return out;
+  };
+  it("列出文件字型（常用的在前），用其中一套寫新字：字型和原文完全相同", () => {
+    const e = open("basic.pdf");
+    const fonts = e.docFonts();
+    expect(fonts.length).toBeGreaterThan(1);
+    expect(fonts[0].chars).toBeGreaterThanOrEqual(fonts[1].chars);
+    const total = e.getSpans(0).find(s => s.text.includes("Total"))!;
+    const f = fonts.find(x => x.name === total.baseFont)!;
+    expect(f.sample).toContain("Total");
+    expect(e.planTextBox("Total 1,200", false, f.name)).toMatchObject({ exact: true });
+    e.addObject(0, { kind: "text", x: 100, y: 600, text: "Total 1,200", size: 14, color: [0, 0, 0], font: f.name });
+    const out = e.save();
+    const orig = fontsOf(load("basic.pdf")).find(l => l.text.includes("Total"))!.font;
+    const added = fontsOf(out).find(l => l.text.includes("Total 1,200") && !l.text.includes("USD"))!;
+    expect(added.font).toBe(orig);
+  });
+  it("文件字型裡沒有的字：改用風格最接近的替代字型，並回報缺哪些字", () => {
+    const e = open("basic.pdf", true);
+    const total = e.getSpans(0).find(s => s.text.includes("Total"))!;
+    const p = e.planTextBox("Total 你好", false, total.baseFont);
+    expect(p.exact).toBe(false);
+    expect(p.substitute?.missing).toContain("你");
+    const oid = e.addObject(0, { kind: "text", x: 100, y: 650, text: "Total 你好", size: 14, color: [0, 0, 0], font: total.baseFont });
+    expect(textOf(e.save())).toContain("你好");
+    const r = e.listObjects(0).find(o => o.oid === oid)!.rect;
+    expect(r[2] - r[0]).toBeGreaterThan(40);
+  });
+  it("沒有備援字型、文件字型又沒有那些字 → 回報缺字（介面會先下載替代字型）", () => {
+    const e = open("basic.pdf");
+    const total = e.getSpans(0).find(s => s.text.includes("Total"))!;
+    expect(e.planTextBox("你好", false, total.baseFont).missing).toContain("你");
+  });
+});

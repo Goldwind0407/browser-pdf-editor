@@ -257,3 +257,35 @@ test("快捷鍵：數字鍵切換工具、Esc 回改文字、Ctrl+加減縮放�
   await expect(page.locator("#keysDialog")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("加文字選字型：預設用這份 PDF 裡的字型；選了「Total」那套，寫出來的字型和原文相同；缺字會說明改用哪套", async ({ page }, info) => {
+  const errors = await openEditor(page);
+  await mode(page, "text");
+  const sel = page.locator("#tbFont");
+  await expect(sel).not.toHaveValue("");
+  await expect(sel.locator("optgroup option")).not.toHaveCount(0);
+  const opt = sel.locator("option", { hasText: "Total" });
+  await sel.selectOption(await opt.getAttribute("value"));
+  await expect(page.locator("#tbBold")).toBeHidden();
+  const p = await at(page, 300, 500);
+  await page.mouse.click(p.x, p.y);
+  await page.locator("#newText").pressSequentially("Total 1,200");
+  await expect(page.locator("#tbFontNote")).toContainText("完全一致");
+  await page.keyboard.press("Control+Enter");
+  await added(page);
+  // 缺字：中文字不在這套英文字型裡 → 說明改用哪一套
+  const p2 = await at(page, 300, 560);
+  await page.mouse.click(p2.x, p2.y);
+  await page.locator("#newText").pressSequentially("Total 你好");
+  await expect(page.locator("#tbFontNote")).toContainText("沒有這些字");
+  await page.keyboard.press("Control+Enter");
+  await expect(page.locator("#status")).toContainText("沒有這些字", { timeout: 30_000 });
+  const out = await save(page, info.outputDir);
+  const lines = (b: Buffer) => JSON.parse(mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText().asJSON())
+    .blocks.flatMap((x: { lines?: { text: string; font: { name: string } }[] }) => x.lines ?? []) as { text: string; font: { name: string } }[];
+  const orig = lines(BASIC).find(l => l.text.includes("Total"))!.font.name;
+  const added1 = lines(out).find(l => l.text.trim() === "Total 1,200")!;
+  expect(added1.font.name).toBe(orig);
+  expect(textOf(out)).toContain("你好");
+  expect(errors).toEqual([]);
+});

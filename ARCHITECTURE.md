@@ -101,7 +101,7 @@ The per-locale folders in `web/` (`zh-tw/`, `edit-pdf/`, `index.html`, …) are 
 
 The plan's `source`, `exact`, `missing` and `fallbackName` drive the UI messages. CID fonts without ToUnicode are handled by loading Adobe CMaps (`neededOrderings` / `addOrderingMap`). Kangxi radicals and compatibility ideographs are normalized (`normalizeRadicalCMap`).
 
-`writeLines` removes the old text, draws the new text, and can push content below downward when a block grows (`captureBelow`). Items that straddle the cut line but don't overlap the new text horizontally (a picture in the next column) stay where they are; they are erased with the rest and redrawn unmoved.
+`writeLines` removes the old text, draws the new text, and can push content below downward when a block grows (`captureBelow`). It only pushes when the new lines would actually hit something (`pushAmount`): if the blank space below is enough, nothing moves and the erase box simply grows. The UI previews this with `pushPreview`. Items that straddle the cut line but don't overlap the new text horizontally (a picture in the next column) stay where they are; they are erased with the rest and redrawn unmoved.
 
 Wrapping: the engine doesn't wrap on its own; lines come from newline characters in the text. The editor's inline box wraps visually (drag handle or page margin), and on commit calls `wrapText(page, id, text, width)`, which breaks lines using the same fonts and widths `writeLines` will use. The wrapped text (with its newlines) is what gets logged, so replay is deterministic.
 
@@ -138,6 +138,7 @@ A single module; read it top to bottom.
 - Modes (`MODE_ORDER`): edit, text, image, sign, highlight, draw, shape, whiteout, redact. Number keys 1–9 switch modes; `?` shows all shortcuts.
 - Text editing happens in place: `openInline` opens a textarea over the block, and `commitInline` calls `applyEdit`.
 - Find and replace (Ctrl+F) searches every page's spans or lines. Replace goes through the same inline-edit path, so the font rules still apply.
+- Add text can use a font from the PDF (`docFonts`, `NewObject.text.font`). The engine writes it through `resolveLine` on a span that uses that font, so the same font chain as editing applies (original subsets, then a style-matched fallback for missing characters).
 - Moving text: dragging a text box (or the inline editor's move handle) shows snap guides and distances (`snapMove` / `drawGuides`), then applies an edit with `offset`. The engine erases the original spot and writes the text, in the same fonts, at origin + offset.
 - Saved signatures live only in `localStorage` (`sfp-signatures`, PNG base64, max 8).
 
