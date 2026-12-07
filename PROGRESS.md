@@ -308,3 +308,4 @@
   - e2e 1 項（4 種瀏覽器）。測試：單元 154、e2e 322 全過。
   - 2026-12-04 使用者已在 Cloudflare 啟用 Email Routing（MX route1–3.mx.cloudflare.net、DKIM TXT），feedback@samefontpdf.com 轉寄到使用者驗證過的信箱；全域捕獲維持停用（丟棄）。
 - [x] 外觀切換（2026-12-04，使用者同意）：頁首語言選單旁加「外觀」選單：跟隨系統（預設）／淺色／深色，選擇記在 localStorage（sfp-theme），`<head>` 內一小段程式在畫面出來前就套用（不會先閃白）。CSS 深色變數改為 `@media (prefers-color-scheme: dark) :root:not([data-theme="light"])` ＋ `:root[data-theme="dark"]`，並設 color-scheme。手機頁首：選單文字不換行、間距縮小，360px 以下只顯示 logo（320–414px 都不超出畫面）。e2e 1 項（4 種瀏覽器）。測試：單元 154、e2e 326 全過。
+- [x] 塗黑 vs 白底遮蓋實測（2026-12-04，使用者要求「你確定嗎？實測一次」）：在網站編輯器實際拖拉、下載後直接檢查檔案內容。白底遮蓋的文字仍在檔案裡（複製、搜尋得到）；塗黑的文字從檔案中刪除、框內圖片像素清掉。**發現**：線條只有「整條在框內」才刪，穿出黑框的線（例如手寫板簽名的筆畫）整條留在檔案裡。使用者選擇安全優先 → 塗黑改用 `REDACT_LINE_ART_REMOVE_IF_TOUCHED`（碰到黑框的線整條刪除；代價是穿過的表格框線也會消失）。編輯器的塗黑說明與塗黑工具頁 FAQ（9 語言）補上這一點。新 e2e `e2e/redact.spec.ts`（4 種瀏覽器）。測試：單元 154、e2e 330 全過。

@@ -1686,10 +1686,12 @@ export class PdfEditorEngine {
     try {
       const page = doc.loadPage(i) as mupdf.PDFPage;
       if (obj.kind === "redact") {
-        // 真正刪除底下的文字、圖片像素與線條，再畫黑框
+        // 真正刪除底下的文字、圖片像素與線條，再畫黑框。
+        // 線條：碰到黑框就整條刪掉（不只完全在框內的）。否則穿出框外的線（例如手寫板簽名的筆畫）會整條留在檔案裡，
+        // 被蓋住的那段移開黑框就看得到。代價是穿過黑框的表格框線也會整條消失（2026-12-04 使用者選擇安全優先）。
         for (const r of obj.rects) page.createAnnotation("Redact").setRect(r);
         this.protectTextStrokeWidths(page);
-        page.applyRedactions(true, mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_REMOVE);
+        page.applyRedactions(true, mupdf.PDFPage.REDACT_IMAGE_PIXELS, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_TOUCHED, mupdf.PDFPage.REDACT_TEXT_REMOVE);
       } else {
         const inv = mupdf.Matrix.invert(page.getTransform());
         const f = (v: number) => (+v.toFixed(3)).toString();

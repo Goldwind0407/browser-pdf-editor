@@ -83,7 +83,7 @@ export const TOOL_CONTENT_5 = {
       title: "Redact PDF – permanently remove text and images",
       desc: "Black out sensitive text, images and drawings in a PDF. Redaction deletes what’s underneath, so it can’t be copied or recovered. Free, no upload.",
       steps: ["Choose your PDF.", "Drag a box over each area to remove.", "Download the redacted PDF."],
-      faq: [["Is it real redaction or just a black box?", "Real redaction. The text, image pixels and lines under the box are deleted from the file; only the black box remains."],
+      faq: [["Is it real redaction or just a black box?", "Real redaction. The text, image pixels and lines under the box are deleted from the file; only the black box remains. A line that touches the box is removed in full, so a table border running through it disappears too."],
         ["Can I undo it?", "Yes, before you download — use Undo. After saving, the removed content is gone for good."]],
     },
     "pdf-metadata": {
@@ -184,7 +184,7 @@ export const TOOL_CONTENT_5 = {
       title: "塗黑 PDF：永久刪除敏感文字與圖片",
       desc: "把 PDF 裡的敏感文字、圖片、線條塗黑。塗黑會刪除底下的內容，無法再複製或還原。免費、檔案不上傳。",
       steps: ["選擇 PDF 檔案。", "在要刪除的範圍拖出黑框。", "下載塗黑後的 PDF。"],
-      faq: [["是真的刪除，還是只蓋一個黑框？", "是真的刪除。黑框底下的文字、圖片像素和線條都會從檔案中移除，只留下黑框。"],
+      faq: [["是真的刪除，還是只蓋一個黑框？", "是真的刪除。黑框底下的文字、圖片像素和線條都會從檔案中移除，只留下黑框。碰到黑框的線條會整條移除，所以穿過的表格框線也會消失。"],
         ["可以復原嗎？", "下載前可以按「上一步」。存檔後，刪掉的內容就無法再找回。"]],
     },
     "pdf-metadata": {
@@ -285,7 +285,7 @@ export const TOOL_CONTENT_5 = {
       title: "涂黑 PDF：永久删除敏感文字与图片",
       desc: "把 PDF 里的敏感文字、图片、线条涂黑。涂黑会删除下面的内容，无法再复制或恢复。免费、文件不上传。",
       steps: ["选择 PDF 文件。", "在要删除的范围拖出黑框。", "下载涂黑后的 PDF。"],
-      faq: [["是真的删除，还是只盖一个黑框？", "是真的删除。黑框下面的文字、图片像素和线条都会从文件中移除，只留下黑框。"],
+      faq: [["是真的删除，还是只盖一个黑框？", "是真的删除。黑框下面的文字、图片像素和线条都会从文件中移除，只留下黑框。碰到黑框的线条会整条移除，所以穿过的表格框线也会消失。"],
         ["可以撤销吗？", "下载前可以点“撤销”。保存后，删掉的内容就无法再找回。"]],
     },
     "pdf-metadata": {
@@ -386,7 +386,7 @@ export const TOOL_CONTENT_5 = {
       title: "PDF の墨消し｜文字や画像を完全に削除",
       desc: "PDF の機密情報（文字・画像・線）を墨消し。下の内容ごと削除するので、コピーや復元はできません。無料・アップロード不要。",
       steps: ["PDF を選びます。", "消したい範囲をドラッグで囲みます。", "墨消しした PDF をダウンロードします。"],
-      faq: [["本当に削除されますか？黒い四角をかぶせるだけ？", "本当に削除されます。黒い枠の下の文字、画像のピクセル、線はファイルから取り除かれ、黒い枠だけが残ります。"],
+      faq: [["本当に削除されますか？黒い四角をかぶせるだけ？", "本当に削除されます。黒い枠の下の文字、画像のピクセル、線はファイルから取り除かれ、黒い枠だけが残ります。枠にかかる線は線全体が取り除かれるため、通り抜ける表の罫線も消えます。"],
         ["元に戻せますか？", "ダウンロード前なら「元に戻す」で戻せます。保存後は削除した内容を復元できません。"]],
     },
     "pdf-metadata": {
@@ -487,7 +487,7 @@ export const TOOL_CONTENT_5 = {
       title: "PDF 가리기 – 텍스트·이미지 영구 삭제",
       desc: "PDF의 민감한 텍스트, 이미지, 선을 검게 가립니다. 아래 내용까지 삭제하므로 복사하거나 복구할 수 없습니다. 무료, 업로드 없음.",
       steps: ["PDF를 선택합니다.", "지울 영역을 드래그해 상자를 만듭니다.", "가린 PDF를 내려받습니다."],
-      faq: [["정말 삭제되나요, 검은 상자만 덮나요?", "정말 삭제됩니다. 상자 아래의 텍스트, 이미지 픽셀, 선이 파일에서 제거되고 검은 상자만 남습니다."],
+      faq: [["정말 삭제되나요, 검은 상자만 덮나요?", "정말 삭제됩니다. 상자 아래의 텍스트, 이미지 픽셀, 선이 파일에서 제거되고 검은 상자만 남습니다. 상자에 닿은 선은 선 전체가 제거되므로 지나가는 표 테두리도 사라집니다."],
         ["되돌릴 수 있나요?", "내려받기 전에는 ‘실행 취소’로 되돌릴 수 있습니다. 저장한 뒤에는 지운 내용을 되찾을 수 없습니다."]],
     },
     "pdf-metadata": {
@@ -588,7 +588,7 @@ export const TOOL_CONTENT_5 = {
       title: "Censurar PDF – borrar texto e imágenes para siempre",
       desc: "Tacha texto, imágenes y trazos sensibles de un PDF. La censura elimina lo que hay debajo, así que no se puede copiar ni recuperar. Gratis, sin subir archivos.",
       steps: ["Elige tu PDF.", "Arrastra un recuadro sobre cada zona que quieras eliminar.", "Descarga el PDF censurado."],
-      faq: [["¿Es censura real o solo un recuadro negro?", "Es real. El texto, los píxeles de imagen y las líneas bajo el recuadro se eliminan del archivo; solo queda el recuadro negro."],
+      faq: [["¿Es censura real o solo un recuadro negro?", "Es real. El texto, los píxeles de imagen y las líneas bajo el recuadro se eliminan del archivo; solo queda el recuadro negro. Las líneas que tocan el recuadro se eliminan enteras, así que un borde de tabla que lo cruce también desaparece."],
         ["¿Se puede deshacer?", "Sí, antes de descargar, con Deshacer. Después de guardar, el contenido eliminado ya no se puede recuperar."]],
     },
     "pdf-metadata": {
@@ -689,7 +689,7 @@ export const TOOL_CONTENT_5 = {
       title: "Tarjar PDF – remover texto e imagens de vez",
       desc: "Tarje texto, imagens e traços sensíveis em um PDF. A tarja apaga o que está por baixo, então não dá para copiar nem recuperar. Grátis, sem upload.",
       steps: ["Escolha seu PDF.", "Arraste uma caixa sobre cada área a remover.", "Baixe o PDF tarjado."],
-      faq: [["É tarja de verdade ou só uma caixa preta?", "De verdade. O texto, os pixels de imagem e as linhas sob a caixa são removidos do arquivo; só a caixa preta fica."],
+      faq: [["É tarja de verdade ou só uma caixa preta?", "De verdade. O texto, os pixels de imagem e as linhas sob a caixa são removidos do arquivo; só a caixa preta fica. Linhas que tocam a caixa são removidas inteiras, então uma borda de tabela que a atravesse também some."],
         ["Dá para desfazer?", "Sim, antes de baixar, com Desfazer. Depois de salvar, o conteúdo removido não volta."]],
     },
     "pdf-metadata": {
@@ -790,7 +790,7 @@ export const TOOL_CONTENT_5 = {
       title: "PDF schwärzen – Text und Bilder dauerhaft entfernen",
       desc: "Schwärze sensible Texte, Bilder und Zeichnungen im PDF. Was darunter liegt, wird gelöscht und lässt sich nicht kopieren oder wiederherstellen. Kostenlos, ohne Upload.",
       steps: ["PDF auswählen.", "Einen Rahmen über jeden Bereich ziehen, der entfernt werden soll.", "Das geschwärzte PDF herunterladen."],
-      faq: [["Echte Schwärzung oder nur ein schwarzer Kasten?", "Echte Schwärzung. Text, Bildpixel und Linien unter dem Kasten werden aus der Datei gelöscht; nur der schwarze Kasten bleibt."],
+      faq: [["Echte Schwärzung oder nur ein schwarzer Kasten?", "Echte Schwärzung. Text, Bildpixel und Linien unter dem Kasten werden aus der Datei gelöscht; nur der schwarze Kasten bleibt. Linien, die den Kasten berühren, werden vollständig entfernt – auch eine durchlaufende Tabellenlinie."],
         ["Kann ich das rückgängig machen?", "Ja, vor dem Herunterladen mit „Rückgängig“. Nach dem Speichern ist der entfernte Inhalt endgültig weg."]],
     },
     "pdf-metadata": {
@@ -891,7 +891,7 @@ export const TOOL_CONTENT_5 = {
       title: "Caviarder un PDF – supprimer texte et images",
       desc: "Caviardez textes, images et tracés sensibles d’un PDF. Ce qui se trouve dessous est supprimé : impossible de le copier ou de le récupérer. Gratuit, sans envoi.",
       steps: ["Choisissez votre PDF.", "Tracez un cadre sur chaque zone à supprimer.", "Téléchargez le PDF caviardé."],
-      faq: [["Vrai caviardage ou simple rectangle noir ?", "Vrai caviardage. Le texte, les pixels d’image et les traits sous le cadre sont supprimés du fichier ; seul le rectangle noir reste."],
+      faq: [["Vrai caviardage ou simple rectangle noir ?", "Vrai caviardage. Le texte, les pixels d’image et les traits sous le cadre sont supprimés du fichier ; seul le rectangle noir reste. Un trait qui touche le cadre est supprimé en entier : une bordure de tableau qui le traverse disparaît aussi."],
         ["Puis-je annuler ?", "Oui, avant le téléchargement, avec Annuler. Une fois enregistré, le contenu supprimé ne peut plus être récupéré."]],
     },
     "pdf-metadata": {
