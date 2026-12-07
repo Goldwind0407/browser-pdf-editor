@@ -6,6 +6,7 @@
   第 2 行 楷書 DFKai-SB（全字庫正楷體改名）
   第 3 行 圓體 DFYuanStd-W5（jf open 粉圓改名）
   第 4 行 黑體 DFHeiStd-W3（Noto Sans TC 改名）
+  第 5、6 行 粗楷 DFKaiStd-W7、粗圓 DFYuanStd-W9（字型只有一種粗細 → 仿粗體）
 執行（web/ 底下）：.venv/Scripts/python tests/make_style.py
 """
 import os
@@ -21,6 +22,8 @@ LINES = [
     ("TWKai-Regular.ttf", "DFKai-SB", "楷書測試文字"),
     ("JfOpenHuninn-Regular.ttf", "DFYuanStd-W5", "圓體測試文字"),
     ("NotoSansTC-Regular.ttf", "DFHeiStd-W3", "黑體測試文字"),
+    ("TWKai-Regular.ttf", "DFKaiStd-W7", "粗楷測試文字"),
+    ("JfOpenHuninn-Regular.ttf", "DFYuanStd-W9", "粗圓測試文字"),
 ]
 
 

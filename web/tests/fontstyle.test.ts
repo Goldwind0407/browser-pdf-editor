@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import * as mupdf from "mupdf";
-import { PdfEditorEngine } from "../src/core/engine";
+import { PdfEditorEngine, fauxBoldFor } from "../src/core/engine";
 import { fontKindOf, weightFromName, weightFromStemV } from "../src/core/fontname";
 
 // tests/make_style.py：四行分別用改名成華康字型名稱的明體、楷書、圓體、黑體
@@ -91,5 +91,27 @@ describe("原字型不能用時，依風格與粗細挑替代字型", () => {
       onChar(c, _o, _f, size) { if (c === "件") newSize = size; },
     });
     expect(newSize).toBeCloseTo(s.size * k, 1);
+  });
+
+  it("粗楷（W7）、粗圓（W9）：替代字型只有一種粗細，用描邊仿粗體補粗細；一般粗細不加", () => {
+    expect(fauxBoldFor(500, 400)).toBe(0);
+    expect(fauxBoldFor(700, 400)).toBeCloseTo(0.03, 3);
+    expect(fauxBoldFor(900, 400)).toBeCloseTo(0.045, 3);
+    const e = engine();
+    const lines = e.getLines(0);
+    const plan = (t: string) => { const l = lines.find(x => x.text.startsWith(t))!; return e.planLineEdit(0, l.id, l.text.replace("文字", "文件")); };
+    expect(plan("粗楷")).toMatchObject({ fallbackName: "TW-Kai", fauxBold: true });
+    expect(plan("粗圓")).toMatchObject({ fallbackName: "jf open huninn", fauxBold: true });
+    expect(plan("楷書").fauxBold).toBeUndefined();
+    expect(plan("圓體").fauxBold).toBeUndefined(); // W5 對一般粗細差不多
+    // 寫進檔案：填色＋描邊（2 Tr），寫完換回 0 Tr
+    const l = lines.find(x => x.text.startsWith("粗楷"))!;
+    e.applyLineEdit(0, l.id, { text: l.text.replace("文字", "文件"), bbox: [l.bbox[0], l.bbox[1], l.bbox[2] + 40, l.bbox[3]] });
+    const doc = mupdf.Document.openDocument(e.save(), "application/pdf") as mupdf.PDFDocument;
+    let ops = "";
+    const c = (doc.loadPage(0) as mupdf.PDFPage).getObject().get("Contents");
+    if (c.isArray()) c.forEach(v => { ops += v.readStream().asString(); }); else ops = c.readStream().asString();
+    expect(ops).toMatch(/RG [\d.]+ w 2 Tr \/\w+ [\d.]+ Tf .* 0 Tr/);
+    expect(doc.loadPage(0).toStructuredText().asText()).toContain("粗楷測試文件");
   });
 });

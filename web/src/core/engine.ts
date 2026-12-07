@@ -110,6 +110,8 @@ export interface EditPlan {
   fallbackName?: string;
   /** 改的是符號（根號等）區塊：新打的字改用這一頁附近一般文字的字型（這裡是它的名稱） */
   nearby?: string;
+  /** 替代字型沒有夠粗的字重，用仿粗體（描邊）補粗細 */
+  fauxBold?: true;
   /** 結果最不一致的那一段原本用的字型（整行編輯時可能不是第一段） */
   font?: { baseFont: string; realName?: string; kind?: FontKind; weight?: number };
   /** 原內嵌字型缺的字（source 不是 original 時才有） */
@@ -228,6 +230,16 @@ function glyphHasInk(font: mupdf.Font, gid: number): boolean {
   return pix.getPixels().some(v => v < 250);
 }
 
+/**
+ * 仿粗體的描邊寬度（佔字級的比例）：原字型比替代字型粗 150 以上才加（W5 對一般粗細差不多，不加）。
+ * 粗 300（例如 W7 對 Regular）約 3%，最多 4.5%。
+ */
+export function fauxBoldFor(want: number | undefined, have: number | undefined): number {
+  const diff = (want ?? 400) - (have ?? 400);
+  if (diff < 150) return 0;
+  return Math.min(0.045, (diff / 300) * 0.03);
+}
+
 /** 字形筆畫的實際高度（像素，字級 100、畫布 140）：比較原字型與替代字型的字面大小用 */
 function glyphInkHeight(font: mupdf.Font, gid: number): number {
   const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, [0, 0, 140, 140], false);
@@ -288,6 +300,11 @@ interface Run {
   makeRef: () => mupdf.PDFObject; hex: string; width: number;
   /** 替代字型的字面大小和原字型不同時，字級乘上這個比例讓字高對齊（寬度已照比例算進 width） */
   scale?: number;
+  /**
+   * 仿粗體：替代字型沒有夠粗的字重（例如全字庫正楷體、粉圓只有一種粗細，原稿卻是粗楷、粗圓）時，
+   * 寫字同時描邊加粗（同 Word 對沒有粗體的字型按粗體）。值是描邊寬度佔字級的比例。
+   */
+  bolden?: number;
   /** 有空白間距時用 TJ 陣列輸出（例如 "<0012> -250 <0034>"）；沒有就用 <hex> Tj */
   tj?: string;
 }
@@ -1103,8 +1120,12 @@ export class PdfEditorEngine {
       const same = !s.bold && !s.italic && (fb.aliases.has(fontKey(s.baseFont)) || (!!s.realName && fb.aliases.has(fontKey(s.realName))));
       // 不是同一套字型時，字級依實際字高微調，讓新字和旁邊的舊字一樣大
       const k = same ? 1 : this.sizeMatch(i, spanId, fb.font);
-      const run = this.fullFontRun(fb.font, text, size * k);
-      return { plan: { source: same ? "registered" : "fallback", exact: same, missing, fallbackName: fb.name }, runs: [k === 1 ? run : { ...run, scale: k }] };
+      const run: Run = this.fullFontRun(fb.font, text, size * k);
+      if (k !== 1) run.scale = k;
+      // 替代字型最粗的字重仍比原字型細很多（粗楷、粗圓）：仿粗體補上粗細差距
+      const bolden = same ? 0 : fauxBoldFor(s.weight, fb.weight);
+      if (bolden) run.bolden = bolden;
+      return { plan: { source: same ? "registered" : "fallback", exact: same, missing, fallbackName: fb.name, fauxBold: bolden ? true : undefined }, runs: [run] };
     }
     return { plan: { source: null, exact: false, missing, needFontFor: s.baseFont }, runs: [] };
   }
@@ -1243,7 +1264,12 @@ export class PdfEditorEngine {
       if (!runs.length) return "";
       return tm([origin[0] + down[0] * lineHeight * k, origin[1] + down[1] * lineHeight * k]) +
         `${f(hscale[k] * 100)} Tz ` +
-        runs.map((r, j) => `${r.color.map(f).join(" ")} rg /${keys[k][j]} ${f(r.size)} Tf ${showOp(r)}`).join(" ");
+        runs.map((r, j) => {
+          const c = r.color.map(f).join(" ");
+          // 仿粗體：填色＋同色描邊（2 Tr），寫完換回一般填色（0 Tr）
+          if (r.bolden) return `${c} rg ${c} RG ${f(r.size * r.bolden)} w 2 Tr /${keys[k][j]} ${f(r.size)} Tf ${showOp(r)} 0 Tr`;
+          return `${c} rg /${keys[k][j]} ${f(r.size)} Tf ${showOp(r)}`;
+        }).join(" ");
     });
     let artOps = "";
     if (moved) {
