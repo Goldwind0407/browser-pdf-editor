@@ -8,7 +8,7 @@ Free PDF tools that run **entirely in your browser** — edit text in its origin
 
 | Category | Tools |
 | --- | --- |
-| Edit & sign | **Edit PDF** (change existing text, keeping the original embedded font), add text, images, signatures (draw / type / upload), highlighter, pen, white-out, true redaction · Sign PDF · Fill PDF form · Compare PDF · Watermark · Page numbers |
+| Edit & sign | **Edit PDF** (change existing text, keeping the original embedded font whenever possible; find & replace across pages), add text, images, signatures (draw / type / upload, saved in your browser), highlighter, pen, shapes (line / arrow / rectangle / ellipse), white-out, true redaction, page management (rotate / insert / delete / reorder), keyboard shortcuts · Sign PDF · Fill PDF form · Compare PDF · Watermark · Page numbers |
 | Pages | Merge · Split (ranges / every page) · Organize (drag to reorder, rotate, delete) · Rotate · Delete pages · Crop · Resize (A4, Letter…) · Extract pages |
 | Convert | JPG/PNG/WebP → PDF · PDF → JPG/PNG · PDF → Word (.docx) · OCR (searchable PDF, 9 languages) |
 | Optimize & secure | Compress (batch) · Protect (AES-256) · Unlock · Redact · Edit / remove metadata and hidden data · Repair |
@@ -28,6 +28,8 @@ Free PDF tools that run **entirely in your browser** — edit text in its origin
 - Static output: deploy `web/dist` to any static host (Cloudflare Pages, GitHub Pages, Netlify…)
 
 ## Project layout
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how the engine, workers, font fallback chain, undo model and page generation fit together.
 
 | Path | Contents |
 | --- | --- |
@@ -97,7 +99,7 @@ Only edit documents you have the right to modify. Do not use this project to alt
 
 完全在瀏覽器裡執行的免費 PDF 工具：保留原字型改字、簽名、填寫表單、比較、OCR、合併、分割、裁切、轉檔、壓縮、加密、塗黑。**檔案不會上傳**，所有處理都在你的裝置上用 MuPDF.js（WebAssembly）完成，免註冊、不限次數，電腦最大 200 MB。
 
-**工具（25 個）**：編輯 PDF（改原有文字並保留原字型，另可加文字、圖片、簽名、螢光筆、畫筆、白底遮蓋、真正刪除內容的塗黑）、簽署、數位憑證簽章（.p12／.pfx，PAdES 分離式簽章）、浮水印、頁碼、填寫表單、比較、合併、分割、整理頁面、旋轉、刪除頁面、擷取頁面、裁切、調整尺寸、圖片轉 PDF、PDF 轉圖片、PDF 轉 Word（有框線的表格轉成 Word 表格）、OCR（快速／精準）、壓縮（圖片＋字型子集化）、加密、解除密碼、塗黑、文件資訊、修復。介面與說明頁共 9 種語言。
+**工具（25 個）**：編輯 PDF（改原有文字並盡量保留原字型、跨頁尋找與取代，另可加文字、圖片、簽名（可存在瀏覽器重複使用）、螢光筆、畫筆、形狀（直線／箭頭／方框／圓形）、白底遮蓋、真正刪除內容的塗黑，頁面旋轉／插入／刪除／排序，快捷鍵）、簽署、數位憑證簽章（.p12／.pfx，PAdES 分離式簽章）、浮水印、頁碼、填寫表單、比較、合併、分割、整理頁面、旋轉、刪除頁面、擷取頁面、裁切、調整尺寸、圖片轉 PDF、PDF 轉圖片、PDF 轉 Word（有框線的表格轉成 Word 表格）、OCR（快速／精準）、壓縮（圖片＋字型子集化）、加密、解除密碼、塗黑、文件資訊、修復。介面與說明頁共 9 種語言。
 
 **開發**：見上方 [Development](#development)（`cd web && npm install && npm run dev`）。開發紀錄與驗收報告在 `PROGRESS.md`、`ACCEPTANCE.md`。
 

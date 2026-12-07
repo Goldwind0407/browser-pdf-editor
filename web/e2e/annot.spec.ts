@@ -166,3 +166,94 @@ test("切換回改文字模式：點文字可直接編輯", async ({ page }) => 
   await page.locator(".box").first().click();
   await expect(page.locator(".inline-edit")).toBeVisible();
 });
+
+test("簽名庫：放過的簽名記在這個瀏覽器，重新開檔後從「已儲存」直接選用、可刪除", async ({ page }) => {
+  await openEditor(page);
+  await mode(page, "sign");
+  const pad = (await page.locator("#sigPad").boundingBox())!;
+  await page.mouse.move(pad.x + 20, pad.y + pad.height * 0.6);
+  await page.mouse.down();
+  for (let k = 1; k <= 12; k++) await page.mouse.move(pad.x + 20 + k * 20, pad.y + pad.height * (0.6 + 0.2 * Math.sin(k)));
+  await page.mouse.up();
+  await expect(page.locator("#sigRemember")).toBeChecked();
+  const s = await at(page, 400, 750);
+  await page.mouse.click(s.x, s.y);
+  await added(page);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sfp-signatures") ?? "[]").length)).toBe(1);
+
+  // 重新開檔：已儲存的簽名還在
+  await openEditor(page);
+  await mode(page, "sign");
+  await page.click("#sig-saved");
+  await expect(page.locator(".sig-saved-item")).toHaveCount(1);
+  await page.locator(".sig-saved-pick").click();
+  await expect(page.locator(".sig-saved-item.on")).toHaveCount(1);
+  const s2 = await at(page, 300, 500);
+  await page.mouse.click(s2.x, s2.y);
+  await added(page);
+  // 用已儲存的簽名不會重複存
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sfp-signatures") ?? "[]").length)).toBe(1);
+  await page.locator(".sig-saved-del").click();
+  await expect(page.locator(".sig-saved-item")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("sfp-signatures"))).toBe("[]");
+});
+
+test("形狀：選箭頭、方框拖拉畫出來，存檔後在對的位置；Shift 畫正方形", async ({ page }, info) => {
+  const errors = await openEditor(page);
+  await mode(page, "shape");
+  await page.click("#shape-rect");
+  await expect(page.locator("#shape-rect")).toHaveAttribute("aria-pressed", "true");
+  await page.fill("#shapeColor", "#ff0000");
+  await dragOnPage(page, [100, 300], [200, 360]);
+  await added(page);
+  await page.click("#shape-arrow");
+  await dragOnPage(page, [300, 500], [450, 500]);
+  await added(page);
+  // Shift：方框變正方形（往右下拖 100×40 → 100×100）
+  await page.click("#shape-rect");
+  await page.keyboard.down("Shift");
+  await dragOnPage(page, [100, 600], [200, 640]);
+  await page.keyboard.up("Shift");
+  await added(page);
+  await expect(page.locator('.obj-box[data-kind="shape"]')).toHaveCount(3);
+  const out = await save(page, info.outputDir);
+  const red = (c: number[]) => c[0] > 200 && c[1] < 80 && c[2] < 80;
+  // 滑鼠座標換成頁面座標可能差零點幾 pt（各瀏覽器不同）：在附近 ±3 pt 找紅色筆畫
+  const redNear = (x: number, y: number) => {
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (red(colorAt(out, x + dx, y + dy))) return true;
+    return false;
+  };
+  expect(redNear(100, 330)).toBe(true);
+  expect(colorAt(out, 150, 330)).toEqual([255, 255, 255]);
+  expect(redNear(150, 700)).toBe(true); // 正方形的下邊在 y=700
+  expect(colorAt(out, 150, 650)).toEqual([255, 255, 255]);
+  const arrowPx = colorAt(out, 375, 500);
+  expect(arrowPx[0]).toBeGreaterThan(150);
+  expect(errors).toEqual([]);
+});
+
+test("快捷鍵：數字鍵切換工具、Esc 回改文字、Ctrl+加減縮放、Ctrl+0 符合寬度、? 顯示列表", async ({ page }) => {
+  const errors = await openEditor(page);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("7");
+  await expect(page.locator('#modebar [data-mode="shape"]')).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.locator('#modebar [data-mode="edit"]')).toHaveAttribute("aria-pressed", "true");
+  const label = page.locator("#zoomLabel");
+  await expect(label).toHaveText("100%");
+  await page.keyboard.press("Control+Equal");
+  await expect(label).toHaveText("125%");
+  await page.keyboard.press("Control+Minus");
+  await page.keyboard.press("Control+Minus");
+  await expect(label).toHaveText("80%");
+  await page.keyboard.press("Control+Digit0");
+  await expect(label).toHaveText("100%");
+  await page.keyboard.press("?");
+  await expect(page.locator("#keysDialog")).toBeVisible();
+  await expect(page.locator("#keysDialog kbd").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#keysDialog")).toBeHidden();
+  await page.click("#keysBtn");
+  await expect(page.locator("#keysDialog")).toBeVisible();
+  expect(errors).toEqual([]);
+});

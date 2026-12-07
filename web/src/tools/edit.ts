@@ -1,5 +1,5 @@
 import { createEngineClient, EngineCallError } from "../core/client";
-import type { Span, Rect, RGB, NewObject } from "../core/engine";
+import type { Span, Rect, RGB, NewObject, ShapeKind } from "../core/engine";
 import { ANNOT_UI, type Mode } from "../i18n/annot-ui";
 import { readImage, trimCanvas } from "./img-util";
 import { arrivedWithHandoff, goWithFiles, takeHandoff } from "../handoff";
@@ -69,9 +69,11 @@ const MODE_ICONS: Record<Mode, string> = {
   sign: ico('<path d="M3 17c3-1 4-9 7-9 2 0 0 8 3 8 1.5 0 2.5-3 4-3 1 0 1 2 4 2"/><path d="M3 21h18"/>'),
   highlight: ico('<path d="M15 4l5 5-9 9H6v-5z"/><path d="M4 21h16"/>'),
   draw: ico('<path d="M3 17c4-6 7-9 9-9s1 5 3 5 3-3 6-5"/>'),
+  shape: ico('<rect x="3" y="3" width="10" height="10" rx="1"/><circle cx="16" cy="16" r="5"/>'),
   whiteout: ico('<rect x="4" y="6" width="16" height="12" rx="1"/><path d="M8 10h8M8 14h5" opacity=".35"/>'),
   redact: ico('<rect x="4" y="6" width="16" height="12" rx="1" fill="currentColor"/>'),
 };
+const MODE_ORDER: Mode[] = ["edit", "text", "image", "sign", "highlight", "draw", "shape", "whiteout", "redact"];
 const app = $<HTMLDivElement>("#app");
 app.innerHTML = `
   <section id="drop" class="drop">
@@ -88,13 +90,14 @@ app.innerHTML = `
         <button id="undo" class="btn icon" title="${esc(t.undo)}" aria-label="${esc(t.undo)}">↶</button>
         <button id="redo" class="btn icon" title="${esc(t.redo)}" aria-label="${esc(t.redo)}">↷</button>
         <button id="findBtn" class="btn icon" title="${esc(t.find)}" aria-label="${esc(t.find)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+        <button id="keysBtn" class="btn icon" title="${esc(t.keys)}" aria-label="${esc(t.keys)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
         <span class="grow"></span>
         <button id="download" class="btn primary">${esc(t.download)}</button>
       </div>
       <div class="modebar-wrap" id="modebarWrap">
         <button type="button" class="mb-more left" tabindex="-1" aria-hidden="true">‹</button>
         <div class="modebar" id="modebar" role="toolbar" aria-label="${esc(ANNOT_UI[locale].tools)}">
-          ${(["edit", "text", "image", "sign", "highlight", "draw", "whiteout", "redact"] as Mode[]).map(m =>
+          ${MODE_ORDER.map(m =>
             `<button type="button" class="mode-btn" data-mode="${m}" aria-pressed="${m === "edit"}">${MODE_ICONS[m]}<span>${esc(ANNOT_UI[locale].modes[m])}</span></button>`).join("")}
         </div>
         <button type="button" class="mb-more right" tabindex="-1" aria-hidden="true">›</button>
@@ -1144,7 +1147,8 @@ const layer = $("#drawLayer");
 const opts = {
   textSize: 14, textColor: "#000000", textBold: false,
   hlColor: "#ffe14d", penColor: "#d32f2f", penWidth: 2, sigColor: "#1a237e",
-  sigTab: "draw" as "draw" | "type" | "upload", sigName: "",
+  shapeKind: "rect" as ShapeKind, shapeColor: "#d32f2f", shapeWidth: 2,
+  sigTab: "draw" as "draw" | "type" | "upload" | "saved", sigName: "", sigRemember: true, sigSavedPick: -1,
 };
 let image: { bytes: Uint8Array; width: number; height: number; url: string } | null = null;
 let upload: { bytes: Uint8Array; width: number; height: number; url: string } | null = null;
@@ -1236,6 +1240,20 @@ function renderModePanel() {
     w.addEventListener("input", () => (opts.penWidth = Number(w.value)));
     const wl = h("label", { class: "lbl" }); wl.append(a.width, w);
     modePanel.append(wl);
+  } else if (mode === "shape") {
+    const seg = h("div", { class: "seg shape-seg", role: "group" });
+    for (const k of ["line", "arrow", "rect", "ellipse"] as const) {
+      const b = h("button", { type: "button", class: "seg-btn", id: `shape-${k}`, "aria-pressed": String(opts.shapeKind === k), title: a.shapes[k] });
+      b.innerHTML = SHAPE_ICONS[k];
+      b.append(h("span", {}, a.shapes[k]));
+      b.addEventListener("click", () => { opts.shapeKind = k; renderModePanel(); });
+      seg.append(b);
+    }
+    modePanel.append(seg, colorField(a.color, opts.shapeColor, v => (opts.shapeColor = v), "shapeColor"));
+    const w = h("input", { type: "range", id: "shapeWidth", min: "0.5", max: "12", step: "0.5", value: String(opts.shapeWidth) }) as HTMLInputElement;
+    w.addEventListener("input", () => (opts.shapeWidth = Number(w.value)));
+    const wl = h("label", { class: "lbl" }); wl.append(a.width, w);
+    modePanel.append(wl, h("p", { class: "hint small" }, a.shapeTip));
   } else if (mode === "whiteout") {
     modePanel.append(h("p", { class: "plan warn" }, a.whiteoutNote));
   } else if (mode === "redact") {
@@ -1243,12 +1261,44 @@ function renderModePanel() {
   }
 }
 
+const SHAPE_ICONS: Record<ShapeKind, string> = {
+  line: ico('<path d="M5 19L19 5"/>'),
+  arrow: ico('<path d="M5 19L19 5M10 5h9v9"/>'),
+  rect: ico('<rect x="4" y="6" width="16" height="12" rx="1"/>'),
+  ellipse: ico('<ellipse cx="12" cy="12" rx="9" ry="7"/>'),
+};
+/** 按住 Shift：線條鎖定 45° 的倍數；方框、橢圓變成正方形、正圓 */
+function constrainShape(kind: ShapeKind, a0: [number, number], b0: [number, number], shift: boolean): [number, number] {
+  if (!shift) return b0;
+  const dx = b0[0] - a0[0], dy = b0[1] - a0[1];
+  if (kind === "line" || kind === "arrow") {
+    const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4), len = Math.hypot(dx, dy);
+    return [a0[0] + Math.cos(ang) * len, a0[1] + Math.sin(ang) * len];
+  }
+  const m = Math.max(Math.abs(dx), Math.abs(dy));
+  return [a0[0] + Math.sign(dx || 1) * m, a0[1] + Math.sign(dy || 1) * m];
+}
+/** 拖拉時的形狀預覽（SVG，畫面座標） */
+function shapePreviewSvg(kind: ShapeKind, a0: [number, number], b0: [number, number], s: number): string {
+  const [ax, ay] = [a0[0] * s, a0[1] * s], [bx, by] = [b0[0] * s, b0[1] * s];
+  const st = `fill="none" stroke="${opts.shapeColor}" stroke-width="${opts.shapeWidth * s}"`;
+  if (kind === "rect") return `<rect x="${Math.min(ax, bx)}" y="${Math.min(ay, by)}" width="${Math.abs(bx - ax)}" height="${Math.abs(by - ay)}" ${st}/>`;
+  if (kind === "ellipse") return `<ellipse cx="${(ax + bx) / 2}" cy="${(ay + by) / 2}" rx="${Math.abs(bx - ax) / 2}" ry="${Math.abs(by - ay) / 2}" ${st}/>`;
+  let out = `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" ${st} stroke-linecap="round"/>`;
+  if (kind === "arrow") {
+    const len = Math.hypot(bx - ax, by - ay) || 0.01, ux = (bx - ax) / len, uy = (by - ay) / len;
+    const hl = Math.min(Math.max(8, opts.shapeWidth * 4) * s, len), hw = hl * 0.45, cx = bx - ux * hl, cy = by - uy * hl;
+    out += `<polygon points="${bx},${by} ${cx - uy * hw},${cy + ux * hw} ${cx + uy * hw},${cy - ux * hw}" fill="${opts.shapeColor}"/>`;
+  }
+  return out;
+}
+
 // ----- 簽名板 -----
 function renderSignPanel() {
   const tabs = h("div", { class: "seg", role: "tablist" });
-  for (const k of ["draw", "type", "upload"] as const) {
+  for (const k of ["draw", "type", "upload", "saved"] as const) {
     const b = h("button", { type: "button", class: "seg-btn", role: "tab", "aria-selected": String(opts.sigTab === k), id: `sig-${k}` },
-      k === "draw" ? a.sigDraw : k === "type" ? a.sigType : a.sigUpload);
+      k === "draw" ? a.sigDraw : k === "type" ? a.sigType : k === "upload" ? a.sigUpload : a.sigSaved);
     b.addEventListener("click", () => { opts.sigTab = k; renderModePanel(); });
     tabs.append(b);
   }
@@ -1279,6 +1329,22 @@ function renderSignPanel() {
     preview.style.color = opts.sigColor;
     name.addEventListener("input", () => { opts.sigName = name.value; preview.textContent = name.value || a.sigName; });
     modePanel.append(name, preview, colorField(a.color, opts.sigColor, v => { opts.sigColor = v; preview.style.color = v; }, "sigColor"));
+  } else if (opts.sigTab === "saved") {
+    // 已儲存的簽名：點一下選用，× 刪除
+    const list = loadSavedSigs();
+    if (!list.length) modePanel.append(h("p", { class: "hint small" }, a.sigNoneSaved));
+    const grid = h("div", { class: "sig-saved", id: "sigSaved" });
+    list.forEach((sg, k) => {
+      const cell = h("div", { class: "sig-saved-item" + (opts.sigSavedPick === k ? " on" : "") });
+      const pick = h("button", { type: "button", class: "sig-saved-pick", title: a.sigUse, "aria-label": a.sigUse, "aria-pressed": String(opts.sigSavedPick === k) });
+      pick.append(h("img", { src: `data:image/png;base64,${sg.png}`, alt: "" }));
+      pick.addEventListener("click", () => { opts.sigSavedPick = k; status(a.sigReady); renderModePanel(); });
+      const del = h("button", { type: "button", class: "sig-saved-del", title: a.sigForget, "aria-label": a.sigForget }, "×");
+      del.addEventListener("click", () => { const next = loadSavedSigs(); next.splice(k, 1); storeSavedSigs(next); opts.sigSavedPick = -1; renderModePanel(); });
+      cell.append(pick, del);
+      grid.append(cell);
+    });
+    modePanel.append(grid);
   } else {
     const input = h("input", { type: "file", id: "sigUpload", accept: "image/*", hidden: "" }) as HTMLInputElement;
     const btn = h("label", { class: "btn wide" }, upload ? a.changeImage : a.pickImage); btn.append(input);
@@ -1296,12 +1362,39 @@ function renderSignPanel() {
     modePanel.append(btn);
     if (upload) modePanel.append(h("img", { class: "annot-preview", src: upload.url, alt: "" }));
   }
+  // 記住簽名（手寫、打字、上傳都可以；已儲存的不必再存）
+  if (opts.sigTab !== "saved") {
+    const box = h("input", { type: "checkbox", id: "sigRemember" }) as HTMLInputElement;
+    box.checked = opts.sigRemember;
+    box.addEventListener("change", () => { opts.sigRemember = box.checked; });
+    const lbl = h("label", { class: "check small" });
+    lbl.append(box, " " + a.sigRemember);
+    modePanel.append(lbl);
+  }
+}
+
+// ----- 已儲存的簽名：只存在這個瀏覽器（localStorage），不會上傳 -----
+const SIG_KEY = "sfp-signatures";
+type SavedSig = { png: string; w: number; h: number };
+function loadSavedSigs(): SavedSig[] {
+  try { const v = JSON.parse(localStorage.getItem(SIG_KEY) ?? "[]"); return Array.isArray(v) ? v.filter(x => x && typeof x.png === "string") : []; } catch { return []; }
+}
+function storeSavedSigs(list: SavedSig[]) {
+  try { localStorage.setItem(SIG_KEY, JSON.stringify(list.slice(0, 8))); } catch { /* 空間不夠、無痕模式：不存 */ }
+}
+const toB64 = (u: Uint8Array) => { let s2 = ""; for (let k = 0; k < u.length; k += 0x8000) s2 += String.fromCharCode(...u.subarray(k, k + 0x8000)); return btoa(s2); };
+const fromB64 = (b: string) => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+function rememberSignature(img: { bytes: Uint8Array; width: number; height: number }) {
+  const png = toB64(img.bytes);
+  const list = loadSavedSigs().filter(x => x.png !== png);
+  storeSavedSigs([{ png, w: img.width, h: img.height }, ...list]);
 }
 const SIG_FONT = `"Segoe Script", "Brush Script MT", "Snell Roundhand", "Apple Chancery", "Lucida Handwriting", "Kaiti TC", "KaiTi", cursive`;
 /** 目前的簽名圖（透明背景 PNG） */
 async function signatureImage(): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
   if (opts.sigTab === "draw") return sigPad ? trimCanvas(sigPad) : null;
   if (opts.sigTab === "upload") return upload;
+  if (opts.sigTab === "saved") { const sg = loadSavedSigs()[opts.sigSavedPick]; return sg ? { bytes: fromB64(sg.png), width: sg.w, height: sg.h } : null; }
   const text = opts.sigName.trim();
   if (!text) return null;
   const c = document.createElement("canvas");
@@ -1364,7 +1457,7 @@ document.addEventListener("pointerdown", (e) => {
 }, true);
 
 // ----- 在頁面上拖拉 -----
-let drag: { start: [number, number]; box?: HTMLElement; path?: [number, number][]; svg?: SVGPolylineElement } | null = null;
+let drag: { start: [number, number]; box?: HTMLElement; path?: [number, number][]; svg?: SVGPolylineElement; shapeSvg?: SVGSVGElement } | null = null;
 layer.addEventListener("pointerdown", (e) => {
   if (mode === "edit" || e.button > 0 || textBox || textCommitting) return;
   e.preventDefault();
@@ -1381,6 +1474,11 @@ layer.addEventListener("pointerdown", (e) => {
     svg.append(line); layer.append(svg);
     drag.path = [start]; drag.svg = line;
     line.setAttribute("points", `${start[0] * s},${start[1] * s}`);
+  } else if (mode === "shape") {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ink-preview shape-preview");
+    layer.append(svg);
+    drag.shapeSvg = svg;
   } else if (mode !== "text") {
     drag.box = h("div", { class: `drag-rect ${mode}` });
     layer.append(drag.box);
@@ -1394,19 +1492,21 @@ layer.addEventListener("pointermove", (e) => {
     if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.8) return;
     drag.path.push(p);
     drag.svg.setAttribute("points", drag.path.map(q => `${q[0] * s},${q[1] * s}`).join(" "));
+  } else if (drag.shapeSvg) {
+    drag.shapeSvg.innerHTML = shapePreviewSvg(opts.shapeKind, drag.start, constrainShape(opts.shapeKind, drag.start, p, e.shiftKey), s);
   } else if (drag.box) {
     const [x0, y0] = drag.start;
     Object.assign(drag.box.style, { left: `${Math.min(x0, p[0]) * s}px`, top: `${Math.min(y0, p[1]) * s}px`, width: `${Math.abs(p[0] - x0) * s}px`, height: `${Math.abs(p[1] - y0) * s}px` });
   }
 });
-layer.addEventListener("pointercancel", () => { drag?.box?.remove(); drag?.svg?.parentElement?.remove(); drag = null; });
+layer.addEventListener("pointercancel", () => { drag?.box?.remove(); drag?.svg?.parentElement?.remove(); drag?.shapeSvg?.remove(); drag = null; });
 layer.addEventListener("pointerup", async (e) => {
   if (!drag) return;
   const d = drag; drag = null;
   const end = toPage(e);
   const rect: Rect = [Math.min(d.start[0], end[0]), Math.min(d.start[1], end[1]), Math.max(d.start[0], end[0]), Math.max(d.start[1], end[1])];
   const isClick = rect[2] - rect[0] < 4 && rect[3] - rect[1] < 4;
-  const cleanup = () => { d.box?.remove(); d.svg?.parentElement?.remove(); };
+  const cleanup = () => { d.box?.remove(); d.svg?.parentElement?.remove(); d.shapeSvg?.remove(); };
   if (mode === "text") { openTextBox(d.start[0], d.start[1]); return; }
   if (mode === "draw") { await addObj({ kind: "ink", paths: [d.path!], color: rgb(opts.penColor), width: opts.penWidth }); cleanup(); return; }
   if (mode === "image" || mode === "sign") {
@@ -1424,6 +1524,14 @@ layer.addEventListener("pointerup", async (e) => {
       r = [rect[0], rect[1], rect[0] + w, rect[1] + hh];
     }
     await addObj({ kind: "image", rect: r, bytes: img.bytes });
+    if (mode === "sign" && opts.sigRemember && opts.sigTab !== "saved") rememberSignature(img);
+    cleanup();
+    return;
+  }
+  if (mode === "shape") {
+    const b = constrainShape(opts.shapeKind, d.start, end, e.shiftKey);
+    if (Math.hypot(b[0] - d.start[0], b[1] - d.start[1]) < 4) { cleanup(); return; }
+    await addObj({ kind: "shape", shape: opts.shapeKind, a: d.start, b, color: rgb(opts.shapeColor), width: opts.shapeWidth });
     cleanup();
     return;
   }
@@ -1464,7 +1572,7 @@ type ObjInfo = { oid: number; kind: NewObject["kind"]; rect: Rect; multiply?: bo
 let objects: ObjInfo[] = [];
 let selectedObj: number | null = null;
 /** 每種物件在哪些模式下可以選取（改文字模式全部都可以） */
-const objModes = (o: ObjInfo): Mode[] => o.kind === "image" ? ["image", "sign"] : o.kind === "text" ? ["text"] : o.kind === "ink" ? ["draw"]
+const objModes = (o: ObjInfo): Mode[] => o.kind === "image" ? ["image", "sign"] : o.kind === "text" ? ["text"] : o.kind === "ink" ? ["draw"] : o.kind === "shape" ? ["shape"]
   : o.kind === "redact" ? ["redact"] : o.multiply ? ["highlight"] : ["whiteout"];
 function renderObjects() {
   const lay = $("#objLayer");
@@ -1667,11 +1775,61 @@ for (const id of ["eColor", "eBg"]) {
 window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 let resizeTimer = 0;
 window.addEventListener("resize", () => { if (!pageCount) return; clearTimeout(resizeTimer); resizeTimer = window.setTimeout(() => loadPage(), 300); });
+// ---------------- 快捷鍵 ----------------
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const goPage = (i: number) => { if (i >= 0 && i < pageCount && i !== pageIndex) { pageIndex = i; selected = null; reload(t.loadingPage); } };
 window.addEventListener("keydown", (e) => {
-  if (!pageCount || (e.target as HTMLElement).closest("input, textarea")) return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undoRedo(e.shiftKey ? "redo" : "undo"); }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); undoRedo("redo"); }
+  if (!pageCount || $("#editor").hidden || e.defaultPrevented) return;
+  const mod = e.ctrlKey || e.metaKey;
+  // 縮放：在輸入框裡也可以用（否則瀏覽器會把整個網頁放大）
+  if (mod && !e.altKey && (e.key === "=" || e.key === "+")) { e.preventDefault(); $("#zoomIn").click(); return; }
+  if (mod && !e.altKey && (e.key === "-" || e.key === "_")) { e.preventDefault(); $("#zoomOut").click(); return; }
+  if (mod && !e.altKey && e.key === "0") { e.preventDefault(); $("#fitWidth").click(); return; }
+  if ((e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
+  if (document.querySelector("dialog[open]")) return;
+  if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); undoRedo(e.shiftKey ? "redo" : "undo"); return; }
+  if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); undoRedo("redo"); return; }
+  if (mod || e.altKey) return;
+  if (e.key === "PageDown") { e.preventDefault(); goPage(pageIndex + 1); }
+  else if (e.key === "PageUp") { e.preventDefault(); goPage(pageIndex - 1); }
+  else if (e.key === "Home") { e.preventDefault(); goPage(0); }
+  else if (e.key === "End") { e.preventDefault(); goPage(pageCount - 1); }
+  else if (/^[1-9]$/.test(e.key) && MODE_ORDER[Number(e.key) - 1]) { e.preventDefault(); setMode(MODE_ORDER[Number(e.key) - 1]); }
+  else if (e.key === "Escape") {
+    if (selectedObj !== null) { selectedObj = null; renderObjects(); }
+    else if (mode !== "edit" && !textBox) setMode("edit");
+  }
+  else if (e.key === "?") { e.preventDefault(); showKeys(); }
 });
+let keysDlg: HTMLDialogElement | null = null;
+function showKeys() {
+  if (!keysDlg) {
+    const c = IS_MAC ? "⌘" : "Ctrl";
+    const rows: [string, keyof typeof t.keyDesc][] = [
+      [`${c}+Z`, "undo"], [`${c}+Y · ${c}+Shift+Z`, "redo"], [`${c}+F`, "find"], [`${c}+H`, "replace"],
+      [`${c}+＋ · ${c}+−`, "zoom"], [`${c}+0`, "fit"], ["PageUp · PageDown", "page"], ["Home · End", "pageEnds"],
+      ["1 – 9", "tools"], ["Delete", "delete"], ["Esc", "escape"], ["?", "help"],
+    ];
+    keysDlg = h("dialog", { class: "fb-dialog keys-dialog", id: "keysDialog", "aria-labelledby": "keysTitle" }) as HTMLDialogElement;
+    const body = h("div", { class: "fb-body" });
+    const close = h("button", { type: "button", class: "fb-close", "aria-label": t.findClose }, "×");
+    close.addEventListener("click", () => keysDlg!.close());
+    const table = h("table", { class: "keys-table" });
+    for (const [k, d] of rows) {
+      const tr = h("tr");
+      const th = h("th");
+      th.append(...k.split(" · ").flatMap((part, n) => [...(n ? [" "] : []), h("kbd", {}, part)]));
+      tr.append(th, h("td", {}, t.keyDesc[d]));
+      table.append(tr);
+    }
+    body.append(close, h("h2", { id: "keysTitle" }, t.keys.replace(/\s*[（(]\?[)）]$/, "")), table);
+    keysDlg.append(body);
+    keysDlg.addEventListener("click", (e) => { if (e.target === keysDlg) keysDlg!.close(); });
+    document.body.append(keysDlg);
+  }
+  keysDlg.showModal();
+}
+$("#keysBtn").addEventListener("click", showKeys);
 
 
 // ---------------- 尋找與取代（Ctrl+F）----------------

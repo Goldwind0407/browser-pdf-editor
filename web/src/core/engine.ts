@@ -18,6 +18,8 @@ export type NewObject =
   | { kind: "image"; rect: Rect; bytes: Uint8Array }
   | { kind: "ink"; paths: [number, number][][]; color: RGB; width: number; opacity?: number; multiply?: boolean }
   | { kind: "rect"; rect: Rect; color: RGB; opacity?: number; multiply?: boolean }
+  /** 形狀：a、b 是拖拉的起點與終點（方框、橢圓取兩點圍成的範圍；箭頭的尖端在 b） */
+  | { kind: "shape"; shape: ShapeKind; a: [number, number]; b: [number, number]; color: RGB; width: number }
   | { kind: "redact"; rects: Rect[] };
 
 type LogEntry =
@@ -27,6 +29,7 @@ type LogEntry =
   | { kind: "page"; op: PageOp };
 
 /** 編輯器裡的頁面管理（旋轉、刪除、插入空白頁、搬移），和改字一樣記在修改清單裡，可以上一步／下一步 */
+export type ShapeKind = "line" | "arrow" | "rect" | "ellipse";
 export type PageOp =
   | { type: "rotate"; page: number; deg: number }
   | { type: "delete"; page: number }
@@ -1844,6 +1847,9 @@ export class PdfEditorEngine {
         if (obj.kind === "rect") {
           const [x0, y0, x1, y1] = obj.rect;
           ops = `q ${cm} cm ${alpha(obj)}${col(obj.color)} rg ${f(x0)} ${f(y0)} ${f(x1 - x0)} ${f(y1 - y0)} re f Q`;
+        } else if (obj.kind === "shape") {
+          ops = `q ${cm} cm ${col(obj.color)} RG ${col(obj.color)} rg ${f(obj.width)} w 1 j
+${shapeOps(obj, f)} Q`;
         } else if (obj.kind === "ink") {
           const paths = obj.paths.filter(p => p.length).map(p => {
             const pts = p.length === 1 ? [p[0], [p[0][0] + 0.01, p[0][1]] as [number, number]] : p;
@@ -1942,6 +1948,10 @@ export class PdfEditorEngine {
       if (!o.rects.length) return null;
       return [Math.min(...o.rects.map(r => r[0])), Math.min(...o.rects.map(r => r[1])), Math.max(...o.rects.map(r => r[2])), Math.max(...o.rects.map(r => r[3]))];
     }
+    if (o.kind === "shape") {
+      const w = o.width / 2 + (o.shape === "arrow" ? arrowHead(o.width) * 0.5 : 0);
+      return [Math.min(o.a[0], o.b[0]) - w, Math.min(o.a[1], o.b[1]) - w, Math.max(o.a[0], o.b[0]) + w, Math.max(o.a[1], o.b[1]) + w];
+    }
     if (o.kind === "ink") {
       const pts = o.paths.flat();
       if (!pts.length) return null;
@@ -1959,6 +1969,7 @@ export class PdfEditorEngine {
     if (o.kind === "image" || o.kind === "rect") return { ...o, rect: to };
     if (o.kind === "redact") return { ...o, rects: o.rects.map(r => [...map([r[0], r[1]]), ...map([r[2], r[3]])] as Rect) };
     if (o.kind === "ink") return { ...o, paths: o.paths.map(p => p.map(map)) };
+    if (o.kind === "shape") return { ...o, a: map(o.a), b: map(o.b) };
     // 文字：縮放＝字級等比例改變
     return { ...o, x: to[0], y: to[1], size: Math.max(4, Math.min(200, o.size * sy)) };
   }
@@ -2113,3 +2124,33 @@ export class PdfEditorEngine {
 }
 
 export { isCJK };
+
+/** 箭頭頭部的長度（隨線寬變大） */
+function arrowHead(width: number): number { return Math.max(8, width * 4); }
+
+/** 形狀的 PDF 繪圖指令（頁面座標，外層已經 cm 過）。直線、方框、橢圓用描邊；箭頭的頭是實心三角形 */
+export function shapeOps(o: { shape: ShapeKind; a: [number, number]; b: [number, number]; width: number }, f: (v: number) => string): string {
+  const [ax, ay] = o.a, [bx, by] = o.b;
+  if (o.shape === "rect") {
+    const x0 = Math.min(ax, bx), y0 = Math.min(ay, by);
+    return `0 J ${f(x0)} ${f(y0)} ${f(Math.abs(bx - ax))} ${f(Math.abs(by - ay))} re S`;
+  }
+  if (o.shape === "ellipse") {
+    const cx = (ax + bx) / 2, cy = (ay + by) / 2, rx = Math.abs(bx - ax) / 2, ry = Math.abs(by - ay) / 2, k = 0.5522847498;
+    const p = (x: number, y: number) => `${f(x)} ${f(y)}`;
+    return `${p(cx + rx, cy)} m ` +
+      `${p(cx + rx, cy + ry * k)} ${p(cx + rx * k, cy + ry)} ${p(cx, cy + ry)} c ` +
+      `${p(cx - rx * k, cy + ry)} ${p(cx - rx, cy + ry * k)} ${p(cx - rx, cy)} c ` +
+      `${p(cx - rx, cy - ry * k)} ${p(cx - rx * k, cy - ry)} ${p(cx, cy - ry)} c ` +
+      `${p(cx + rx * k, cy - ry)} ${p(cx + rx, cy - ry * k)} ${p(cx + rx, cy)} c h S`;
+  }
+  if (o.shape === "line") return `1 J ${f(ax)} ${f(ay)} m ${f(bx)} ${f(by)} l S`;
+  // 箭頭：線畫到頭部的底，頭部是實心三角形（線的圓頭才不會從尖端凸出來）
+  const len = Math.hypot(bx - ax, by - ay) || 0.01;
+  const ux = (bx - ax) / len, uy = (by - ay) / len;
+  const hl = Math.min(arrowHead(o.width), len), hw = hl * 0.45;
+  const baseX = bx - ux * hl, baseY = by - uy * hl;
+  const l = [baseX - uy * hw, baseY + ux * hw], r = [baseX + uy * hw, baseY - ux * hw];
+  return `1 J ${f(ax)} ${f(ay)} m ${f(baseX + ux * 0.5)} ${f(baseY + uy * 0.5)} l S
+${f(bx)} ${f(by)} m ${f(l[0])} ${f(l[1])} l ${f(r[0])} ${f(r[1])} l h f`;
+}

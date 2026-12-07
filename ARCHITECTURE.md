@@ -1,0 +1,167 @@
+# Architecture
+
+A map of the codebase for contributors and coding agents. Read this before changing the editor engine, adding a tool, or touching the build. Code comments are mostly in Traditional Chinese; identifiers and this file are in English.
+
+## Ground rules
+
+- **Everything runs in the browser.** No server code and no uploads. The site is static files on Cloudflare Workers (static assets). Never add a feature that sends file contents, file names or personal data anywhere.
+- **MuPDF does the PDF work.** MuPDF.js (WASM, AGPL-3.0) runs in Web Workers so the UI never blocks. The whole project is AGPL-3.0; the built site links to its own source (`/source.zip`).
+- **No UI framework.** Vite and TypeScript, with DOM built by a small `h()` helper in each tool module.
+- **9 locales everywhere:** en, zh-TW, zh-CN, ja, ko, es, pt-BR, de, fr. Every new user-facing string needs all 9 (`tests/i18n.test.ts` checks).
+- **Be honest in the UI.** When the editor can't keep the original font, it says so and shows which font it used instead. Keep that behaviour.
+
+## Repository layout
+
+```
+ARCHITECTURE.md, README.md, PROGRESS.md (work log), ACCEPTANCE.md (acceptance criteria)
+spike/                 early experiments (not shipped)
+marketing/             gitignored drafts
+web/
+  src/
+    main.ts            tool pages: reads data-tool and lazy-loads one tool module
+    home.ts            homepage drop zone (drop a file → suggest tools → hand off)
+    shell.ts           shared header, menus, theme, language hint, feedback dialog
+    handoff.ts         passes files between pages via IndexedDB (deleted after read)
+    style.css          all styles (light and dark themes via CSS variables)
+    core/              PDF logic, no DOM; runs in workers and in Node tests
+      engine.ts        PdfEditorEngine: text editing, added objects, page ops, undo
+      worker.ts        editor worker (wraps engine)
+      ops-worker.ts    worker for all other tools (ops, process, pagebox, forms…)
+      client.ts        Promise-based RPC proxy for both workers
+      fontname.ts      font-name parsing: style kind (sans/serif/kai/round), weight
+      ops.ts           merge, split, organize, rotate, delete pages
+      process.ts       compress, watermark, page numbers, encrypt, decrypt
+      pagebox.ts       crop, detect margins, resize to A4/Letter
+      forms.ts         list/fill/flatten AcroForm fields
+      docinfo.ts       metadata, hidden-data removal, repair
+      compare.ts       text diff between two PDFs
+      ocr.ts           overlay Tesseract's text-only PDF onto scanned pages
+      to-word.ts, docx.ts, tables.ts   PDF → .docx (layout, ruled tables)
+      digisign.ts      PAdES digital signatures (.p12/.pfx, node-forge)
+      exif.ts          JPEG orientation (main thread)
+    tools/
+      edit.ts          the editor UI (also serves sign-pdf and redact-pdf)
+      framework.ts     shared tool UI: file picking, thumbnail grid, results, ZIP
+      page-tools.ts, process-tools.ts, convert-tools.ts, more-tools.ts
+      img-util.ts      image decoding, canvas trimming
+    i18n/              UI strings (ui.ts = editor, annot-ui.ts = editor add-ons, …)
+  scripts/
+    gen-pages.mjs      generates every static HTML page (all locales × all tools)
+    i18n/tools.mjs     tool registry: slug, category, icon, ready flag, names, NEXT
+    i18n/content*.mjs  long-form page text, FAQ, privacy, terms (9 locales)
+    build_fonts.py     builds bundled open fonts + public/fonts/catalog.json
+    build_cmaps.mjs    Adobe CJK CMaps → compact JSON (for CID fonts with no ToUnicode)
+    copy-ocr.mjs       copies tesseract.js worker/core into public/ocr
+    fetch_ocr_lang.mjs downloads tessdata (fast, or `best` for accurate mode)
+    pack-source.mjs    builds dist/source.zip; fails on any file over 25 MiB
+  public/              fonts/, cmaps/, ocr/, img/ (served as-is)
+  tests/               vitest unit tests (Node, real MuPDF) + fixture generators (*.py)
+  e2e/                 Playwright tests (Chromium, Edge, Firefox, WebKit)
+```
+
+The per-locale folders in `web/` (`zh-tw/`, `edit-pdf/`, `index.html`, …) are **generated** by `gen-pages.mjs` and gitignored. Edit the generator or `scripts/i18n/*`, not the output.
+
+## Build and pages
+
+`npm run build` = `gen-pages.mjs` → `copy-ocr.mjs` → `tsc` → `vite build` → `pack-source.mjs`.
+
+- `gen-pages.mjs` writes one HTML file per (locale, page), with English at the root. Each tool page contains `<div id="app" data-tool="slug">`, and `main.ts` dynamic-imports only that tool's module. `vite.config.ts` gets the page list from `pageFiles()`.
+- To add a tool:
+  1. Add it to `TOOLS` in `scripts/i18n/tools.mjs` (with `ready: true`).
+  2. Add its page text to `content*.mjs`.
+  3. Add a loader in `main.ts`.
+  4. Implement the logic in `core/` and the UI in `tools/`.
+- Cloudflare rejects any static file over 25 MiB. That is why OCR "best" language data and fonts are kept out of `source.zip`.
+
+## Workers and RPC
+
+`client.ts` wraps a Worker in a Proxy: `await engine.method(...args)`.
+
+- Protocol: `{id, method, args}` → `{id, ok, result}` or `{id, ok: false, code, message, detail}`.
+- Errors come back as `EngineCallError` with a stable `code`, which the UI maps to localized text.
+- The first `put` of file bytes is *transferred*, not copied.
+- `worker.ts` holds one `PdfEditorEngine`. `ops-worker.ts` is a method table over the stateless `core/*` modules. Heavy optional dependencies (`digisign` → node-forge) are lazy-imported there.
+
+## The editor engine (`core/engine.ts`)
+
+### Text model
+
+- `getSpans(page)` returns MuPDF structured-text spans, enriched with font info: base font, embedded or not, bold/italic, `kind`, `weight`, and `symbol` for math/symbol fonts.
+- `getLines(page)` groups spans into lines for whole-line editing.
+- Coordinates are MuPDF page space: top-left origin, rotation applied, in points.
+
+### Editing text: the font decision chain
+
+`planEdit` / `planLineEdit` only plan (the UI shows the plan before you apply). `applyEdit` / `applyLineEdit` write to the PDF. Fonts are tried in this order (`resolveLineInner`):
+
+1. **Original embedded subset**, plus other subsets of the same font elsewhere in the document (`familySubsets`). Missing glyphs are detected per character. Symbol fonts keep their original glyphs, and newly typed characters borrow a nearby text font (`nearbyFonts`).
+2. **A registered full font**: a matching local font, a font file the user picked, or a bundled open font with the same name (`public/fonts/catalog.json`).
+3. **A PDF standard-14 font**, when the original wasn't embedded and the text is Latin-1.
+4. **A style-matched fallback** (`pickFallback`): same kind (sans / serif / kai / round) and nearest weight. Its size is adjusted to the original glyph height (`sizeMatch`, stored as `Run.scale`). If the heaviest weight available is still too light, faux bold is applied (`fauxBoldFor` → stroke with `2 Tr`).
+
+The plan's `source`, `exact`, `missing` and `fallbackName` drive the UI messages. CID fonts without ToUnicode are handled by loading Adobe CMaps (`neededOrderings` / `addOrderingMap`). Kangxi radicals and compatibility ideographs are normalized (`normalizeRadicalCMap`).
+
+`writeLines` removes the old text, draws the new text, and can push content below downward when a block grows (`captureBelow`).
+
+### Added objects
+
+`NewObject` is one of `text | image | ink | rect | shape | redact`. `addObject(page, obj)` appends a content stream (wrapped in `q … Q`). Redact is different: it uses MuPDF redaction annotations, so text, image pixels and touching line art are really removed. `listObjects` / `moveObject` / `deleteObject` support selection, drag and resize in the UI.
+
+### Page operations
+
+`pageOp({type: rotate | delete | insert | move})` runs inside one MuPDF journal operation. `mapPage` keeps added objects attached to the right page after pages move.
+
+### Undo and redo: log plus replay
+
+Every change is appended to `log` (`edit`, `add`, `change`, `page`), and `pos` marks the current point.
+
+- If every entry maps 1:1 to a MuPDF journal step, undo and redo use the journal (fast).
+- Otherwise (objects moved or deleted, or page ops), `rebuild(n)` reopens the original bytes and replays the first `n` entries (`replaying = true`). Replayed edits find their target again by text and position (`replayTarget`).
+- **Any new kind of change must be replayable:** it must be deterministic, given the original bytes and the log.
+
+### Saving
+
+`save()` works on a copy: it subsets fonts and saves with `garbage=4,compress=yes`. The live document is never rewritten.
+
+## Editor UI (`tools/edit.ts`)
+
+A single module; read it top to bottom.
+
+- The page is rendered to a canvas at `displayScale()`, which is fit-to-width × `zoom`.
+- Overlays on top of the canvas:
+  - text boxes (`#pageBox .box`)
+  - added objects (`#objLayer`)
+  - the drawing layer for annotation modes (`#drawLayer`)
+  - find hits
+- Modes (`MODE_ORDER`): edit, text, image, sign, highlight, draw, shape, whiteout, redact. Number keys 1–9 switch modes; `?` shows all shortcuts.
+- Text editing happens in place: `openInline` opens a textarea over the block, and `commitInline` calls `applyEdit`.
+- Find and replace (Ctrl+F) searches every page's spans or lines. Replace goes through the same inline-edit path, so the font rules still apply.
+- Saved signatures live only in `localStorage` (`sfp-signatures`, PNG base64, max 8).
+
+## Other tools
+
+- Each tool follows the same pattern: pick files (`framework.ts`) → call `ops-worker` → show the result or a ZIP. The "next tool" handoff uses `handoff.ts`.
+- OCR runs tesseract.js from `/ocr/`:
+  - Fast mode uses `/ocr/lang` with the SIMD cores.
+  - Accurate mode uses `/ocr/lang-best` and **must** use the non-SIMD core `/ocr/core/tesseract-core.wasm.js` (tessdata_best needs DotProductSSE).
+- Digital signatures (`digisign.ts`):
+  - MuPDF writes the signature field and a placeholder. ByteRange placeholder values must stay below 2³¹, because MuPDF integers are 32-bit.
+  - node-forge builds a detached PKCS#7 (`adbe.pkcs7.detached`), which is written into `/Contents`.
+  - `verifySignature` re-checks the result. Output has been verified with pyHanko.
+
+## Testing
+
+| What | Command (from `web/`) |
+| --- | --- |
+| Unit (Node, real MuPDF) | `npx vitest run` |
+| E2E, all 4 browsers (builds, then serves on :4173) | `npx playwright test` |
+| E2E against the live site | `BASE_URL=https://samefontpdf.com npx playwright test` |
+
+- Fixtures are generated by `tests/make_*.py` (PyMuPDF, fontTools) and committed.
+- Python tools run in `web/.venv`. `python-docx` is in `web/.venv-docx`, used by `tests/check_docx.py`.
+- On Windows, run vitest from a path with an uppercase drive letter (`C:\…`).
+- Never commit users' PDFs. When debugging with a real file, record only statistics.
+
+## Deploying
+
+Every push to `main` triggers a Cloudflare Workers Build (root `web`, `npm run build`, `npx wrangler deploy`). Check the GitHub check run, then smoke-test with `BASE_URL`.

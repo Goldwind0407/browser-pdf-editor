@@ -88,6 +88,33 @@ describe("圖形與圖片", () => {
     expect(near(colorAt(out, 150, 680), [0, 128, 0], 60)).toBe(true); // 單點也畫得出來
   });
 
+  it("形狀：方框、橢圓只有框線，直線、箭頭（實心箭頭），可以移動", () => {
+    const e = open("basic.pdf");
+    e.addObject(0, { kind: "shape", shape: "rect", a: [100, 500], b: [200, 560], color: [1, 0, 0], width: 3 });
+    e.addObject(0, { kind: "shape", shape: "ellipse", a: [300, 500], b: [400, 560], color: [0, 0, 1], width: 3 });
+    e.addObject(0, { kind: "shape", shape: "line", a: [100, 650], b: [200, 650], color: [0, 0.5, 0], width: 4 });
+    const arrow = e.addObject(0, { kind: "shape", shape: "arrow", a: [300, 700], b: [400, 700], color: [0, 0, 0], width: 2 });
+    let out = e.save();
+    expect(near(colorAt(out, 100, 530), [255, 0, 0])).toBe(true);    // 方框左邊
+    expect(colorAt(out, 150, 530)).toEqual([255, 255, 255]);          // 方框裡面不填色
+    expect(near(colorAt(out, 300, 530), [0, 0, 255])).toBe(true);    // 橢圓最左點
+    expect(near(colorAt(out, 350, 500), [0, 0, 255])).toBe(true);    // 橢圓最上點
+    expect(colorAt(out, 350, 530)).toEqual([255, 255, 255]);
+    expect(colorAt(out, 302, 502)).toEqual([255, 255, 255]);          // 橢圓不是方框
+    expect(near(colorAt(out, 150, 650), [0, 128, 0], 40)).toBe(true);
+    expect(colorAt(out, 350, 702.5)).toEqual([255, 255, 255]);        // 線寬 2：線的上下是白的
+    expect(near(colorAt(out, 393, 702.5), [0, 0, 0], 60)).toBe(true); // 箭頭的頭比線粗
+    const info = e.listObjects(0).find(o => o.oid === arrow)!;
+    expect(info.kind).toBe("shape");
+    expect(info.rect[0]).toBeLessThan(300); expect(info.rect[2]).toBeGreaterThan(400);
+    // 移動：整個往下 50
+    const r = info.rect;
+    e.moveObject(arrow, [r[0], r[1] + 50, r[2], r[3] + 50]);
+    out = e.save();
+    expect(colorAt(out, 350, 700)).toEqual([255, 255, 255]);
+    expect(near(colorAt(out, 350, 750), [0, 0, 0], 40)).toBe(true);
+  });
+
   it("塗黑：底下的文字真的被刪掉", () => {
     const e = open("basic.pdf");
     const s = e.getSpans(0).find(x => x.text.includes("報價單"))!;

@@ -12,6 +12,12 @@ describe("多語系", () => {
     for (const [code, t] of Object.entries(UI)) {
       expect(Object.keys(t).sort(), code).toEqual(keys);
       for (const [k, v] of Object.entries(t)) {
+        // 巢狀的字串表（例如快捷鍵說明）：鍵要和英文一樣，每一個都要有字
+        if (v && typeof v === "object") {
+          expect(Object.keys(v).sort(), `${code}.${k}`).toEqual(Object.keys((UI.en as unknown as Record<string, object>)[k]).sort());
+          for (const [k2, v2] of Object.entries(v)) expect(String(v2).trim().length, `${code}.${k}.${k2}`).toBeGreaterThan(0);
+          continue;
+        }
         const out = typeof v === "function" ? (v as (...a: unknown[]) => string)("X", "Y") : v;
         expect(typeof out, `${code}.${k}`).toBe("string");
         expect((out as string).trim().length, `${code}.${k}`).toBeGreaterThan(0);
