@@ -71,6 +71,30 @@ describe("壓縮", () => {
   });
 });
 
+describe("壓縮：字型只留用到的字", () => {
+  /** 內嵌整套思源黑體（約 7 MB）、只用到幾個字的 PDF */
+  function fullFontPdf() {
+    const doc = new mupdf.PDFDocument();
+    const f = new mupdf.Font("TC", new Uint8Array(fs.readFileSync(path.join(__dirname, "../public/fonts/NotoSansTC-Regular.ttf"))));
+    const res = doc.newDictionary(), fonts = doc.newDictionary(); fonts.put("F", doc.addFont(f)); res.put("Font", fonts);
+    const hex = [..."整套字型只用到幾個字"].map(c => f.encodeCharacter(c.codePointAt(0)!).toString(16).padStart(4, "0")).join("");
+    doc.insertPage(-1, doc.addPage([0, 0, 300, 200], 0, res, `BT /F 18 Tf 10 150 Td <${hex}> Tj ET`));
+    return doc.saveToBuffer("").asUint8Array().slice();
+  }
+  it("純文字 PDF 也會明顯變小，文字不變", () => {
+    const src = fullFontPdf();
+    expect(src.length).toBeGreaterThan(5_000_000);
+    const r = compress(src, "low");
+    expect(r.fonts).toBe(true);
+    expect(r.after).toBeLessThan(200_000);
+    expect(openPdf(r.bytes).loadPage(0).toStructuredText().asText()).toContain("整套字型只用到幾個字");
+  });
+  it("有表單欄位時不動字型（之後在欄位打新字還用得到）", () => {
+    const r = compress(read("form.pdf"), "low");
+    expect(r.fonts).toBe(false);
+  });
+});
+
 describe("浮水印", () => {
   it("置中、半透明、旋轉頁面也正", () => {
     const png = blackPng(100, 20);

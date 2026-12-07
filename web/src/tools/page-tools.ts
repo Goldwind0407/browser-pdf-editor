@@ -1,19 +1,30 @@
 // 頁面工具：合併、分割、整理、旋轉、刪除頁面。共用 framework.ts 的選檔、縮圖格與結果下載。
-import { app, dropZone, drawThumb, h, loadFiles, makeSortable, mb, ops, outName, pageGrid, run, showResult, singleFile, t, workspace, type Grid, type Loaded, type Output } from "./framework";
+import { app, dropZone, drawThumb, h, loadFiles, makeSortable, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, t, workspace, type Grid, type Loaded, type Output } from "./framework";
 
 // ---------- 合併 ----------
+/** 一次能合併的總大小：單檔上限的兩倍（電腦 400 MB、手機 120–200 MB） */
+const MERGE_LIMIT_MB = MAX_MB * 2;
 export function merge() {
   let files: Loaded[] = [];
   const list = h("div", { class: "file-list" });
   const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, t.runMerge) as HTMLButtonElement;
   const count = h("p", { class: "hint" });
+  const sizeNote = h("p", { class: "plan warn" });
+  sizeNote.hidden = true;
 
   const refresh = () => {
     const order = [...list.querySelectorAll<HTMLElement>(".file-card")].map(c => Number(c.dataset.key));
     files = order.map(k => files.find(f => f.key === k)!);
-    runBtn.disabled = files.length < 2;
     const pages = files.reduce((n, f) => n + f.pages, 0);
-    count.textContent = files.length < 2 ? t.errNeedFiles : `${files.length} PDF · ${t.pages(pages)}`;
+    // 合併時所有檔案同時在記憶體裡：加總超過單檔上限先提醒，超過兩倍就請使用者分批（不要等到瀏覽器當掉）
+    const total = files.reduce((n, f) => n + f.size, 0);
+    const tooBig = total > MERGE_LIMIT_MB * 1048576;
+    runBtn.disabled = files.length < 2 || tooBig;
+    count.textContent = files.length < 2 ? t.errNeedFiles : `${files.length} PDF · ${t.pages(pages)} · ${mb(total)} MB`;
+    sizeNote.hidden = total <= MAX_MB * 1048576;
+    sizeNote.className = tooBig ? "plan error" : "plan warn";
+    sizeNote.id = "mergeSizeNote";
+    sizeNote.textContent = tooBig ? t.mergeTotalTooBig(mb(total), MERGE_LIMIT_MB) : t.mergeTotalWarn(mb(total));
   };
 
   const addCard = (f: Loaded) => {
@@ -36,7 +47,7 @@ export function merge() {
       const more = dropZone({ multiple: true, onFiles: add });
       more.classList.add("compact");
       more.querySelector(".btn")!.firstChild!.textContent = t.addMore;
-      app.replaceChildren(workspace(h("div", {}, list, more), [h("h2", {}, t.runMerge), h("p", { class: "hint small" }, t.dragHint), count, runBtn]));
+      app.replaceChildren(workspace(h("div", {}, list, more), [h("h2", {}, t.runMerge), h("p", { class: "hint small" }, t.dragHint), count, sizeNote, runBtn]));
     }
     loaded.forEach(addCard);
     refresh();

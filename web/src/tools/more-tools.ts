@@ -511,6 +511,8 @@ export function ocrTool() {
       c.input.value = code;
       langBox.append(c.el);
     }
+    // 辨識品質：快速（tessdata_fast，預設）／精準（tessdata_best，中日韓與品質差的掃描錯字少很多，但大、慢）
+    const quality = radios("ocrQuality", [["fast", m.ocrFast], ["best", m.ocrBest]], "fast");
     const skip = check("skipText", m.ocrSkipText, true);
     const saveTxt = check("saveText", m.ocrSaveText, false);
     const pagesIn = pagesField(file);
@@ -541,8 +543,9 @@ export function ocrTool() {
       let current = 0;
       let worker: Awaited<ReturnType<typeof createWorker>>;
       try {
+        // 精準模式（tessdata_best 浮點數模型）要用一般完整版核心：精簡版與 SIMD 版缺浮點運算函式（DotProductSSE）會中止
         worker = await createWorker(langs, OEM.LSTM_ONLY, {
-          workerPath: "/ocr/worker.min.js", corePath: "/ocr/core", langPath: "/ocr/lang", gzip: true, cacheMethod: "none", workerBlobURL: false,
+          workerPath: "/ocr/worker.min.js", corePath: quality.value === "best" ? "/ocr/core/tesseract-core.wasm.js" : "/ocr/core", langPath: quality.value === "best" ? "/ocr/lang-best" : "/ocr/lang", gzip: true, cacheMethod: "none", workerBlobURL: false,
           logger: (msg: { status: string; progress: number }) => {
             if (msg.status === "recognizing text" && current) status(m.ocrProgress(current, pages.length, Math.round(msg.progress * 100)));
           },
@@ -582,7 +585,8 @@ export function ocrTool() {
     });
     return {
       main: preview,
-      side: [h("h2", {}, m.runOcr), h("div", { class: "lbl" }, m.ocrLangs, langBox), h("p", { class: "hint small" }, m.ocrLangHint), skip.el, saveTxt.el,
+      side: [h("h2", {}, m.runOcr), h("div", { class: "lbl" }, m.ocrLangs, langBox), h("p", { class: "hint small" }, m.ocrLangHint),
+        h("div", { class: "lbl" }, m.ocrQuality, quality.el), h("p", { class: "hint small" }, m.ocrQualityHint), skip.el, saveTxt.el,
         field(pagesLabel(), pagesIn), field(m.ocrRotate, rotate), h("p", { class: "hint small" }, m.ocrRotateHint), h("p", { class: "hint small" }, m.ocrNote), runBtn],
     };
   });

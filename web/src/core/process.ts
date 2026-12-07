@@ -13,10 +13,10 @@ const LEVELS: Record<CompressLevel, { maxSide: number; quality: number }> = {
   high: { maxSide: 1100, quality: 55 },
 };
 
-export interface CompressResult { bytes: Uint8Array; before: number; after: number; images: number }
+export interface CompressResult { bytes: Uint8Array; before: number; after: number; images: number; /** 字型只留用到的字 */ fonts: boolean }
 
 /**
- * 壓縮：把大圖縮小並重新存成 JPEG（只在變小時才換），再清掉沒用到的物件、壓縮所有資料流。
+ * 壓縮：把大圖縮小並重新存成 JPEG（只在變小時才換），內嵌字型只留用到的字，再清掉沒用到的物件、壓縮所有資料流。
  * 跳過：黑白（1 bit）掃描圖、遮罩、透明度遮罩（SMask）本身、很小的圖。
  */
 export function compress(bytes: Uint8Array, level: CompressLevel): CompressResult {
@@ -72,12 +72,20 @@ export function compress(bytes: Uint8Array, level: CompressLevel): CompressResul
       } catch { /* 解不開的圖就不動 */ }
       finally { small?.destroy(); pix?.destroy(); image?.destroy(); }
     }
+    // 字型：很多 PDF 內嵌整套字型（一套中文字型就好幾 MB），只留用到的字（頁面與註解外觀用到的都會保留）。
+    // 有可填寫的表單欄位時不做：之後在欄位裡打新字會需要原本沒用到的字。
+    let fonts = false;
+    const acro = doc.getTrailer().get("Root").get("AcroForm");
+    const fields = acro.isNull() ? null : acro.get("Fields");
+    if (!(fields && fields.isArray() && fields.length > 0)) {
+      try { doc.subsetFonts(); fonts = true; } catch { /* 子集化失敗就保留原字型 */ }
+    }
     const buf = doc.saveToBuffer("garbage=4,compress=yes,compress-fonts=yes,compress-images=yes,clean=yes");
     let out: Uint8Array;
     try { out = buf.asUint8Array().slice(); } finally { buf.destroy(); }
     // 怎麼壓都沒有比較小 → 回傳原檔
     if (out.length >= bytes.length) out = bytes.slice();
-    return { bytes: out, before: bytes.length, after: out.length, images };
+    return { bytes: out, before: bytes.length, after: out.length, images, fonts };
   } finally { doc.destroy(); }
 }
 

@@ -764,3 +764,20 @@ test("用電腦上名稱不同的字型補字：列出已安裝字型（同風�
   await expect(page.locator("#status")).toContainText("源樣明體 TW R");
   await expect(page.locator("#planNote")).not.toContainText("Noto Serif TC Medium");
 });
+
+test("OCR 精準模式：從本站載入 tessdata_best，辨識結果正確", async ({ page }) => {
+  test.setTimeout(240_000);
+  const done = watch(page);
+  const langs: string[] = [];
+  page.on("request", r => { if (/traineddata/.test(r.url())) langs.push(new URL(r.url()).pathname); });
+  await page.goto("/ocr-pdf/");
+  await page.setInputFiles("#file", pdf("ocr.pdf"));
+  await page.fill("#pages", "1");
+  await page.locator("label.choice", { hasText: "Accurate" }).click();
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("1 page", { timeout: 200_000 });
+  expect(langs).toContain("/ocr/lang-best/eng.traineddata.gz");
+  const out = await download(page, test.info().outputDir);
+  expect(textOf(out.bytes)).toContain("Invoice number 2024-117");
+  done();
+});
