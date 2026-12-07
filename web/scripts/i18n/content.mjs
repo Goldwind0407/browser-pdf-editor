@@ -15,13 +15,13 @@ export const LOCALES = [
 
 export const CONTENT = {
   en: {
-    metaTitle: "Edit PDF Text Online Free – Keep the Original Font, No Upload",
-    metaDesc: "Change text in a PDF right in your browser while keeping the original font, size, color and background. Files never leave your device. Free download, no sign-up.",
-    ogDesc: "Fix typos, dates and amounts in a PDF with the original font. Your file never leaves your computer.",
+    metaTitle: "Edit PDF Text Free – Keeps the Original Font When Possible",
+    metaDesc: "Change text in a PDF in your browser. Edits reuse the font embedded in the PDF whenever it has the characters, and you’re told when a substitute is needed. Files never leave your device.",
+    ogDesc: "Fix typos, dates and amounts in a PDF using the font already inside it whenever possible. Your file never leaves your computer.",
     stepsTitle: "Edit PDF text in three steps",
     steps: ["<strong>Open your PDF</strong>: drop it on the area above or click “Choose PDF”.", "<strong>Click the text to change</strong>: every line has a blue box. Click it to edit the text, size and color on the right.", "<strong>Apply and download</strong>: click “Apply change”, check the result, then “Download PDF”."],
     featuresTitle: "Why use this tool",
-    features: ["<strong>No upload</strong>: your PDF is processed only in your browser. Contracts and invoices never touch a server.", "<strong>Keeps the original font</strong>: the font embedded in the PDF is reused first, so edits blend in. When that isn’t possible, you’re told exactly which characters differ.", "<strong>Old text is really removed</strong>: it’s deleted from the file, not hidden under a white box.", "<strong>Matches the background</strong>: no white patches on colored tables.", "<strong>Free, no limits</strong>: no sign-up, no paywall, no hourly limit, no page limit, files up to 200 MB."],
+    features: ["<strong>No upload</strong>: your PDF is processed only in your browser. Contracts and invoices never touch a server.", "<strong>Keeps the original font whenever possible</strong>: the font embedded in the PDF is reused first, so edits blend in. When that isn’t possible, you’re told exactly which characters differ.", "<strong>Old text is really removed</strong>: it’s deleted from the file, not hidden under a white box.", "<strong>Matches the background</strong>: no white patches on colored tables.", "<strong>Free, no limits</strong>: no sign-up, no paywall, no hourly limit, no page limit, files up to 200 MB."],
     faqTitle: "Frequently asked questions",
     faq: [
       ["Is my PDF uploaded?", "No. From opening to downloading, your PDF stays in your browser. The server only delivers the web page and font files and never receives your document. You can confirm this in the Network tab of your browser’s developer tools."],
@@ -49,13 +49,13 @@ export const CONTENT = {
   },
 
   "zh-TW": {
-    metaTitle: "PDF 文字修改 – 免費線上改 PDF 文字、保留原字型、檔案不上傳",
-    metaDesc: "直接在瀏覽器修改 PDF 上的文字：保留原本字型、字級、顏色與背景色。檔案不會上傳到任何伺服器，下載完全免費，不用註冊。",
-    ogDesc: "在瀏覽器裡直接改 PDF 上的錯字、日期、金額，保留原字型，檔案不離開你的電腦。",
+    metaTitle: "PDF 文字修改 – 免費線上改字、盡量沿用原字型、檔案不上傳",
+    metaDesc: "直接在瀏覽器修改 PDF 上的文字：PDF 裡有的字就沿用原本內嵌的字型，沒有時會明確告訴你哪些字改用替代字型。檔案不會上傳，免費、不用註冊。",
+    ogDesc: "在瀏覽器裡直接改 PDF 上的錯字、日期、金額，盡量沿用原字型，做不到時會告訴你。檔案不離開你的電腦。",
     stepsTitle: "三個步驟修改 PDF 文字",
     steps: ["<strong>開啟 PDF</strong>：把檔案拖進上方區域，或按「選擇 PDF」。", "<strong>點選要改的文字</strong>：頁面上每段文字都有藍框，點一下就能在右側編輯內容、字級與顏色。", "<strong>套用並下載</strong>：按「套用修改」，確認無誤後按「下載 PDF」。"],
     featuresTitle: "為什麼用這個工具",
-    features: ["<strong>檔案不上傳</strong>：PDF 只在你的瀏覽器裡處理，合約、報價單這類檔案不會經過任何伺服器。", "<strong>保留原字型</strong>：優先使用 PDF 原本內嵌的字型，改完看不出痕跡；做不到時會明確告訴你哪些字不同。", "<strong>真正刪除舊字</strong>：舊文字從檔案中移除，而不是用白色方塊蓋住。", "<strong>自動配合背景色</strong>：有底色的表格也不會出現白色補丁。", "<strong>免費、沒有限制</strong>：免註冊、下載不用付費、不限次數、不限頁數，檔案最大 200 MB。"],
+    features: ["<strong>檔案不上傳</strong>：PDF 只在你的瀏覽器裡處理，合約、報價單這類檔案不會經過任何伺服器。", "<strong>盡量沿用原字型</strong>：優先使用 PDF 原本內嵌的字型，改完看不出痕跡；做不到時會明確告訴你哪些字不同。", "<strong>真正刪除舊字</strong>：舊文字從檔案中移除，而不是用白色方塊蓋住。", "<strong>自動配合背景色</strong>：有底色的表格也不會出現白色補丁。", "<strong>免費、沒有限制</strong>：免註冊、下載不用付費、不限次數、不限頁數，檔案最大 200 MB。"],
     faqTitle: "常見問題",
     faq: [
       ["我的 PDF 會被上傳嗎？", "不會。PDF 從開啟到下載都只在你的瀏覽器裡處理，網站伺服器只提供網頁程式與字型檔，收不到你的檔案。你可以打開瀏覽器的開發者工具，在「網路」分頁確認沒有任何上傳。"],
@@ -83,13 +83,13 @@ export const CONTENT = {
   },
 
   "zh-CN": {
-    metaTitle: "PDF 文字修改 – 免费在线修改 PDF 文字、保留原字体、文件不上传",
-    metaDesc: "直接在浏览器中修改 PDF 上的文字：保留原来的字体、字号、颜色和背景色。文件不会上传到任何服务器，免费下载，无需注册。",
-    ogDesc: "在浏览器里直接修改 PDF 上的错字、日期、金额，保留原字体，文件不离开你的电脑。",
+    metaTitle: "PDF 文字修改 – 免费在线改字、尽量沿用原字体、文件不上传",
+    metaDesc: "直接在浏览器修改 PDF 上的文字：PDF 里有的字就沿用原本内嵌的字体，没有时会明确告诉你哪些字改用替代字体。文件不会上传，免费、无需注册。",
+    ogDesc: "在浏览器里直接修改 PDF 上的错字、日期、金额，尽量沿用原字体，做不到时会告诉你。文件不离开你的电脑。",
     stepsTitle: "三步修改 PDF 文字",
     steps: ["<strong>打开 PDF</strong>：把文件拖到上方区域，或点击“选择 PDF”。", "<strong>点击要修改的文字</strong>：页面上每段文字都有蓝框，点击后即可在右侧编辑内容、字号和颜色。", "<strong>应用并下载</strong>：点击“应用修改”，确认无误后点击“下载 PDF”。"],
     featuresTitle: "为什么用这个工具",
-    features: ["<strong>文件不上传</strong>：PDF 只在你的浏览器里处理，合同、报价单这类文件不会经过任何服务器。", "<strong>保留原字体</strong>：优先使用 PDF 原本内嵌的字体，改完看不出痕迹；做不到时会明确告诉你哪些字不同。", "<strong>真正删除旧字</strong>：旧文字会从文件中移除，而不是用白色方块盖住。", "<strong>自动匹配背景色</strong>：有底色的表格也不会出现白色补丁。", "<strong>免费、没有限制</strong>：免注册、下载不收费、不限次数、不限页数，文件最大 200 MB。"],
+    features: ["<strong>文件不上传</strong>：PDF 只在你的浏览器里处理，合同、报价单这类文件不会经过任何服务器。", "<strong>尽量沿用原字体</strong>：优先使用 PDF 原本内嵌的字体，改完看不出痕迹；做不到时会明确告诉你哪些字不同。", "<strong>真正删除旧字</strong>：旧文字会从文件中移除，而不是用白色方块盖住。", "<strong>自动匹配背景色</strong>：有底色的表格也不会出现白色补丁。", "<strong>免费、没有限制</strong>：免注册、下载不收费、不限次数、不限页数，文件最大 200 MB。"],
     faqTitle: "常见问题",
     faq: [
       ["我的 PDF 会被上传吗？", "不会。PDF 从打开到下载都只在你的浏览器里处理，服务器只提供网页程序和字体文件，收不到你的文件。你可以在浏览器开发者工具的“网络”面板确认没有任何上传。"],
@@ -117,13 +117,13 @@ export const CONTENT = {
   },
 
   ja: {
-    metaTitle: "PDF テキスト編集 – 無料・元のフォントのまま・アップロード不要",
-    metaDesc: "ブラウザ上で PDF の文字を直接編集。元のフォント、文字サイズ、色、背景色を保ったまま修正できます。ファイルはサーバーに送信されず、無料・登録不要でダウンロードできます。",
-    ogDesc: "PDF の誤字・日付・金額を元のフォントのまま修正。ファイルはパソコンの外に出ません。",
+    metaTitle: "PDF テキスト編集 – 無料・元のフォントを最大限維持・アップロード不要",
+    metaDesc: "ブラウザ上で PDF の文字を直接編集。PDF に含まれる文字は埋め込みフォントのまま使い、ない文字は代替フォントになることをはっきり表示します。ファイルは送信されず、無料・登録不要。",
+    ogDesc: "PDF の誤字・日付・金額を、できる限り元のフォントのまま修正。できない場合は表示します。ファイルはパソコンの外に出ません。",
     stepsTitle: "3 ステップで PDF の文字を編集",
     steps: ["<strong>PDF を開く</strong>：上のエリアにドロップするか「PDF を選択」をクリック。", "<strong>変更したい文字をクリック</strong>：各テキストに青い枠があります。クリックすると右側で文字・サイズ・色を編集できます。", "<strong>適用してダウンロード</strong>：「変更を適用」を押し、確認してから「PDF をダウンロード」。"],
     featuresTitle: "このツールの特長",
-    features: ["<strong>アップロード不要</strong>：PDF はブラウザ内だけで処理されます。契約書や見積書がサーバーを通ることはありません。", "<strong>元のフォントのまま</strong>：PDF に埋め込まれたフォントを優先して使うため、編集の跡が目立ちません。できない場合は、どの文字が異なるかを明示します。", "<strong>古い文字を本当に削除</strong>：白い四角で隠すのではなく、ファイルから削除します。", "<strong>背景色に自動で合わせる</strong>：色付きの表でも白い跡が残りません。", "<strong>無料・制限なし</strong>：登録不要、ダウンロード無料、回数制限なし、ページ数制限なし、最大 200 MB。"],
+    features: ["<strong>アップロード不要</strong>：PDF はブラウザ内だけで処理されます。契約書や見積書がサーバーを通ることはありません。", "<strong>できる限り元のフォントのまま</strong>：PDF に埋め込まれたフォントを優先して使うため、編集の跡が目立ちません。できない場合は、どの文字が異なるかを明示します。", "<strong>古い文字を本当に削除</strong>：白い四角で隠すのではなく、ファイルから削除します。", "<strong>背景色に自動で合わせる</strong>：色付きの表でも白い跡が残りません。", "<strong>無料・制限なし</strong>：登録不要、ダウンロード無料、回数制限なし、ページ数制限なし、最大 200 MB。"],
     faqTitle: "よくある質問",
     faq: [
       ["PDF はアップロードされますか？", "されません。開いてからダウンロードするまで、PDF はブラウザ内だけで処理されます。サーバーはウェブページとフォントファイルを配信するだけで、文書を受け取ることはありません。ブラウザの開発者ツールの「ネットワーク」タブで確認できます。"],
@@ -151,13 +151,13 @@ export const CONTENT = {
   },
 
   ko: {
-    metaTitle: "PDF 텍스트 편집 – 무료, 원래 글꼴 유지, 업로드 없음",
-    metaDesc: "브라우저에서 바로 PDF의 텍스트를 수정하세요. 원래 글꼴, 크기, 색상, 배경색을 그대로 유지합니다. 파일은 서버로 전송되지 않으며 무료로 다운로드할 수 있고 가입도 필요 없습니다.",
-    ogDesc: "PDF의 오타, 날짜, 금액을 원래 글꼴 그대로 수정하세요. 파일은 내 컴퓨터를 벗어나지 않습니다.",
+    metaTitle: "PDF 텍스트 편집 – 무료, 원래 글꼴 최대한 유지, 업로드 없음",
+    metaDesc: "브라우저에서 PDF 텍스트를 바로 수정합니다. PDF에 있는 글자는 포함된 원래 글꼴을 그대로 쓰고, 없는 글자는 대체 글꼴을 쓴다고 분명히 알려 줍니다. 업로드 없음, 무료, 가입 불필요.",
+    ogDesc: "PDF의 오타, 날짜, 금액을 가능한 한 원래 글꼴로 수정하고, 안 되면 알려 줍니다. 파일은 내 컴퓨터를 벗어나지 않습니다.",
     stepsTitle: "3단계로 PDF 텍스트 편집",
     steps: ["<strong>PDF 열기</strong>: 위 영역에 파일을 끌어다 놓거나 ‘PDF 선택’을 클릭합니다.", "<strong>바꿀 텍스트 클릭</strong>: 모든 텍스트에 파란 상자가 있습니다. 클릭하면 오른쪽에서 내용, 크기, 색상을 편집할 수 있습니다.", "<strong>적용 후 다운로드</strong>: ‘변경 적용’을 누르고 확인한 뒤 ‘PDF 다운로드’를 누릅니다."],
     featuresTitle: "이 도구를 쓰는 이유",
-    features: ["<strong>업로드 없음</strong>: PDF는 브라우저 안에서만 처리됩니다. 계약서나 견적서가 서버를 거치지 않습니다.", "<strong>원래 글꼴 유지</strong>: PDF에 포함된 글꼴을 우선 사용해 수정 흔적이 남지 않습니다. 불가능한 경우 어떤 글자가 다른지 정확히 알려 줍니다.", "<strong>이전 텍스트 완전 삭제</strong>: 흰 상자로 가리는 것이 아니라 파일에서 삭제합니다.", "<strong>배경색 자동 맞춤</strong>: 색이 있는 표에도 흰 자국이 생기지 않습니다.", "<strong>무료, 제한 없음</strong>: 가입 불필요, 다운로드 무료, 횟수 제한·페이지 수 제한 없음, 최대 200MB."],
+    features: ["<strong>업로드 없음</strong>: PDF는 브라우저 안에서만 처리됩니다. 계약서나 견적서가 서버를 거치지 않습니다.", "<strong>원래 글꼴 최대한 유지</strong>: PDF에 포함된 글꼴을 우선 사용해 수정 흔적이 남지 않습니다. 불가능한 경우 어떤 글자가 다른지 정확히 알려 줍니다.", "<strong>이전 텍스트 완전 삭제</strong>: 흰 상자로 가리는 것이 아니라 파일에서 삭제합니다.", "<strong>배경색 자동 맞춤</strong>: 색이 있는 표에도 흰 자국이 생기지 않습니다.", "<strong>무료, 제한 없음</strong>: 가입 불필요, 다운로드 무료, 횟수 제한·페이지 수 제한 없음, 최대 200MB."],
     faqTitle: "자주 묻는 질문",
     faq: [
       ["PDF가 업로드되나요?", "아니요. 열기부터 다운로드까지 PDF는 브라우저 안에서만 처리됩니다. 서버는 웹페이지와 글꼴 파일만 제공하며 문서를 받지 않습니다. 브라우저 개발자 도구의 ‘네트워크’ 탭에서 확인할 수 있습니다."],
@@ -185,13 +185,13 @@ export const CONTENT = {
   },
 
   es: {
-    metaTitle: "Editar texto de PDF gratis – Conserva la fuente original, sin subir archivos",
-    metaDesc: "Cambia el texto de un PDF directamente en tu navegador conservando la fuente, el tamaño, el color y el fondo originales. Tu archivo nunca sale de tu dispositivo. Descarga gratuita y sin registro.",
-    ogDesc: "Corrige erratas, fechas e importes en un PDF con su fuente original. Tu archivo nunca sale de tu ordenador.",
+    metaTitle: "Editar texto de PDF gratis – conserva la fuente original si es posible",
+    metaDesc: "Cambia el texto de un PDF en tu navegador. Si el PDF contiene los caracteres, se reutiliza su fuente incrustada; si no, te avisa qué caracteres usan otra fuente. Tu archivo nunca sale de tu dispositivo.",
+    ogDesc: "Corrige erratas, fechas e importes de un PDF con su propia fuente siempre que sea posible. Tu archivo nunca sale de tu equipo.",
     stepsTitle: "Edita el texto de un PDF en tres pasos",
     steps: ["<strong>Abre tu PDF</strong>: arrástralo al área de arriba o haz clic en «Elegir PDF».", "<strong>Haz clic en el texto que quieres cambiar</strong>: cada línea tiene un recuadro azul. Haz clic para editar el texto, el tamaño y el color a la derecha.", "<strong>Aplica y descarga</strong>: pulsa «Aplicar cambio», revisa el resultado y luego «Descargar PDF»."],
     featuresTitle: "Por qué usar esta herramienta",
-    features: ["<strong>Sin subir archivos</strong>: tu PDF se procesa solo en tu navegador. Contratos y facturas nunca pasan por un servidor.", "<strong>Conserva la fuente original</strong>: se reutiliza primero la fuente incrustada en el PDF, así que los cambios no se notan. Si no es posible, te indica exactamente qué caracteres son distintos.", "<strong>El texto antiguo se elimina de verdad</strong>: se borra del archivo, no se tapa con un recuadro blanco.", "<strong>Se adapta al fondo</strong>: sin parches blancos en tablas de color.", "<strong>Gratis y sin límites</strong>: sin registro ni pagos, sin límite por hora ni de páginas, archivos de hasta 200 MB."],
+    features: ["<strong>Sin subir archivos</strong>: tu PDF se procesa solo en tu navegador. Contratos y facturas nunca pasan por un servidor.", "<strong>Conserva la fuente original siempre que puede</strong>: se reutiliza primero la fuente incrustada en el PDF, así que los cambios no se notan. Si no es posible, te indica exactamente qué caracteres son distintos.", "<strong>El texto antiguo se elimina de verdad</strong>: se borra del archivo, no se tapa con un recuadro blanco.", "<strong>Se adapta al fondo</strong>: sin parches blancos en tablas de color.", "<strong>Gratis y sin límites</strong>: sin registro ni pagos, sin límite por hora ni de páginas, archivos de hasta 200 MB."],
     faqTitle: "Preguntas frecuentes",
     faq: [
       ["¿Se sube mi PDF?", "No. Desde que lo abres hasta que lo descargas, tu PDF se queda en tu navegador. El servidor solo entrega la página web y los archivos de fuentes y nunca recibe tu documento. Puedes comprobarlo en la pestaña Red de las herramientas para desarrolladores."],
@@ -219,13 +219,13 @@ export const CONTENT = {
   },
 
   "pt-BR": {
-    metaTitle: "Editar texto de PDF grátis – Mantém a fonte original, sem upload",
-    metaDesc: "Altere o texto de um PDF direto no navegador, mantendo a fonte, o tamanho, a cor e o fundo originais. O arquivo nunca sai do seu dispositivo. Download grátis e sem cadastro.",
-    ogDesc: "Corrija erros de digitação, datas e valores em um PDF com a fonte original. O arquivo nunca sai do seu computador.",
+    metaTitle: "Editar texto de PDF grátis – mantém a fonte original quando possível",
+    metaDesc: "Altere o texto de um PDF no navegador. Se o PDF tiver os caracteres, a fonte incorporada é reutilizada; se não, ele avisa quais caracteres usam outra fonte. O arquivo nunca sai do seu dispositivo.",
+    ogDesc: "Corrija erros, datas e valores de um PDF com a própria fonte sempre que possível. O arquivo nunca sai do seu computador.",
     stepsTitle: "Edite o texto de um PDF em três passos",
     steps: ["<strong>Abra seu PDF</strong>: arraste-o para a área acima ou clique em “Escolher PDF”.", "<strong>Clique no texto a alterar</strong>: cada linha tem uma caixa azul. Clique para editar o texto, o tamanho e a cor à direita.", "<strong>Aplique e baixe</strong>: clique em “Aplicar alteração”, confira o resultado e depois em “Baixar PDF”."],
     featuresTitle: "Por que usar esta ferramenta",
-    features: ["<strong>Sem upload</strong>: seu PDF é processado só no navegador. Contratos e notas fiscais nunca passam por um servidor.", "<strong>Mantém a fonte original</strong>: a fonte incorporada ao PDF é reutilizada primeiro, então as alterações não aparecem. Quando não for possível, você vê exatamente quais caracteres são diferentes.", "<strong>O texto antigo é realmente removido</strong>: ele é apagado do arquivo, não coberto por uma caixa branca.", "<strong>Combina com o fundo</strong>: sem manchas brancas em tabelas coloridas.", "<strong>Grátis e sem limites</strong>: sem cadastro nem cobrança, sem limite por hora nem de páginas, arquivos de até 200 MB."],
+    features: ["<strong>Sem upload</strong>: seu PDF é processado só no navegador. Contratos e notas fiscais nunca passam por um servidor.", "<strong>Mantém a fonte original sempre que possível</strong>: a fonte incorporada ao PDF é reutilizada primeiro, então as alterações não aparecem. Quando não for possível, você vê exatamente quais caracteres são diferentes.", "<strong>O texto antigo é realmente removido</strong>: ele é apagado do arquivo, não coberto por uma caixa branca.", "<strong>Combina com o fundo</strong>: sem manchas brancas em tabelas coloridas.", "<strong>Grátis e sem limites</strong>: sem cadastro nem cobrança, sem limite por hora nem de páginas, arquivos de até 200 MB."],
     faqTitle: "Perguntas frequentes",
     faq: [
       ["Meu PDF é enviado para algum servidor?", "Não. Do início ao download, seu PDF fica no navegador. O servidor só entrega a página e os arquivos de fonte e nunca recebe o documento. Você pode confirmar isso na aba Rede das ferramentas de desenvolvedor."],
@@ -253,13 +253,13 @@ export const CONTENT = {
   },
 
   de: {
-    metaTitle: "PDF-Text bearbeiten – kostenlos, Originalschrift bleibt, kein Upload",
-    metaDesc: "Ändere Text in einer PDF direkt im Browser – mit Originalschrift, Schriftgröße, Farbe und Hintergrund. Die Datei verlässt nie dein Gerät. Kostenloser Download, keine Anmeldung.",
-    ogDesc: "Tippfehler, Daten und Beträge in einer PDF mit der Originalschrift korrigieren. Die Datei verlässt nie deinen Computer.",
+    metaTitle: "PDF-Text bearbeiten – Originalschrift wo möglich, ohne Upload",
+    metaDesc: "Text in einer PDF direkt im Browser ändern. Vorhandene Zeichen nutzen die eingebettete Originalschrift; fehlt ein Zeichen, zeigt der Editor an, welche Zeichen eine Ersatzschrift brauchen. Kein Upload.",
+    ogDesc: "Tippfehler, Daten und Beträge in einer PDF möglichst in der Originalschrift korrigieren. Die Datei verlässt nie deinen Computer.",
     stepsTitle: "PDF-Text in drei Schritten bearbeiten",
     steps: ["<strong>PDF öffnen</strong>: Datei in den Bereich oben ziehen oder auf „PDF auswählen“ klicken.", "<strong>Zu ändernden Text anklicken</strong>: Jede Zeile hat einen blauen Rahmen. Ein Klick öffnet rechts Text, Größe und Farbe.", "<strong>Übernehmen und herunterladen</strong>: „Änderung übernehmen“ klicken, Ergebnis prüfen, dann „PDF herunterladen“."],
     featuresTitle: "Warum dieses Tool",
-    features: ["<strong>Kein Upload</strong>: Die PDF wird nur in deinem Browser verarbeitet. Verträge und Rechnungen gelangen nie auf einen Server.", "<strong>Originalschrift bleibt</strong>: Zuerst wird die in der PDF eingebettete Schrift genutzt, sodass Änderungen nicht auffallen. Geht das nicht, siehst du genau, welche Zeichen abweichen.", "<strong>Alter Text wird wirklich entfernt</strong>: Er wird aus der Datei gelöscht, nicht mit einem weißen Kasten überdeckt.", "<strong>Passt sich dem Hintergrund an</strong>: Keine weißen Flecken auf farbigen Tabellen.", "<strong>Kostenlos, ohne Limits</strong>: keine Anmeldung, keine Bezahlschranke, kein Stundenlimit, kein Seitenlimit, Dateien bis 200 MB."],
+    features: ["<strong>Kein Upload</strong>: Die PDF wird nur in deinem Browser verarbeitet. Verträge und Rechnungen gelangen nie auf einen Server.", "<strong>Originalschrift, wo immer möglich</strong>: Zuerst wird die in der PDF eingebettete Schrift genutzt, sodass Änderungen nicht auffallen. Geht das nicht, siehst du genau, welche Zeichen abweichen.", "<strong>Alter Text wird wirklich entfernt</strong>: Er wird aus der Datei gelöscht, nicht mit einem weißen Kasten überdeckt.", "<strong>Passt sich dem Hintergrund an</strong>: Keine weißen Flecken auf farbigen Tabellen.", "<strong>Kostenlos, ohne Limits</strong>: keine Anmeldung, keine Bezahlschranke, kein Stundenlimit, kein Seitenlimit, Dateien bis 200 MB."],
     faqTitle: "Häufige Fragen",
     faq: [
       ["Wird meine PDF hochgeladen?", "Nein. Vom Öffnen bis zum Herunterladen bleibt die PDF in deinem Browser. Der Server liefert nur die Webseite und Schriftdateien und erhält dein Dokument nie. Du kannst das im Netzwerk-Tab der Entwicklertools prüfen."],
@@ -287,13 +287,13 @@ export const CONTENT = {
   },
 
   fr: {
-    metaTitle: "Modifier le texte d’un PDF gratuitement – Police d’origine conservée, sans envoi",
-    metaDesc: "Modifiez le texte d’un PDF directement dans votre navigateur en conservant la police, la taille, la couleur et le fond d’origine. Le fichier ne quitte jamais votre appareil. Téléchargement gratuit, sans inscription.",
-    ogDesc: "Corrigez fautes, dates et montants dans un PDF avec sa police d’origine. Le fichier ne quitte jamais votre ordinateur.",
+    metaTitle: "Modifier le texte d’un PDF – police d’origine si possible, sans envoi",
+    metaDesc: "Modifiez le texte d’un PDF dans votre navigateur. Les caractères présents réutilisent la police intégrée ; sinon, l’éditeur indique lesquels passent en police de remplacement. Aucun envoi.",
+    ogDesc: "Corrigez fautes, dates et montants d’un PDF avec sa propre police dès que possible. Le fichier ne quitte jamais votre ordinateur.",
     stepsTitle: "Modifier le texte d’un PDF en trois étapes",
     steps: ["<strong>Ouvrez votre PDF</strong> : déposez-le dans la zone ci-dessus ou cliquez sur « Choisir un PDF ».", "<strong>Cliquez sur le texte à modifier</strong> : chaque ligne a un cadre bleu. Cliquez pour modifier le texte, la taille et la couleur à droite.", "<strong>Appliquez et téléchargez</strong> : cliquez sur « Appliquer », vérifiez le résultat puis « Télécharger le PDF »."],
     featuresTitle: "Pourquoi cet outil",
-    features: ["<strong>Aucun envoi</strong> : votre PDF est traité uniquement dans votre navigateur. Contrats et factures ne passent jamais par un serveur.", "<strong>Police d’origine conservée</strong> : la police intégrée au PDF est réutilisée en priorité, les modifications passent inaperçues. Sinon, l’outil indique précisément quels caractères diffèrent.", "<strong>L’ancien texte est vraiment supprimé</strong> : il est effacé du fichier, pas masqué par un rectangle blanc.", "<strong>S’adapte au fond</strong> : pas de taches blanches sur les tableaux colorés.", "<strong>Gratuit, sans limites</strong> : sans inscription ni paiement, sans limite horaire ni de pages, fichiers jusqu’à 200 Mo."],
+    features: ["<strong>Aucun envoi</strong> : votre PDF est traité uniquement dans votre navigateur. Contrats et factures ne passent jamais par un serveur.", "<strong>Police d’origine conservée dès que possible</strong> : la police intégrée au PDF est réutilisée en priorité, les modifications passent inaperçues. Sinon, l’outil indique précisément quels caractères diffèrent.", "<strong>L’ancien texte est vraiment supprimé</strong> : il est effacé du fichier, pas masqué par un rectangle blanc.", "<strong>S’adapte au fond</strong> : pas de taches blanches sur les tableaux colorés.", "<strong>Gratuit, sans limites</strong> : sans inscription ni paiement, sans limite horaire ni de pages, fichiers jusqu’à 200 Mo."],
     faqTitle: "Questions fréquentes",
     faq: [
       ["Mon PDF est-il envoyé sur un serveur ?", "Non. De l’ouverture au téléchargement, votre PDF reste dans votre navigateur. Le serveur ne fournit que la page web et les fichiers de polices et ne reçoit jamais votre document. Vous pouvez le vérifier dans l’onglet Réseau des outils de développement."],

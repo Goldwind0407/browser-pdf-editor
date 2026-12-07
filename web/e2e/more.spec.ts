@@ -819,3 +819,40 @@ test("數位憑證簽章：選憑證、輸入密碼、顯示在頁面上；下�
   expect(w.get("Rect").get(2).asNumber()).toBeGreaterThan(450);
   done();
 });
+
+test("尋找與取代：Ctrl+F 搜尋整份文件、跳到結果所在頁；取代一處、全部取代，下載後文字正確", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const done = watch(page);
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pdf("multipage.pdf"));
+  await expect(page.locator("#editor")).toBeVisible();
+  await page.keyboard.press("Control+f");
+  await expect(page.locator("#findBar")).toBeVisible();
+  await expect(page.locator("#findInput")).toBeFocused();
+  await page.fill("#findInput", "Page 15 heading");
+  await expect(page.locator("#findCount")).toHaveText("1 / 1");
+  await expect(page.locator("#page")).toHaveValue("14"); // 跳到第 15 頁
+  await expect(page.locator("#pageBox .find-hit.current")).toHaveCount(1);
+  // 取代一處
+  await page.fill("#replaceInput", "Page 15 title");
+  await page.click("#replaceOne");
+  await expect(page.locator("#findCount")).toHaveText("找不到", { timeout: 60_000 });
+  // 全部取代：每頁的 heading（剩 19 個）
+  await page.fill("#findInput", "heading");
+  await expect(page.locator("#findCount")).toHaveText(/\/ 19$/);
+  await page.fill("#replaceInput", "title");
+  await page.click("#replaceAll");
+  await expect(page.locator("#status")).toContainText("已取代 19 處", { timeout: 150_000 });
+  await expect(page.locator("#findCount")).toHaveText("找不到");
+  const out = await download(page, info.outputDir, "#download");
+  const text = textOf(out.bytes);
+  expect(text).not.toContain("heading");
+  expect(text).toContain("Page 15 title");
+  expect(text).toContain("Page 20 title");
+  // 搜尋不分大小寫；Esc 關閉
+  await page.fill("#findInput", "LOREM");
+  await expect(page.locator("#findCount")).toHaveText(/^1 \/ \d+$/); // 文件裡是小寫 lorem
+  await page.press("#findInput", "Escape");
+  await expect(page.locator("#findBar")).toBeHidden();
+  done();
+});

@@ -623,3 +623,31 @@ body.editing .workspace-wrap { padding-top: 12px; }
 .other-local { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; width: 100%; }
 .other-local select { flex: 1; min-width: 0; min-height: 32px; font-size: 13px; }
 .alt-fonts a { white-space: nowrap; }
+
+/* ============ 首頁主打：直接改 PDF 文字 ============ */
+.feature-edit { padding: 8px 0 28px; }
+.feature-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 36px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 32px 36px; box-shadow: var(--shadow); }
+.feature-text h2 { font-size: clamp(22px, 2.6vw, 30px); letter-spacing: -.01em; }
+.feature-text p { color: var(--muted); font-size: 16px; line-height: 1.65; margin: 12px 0 14px; }
+.feature-points { margin: 0 0 22px; padding: 0; list-style: none; display: grid; gap: 8px; }
+.feature-points li { position: relative; padding-left: 26px; font-size: 15px; }
+.feature-points li::before { content: "✓"; position: absolute; left: 0; top: 0; color: var(--ok); font-weight: 700; }
+.feature-text .btn .ico { flex: none; }
+.feature-figure { margin: 0; text-align: center; }
+.feature-figure img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); background: #fff; }
+.feature-figure figcaption { font-size: 13px; color: var(--muted); margin-top: 8px; }
+@media (max-width: 820px) { .feature-in { grid-template-columns: 1fr; padding: 22px 18px; gap: 20px; } }
+
+/* 編輯器開檔後用整個視窗寬度（左右不留大片空白，頁面可以放大） */
+body.editing .workspace-wrap { max-width: none; padding-left: 16px; padding-right: 16px; }
+@media (min-width: 1400px) { body.editing .editor .workspace { grid-template-columns: 190px minmax(0, 1fr) 320px; } }
+
+/* 尋找與取代 */
+.find-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--border); background: var(--surface); }
+.find-bar .field { width: 220px; min-height: 34px; padding: 4px 10px; }
+.find-bar .btn { min-height: 34px; }
+.find-count { font-size: 13px; color: var(--muted); min-width: 64px; }
+.find-count.none { color: var(--danger); }
+.find-hit { position: absolute; z-index: 3; pointer-events: none; border-radius: 2px; background: rgba(250, 204, 21, 0.38); outline: 1px solid rgba(202, 138, 4, 0.7); }
+.find-hit.current { background: rgba(249, 115, 22, 0.42); outline: 2px solid #ea580c; }
+@media (max-width: 640px) { .find-bar .field { width: 100%; } }

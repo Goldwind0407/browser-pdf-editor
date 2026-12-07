@@ -87,6 +87,7 @@ app.innerHTML = `
         <span class="sep"></span>
         <button id="undo" class="btn icon" title="${esc(t.undo)}" aria-label="${esc(t.undo)}">↶</button>
         <button id="redo" class="btn icon" title="${esc(t.redo)}" aria-label="${esc(t.redo)}">↷</button>
+        <button id="findBtn" class="btn icon" title="${esc(t.find)}" aria-label="${esc(t.find)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
         <span class="grow"></span>
         <button id="download" class="btn primary">${esc(t.download)}</button>
       </div>
@@ -97,6 +98,16 @@ app.innerHTML = `
             `<button type="button" class="mode-btn" data-mode="${m}" aria-pressed="${m === "edit"}">${MODE_ICONS[m]}<span>${esc(ANNOT_UI[locale].modes[m])}</span></button>`).join("")}
         </div>
         <button type="button" class="mb-more right" tabindex="-1" aria-hidden="true">›</button>
+      </div>
+      <div class="find-bar" id="findBar" role="search" hidden>
+        <input id="findInput" class="field" type="search" placeholder="${esc(t.findPh)}" aria-label="${esc(t.findPh)}" autocomplete="off">
+        <span id="findCount" class="find-count" aria-live="polite"></span>
+        <button id="findPrev" type="button" class="btn icon" title="${esc(t.findPrev)}" aria-label="${esc(t.findPrev)}">‹</button>
+        <button id="findNext" type="button" class="btn icon" title="${esc(t.findNext)}" aria-label="${esc(t.findNext)}">›</button>
+        <input id="replaceInput" class="field" type="text" placeholder="${esc(t.replacePh)}" aria-label="${esc(t.replacePh)}" autocomplete="off">
+        <button id="replaceOne" type="button" class="btn">${esc(t.replaceOne)}</button>
+        <button id="replaceAll" type="button" class="btn">${esc(t.replaceAll)}</button>
+        <button id="findClose" type="button" class="btn icon" title="${esc(t.findClose)}" aria-label="${esc(t.findClose)}">✕</button>
       </div>
       <div class="next-bar" id="nextBar" hidden></div>
     </div>
@@ -129,6 +140,7 @@ app.innerHTML = `
           <button id="zoomOut" class="nav-btn" aria-label="${esc(t.zoomOut)}">−</button>
           <span id="zoomLabel" class="zoom">100%</span>
           <button id="zoomIn" class="nav-btn" aria-label="${esc(t.zoomIn)}">＋</button>
+          <button id="fitWidth" class="nav-btn" aria-label="${esc(t.fitWidth)}" title="${esc(t.fitWidth)}">⤢</button>
         </div>
       </div>
       <aside class="panel edit-panel" id="editPanel">
@@ -239,7 +251,8 @@ async function openFile(file: File) {
 function displayScale() {
   const wrap = $("#canvasWrap");
   const fit = Math.max(200, wrap.clientWidth - 32) / pageW;
-  return Math.min(fit, 1.6) * zoom;
+  // 「100%」＝符合寬度；寬螢幕上限 2 倍（A4 約 1190 px 寬），免得字大到要一直捲
+  return Math.min(fit, 2) * zoom;
 }
 
 async function loadPage() {
@@ -261,6 +274,7 @@ async function loadPage() {
   $("#zoomLabel").textContent = `${Math.round(zoom * 100)}%`;
   renderOverlay();
   renderList();
+  renderHits(); // 尋找結果的標示（換頁、縮放後重畫）
   if (!selected) { closeInline(false); showEditor(null); }
   else styleInline();
   syncThumb();
@@ -943,6 +957,7 @@ async function apply(ev: Event): Promise<boolean> {
       closeInline();
       if (again) await select(again);
       status(used.exact ? t.applied : t.appliedFallback, "ok");
+      findDirty = true;
     });
     return true;
   } catch (err) {
@@ -964,6 +979,7 @@ async function undoRedo(which: "undo" | "redo") {
   closeInline(false);
   await withBusy(which === "undo" ? t.undoing : t.redoing, async () => {
     await engine[which]();
+    findDirty = true;
     selected = null;
     await loadPage();
     status("");
@@ -1483,6 +1499,7 @@ $("#prev").addEventListener("click", () => { if (pageIndex > 0) { pageIndex--; s
 $("#next").addEventListener("click", () => { if (pageIndex < pageCount - 1) { pageIndex++; selected = null; reload(t.loadingPage); } });
 $("#zoomIn").addEventListener("click", () => { zoom = Math.min(3, zoom * 1.25); reload(t.zooming); });
 $("#zoomOut").addEventListener("click", () => { zoom = Math.max(0.5, zoom / 1.25); reload(t.zooming); });
+$("#fitWidth").addEventListener("click", () => { zoom = 1; reload(t.zooming); });
 $("#undo").addEventListener("click", () => undoRedo("undo"));
 $("#redo").addEventListener("click", () => undoRedo("redo"));
 $("#download").addEventListener("click", download);
@@ -1554,4 +1571,149 @@ window.addEventListener("keydown", (e) => {
   if (!pageCount || (e.target as HTMLElement).closest("input, textarea")) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undoRedo(e.shiftKey ? "redo" : "undo"); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); undoRedo("redo"); }
+});
+
+
+// ---------------- 尋找與取代（Ctrl+F）----------------
+// 頁面是畫出來的圖，瀏覽器內建的尋找讀不到：攔下 Ctrl+F，在整份文件（每一頁的文字區塊）裡找。
+// 取代走一般改字的流程（開編輯框、套用），所以同樣會盡量沿用原字型、缺字時下載替代字型、放不下時提示。
+interface FindHit { page: number; id: number; text: string; origin: [number, number]; bbox: Rect; start: number }
+let hits: FindHit[] = [];
+let hitIndex = -1;
+let findQuery = "";
+let findDirty = true; // 文件改過（套用、復原）之後要重新搜尋
+const findBar = $("#findBar"), findInput = $<HTMLInputElement>("#findInput"), replaceInput = $<HTMLInputElement>("#replaceInput");
+const norm = (x: string) => x.toLowerCase();
+
+async function runSearch(): Promise<void> {
+  const q = findInput.value;
+  findQuery = q;
+  hits = []; hitIndex = -1;
+  if (!q) { updateFindCount(); renderHits(); return; }
+  for (let p = 0; p < pageCount; p++) {
+    if (pageCount > 20 && p % 10 === 0) status(t.searching(p + 1, pageCount));
+    const list = lineMode ? await engine.getLines(p) : await engine.getSpans(p);
+    for (const it of list) {
+      const hay = norm(it.text);
+      for (let k = hay.indexOf(norm(q)); k >= 0; k = hay.indexOf(norm(q), k + Math.max(1, q.length))) {
+        hits.push({ page: p, id: it.id, text: it.text, origin: it.origin, bbox: it.bbox, start: k });
+      }
+    }
+    if (findQuery !== q) return; // 使用者又改了搜尋字
+  }
+  if (pageCount > 20) status("");
+  findDirty = false;
+  // 從目前這一頁開始
+  hitIndex = hits.findIndex(h => h.page >= pageIndex);
+  if (hitIndex < 0 && hits.length) hitIndex = 0;
+  updateFindCount();
+  if (hitIndex >= 0) await showHit();
+}
+function updateFindCount() {
+  const el = $("#findCount");
+  el.textContent = !findInput.value ? "" : hits.length ? t.findCount(hitIndex + 1, hits.length) : t.findNone;
+  el.classList.toggle("none", !!findInput.value && !hits.length);
+  for (const id of ["findPrev", "findNext", "replaceOne", "replaceAll"]) $<HTMLButtonElement>(`#${id}`).disabled = !hits.length;
+}
+/** 在頁面上標出這一頁的搜尋結果（字的位置依字數比例估算），目前這一個用不同顏色 */
+function renderHits() {
+  document.querySelectorAll("#pageBox .find-hit").forEach(e => e.remove());
+  if (findBar.hidden || !findQuery) return;
+  const scale = displayScale();
+  hits.forEach((hh, k) => {
+    if (hh.page !== pageIndex) return;
+    const [x0, y0, x1, y1] = hh.bbox, n = [...hh.text].length || 1;
+    const a = x0 + (x1 - x0) * (hh.start / n), b = x0 + (x1 - x0) * Math.min(1, (hh.start + findQuery.length) / n);
+    const el = h("div", { class: "find-hit" + (k === hitIndex ? " current" : "") });
+    Object.assign(el.style, { left: `${a * scale - 1}px`, top: `${y0 * scale - 1}px`, width: `${(b - a) * scale + 2}px`, height: `${(y1 - y0) * scale + 2}px` });
+    $("#pageBox").append(el);
+  });
+}
+async function showHit() {
+  const hh = hits[hitIndex];
+  if (!hh) return;
+  if (hh.page !== pageIndex) { await settle(); pageIndex = hh.page; selected = null; await loadPage(); }
+  updateFindCount();
+  renderHits();
+  const scale = displayScale(), wrap = $("#canvasWrap");
+  const top = hh.bbox[1] * scale, left = hh.bbox[0] * scale;
+  if (top < wrap.scrollTop + 40 || top > wrap.scrollTop + wrap.clientHeight - 80) wrap.scrollTo({ top: Math.max(0, top - wrap.clientHeight / 3), behavior: "smooth" });
+  if (left < wrap.scrollLeft || left > wrap.scrollLeft + wrap.clientWidth - 40) wrap.scrollTo({ left: Math.max(0, left - 40), behavior: "smooth" });
+}
+async function stepHit(d: number) {
+  if (findDirty || findInput.value !== findQuery) { await runSearch(); return; }
+  if (!hits.length) return;
+  hitIndex = (hitIndex + d + hits.length) % hits.length;
+  await showHit();
+}
+function openFind(focusReplace = false) {
+  findBar.hidden = false;
+  const el = focusReplace ? replaceInput : findInput;
+  el.focus(); el.select();
+  if (findInput.value && (findDirty || findInput.value !== findQuery)) runSearch();
+  else renderHits();
+}
+function closeFind() { findBar.hidden = true; renderHits(); }
+
+/** 把一筆搜尋結果所在的那一行換成新文字（走一般改字流程）；成功回傳 true */
+async function replaceHit(hh: FindHit, from: string, to: string): Promise<boolean> {
+  await settle();
+  if (hh.page !== pageIndex) { pageIndex = hh.page; selected = null; await loadPage(); }
+  // 套用後行的編號可能改變：用文字與位置找回同一行
+  const s = spans.find(x => x.id === hh.id && x.text === hh.text)
+    ?? spans.find(x => x.text === hh.text && Math.abs(x.origin[0] - hh.origin[0]) < 1 && Math.abs(x.origin[1] - hh.origin[1]) < 1);
+  if (!s) return false;
+  const idx = norm(s.text).indexOf(norm(from), hh.start > 0 ? Math.max(0, hh.start - 2) : 0);
+  const at = idx >= 0 ? idx : norm(s.text).indexOf(norm(from));
+  if (at < 0) return false;
+  const next = s.text.slice(0, at) + to + s.text.slice(at + from.length);
+  await select(s);
+  openInline(s);
+  if (!inlineEl) return false;
+  inlineEl.value = next;
+  inlineEl.dispatchEvent(new Event("input"));
+  await commitInline();
+  if (inlineEl) { cancelInline(); return false; } // 套用失敗（放不下、缺字）：維持原樣
+  findDirty = true;
+  return true;
+}
+
+findInput.addEventListener("input", () => { findDirty = true; clearTimeout(findTimer); findTimer = window.setTimeout(() => runSearch(), 250); });
+let findTimer = 0;
+findInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); stepHit(e.shiftKey ? -1 : 1); }
+  else if (e.key === "Escape") { e.preventDefault(); closeFind(); }
+});
+replaceInput.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeFind(); } else if (e.key === "Enter") { e.preventDefault(); $("#replaceOne").click(); } });
+$("#findPrev").addEventListener("click", () => stepHit(-1));
+$("#findNext").addEventListener("click", () => stepHit(1));
+$("#findClose").addEventListener("click", closeFind);
+$("#findBtn").addEventListener("click", () => (findBar.hidden ? openFind() : closeFind()));
+$("#replaceOne").addEventListener("click", async () => {
+  if (findDirty || findInput.value !== findQuery) await runSearch();
+  const hh = hits[hitIndex];
+  if (!hh) return;
+  const ok = await replaceHit(hh, findQuery, replaceInput.value);
+  await runSearch();
+  if (!ok) status(t.replacedAll(0, 1), "error");
+});
+$("#replaceAll").addEventListener("click", async () => {
+  if (findDirty || findInput.value !== findQuery) await runSearch();
+  const todo = [...hits];
+  if (!todo.length) return;
+  const from = findQuery, to = replaceInput.value;
+  let ok = 0, failed = 0;
+  // 同一行有好幾處時，每取代一處就重新找那一行（位置會變）；由後往前做，前面的位置不受影響
+  for (let k = todo.length - 1; k >= 0; k--) {
+    status(t.replacing(todo.length - k, todo.length));
+    if (await replaceHit(todo[k], from, to)) ok++; else failed++;
+  }
+  await runSearch();
+  status(t.replacedAll(ok, failed), failed ? "error" : "ok");
+});
+// Ctrl+F／Cmd+F：編輯器開著時開自己的尋找列；Ctrl+H：直接到「取代為」
+document.addEventListener("keydown", (e) => {
+  if (!pageCount || $("#editor").hidden) return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === "f" || k === "h")) { e.preventDefault(); openFind(k === "h"); }
 });

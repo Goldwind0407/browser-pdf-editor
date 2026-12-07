@@ -155,6 +155,17 @@ ${header(loc, "index")}
           </div>
         </div>
       </section>
+      <section class="feature-edit">
+        <div class="wrap feature-in">
+          <div class="feature-text">
+            <h2>${s.featTitle}</h2>
+            <p>${s.featText}</p>
+            <ul class="feature-points">${s.featPoints.map(x => `<li>${x}</li>`).join("")}</ul>
+            <a class="btn primary big" href="${url(loc, "edit-pdf")}">${icon("edit", 20)}${s.featCta}</a>
+          </div>
+          <figure class="feature-figure"><img src="/img/before-after-${loc.code.startsWith("zh") ? "zh" : "en"}.png" width="692" height="378" alt="${esc(s.featAlt)}" loading="lazy"><figcaption>${s.featAlt}</figcaption></figure>
+        </div>
+      </section>
       <div class="wrap tools-wrap">
 ${groups}
       </div>

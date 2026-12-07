@@ -7,7 +7,10 @@ export interface UIStrings {
   title: string; tagline: string;
   dropTitle: string; choose: string; dropNote: (limitMb: number) => string;
   openOther: string; download: string; undo: string; redo: string; prevPage: string; nextPage: string; pageLabel: string;
-  zoomIn: string; zoomOut: string;
+  zoomIn: string; zoomOut: string; fitWidth: string;
+  /** 尋找與取代 */
+  find: string; findPh: string; replacePh: string; replaceOne: string; replaceAll: string; findNone: string; findPrev: string; findNext: string; findClose: string;
+  findCount: (i: number, n: number) => string; searching: (p: number, n: number) => string; replacing: (i: number, n: number) => string; replacedAll: (ok: number, failed: number) => string;
   blocks: string; pagesTab: string; search: string; editTitle: string; editHint: string;
   text: string; size: string; textColor: string; bgColor: string; range: string; reset: string;
   left: string; top: string; right: string; bottom: string; apply: string;
@@ -44,7 +47,8 @@ const en: UIStrings = {
   title: "Edit PDF Text", tagline: "Free · No upload · Keeps the original font",
   dropTitle: "Drop a PDF here, or", choose: "Choose PDF", dropNote: n => `Your file is processed only in your browser and never uploaded. Max ${n} MB.`,
   openOther: "Open another file", download: "Download PDF", undo: "Undo", redo: "Redo", prevPage: "Previous page", nextPage: "Next page", pageLabel: "Page",
-  zoomIn: "Zoom in", zoomOut: "Zoom out",
+  zoomIn: "Zoom in", zoomOut: "Zoom out", fitWidth: "Fit width (Ctrl+0)",
+  find: "Find (Ctrl+F)", findPh: "Find in document", replacePh: "Replace with", replaceOne: "Replace", replaceAll: "Replace all", findNone: "No results", findPrev: "Previous (Shift+Enter)", findNext: "Next (Enter)", findClose: "Close (Esc)", findCount: (i, n) => `${i} of ${n}`, searching: (p, n) => `Searching page ${p} of ${n}…`, replacing: (i, n) => `Replacing ${i} of ${n}…`, replacedAll: (ok, failed) => `Replaced ${ok}.` + (failed ? ` ${failed} could not be replaced (the new text doesn’t fit or a font is missing) — they’re left as they were.` : ""),
   blocks: "Text blocks", pagesTab: "Pages", search: "Search text…", editTitle: "Edit text", editHint: "Click any outlined text on the page, or find it in the Text blocks tab.",
   text: "Text", size: "Font size", textColor: "Text color", bgColor: "Background (auto-detected)", range: "Area to replace (pt)", reset: "Reset",
   left: "Left", top: "Top", right: "Right", bottom: "Bottom", apply: "Apply change",
@@ -87,7 +91,8 @@ const zhTW: UIStrings = {
   title: "PDF 文字修改", tagline: "免費・檔案不上傳・改字保留原字型",
   dropTitle: "把 PDF 拖到這裡，或", choose: "選擇 PDF", dropNote: n => `檔案只在你的瀏覽器裡處理，不會上傳。上限 ${n} MB。`,
   openOther: "開啟其他檔案", download: "下載 PDF", undo: "上一步", redo: "下一步", prevPage: "上一頁", nextPage: "下一頁", pageLabel: "頁面",
-  zoomIn: "放大", zoomOut: "縮小",
+  zoomIn: "放大", zoomOut: "縮小", fitWidth: "符合寬度（Ctrl+0）",
+  find: "尋找（Ctrl+F）", findPh: "在整份文件中尋找", replacePh: "取代為", replaceOne: "取代", replaceAll: "全部取代", findNone: "找不到", findPrev: "上一個（Shift+Enter）", findNext: "下一個（Enter）", findClose: "關閉（Esc）", findCount: (i, n) => `${i} / ${n}`, searching: (p, n) => `正在搜尋第 ${p} / ${n} 頁…`, replacing: (i, n) => `正在取代第 ${i} / ${n} 處…`, replacedAll: (ok, failed) => `已取代 ${ok} 處。` + (failed ? `另有 ${failed} 處無法取代（新文字放不下或缺字），維持原樣。` : ""),
   blocks: "文字區塊", pagesTab: "頁面", search: "搜尋文字…", editTitle: "編輯文字", editHint: "點頁面上有虛線框的文字，或在「文字區塊」分頁中尋找。",
   text: "文字內容", size: "字級", textColor: "文字顏色", bgColor: "背景色（自動偵測）", range: "塗改範圍（pt）", reset: "還原",
   left: "左", top: "上", right: "右", bottom: "下", apply: "套用修改",
@@ -130,7 +135,8 @@ const zhCN: UIStrings = {
   title: "PDF 文字修改", tagline: "免费・文件不上传・改字保留原字体",
   dropTitle: "把 PDF 拖到这里，或", choose: "选择 PDF", dropNote: n => `文件只在你的浏览器里处理，不会上传。上限 ${n} MB。`,
   openOther: "打开其他文件", download: "下载 PDF", undo: "撤销", redo: "重做", prevPage: "上一页", nextPage: "下一页", pageLabel: "页面",
-  zoomIn: "放大", zoomOut: "缩小",
+  zoomIn: "放大", zoomOut: "缩小", fitWidth: "适合宽度（Ctrl+0）",
+  find: "查找（Ctrl+F）", findPh: "在整个文档中查找", replacePh: "替换为", replaceOne: "替换", replaceAll: "全部替换", findNone: "找不到", findPrev: "上一个（Shift+Enter）", findNext: "下一个（Enter）", findClose: "关闭（Esc）", findCount: (i, n) => `${i} / ${n}`, searching: (p, n) => `正在搜索第 ${p} / ${n} 页…`, replacing: (i, n) => `正在替换第 ${i} / ${n} 处…`, replacedAll: (ok, failed) => `已替换 ${ok} 处。` + (failed ? `另有 ${failed} 处无法替换（新文字放不下或缺字），保持原样。` : ""),
   blocks: "文字块", pagesTab: "页面", search: "搜索文字…", editTitle: "编辑文字", editHint: "点击页面上有虚线框的文字，或在“文字块”标签中查找。",
   text: "文字内容", size: "字号", textColor: "文字颜色", bgColor: "背景色（自动检测）", range: "替换范围（pt）", reset: "还原",
   left: "左", top: "上", right: "右", bottom: "下", apply: "应用修改",
@@ -173,7 +179,8 @@ const ja: UIStrings = {
   title: "PDF テキスト編集", tagline: "無料・アップロード不要・元のフォントのまま",
   dropTitle: "PDF をここにドロップ、または", choose: "PDF を選択", dropNote: n => `ファイルはブラウザ内だけで処理され、アップロードされません。最大 ${n} MB。`,
   openOther: "別のファイルを開く", download: "PDF をダウンロード", undo: "元に戻す", redo: "やり直す", prevPage: "前のページ", nextPage: "次のページ", pageLabel: "ページ",
-  zoomIn: "拡大", zoomOut: "縮小",
+  zoomIn: "拡大", zoomOut: "縮小", fitWidth: "幅に合わせる（Ctrl+0）",
+  find: "検索（Ctrl+F）", findPh: "文書全体を検索", replacePh: "置換後", replaceOne: "置換", replaceAll: "すべて置換", findNone: "見つかりません", findPrev: "前へ（Shift+Enter）", findNext: "次へ（Enter）", findClose: "閉じる（Esc）", findCount: (i, n) => `${i} / ${n}`, searching: (p, n) => `${p} / ${n} ページを検索中…`, replacing: (i, n) => `${i} / ${n} 件目を置換中…`, replacedAll: (ok, failed) => `${ok} 件を置換しました。` + (failed ? `${failed} 件は置換できませんでした（入りきらない、または文字がない）。元のままです。` : ""),
   blocks: "テキストブロック", pagesTab: "ページ", search: "テキストを検索…", editTitle: "テキストを編集", editHint: "ページ上の点線で囲まれた文字をクリックするか、「テキストブロック」タブで探してください。",
   text: "テキスト", size: "文字サイズ", textColor: "文字色", bgColor: "背景色（自動検出）", range: "置き換える範囲（pt）", reset: "元に戻す",
   left: "左", top: "上", right: "右", bottom: "下", apply: "変更を適用",
@@ -216,7 +223,8 @@ const ko: UIStrings = {
   title: "PDF 텍스트 편집", tagline: "무료 · 업로드 없음 · 원래 글꼴 유지",
   dropTitle: "PDF를 여기에 끌어다 놓거나", choose: "PDF 선택", dropNote: n => `파일은 브라우저 안에서만 처리되며 업로드되지 않습니다. 최대 ${n}MB.`,
   openOther: "다른 파일 열기", download: "PDF 다운로드", undo: "실행 취소", redo: "다시 실행", prevPage: "이전 페이지", nextPage: "다음 페이지", pageLabel: "페이지",
-  zoomIn: "확대", zoomOut: "축소",
+  zoomIn: "확대", zoomOut: "축소", fitWidth: "너비에 맞춤(Ctrl+0)",
+  find: "찾기(Ctrl+F)", findPh: "문서 전체에서 찾기", replacePh: "바꿀 내용", replaceOne: "바꾸기", replaceAll: "모두 바꾸기", findNone: "결과 없음", findPrev: "이전(Shift+Enter)", findNext: "다음(Enter)", findClose: "닫기(Esc)", findCount: (i, n) => `${i} / ${n}`, searching: (p, n) => `${p} / ${n} 페이지 검색 중…`, replacing: (i, n) => `${i} / ${n}번째 바꾸는 중…`, replacedAll: (ok, failed) => `${ok}곳을 바꿨습니다.` + (failed ? ` ${failed}곳은 바꾸지 못했습니다(새 텍스트가 들어가지 않거나 글자가 없음). 원래대로 둡니다.` : ""),
   blocks: "텍스트 블록", pagesTab: "페이지", search: "텍스트 검색…", editTitle: "텍스트 편집", editHint: "페이지에서 점선으로 둘러싸인 텍스트를 클릭하거나 ‘텍스트 블록’ 탭에서 찾으세요.",
   text: "텍스트", size: "글자 크기", textColor: "글자 색", bgColor: "배경색(자동 감지)", range: "바꿀 영역(pt)", reset: "되돌리기",
   left: "왼쪽", top: "위", right: "오른쪽", bottom: "아래", apply: "변경 적용",
@@ -259,7 +267,8 @@ const es: UIStrings = {
   title: "Editar texto de PDF", tagline: "Gratis · Sin subir archivos · Conserva la fuente original",
   dropTitle: "Arrastra un PDF aquí, o", choose: "Elegir PDF", dropNote: n => `Tu archivo se procesa solo en tu navegador y nunca se sube. Máximo ${n} MB.`,
   openOther: "Abrir otro archivo", download: "Descargar PDF", undo: "Deshacer", redo: "Rehacer", prevPage: "Página anterior", nextPage: "Página siguiente", pageLabel: "Página",
-  zoomIn: "Acercar", zoomOut: "Alejar",
+  zoomIn: "Acercar", zoomOut: "Alejar", fitWidth: "Ajustar al ancho (Ctrl+0)",
+  find: "Buscar (Ctrl+F)", findPh: "Buscar en el documento", replacePh: "Reemplazar por", replaceOne: "Reemplazar", replaceAll: "Reemplazar todo", findNone: "Sin resultados", findPrev: "Anterior (Mayús+Intro)", findNext: "Siguiente (Intro)", findClose: "Cerrar (Esc)", findCount: (i, n) => `${i} de ${n}`, searching: (p, n) => `Buscando en la página ${p} de ${n}…`, replacing: (i, n) => `Reemplazando ${i} de ${n}…`, replacedAll: (ok, failed) => `${ok} reemplazados.` + (failed ? ` ${failed} no se pudieron reemplazar (el texto nuevo no cabe o falta una fuente) y quedan igual.` : ""),
   blocks: "Bloques de texto", pagesTab: "Páginas", search: "Buscar texto…", editTitle: "Editar texto", editHint: "Haz clic en un texto con borde punteado de la página o búscalo en la pestaña Bloques de texto.",
   text: "Texto", size: "Tamaño", textColor: "Color del texto", bgColor: "Fondo (detectado automáticamente)", range: "Área a reemplazar (pt)", reset: "Restablecer",
   left: "Izq.", top: "Arriba", right: "Der.", bottom: "Abajo", apply: "Aplicar cambio",
@@ -302,7 +311,8 @@ const ptBR: UIStrings = {
   title: "Editar texto de PDF", tagline: "Grátis · Sem upload · Mantém a fonte original",
   dropTitle: "Arraste um PDF para cá, ou", choose: "Escolher PDF", dropNote: n => `Seu arquivo é processado só no seu navegador e nunca é enviado. Máximo de ${n} MB.`,
   openOther: "Abrir outro arquivo", download: "Baixar PDF", undo: "Desfazer", redo: "Refazer", prevPage: "Página anterior", nextPage: "Próxima página", pageLabel: "Página",
-  zoomIn: "Aumentar zoom", zoomOut: "Diminuir zoom",
+  zoomIn: "Aumentar zoom", zoomOut: "Diminuir zoom", fitWidth: "Ajustar à largura (Ctrl+0)",
+  find: "Localizar (Ctrl+F)", findPh: "Localizar no documento", replacePh: "Substituir por", replaceOne: "Substituir", replaceAll: "Substituir tudo", findNone: "Nenhum resultado", findPrev: "Anterior (Shift+Enter)", findNext: "Próximo (Enter)", findClose: "Fechar (Esc)", findCount: (i, n) => `${i} de ${n}`, searching: (p, n) => `Procurando na página ${p} de ${n}…`, replacing: (i, n) => `Substituindo ${i} de ${n}…`, replacedAll: (ok, failed) => `${ok} substituídos.` + (failed ? ` ${failed} não puderam ser substituídos (o novo texto não cabe ou falta uma fonte) e ficaram como estavam.` : ""),
   blocks: "Blocos de texto", pagesTab: "Páginas", search: "Buscar texto…", editTitle: "Editar texto", editHint: "Clique em um texto com borda pontilhada na página ou procure na aba Blocos de texto.",
   text: "Texto", size: "Tamanho", textColor: "Cor do texto", bgColor: "Fundo (detectado automaticamente)", range: "Área a substituir (pt)", reset: "Redefinir",
   left: "Esq.", top: "Topo", right: "Dir.", bottom: "Base", apply: "Aplicar alteração",
@@ -345,7 +355,8 @@ const de: UIStrings = {
   title: "PDF-Text bearbeiten", tagline: "Kostenlos · Kein Upload · Originalschrift bleibt erhalten",
   dropTitle: "PDF hierher ziehen oder", choose: "PDF auswählen", dropNote: n => `Die Datei wird nur in deinem Browser verarbeitet und nie hochgeladen. Max. ${n} MB.`,
   openOther: "Andere Datei öffnen", download: "PDF herunterladen", undo: "Rückgängig", redo: "Wiederholen", prevPage: "Vorherige Seite", nextPage: "Nächste Seite", pageLabel: "Seite",
-  zoomIn: "Vergrößern", zoomOut: "Verkleinern",
+  zoomIn: "Vergrößern", zoomOut: "Verkleinern", fitWidth: "An Breite anpassen (Strg+0)",
+  find: "Suchen (Strg+F)", findPh: "Im Dokument suchen", replacePh: "Ersetzen durch", replaceOne: "Ersetzen", replaceAll: "Alle ersetzen", findNone: "Keine Treffer", findPrev: "Zurück (Umschalt+Enter)", findNext: "Weiter (Enter)", findClose: "Schließen (Esc)", findCount: (i, n) => `${i} von ${n}`, searching: (p, n) => `Suche auf Seite ${p} von ${n}…`, replacing: (i, n) => `Ersetze ${i} von ${n}…`, replacedAll: (ok, failed) => `${ok} ersetzt.` + (failed ? ` ${failed} konnten nicht ersetzt werden (neuer Text passt nicht oder Schrift fehlt) und bleiben unverändert.` : ""),
   blocks: "Textblöcke", pagesTab: "Seiten", search: "Text suchen…", editTitle: "Text bearbeiten", editHint: "Klicke auf einen gestrichelt umrandeten Text auf der Seite oder suche ihn im Tab „Textblöcke“.",
   text: "Text", size: "Schriftgröße", textColor: "Textfarbe", bgColor: "Hintergrund (automatisch erkannt)", range: "Zu ersetzender Bereich (pt)", reset: "Zurücksetzen",
   left: "Links", top: "Oben", right: "Rechts", bottom: "Unten", apply: "Änderung übernehmen",
@@ -388,7 +399,8 @@ const fr: UIStrings = {
   title: "Modifier le texte d’un PDF", tagline: "Gratuit · Sans envoi de fichier · Police d’origine conservée",
   dropTitle: "Déposez un PDF ici, ou", choose: "Choisir un PDF", dropNote: n => `Votre fichier est traité uniquement dans votre navigateur et n’est jamais envoyé. ${n} Mo maximum.`,
   openOther: "Ouvrir un autre fichier", download: "Télécharger le PDF", undo: "Annuler", redo: "Rétablir", prevPage: "Page précédente", nextPage: "Page suivante", pageLabel: "Page",
-  zoomIn: "Zoom avant", zoomOut: "Zoom arrière",
+  zoomIn: "Zoom avant", zoomOut: "Zoom arrière", fitWidth: "Ajuster à la largeur (Ctrl+0)",
+  find: "Rechercher (Ctrl+F)", findPh: "Rechercher dans le document", replacePh: "Remplacer par", replaceOne: "Remplacer", replaceAll: "Tout remplacer", findNone: "Aucun résultat", findPrev: "Précédent (Maj+Entrée)", findNext: "Suivant (Entrée)", findClose: "Fermer (Échap)", findCount: (i, n) => `${i} sur ${n}`, searching: (p, n) => `Recherche page ${p} sur ${n}…`, replacing: (i, n) => `Remplacement ${i} sur ${n}…`, replacedAll: (ok, failed) => `${ok} remplacé(s).` + (failed ? ` ${failed} n’ont pas pu être remplacés (texte trop long ou police manquante) et restent inchangés.` : ""),
   blocks: "Blocs de texte", pagesTab: "Pages", search: "Rechercher du texte…", editTitle: "Modifier le texte", editHint: "Cliquez sur un texte encadré en pointillés sur la page, ou cherchez-le dans l’onglet Blocs de texte.",
   text: "Texte", size: "Taille", textColor: "Couleur du texte", bgColor: "Fond (détecté automatiquement)", range: "Zone à remplacer (pt)", reset: "Réinitialiser",
   left: "Gauche", top: "Haut", right: "Droite", bottom: "Bas", apply: "Appliquer",
