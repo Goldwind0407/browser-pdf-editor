@@ -230,6 +230,10 @@ textarea.field { resize: vertical; }
 .inline-grip::after { content: ""; position: absolute; inset: 0 -8px; }
 @media (hover: none) { .inline-grip { width: 12px; } }
 .inline-edit.error { outline-color: var(--danger); box-shadow: 0 0 0 4px rgba(198, 40, 40, 0.18); }
+/* 停下來不打字時：頁面上畫的是實際結果（原字型），編輯框只留游標與選取 */
+.true-preview { position: absolute; pointer-events: none; z-index: 2; }
+.inline-edit.previewing { color: transparent !important; background: transparent !important; }
+.inline-edit.previewing::selection { color: transparent; background: rgba(79, 70, 229, 0.28); }
 
 /* ============ 狀態提示 ============ */
 .status {

@@ -22,6 +22,8 @@ const methods = {
   wrapText: (i: number, id: number, text: string, width: number, opts: { size?: number; line?: boolean; block?: boolean }) => engine.wrapText(i, id, text, width, opts),
   detectBackground: (i: number, bbox: [number, number, number, number]) => engine.detectBackground(i, bbox),
   applyEdit: (i: number, spanId: number, req: Parameters<PdfEditorEngine["applyEdit"]>[2]) => engine.applyEdit(i, spanId, req),
+  /** 編輯中預覽實際結果（不改文件）：回傳改到的那塊範圍的圖 */
+  previewEdit: (i: number, id: number, req: Parameters<PdfEditorEngine["applyEdit"]>[2], opts: { line?: boolean; block?: boolean }, scale: number) => engine.previewEdit(i, id, req, opts, scale),
   registerExactFont: (name: string, bytes: Uint8Array) => engine.registerExactFont(name, bytes),
   registerFont: (name: string, bytes: Uint8Array, opts: { trustName?: boolean; matchName?: string }) => engine.registerFont(name, bytes, opts),
   hasExactFontFor: (name: string) => engine.hasExactFontFor(name),

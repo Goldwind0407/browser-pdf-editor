@@ -1,5 +1,5 @@
 import { createEngineClient, EngineCallError } from "../core/client";
-import type { Span, Rect, RGB, NewObject, ShapeKind, TextBlock, ScanLook, ScanEditRequest } from "../core/engine";
+import type { Span, Rect, RGB, NewObject, ShapeKind, TextBlock, ScanLook, ScanEditRequest, EditRequest, EditPreview } from "../core/engine";
 import { ANNOT_UI, type Mode } from "../i18n/annot-ui";
 import { readImage, trimCanvas } from "./img-util";
 import { arrivedWithHandoff, goWithFiles, takeHandoff } from "../handoff";
@@ -316,6 +316,7 @@ function displayScale() {
 }
 
 async function loadPage() {
+  hidePreview();
   const size = await engine.pageSize(pageIndex);
   pageW = size.width; pageH = size.height;
   const scale = displayScale();
@@ -758,7 +759,7 @@ function renderOverlay() {
     // 改了字、字級或顏色才蓋；段落依段落寬度、行距、首行縮排排出近似的樣子
     const p = isPara(selected) ? selected.para! : null;
     const changed = value !== selected.text || Math.abs(size - selected.size) > 0.01 || (!!fg && toHex(fg) !== toHex(selected.color));
-    const showText = !inlineEl && changed;
+    const showText = !inlineEl && changed && !truePreview;
     Object.assign(pv.style, {
       left: `${r[0] * scale}px`, top: `${r[1] * scale}px`, width: `${(r[2] - r[0]) * scale}px`, height: `${(r[3] - r[1]) * scale}px`,
       background: bg && showText ? toHex(bg) : "transparent",
@@ -797,6 +798,7 @@ function renderList() {
 
 // ---------------- 選取與編輯 ----------------
 async function select(s: Span, scroll = false) {
+  hidePreview();
   selected = s;
   showEditor(s);
   if (isScan(s)) {
@@ -889,6 +891,8 @@ function styleInline() {
     fontSize: `${size * scale}px`, lineHeight: `${lh * scale}px`, fontFamily: cssFamilies(s),
     fontWeight: s.bold ? "700" : "400", fontStyle: s.italic ? "italic" : "normal",
     color: toHex(fg as RGB), background: toHex(bg as RGB),
+    // 預覽實際結果時字是透明的，游標顏色要另外設，否則跟著消失
+    caretColor: toHex(fg as RGB),
     minWidth: p ? "0px" : `${(s.bbox[2] - s.origin[0]) * scale}px`,
     boxSizing: p ? "border-box" : "",
     paddingLeft: p ? `${(p.left - x0) * scale}px` : "",
@@ -979,7 +983,7 @@ function placeGrip() {
         if (isPara(sp)) fitLines();
         autosizeInline();
       };
-      g.onpointerup = g.onpointercancel = () => { g.onpointermove = null; g.onpointerup = null; checkOverlap(); inlineEl?.focus(); };
+      g.onpointerup = g.onpointercancel = () => { g.onpointermove = null; g.onpointerup = null; checkOverlap(); inlineEl?.focus(); schedulePreview(); };
     });
     $("#inlineLayer").append(g);
     gripEl = g;
@@ -1043,12 +1047,120 @@ function openInline(s: Span, clientX?: number, clientY?: number) {
     panel.dispatchEvent(new Event("input"));
     autosizeInline();
   });
+  ta.addEventListener("compositionstart", () => hidePreview()); // 輸入法組字時用瀏覽器字型顯示
   ta.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); cancelInline(); }
     else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitInline(); }
   });
 }
+// ---------------- 編輯中預覽實際結果（原字型） ----------------
+// 打字時編輯框用瀏覽器字型（游標、輸入法才正常）；停下來 0.35 秒就請引擎照套用的流程寫一次、畫出改到的範圍再還原，
+// 把那張圖蓋在頁面上、編輯框的字變透明（只留游標）：看到的就是套用後的樣子，包括往右推、往下推、段落重排。
+let truePreview: HTMLCanvasElement | null = null;
+let previewTimer = 0, previewSeq = 0, previewLs = "", previewErr = false;
+function hidePreview() {
+  previewSeq++;
+  clearTimeout(previewTimer);
+  // 預覽時發現放不下的提示：一改字就先拿掉（之後重新預覽）
+  if (previewErr) {
+    previewErr = false;
+    inlineEl?.classList.remove("error");
+    status(inlineFor ? (isPara(inlineFor) ? t.paraInline : t.inlineHint) : "");
+  }
+  const had = !!truePreview;
+  truePreview?.remove();
+  truePreview = null;
+  if (inlineEl?.classList.contains("previewing")) {
+    inlineEl.classList.remove("previewing");
+    inlineEl.style.letterSpacing = previewLs;
+  }
+  if (had && !inlineEl) renderOverlay();
+}
+function schedulePreview() {
+  hidePreview();
+  if (!selected || isScan(selected) || mode !== "edit") return;
+  previewTimer = window.setTimeout(() => void runPreview(), 350);
+}
+/** 和套用時一樣的請求（直接編輯時的範圍延伸、自動換行也照做）；沒有改動就回傳 null */
+async function previewRequest(sel: Span): Promise<EditRequest | null> {
+  const inline = inlineEl && inlineFor === sel ? inlineEl : null;
+  let text = inline ? inline.value : $<HTMLTextAreaElement>("#eText").value;
+  const size = parseFloat($<HTMLInputElement>("#eSize").value);
+  const color = fromHex($<HTMLInputElement>("#eColor").value);
+  const bg = fromHex($<HTMLInputElement>("#eBg").value);
+  const r = readRange();
+  if (!text.trim() || !(size > 0) || !color || !bg || !r) return null;
+  const changed = text !== sel.text || Math.abs(size - sel.size) > 0.01 || toHex(color) !== toHex(sel.color);
+  if (!changed) return null;
+  let bbox: Rect = r;
+  if (inline && !isPara(sel)) {
+    const scale = displayScale();
+    if (inline.classList.contains("wrapping")) {
+      const w = inline.offsetWidth / scale;
+      try { text = await engine.wrapText(pageIndex, sel.id, text, w, { line: lineMode, block: blockMode(), size: lineMode && !sizeTouched ? undefined : size }); } catch { /* 照原文字 */ }
+      bbox = [r[0], r[1], Math.ceil((sel.origin[0] + w) * 2) / 2, r[3]];
+    } else {
+      const right = (parseFloat(inline.style.left) + inline.offsetWidth) / scale + 1;
+      if (right > r[2]) bbox = [r[0], r[1], Math.ceil(right * 2) / 2, r[3]];
+    }
+  }
+  const multi = /\n/.test(text) || isPara(sel);
+  const base = { text, bg, bbox, pushDown: multi && pushDown };
+  return blockMode() || lineMode
+    ? { ...base, ...(sizeTouched ? { size } : {}), ...(colorTouched ? { color } : {}) }
+    : { ...base, size, color };
+}
+async function runPreview() {
+  const sel = selected;
+  if (!sel || busy || committing) return;
+  const seq = ++previewSeq;
+  const req = await previewRequest(sel);
+  if (!req || seq !== previewSeq || selected !== sel) return;
+  const scale = displayScale(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let p: EditPreview;
+  try {
+    p = await engine.previewEdit(pageIndex, sel.id, req, { line: lineMode, block: blockMode() }, scale * dpr);
+  } catch (err) {
+    // 放不下之類：先標出來（套用時會說明原因）；缺字型等由字型提示處理
+    if (seq === previewSeq && selected === sel && err instanceof EngineCallError && /^(overflow|overflow-height|push-overflow|push-unsupported)$/.test(err.code)) {
+      inlineEl?.classList.add("error");
+      status(errText(err), "error");
+      previewErr = true;
+    }
+    return;
+  }
+  if (seq !== previewSeq || selected !== sel) return;
+  const cv = document.createElement("canvas");
+  cv.className = "true-preview";
+  cv.width = p.width; cv.height = p.height;
+  cv.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(p.data), p.width, p.height), 0, 0);
+  Object.assign(cv.style, {
+    left: `${p.rect[0] * scale}px`, top: `${p.rect[1] * scale}px`,
+    width: `${(p.rect[2] - p.rect[0]) * scale}px`, height: `${(p.rect[3] - p.rect[1]) * scale}px`,
+  });
+  $("#inlineLayer").prepend(cv);
+  truePreview = cv;
+  const ta = inlineEl;
+  if (ta && inlineFor === sel) {
+    previewLs = ta.style.letterSpacing;
+    // 單行：字距調成和實際寫出的寬度一樣，透明的字和畫出來的字對齊，游標才會落在對的字之間
+    const value = ta.value;
+    if (!isPara(sel) && p.widths.length === 1 && !value.includes("\n")) {
+      const ctx = document.createElement("canvas").getContext("2d");
+      const cs = getComputedStyle(ta);
+      if (ctx && value) {
+        ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const n = [...value].length;
+        const ls = (p.widths[0] * scale - ctx.measureText(value).width) / n;
+        if (Math.abs(ls) < parseFloat(cs.fontSize) * 0.3) ta.style.letterSpacing = `${ls.toFixed(2)}px`;
+      }
+    }
+    ta.classList.add("previewing");
+  } else renderOverlay();
+}
+
 function closeInline(redraw = true) {
+  hidePreview();
   inlineEl?.remove();
   gripEl?.remove();
   moveEl?.remove();
@@ -1489,6 +1601,7 @@ async function useLocalFont(baseFont: string, label: string) {
 // ---------------- 套用 ----------------
 async function apply(ev: Event): Promise<boolean> {
   ev.preventDefault();
+  hidePreview();
   if (!selected) return false;
   if (isScan(selected)) return applyScanEdit(selected);
   const errEl = $("#editError");
@@ -2270,8 +2383,8 @@ $("#editForm").addEventListener("submit", apply);
 $("#resetRange").addEventListener("click", () => { if (selected) { setRange(selected.bbox); fitLines(); renderOverlay(); } });
 
 let planTimer = 0;
-$("#eText").addEventListener("input", () => { if (inlineEl && inlineEl.value !== $<HTMLTextAreaElement>("#eText").value) { inlineEl.value = $<HTMLTextAreaElement>("#eText").value; autosizeInline(); } fitLines(); renderOverlay(); clearTimeout(planTimer); planTimer = window.setTimeout(updatePlan, 250); });
-for (const id of ["eSize", "eColor", "eColorPick", "eBg", "eBgPick"]) $(`#${id}`).addEventListener("input", () => styleInline());
+$("#eText").addEventListener("input", () => { hidePreview(); if (inlineEl && inlineEl.value !== $<HTMLTextAreaElement>("#eText").value) { inlineEl.value = $<HTMLTextAreaElement>("#eText").value; autosizeInline(); } fitLines(); renderOverlay(); clearTimeout(planTimer); planTimer = window.setTimeout(updatePlan, 250); schedulePreview(); });
+for (const id of ["eSize", "eColor", "eColorPick", "eBg", "eBgPick"]) $(`#${id}`).addEventListener("input", () => { styleInline(); schedulePreview(); });
 for (const id of ["eSize", "eX0", "eY0", "eX1", "eY1"]) $(`#${id}`).addEventListener("input", () => { if (id === "eSize") fitLines(); else checkOverlap(); renderOverlay(); });
 // 面板改了範圍右緣：直接編輯的框跟著變寬／變窄（自動換行）
 $("#eX1").addEventListener("input", () => {
@@ -2329,7 +2442,7 @@ pushToggle.checked = pushDown;
 pushToggle.addEventListener("change", () => {
   pushDown = pushToggle.checked;
   try { localStorage.setItem(PUSH_KEY, pushDown ? "1" : "0"); } catch { /* 無痕模式等 */ }
-  fitLines(); renderOverlay();
+  fitLines(); renderOverlay(); schedulePreview();
 });
 const lineToggle = $<HTMLInputElement>("#lineMode");
 const paraToggle = $<HTMLInputElement>("#paraMode");
