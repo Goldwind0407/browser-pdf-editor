@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Request } from "@playwright/test";
+import { isAnalytics } from "./analytics";
 import path from "node:path";
 import fs from "node:fs";
 import * as mupdf from "mupdf";
@@ -24,7 +25,7 @@ function watch(page: Page) {
   // 測試中途換頁時，正在下載的 PDF 引擎會被中斷（WebKit 會記成 Aborted(NetworkError)）；使用者看不到，不算錯誤
   page.on("pageerror", e => { if (!/^Aborted\(NetworkError/.test(e.message)) errors.push(e.message); });
   // blob:／data: 是瀏覽器記憶體裡的資料（例如圖片預覽），不是網路請求
-  page.on("request", (r: Request) => { if (r.method() !== "GET" || !(r.url().startsWith(SITE) || /^(blob|data):/.test(r.url()))) leaks.push(`${r.method()} ${r.url()}`); });
+  page.on("request", (r: Request) => { if (!isAnalytics(r, SITE) && (r.method() !== "GET" || !(r.url().startsWith(SITE) || /^(blob|data):/.test(r.url())))) leaks.push(`${r.method()} ${r.url()}`); });
   return () => { expect(leaks).toEqual([]); expect(errors).toEqual([]); };
 }
 

@@ -1,4 +1,5 @@
 import { test, expect, type Request } from "@playwright/test";
+import { isAnalytics } from "./analytics";
 /** 測試目標網站（本機預覽或 BASE_URL 指定的正式網站）：只允許對它發出 GET 請求 */
 const SITE = process.env.BASE_URL ?? "http://localhost:4173";
 import path from "node:path";
@@ -80,7 +81,7 @@ test("開檔 → 改字（原字型 + 缺字備援）→ 下載，全程沒有�
   await page.screenshot({ path: info.outputPath("editor.png"), fullPage: true });
 
   // 隱私：沒有任何送出資料的請求，也沒有連到其他網站
-  const leaks = requests.filter(r => r.method() !== "GET" || !r.url().startsWith(SITE));
+  const leaks = requests.filter(r => !isAnalytics(r, SITE) && (r.method() !== "GET" || !r.url().startsWith(SITE)));
   expect(leaks.map(r => `${r.method()} ${r.url()}`)).toEqual([]);
   expect(errors).toEqual([]);
 });

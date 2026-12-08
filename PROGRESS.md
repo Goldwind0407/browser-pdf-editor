@@ -417,3 +417,4 @@
   - 說明頁 `/{語言}/edit-pdf-text-same-font/`（9 語言，`scripts/i18n/guide.mjs`）：為什麼改字後字型會變（PDF 只內嵌子集）、常見的三種做法與怎麼看出來（蓋白框、換標準字型、轉 Word 再轉回）、SameFontPDF 怎麼沿用原字型（內嵌字型、只換缺的字、套用前預覽與縮小到放得下）、小技巧、使用須知。附首頁的三段比較圖、Article 結構化資料，列入 sitemap 與 hreflang。首頁「直接改 PDF 裡的字」區塊與編輯器頁的常見問題下方都連過去。
   - e2e 1 項（9 種語言：首頁連結 → 說明頁語言正確、比較圖載得出來 → 按鈕到編輯器 → 編輯器頁有連回說明頁），4 種瀏覽器通過。
   - 更新貼文草稿（Threads 中文、X／Reddit 英文）放在 `marketing/update-posts-2026-12.md`（不進版控），由使用者自行發布。
+- [x] 瀏覽統計（2026-12-08，使用者要求）：使用者在 Cloudflare 開啟 Web Analytics（自動設定）。網頁（HTML）拿掉 `Cache-Control: no-transform`，讓 Cloudflare 自動插入統計程式；程式、字型等其他檔案仍保留 no-transform。9 語言隱私權政策改為說明使用 Cloudflare Web Analytics（不用 Cookie、不跨站追蹤、不辨識身分，只記頁面、來源網站、瀏覽器與裝置類型、國家、載入時間；看不到 PDF 與輸入內容），更新日期改為 12 月 8 日。e2e「沒有上傳」的檢查放行統計程式與 /cdn-cgi/rum（POST 內容須小於 20 KB）。

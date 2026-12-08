@@ -1,4 +1,5 @@
 import { test, expect, type Request } from "@playwright/test";
+import { isAnalytics } from "./analytics";
 /** 測試目標網站（本機預覽或 BASE_URL 指定的正式網站）：只允許對它發出 GET 請求 */
 const SITE = process.env.BASE_URL ?? "http://localhost:4173";
 import path from "node:path";
@@ -80,7 +81,7 @@ test("英文版完整流程：缺中文字時自動用簡中備援字型，全�
   await page.fill("#eText", "Total: 1,200,000,000,000,000,000 USD");
   await page.click("#apply");
   await expect(page.locator("#editError")).toContainText("Widen the area");
-  const leaks = requests.filter(r => r.method() !== "GET" || !r.url().startsWith(SITE));
+  const leaks = requests.filter(r => !isAnalytics(r, SITE) && (r.method() !== "GET" || !r.url().startsWith(SITE)));
   expect(leaks.map(r => `${r.method()} ${r.url()}`)).toEqual([]);
 });
 

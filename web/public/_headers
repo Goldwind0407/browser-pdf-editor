@@ -1,10 +1,10 @@
 # Cloudflare 快取與安全標頭（其他主機請設定等效的 Cache-Control）
 #
-# 所有回應都加 no-transform：Cloudflare 不會改寫網頁內容，
-# 也就不會自動插入 Web Analytics 等第三方腳本（隱私權政策承諾不放分析工具）。
+# 網頁（HTML）不加 no-transform：讓 Cloudflare 自動插入 Web Analytics（匿名瀏覽統計，隱私權政策有說明）。
+# 其他檔案仍加 no-transform，Cloudflare 不會改寫內容。
 # 網頁本身每次都向伺服器確認是否有新版（部署後立即生效）。
 /*
-  Cache-Control: public, max-age=0, must-revalidate, no-transform
+  Cache-Control: public, max-age=0, must-revalidate
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
 
