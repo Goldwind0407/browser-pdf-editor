@@ -50,7 +50,7 @@ function errText(err: unknown): string {
       case "bad-image": return ANNOT_UI[locale].errImage;
       case "no-pages": return t.errNoPages;
       case "out-of-memory": return t.errOutOfMemory;
-      case "overflow": return t.errOverflow(Number(d.width), Number(d.available));
+      case "overflow": return d.blocked ? t.errOverflowBlocked(Number(d.width), Number(d.available)) : t.errOverflow(Number(d.width), Number(d.available));
       case "overflow-height": return t.errOverflowHeight(Number(d.extra));
       case "push-overflow": return t.errPushOverflow(Number(d.extra));
       case "push-unsupported": {

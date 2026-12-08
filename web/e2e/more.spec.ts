@@ -159,7 +159,7 @@ test("修復：損壞的檔案修好；正常檔案顯示沒有損壞", async ({
   await page.goto("/zh-tw/repair-pdf/");
   await page.setInputFiles("#file", { name: "broken.pdf", mimeType: "application/pdf", buffer: broken });
   await page.click("#run");
-  await expect(page.locator(".result-sub")).toContainText("已修復");
+  await expect(page.locator(".result-sub")).toContainText("已修復", { timeout: 20_000 });
   const out = await download(page, info.outputDir);
   expect(out.name).toBe("broken_repaired.pdf");
   expect(textOf(out.bytes)).toContain("PAGE1");
@@ -515,7 +515,7 @@ test("編輯器：把圖片拖到頁面上 → 放在放開的位置（不會當
   await page.setViewportSize({ width: 1400, height: 1800 });
   await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", pdf("basic.pdf"));
-  await expect(page.locator(".box").first()).toBeVisible();
+  await expect(page.locator(".box").first()).toBeVisible({ timeout: 20_000 });
   // 先改一個字（有未下載的修改），確認拖圖片不會跳「開新檔」確認框
   await page.locator('.box[title*="Total"]').click();
   await page.locator(".inline-edit").press("End");

@@ -28,7 +28,7 @@ export interface UIStrings {
   errOverflowHeight: (extra: number) => string; overlapWarn: (t: string) => string;
   errOpen: (m: string) => string; errApply: (m: string) => string;
   errEncrypted: string; errNotPdf: string; errNoPages: string; errOutOfMemory: string;
-  errOverflow: (w: number, a: number) => string; errNoFont: (missing: string) => string; errScript: string;
+  errOverflow: (w: number, a: number) => string; errOverflowBlocked: (w: number, a: number) => string; errNoFont: (missing: string) => string; errScript: string;
   okOriginal: string; okOriginalOther: string; okNearby: (f: string) => string; symbolBox: string; okStandard: string; okCatalog: (f: string) => string; okSame: string;
   warnUserFile: (missing: string, f: string) => string; warnFallback: (missing: string, fb: string) => string;
   offerIntro: (f: string) => string; useLocal: string; localMissing: string; localDenied: string;
@@ -74,6 +74,7 @@ const en: UIStrings = {
   errOpen: m => `Couldn’t open the file: ${m}`, errApply: m => `Couldn’t apply the change: ${m}`,
   errEncrypted: "This PDF is password-protected and can’t be edited.", errNotPdf: "This isn’t a valid PDF file.", errNoPages: "This PDF has no pages.", errOutOfMemory: "Your browser ran out of memory processing this file. Close other tabs, reload the page and try again, or split the file into smaller parts first.",
   errOverflow: (w, a) => `The new text is ${w} pt wide but the area is ${a} pt. Widen the area or use a smaller size.`,
+  errOverflowBlocked: (w, a) => `The new text is ${w} pt wide, but there is only ${a} pt before what follows on this line (it would be pushed into the next column or off the page). Shorten the text or use a smaller size.`,
   errNoFont: m => `No font available to write “${m}”.`,
   errScript: "Editing text in this script (Arabic, Hebrew, Hindi and other Indic scripts, Khmer, Myanmar…) isn’t supported (it needs complex text layout). The other tools work normally.",
   okOriginal: "✓ Uses the original font — identical", okOriginalOther: "✓ Uses the original font (some characters from other pages) — identical", okNearby: f => `✓ The symbol stays as it is; new characters use “${f}”, the font of the text next to it in this document`, symbolBox: "Symbol (e.g. a root sign or fraction bar). The PDF stores it as a letter, so the box shows a letter. Keep that letter to keep the symbol; new characters use the font of the nearby text.",
@@ -129,6 +130,7 @@ const zhTW: UIStrings = {
   errOpen: m => `開啟失敗：${m}`, errApply: m => `套用失敗：${m}`,
   errEncrypted: "這份 PDF 有密碼保護，無法編輯", errNotPdf: "這不是有效的 PDF 檔", errNoPages: "這份 PDF 沒有任何頁面", errOutOfMemory: "瀏覽器的記憶體不夠，處理不了這個檔案。請關掉其他分頁、重新整理後再試，或先把檔案分割成幾個小檔。",
   errOverflow: (w, a) => `新文字寬 ${w} pt，超過範圍 ${a} pt。請加大範圍或縮小字級`,
+  errOverflowBlocked: (w, a) => `新文字寬 ${w} pt，這一行後面的內容最多只能讓出 ${a} pt（再推會碰到右邊的欄位或超出頁面）。請縮短文字或縮小字級`,
   errNoFont: m => `找不到可用的字型來寫入「${m}」`,
   errScript: "這種文字（阿拉伯文、希伯來文、印地文等印度系文字、高棉文、緬甸文…）需要複雜排版，不支援改字；其他工具都可以正常使用。",
   okOriginal: "✓ 使用原本的字型，完全一致", okOriginalOther: "✓ 使用原本的字型（部分字取自本文件其他頁），完全一致", okNearby: f => `✓ 符號保留原樣；新打的字用本文件旁邊文字的字型「${f}」，與文件一致`, symbolBox: "符號（例如根號、分數線）：PDF 把它記成字母，所以框裡顯示字母。保留那個字母符號就不變，新打的字會用旁邊文字的字型。",
@@ -184,6 +186,7 @@ const zhCN: UIStrings = {
   errOpen: m => `打开失败：${m}`, errApply: m => `应用失败：${m}`,
   errEncrypted: "这个 PDF 有密码保护，无法编辑", errNotPdf: "这不是有效的 PDF 文件", errNoPages: "这个 PDF 没有任何页面", errOutOfMemory: "浏览器的内存不够，处理不了这个文件。请关闭其他标签页、刷新后再试，或先把文件拆分成几个小文件。",
   errOverflow: (w, a) => `新文字宽 ${w} pt，超出范围 ${a} pt。请加大范围或缩小字号`,
+  errOverflowBlocked: (w, a) => `新文字宽 ${w} pt，这一行后面的内容最多只能让出 ${a} pt（再推会碰到右边的栏位或超出页面）。请缩短文字或缩小字号`,
   errNoFont: m => `找不到可用的字体来写入“${m}”`,
   errScript: "这种文字（阿拉伯文、希伯来文、印地文等印度系文字、高棉文、缅甸文…）需要复杂排版，不支持改字；其他工具都可以正常使用。",
   okOriginal: "✓ 使用原来的字体，完全一致", okOriginalOther: "✓ 使用原来的字体（部分字取自本文件其他页），完全一致", okNearby: f => `✓ 符号保留原样；新输入的字用本文件旁边文字的字体「${f}」，与文件一致`, symbolBox: "符号（例如根号、分数线）：PDF 把它记成字母，所以框里显示字母。保留那个字母符号就不变，新输入的字会用旁边文字的字体。",
@@ -239,6 +242,7 @@ const ja: UIStrings = {
   errOpen: m => `開けませんでした：${m}`, errApply: m => `適用できませんでした：${m}`,
   errEncrypted: "この PDF はパスワードで保護されているため編集できません", errNotPdf: "有効な PDF ファイルではありません", errNoPages: "この PDF にはページがありません", errOutOfMemory: "ブラウザのメモリが足りず、このファイルを処理できませんでした。ほかのタブを閉じ、ページを再読み込みしてからもう一度試すか、先にファイルを小さく分割してください。",
   errOverflow: (w, a) => `新しいテキストの幅は ${w} pt で、範囲 ${a} pt を超えています。範囲を広げるか文字サイズを小さくしてください`,
+  errOverflowBlocked: (w, a) => `新しいテキストの幅は ${w} pt ですが、この行の後ろの内容をずらせるのは ${a} pt までです（これ以上は右の列やページ外にはみ出します）。文字を短くするか文字サイズを小さくしてください`,
   errNoFont: m => `「${m}」を書き込めるフォントがありません`,
   errScript: "この文字（アラビア語、ヘブライ語、ヒンディー語などのインド系文字、クメール語、ミャンマー語など）は複雑な組版が必要なため、文字の編集には対応していません。ほかのツールは通常どおり使えます。",
   okOriginal: "✓ 元のフォントを使用 — 完全に一致", okOriginalOther: "✓ 元のフォントを使用（一部の文字は他のページから）— 完全に一致", okNearby: f => `✓ 記号はそのまま。新しい文字は文書内の近くの文字と同じフォント「${f}」を使用`, symbolBox: "記号（根号や分数線など）：PDF では文字として記録されているため、枠には文字が表示されます。その文字を残せば記号はそのまま、新しい文字は近くの文字と同じフォントになります。",
@@ -294,6 +298,7 @@ const ko: UIStrings = {
   errOpen: m => `열 수 없습니다: ${m}`, errApply: m => `적용할 수 없습니다: ${m}`,
   errEncrypted: "암호로 보호된 PDF라서 편집할 수 없습니다", errNotPdf: "올바른 PDF 파일이 아닙니다", errNoPages: "이 PDF에는 페이지가 없습니다", errOutOfMemory: "브라우저 메모리가 부족해 이 파일을 처리할 수 없습니다. 다른 탭을 닫고 페이지를 새로 고친 뒤 다시 시도하거나, 먼저 파일을 작게 분할하세요.",
   errOverflow: (w, a) => `새 텍스트 너비 ${w}pt가 영역 ${a}pt를 넘습니다. 영역을 넓히거나 글자 크기를 줄이세요`,
+  errOverflowBlocked: (w, a) => `새 텍스트 너비는 ${w}pt인데 이 줄 뒤의 내용은 ${a}pt까지만 밀 수 있습니다(더 밀면 오른쪽 열에 닿거나 페이지를 벗어납니다). 텍스트를 줄이거나 글자 크기를 줄이세요`,
   errNoFont: m => `“${m}”을(를) 쓸 수 있는 글꼴이 없습니다`,
   errScript: "이 문자(아랍어, 히브리어, 힌디어 등 인도계 문자, 크메르어, 미얀마어 등)는 복잡한 조판이 필요해 텍스트 수정을 지원하지 않습니다. 다른 도구는 정상적으로 사용할 수 있습니다.",
   okOriginal: "✓ 원래 글꼴 사용 — 완전히 동일", okOriginalOther: "✓ 원래 글꼴 사용(일부 글자는 다른 페이지에서) — 완전히 동일", okNearby: f => `✓ 기호는 그대로 두고, 새 글자는 문서에서 옆 글자와 같은 글꼴 “${f}” 사용`, symbolBox: "기호(근호, 분수선 등): PDF에 문자로 기록되어 있어 상자에 문자가 표시됩니다. 그 문자를 남기면 기호는 그대로이고, 새 글자는 옆 글자와 같은 글꼴을 씁니다.",
@@ -349,6 +354,7 @@ const es: UIStrings = {
   errOpen: m => `No se pudo abrir el archivo: ${m}`, errApply: m => `No se pudo aplicar el cambio: ${m}`,
   errEncrypted: "Este PDF está protegido con contraseña y no se puede editar.", errNotPdf: "No es un archivo PDF válido.", errNoPages: "Este PDF no tiene páginas.", errOutOfMemory: "El navegador se quedó sin memoria al procesar este archivo. Cierre otras pestañas, recargue la página y vuelva a intentarlo, o divida antes el archivo en partes más pequeñas.",
   errOverflow: (w, a) => `El texto nuevo mide ${w} pt y el área ${a} pt. Amplía el área o usa un tamaño menor.`,
+  errOverflowBlocked: (w, a) => `El texto nuevo mide ${w} pt, pero lo que sigue en esta línea solo puede desplazarse hasta dejar ${a} pt (más chocaría con la columna siguiente o saldría de la página). Acorta el texto o usa un tamaño menor.`,
   errNoFont: m => `No hay ninguna fuente disponible para escribir «${m}».`,
   errScript: "Editar texto en esta escritura (árabe, hebreo, hindi y otras escrituras índicas, jemer, birmano…) no es compatible (requiere composición compleja). Las demás herramientas funcionan con normalidad.",
   okOriginal: "✓ Usa la fuente original: idéntico", okOriginalOther: "✓ Usa la fuente original (algunos caracteres de otras páginas): idéntico", okNearby: f => `✓ El símbolo se mantiene; los caracteres nuevos usan “${f}”, la fuente del texto cercano del documento`, symbolBox: "Símbolo (p. ej., raíz o raya de fracción). El PDF lo guarda como una letra, por eso el cuadro muestra una letra. Si la conservas, el símbolo no cambia; los caracteres nuevos usan la fuente del texto cercano.",
@@ -404,6 +410,7 @@ const ptBR: UIStrings = {
   errOpen: m => `Não foi possível abrir o arquivo: ${m}`, errApply: m => `Não foi possível aplicar a alteração: ${m}`,
   errEncrypted: "Este PDF é protegido por senha e não pode ser editado.", errNotPdf: "Este não é um arquivo PDF válido.", errNoPages: "Este PDF não tem páginas.", errOutOfMemory: "O navegador ficou sem memória ao processar este arquivo. Feche outras abas, recarregue a página e tente de novo, ou divida o arquivo em partes menores antes.",
   errOverflow: (w, a) => `O novo texto tem ${w} pt de largura e a área tem ${a} pt. Aumente a área ou use um tamanho menor.`,
+  errOverflowBlocked: (w, a) => `O novo texto tem ${w} pt de largura, mas o que vem depois nesta linha só pode ser empurrado até deixar ${a} pt (mais do que isso bateria na coluna seguinte ou sairia da página). Encurte o texto ou use um tamanho menor.`,
   errNoFont: m => `Nenhuma fonte disponível para escrever “${m}”.`,
   errScript: "Editar texto nesta escrita (árabe, hebraico, hindi e outras escritas índicas, khmer, birmanês…) não é suportado (exige composição complexa). As outras ferramentas funcionam normalmente.",
   okOriginal: "✓ Usa a fonte original — idêntico", okOriginalOther: "✓ Usa a fonte original (alguns caracteres de outras páginas) — idêntico", okNearby: f => `✓ O símbolo fica como está; caracteres novos usam “${f}”, a fonte do texto ao lado no documento`, symbolBox: "Símbolo (ex.: raiz ou traço de fração). O PDF o guarda como uma letra, por isso a caixa mostra uma letra. Mantendo essa letra, o símbolo não muda; caracteres novos usam a fonte do texto ao lado.",
@@ -459,6 +466,7 @@ const de: UIStrings = {
   errOpen: m => `Datei konnte nicht geöffnet werden: ${m}`, errApply: m => `Änderung konnte nicht übernommen werden: ${m}`,
   errEncrypted: "Diese PDF ist passwortgeschützt und kann nicht bearbeitet werden.", errNotPdf: "Das ist keine gültige PDF-Datei.", errNoPages: "Diese PDF hat keine Seiten.", errOutOfMemory: "Dem Browser ist beim Verarbeiten dieser Datei der Speicher ausgegangen. Schließen Sie andere Tabs, laden Sie die Seite neu und versuchen Sie es erneut, oder teilen Sie die Datei vorher in kleinere Teile.",
   errOverflow: (w, a) => `Der neue Text ist ${w} pt breit, der Bereich nur ${a} pt. Bereich vergrößern oder kleinere Schrift wählen.`,
+  errOverflowBlocked: (w, a) => `Der neue Text ist ${w} pt breit, aber der Rest dieser Zeile lässt sich nur so weit verschieben, dass ${a} pt frei werden (sonst stößt er an die nächste Spalte oder läuft über den Seitenrand). Text kürzen oder kleinere Schrift wählen.`,
   errNoFont: m => `Keine Schrift verfügbar, um „${m}“ zu schreiben.`,
   errScript: "Text in dieser Schrift (Arabisch, Hebräisch, Hindi und andere indische Schriften, Khmer, Birmanisch …) erfordert komplexen Textsatz und kann nicht bearbeitet werden. Die anderen Werkzeuge funktionieren normal.",
   okOriginal: "✓ Originalschrift – identisch", okOriginalOther: "✓ Originalschrift (einige Zeichen von anderen Seiten) – identisch", okNearby: f => `✓ Das Symbol bleibt erhalten; neue Zeichen verwenden „${f}“, die Schrift des Textes daneben`, symbolBox: "Symbol (z. B. Wurzelzeichen oder Bruchstrich). Das PDF speichert es als Buchstaben, daher zeigt das Feld einen Buchstaben. Behalten Sie ihn, bleibt das Symbol; neue Zeichen verwenden die Schrift des Textes daneben.",
@@ -514,6 +522,7 @@ const fr: UIStrings = {
   errOpen: m => `Impossible d’ouvrir le fichier : ${m}`, errApply: m => `Impossible d’appliquer la modification : ${m}`,
   errEncrypted: "Ce PDF est protégé par un mot de passe et ne peut pas être modifié.", errNotPdf: "Ce n’est pas un fichier PDF valide.", errNoPages: "Ce PDF ne contient aucune page.", errOutOfMemory: "Le navigateur manque de mémoire pour traiter ce fichier. Fermez d’autres onglets, rechargez la page et réessayez, ou divisez d’abord le fichier en parties plus petites.",
   errOverflow: (w, a) => `Le nouveau texte fait ${w} pt de large pour une zone de ${a} pt. Agrandissez la zone ou réduisez la taille.`,
+  errOverflowBlocked: (w, a) => `Le nouveau texte fait ${w} pt de large, mais la suite de cette ligne ne peut être décalée que pour libérer ${a} pt (au-delà elle toucherait la colonne suivante ou sortirait de la page). Raccourcissez le texte ou réduisez la taille.`,
   errNoFont: m => `Aucune police disponible pour écrire « ${m} ».`,
   errScript: "Modifier du texte dans cette écriture (arabe, hébreu, hindi et autres écritures indiennes, khmer, birman…) n’est pas pris en charge (mise en forme complexe). Les autres outils fonctionnent normalement.",
   okOriginal: "✓ Police d’origine : identique", okOriginalOther: "✓ Police d’origine (certains caractères pris sur d’autres pages) : identique", okNearby: f => `✓ Le symbole reste tel quel ; les nouveaux caractères utilisent « ${f} », la police du texte voisin`, symbolBox: "Symbole (racine, barre de fraction…). Le PDF l’enregistre comme une lettre, d’où la lettre affichée. Gardez-la pour conserver le symbole ; les nouveaux caractères utilisent la police du texte voisin.",
