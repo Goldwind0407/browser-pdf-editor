@@ -175,7 +175,8 @@ test("整段編輯：預覽後編輯框的行數和實際寫出的一樣（字�
   await ed.evaluate((el, k) => (el as HTMLTextAreaElement).setSelectionRange(k, k), at);
   await ed.pressSequentially("學習與思考");
   const pv = page.locator(".true-preview");
-  await expect(pv).toHaveCount(1, { timeout: 10_000 });
+  // 打的字要用備援字型：線上測試時字型從網路下載，偶爾超過 10 秒
+  await expect(pv).toHaveCount(1, { timeout: 30_000 });
   await expect(ed).toHaveClass(/previewing/);
   // 編輯框的行數（瀏覽器斷行）＝ 套用後的行數
   const rows = await ed.evaluate((el: HTMLTextAreaElement) => {
