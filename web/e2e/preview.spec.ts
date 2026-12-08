@@ -96,3 +96,23 @@ test("預覽看得到後面的字被往右推；推到碰到右邊的欄位時�
   await expect.poll(async () => { const b = await after.boundingBox(); return b ? b.x + b.width : 0; }).toBeGreaterThan(orig.x + orig.width + 15);
   await expect.poll(async () => (await page.locator('.box[title="Note"]').boundingBox())?.x ?? -1).toBeCloseTo(note.x, 0);
 });
+test("右邊那一欄的金額多一位數：不會被換行（右邊界照整頁的邊距算，不是照這一欄的位置）", async ({ page }) => {
+  const lato = new mupdf.Font("Lato", fs.readFileSync(path.join(FIX, "../../public/fonts/Lato-Regular.ttf")));
+  const doc = new mupdf.PDFDocument();
+  const font = doc.addSimpleFont(lato, "Latin");
+  doc.insertPage(-1, doc.addPage([0, 0, 595, 842], 0, doc.addObject({ Font: { F1: font } }),
+    "BT /F1 11 Tf 56 700 Td (Website illustration) Tj ET BT /F1 11 Tf 500 700 Td (NT$9,150) Tj ET"));
+  await page.setViewportSize({ width: 1400, height: 1800 });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", { name: "amount.pdf", mimeType: "application/pdf", buffer: Buffer.from(doc.saveToBuffer("").asUint8Array()) });
+  const box = page.locator('.box[title="NT$9,150"]');
+  await expect(box).toBeVisible({ timeout: 20_000 });
+  await box.click();
+  const ed = page.locator(".inline-edit");
+  await expect(ed).toBeFocused();
+  await ed.press("Control+a");
+  await ed.pressSequentially("NT$10,150");
+  await expect(ed).not.toHaveClass(/wrapping/);
+  await ed.press("Control+Enter");
+  await expect(page.locator('.box[title="NT$10,150"]')).toBeVisible();
+});

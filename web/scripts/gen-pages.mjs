@@ -11,6 +11,12 @@ import { LOCALES, CONTENT } from "./i18n/content.mjs";
 import { TOOLS, CATEGORIES, SHELL, icon, toolText, NEXT } from "./i18n/tools.mjs";
 import { TOOL_CONTENT } from "./i18n/tool-content.mjs";
 
+/** 首頁比較圖（e2e/before-after.spec.ts 產生，2 倍解析度）的顯示高度：讀 PNG 檔頭的實際大小 */
+function figHeight(code) {
+  const b = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public", "img", `before-after-${code.toLowerCase()}.png`));
+  return Math.round(b.readUInt32BE(20) * 692 / b.readUInt32BE(16));
+}
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // Cloudflare 建置時（Pages: CF_PAGES、Workers: WORKERS_CI）預設用正式網址；本機不設就不輸出 sitemap
 const SITE = (process.env.SITE_URL || (process.env.CF_PAGES || process.env.WORKERS_CI ? "https://samefontpdf.com" : "")).replace(/\/$/, "");
@@ -163,7 +169,7 @@ ${header(loc, "index")}
             <ul class="feature-points">${s.featPoints.map(x => `<li>${x}</li>`).join("")}</ul>
             <a class="btn primary big" href="${url(loc, "edit-pdf")}">${icon("edit", 20)}${s.featCta}</a>
           </div>
-          <figure class="feature-figure"><img src="/img/before-after-${loc.code.startsWith("zh") ? "zh" : "en"}.png" width="692" height="378" alt="${esc(s.featAlt)}" loading="lazy"><figcaption>${s.featAlt}</figcaption></figure>
+          <figure class="feature-figure"><img src="/img/before-after-${loc.code.toLowerCase()}.png" width="692" height="${figHeight(loc.code)}" alt="${esc(s.featAlt)}" loading="lazy"><figcaption>${s.featAlt}</figcaption></figure>
         </div>
       </section>
       <div class="wrap tools-wrap">

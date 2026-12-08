@@ -930,8 +930,13 @@ function wrapLimit(s: Span): number | null {
   if (isPara(s)) return inlineW ?? s.para!.right - boxLeft(s);
   if (Math.abs(s.dir[0] - 1) > 0.01 || Math.abs(s.dir[1]) > 0.01) return null;
   if (inlineW !== null) return inlineW;
-  const margin = Math.max(18, Math.min(54, s.bbox[0]));
-  return Math.max(s.bbox[2] - s.origin[0], pageW - margin - s.origin[0]);
+  // 左邊距用整頁最左邊的字量（不是這段自己的位置：右邊那一欄的金額離左邊很遠，用它會幾乎沒有空間、多打一位數就被換行）
+  const pageLeft = spans.reduce((m, x) => (x.text.trim() ? Math.min(m, x.bbox[0]) : m), s.bbox[0]);
+  const margin = Math.max(18, Math.min(54, pageLeft));
+  // 一個數字或單字（沒有空白、不是中日韓文字）不能從中間斷開：可以伸進邊距，到離頁緣 18pt 才換行
+  const v = inlineEl && inlineFor === s ? inlineEl.value : "";
+  const word = !!v && !/\s/.test(v) && !/[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/.test(v);
+  return Math.max(s.bbox[2] - s.origin[0], pageW - (word ? 18 : margin) - s.origin[0]);
 }
 function autosizeInline() {
   const ta = inlineEl, s = inlineFor;
