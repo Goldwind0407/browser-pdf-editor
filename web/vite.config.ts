@@ -17,7 +17,5 @@ export default defineConfig({
     environment: "node",
     include: ["tests/**/*.test.ts"],
     testTimeout: 60000,
-    // vitest 5 的轉譯快取在測試檔剛改過時常讓整個檔案載入失敗（「failed to find the current suite」），關掉
-    fsModuleCache: false,
   },
 });

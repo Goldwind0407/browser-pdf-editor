@@ -834,7 +834,7 @@ test("數位憑證簽章：選憑證、輸入密碼、顯示在頁面上；下�
   await expect(page.locator(".result-sub")).toContainText("自簽憑證");
   const out = await download(page, info.outputDir);
   expect(out.name).toBe("basic_signed.pdf");
-  expect(verifySignature(new Uint8Array(out.bytes))).toEqual({ ok: true, coversWholeFile: true, signer: "陳測試" });
+  expect(await verifySignature(new Uint8Array(out.bytes))).toEqual({ ok: true, coversWholeFile: true, signer: "陳測試", algorithm: "RSA SHA-256" });
   // 簽章外觀圖在最後一頁右下角
   const pg = open(out.bytes).loadPage(0) as mupdf.PDFPage;
   const w = pg.getObject().get("Annots").get(0).resolve();
@@ -843,7 +843,7 @@ test("數位憑證簽章：選憑證、輸入密碼、顯示在頁面上；下�
   done();
 });
 
-test("數位憑證簽章：ECC、只能加密、沒有私鑰、過期的憑證各有清楚的提示；OpenSSL 3 的 AES 憑證鏈能簽", async ({ page }, info) => {
+test("數位憑證簽章：不支援的金鑰、只能加密、沒有私鑰、過期的憑證各有清楚的提示；OpenSSL 3 的 AES 憑證鏈、ECC 憑證鏈都能簽", async ({ page }, info) => {
   test.setTimeout(120_000);
   const done = watch(page);
   const { verifySignature } = await import("../src/core/digisign");
@@ -851,7 +851,7 @@ test("數位憑證簽章：ECC、只能加密、沒有私鑰、過期的憑證�
   await page.goto("/zh-tw/digital-sign-pdf/");
   await page.setInputFiles("#file", pdf("basic.pdf"));
   await page.fill("#certPassword", "test1234");
-  for (const [f, msg] of [["ec.p12", "ECC"], ["encrypt-only.p12", "不能用來簽章"], ["nokey.p12", "沒有私鑰"], ["expired.p12", "有效期間"]]) {
+  for (const [f, msg] of [["ec-secp256k1.p12", "金鑰類型還不支援"], ["encrypt-only.p12", "不能用來簽章"], ["nokey.p12", "沒有私鑰"], ["expired.p12", "有效期間"]]) {
     await page.setInputFiles("#certFile", cert(f));
     await page.click("#run");
     await expect(page.locator("#status"), f).toContainText(msg, { timeout: 30_000 });
@@ -861,7 +861,19 @@ test("數位憑證簽章：ECC、只能加密、沒有私鑰、過期的憑證�
   await expect(page.locator(".result-sub")).toContainText("Test Signer", { timeout: 60_000 });
   await expect(page.locator(".result-sub")).not.toContainText("自簽憑證");
   const out = await download(page, info.outputDir);
-  expect(verifySignature(new Uint8Array(out.bytes))).toEqual({ ok: true, coversWholeFile: true, signer: "Test Signer" });
+  expect(await verifySignature(new Uint8Array(out.bytes))).toEqual({ ok: true, coversWholeFile: true, signer: "Test Signer", algorithm: "RSA SHA-256" });
+
+  // ECC（P-256，ECC 根憑證簽發、中文名字）：簽章用瀏覽器內建的 WebCrypto，每種瀏覽器都要簽得出來
+  await page.goto("/zh-tw/digital-sign-pdf/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await page.fill("#certPassword", "test1234");
+  await page.setInputFiles("#certFile", cert("ec-chain.p12"));
+  await page.check("#signVisible");
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("王小明", { timeout: 60_000 });
+  await expect(page.locator(".result-sub")).not.toContainText("自簽憑證");
+  const ec = await download(page, info.outputDir);
+  expect(await verifySignature(new Uint8Array(ec.bytes))).toEqual({ ok: true, coversWholeFile: true, signer: "王小明", algorithm: "ECDSA P-256 SHA-256" });
   done();
 });
 

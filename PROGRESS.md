@@ -408,4 +408,8 @@
   - 開檔：編輯器的檔案改用「轉移」送進 Worker（之前整份複製）；引擎把原始檔放在 WASM 裡、文件直接讀那一份，不另外留 JS 副本（存檔後復原重開也不必再複製）。mupdf.js 收到 Uint8Array 會先複製一份，現在整個 ArrayBuffer 都是這份資料時直接交 ArrayBuffer（所有工具都受惠）。
   - 存檔仍約 3 倍輸出大小的 WASM 高水位：MuPDF 的輸出緩衝區每次放大 1.5 倍、舊的區塊放不下新的，要改 C 程式碼才能解決；試過先保留一大塊記憶體，效果不穩定，不做。
   - 單元 4 項（`tests/loadimage.test.ts`：50 張 JPEG 一張張載入，拿掉修正會多 66 MB 而失敗；修正判斷認得原始碼與打包後的寫法、上游修好的寫法不會多放一次；`mupdf-patch.test.ts`：開檔不複製、只是一段的陣列照舊、開壞檔不影響目前文件、換檔與存檔後復原）。
-  - 測試工具：vitest 5 的轉譯快取在測試檔剛改過時常讓整個檔案載入失敗（failed to find the current suite），設定裡關掉。
+- [x] ECC 憑證簽章（2026-12-08，改進第 6 項）：數位簽章支援 ECC 金鑰（P-256／P-384／P-521），之前一律擋下。
+  - node-forge 只會 RSA：ECC 私鑰交給瀏覽器內建的 WebCrypto（ECDSA，雜湊依曲線用 SHA-256／384／512）；CMS 簽章結構改用自己寫的小型 DER 組裝（RSA 也一起改用，憑證照原始位元組放入）。forge 讀不了 ECC 憑證，讀名字、期限、用途時先把公開金鑰換成假的 RSA 金鑰給它讀。
+  - secp256k1、Ed25519 等 WebCrypto 沒有的金鑰：9 語言說明「金鑰類型還不支援，支援 RSA 與 ECC P-256／P-384／P-521」。
+  - 驗證：單元 4 項＋OpenSSL `cms -verify` 獨立檢查 4 種憑證（並確認放進去的憑證和憑證檔裡的一模一樣）；pyHanko 檢查 RSA、P-256、P-384、P-521、ECC 憑證鏈 5 份：完整、有效、信任鏈成立、涵蓋整份檔案。e2e 在 Chromium、Edge、Firefox、WebKit 都用 ECC 憑證鏈簽章、下載後驗證。測試憑證：`tests/make_certs.sh` 加 P-384、P-521、secp256k1、Ed25519、ECC 憑證鏈（中文名字寫在設定檔，Windows 命令列會弄壞 UTF-8）。
+  - 測試工具：vitest 有時每個測試檔都載入失敗（failed to find the current suite），原因是工作目錄的磁碟代號是小寫（c:\…，vitest 會載入自己兩次）；從 C:\ 開頭的路徑執行就正常。上一項以為是轉譯快取而關掉的設定已拿掉。

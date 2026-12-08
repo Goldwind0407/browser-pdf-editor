@@ -33,5 +33,28 @@ openssl pkcs12 -export -nokeys -in leaf.crt -out nokey.p12 -passout pass:test123
 # 7. 已過期
 openssl req -x509 -newkey rsa:2048 -nodes -keyout exp.key -out exp.crt -subj "$S" -not_before 20200101000000Z -not_after 20210101000000Z 2>/dev/null
 openssl pkcs12 -export -inkey exp.key -in exp.crt -out expired.p12 -passout pass:test1234
-rm -f *.key *.csr *.srl *.ext chain.crt mid.crt leaf.crt ec.crt enc.crt exp.crt
+# 8. ECC 其他曲線：P-384、P-521 能簽；secp256k1、Ed25519 不支援（WebCrypto 沒有）
+for c in P-384 P-521 secp256k1; do
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:$c -nodes -keyout ec-$c.key -out ec-$c.crt -days 3650 -subj "$S" 2>/dev/null
+  openssl pkcs12 -export -inkey ec-$c.key -in ec-$c.crt -out ec-$c.p12 -passout pass:test1234
+done
+openssl req -x509 -newkey ed25519 -nodes -keyout ed.key -out ed.crt -days 3650 -subj "$S" 2>/dev/null
+openssl pkcs12 -export -inkey ed.key -in ed.crt -out ed25519.p12 -passout pass:test1234
+# 9. ECC 憑證鏈：ECC 根憑證 → ECC 簽署人（中文名字）
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -keyout ecroot.key -out ecroot.crt -days 3650 -subj "/CN=Test ECC Root" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
+# 中文主體寫在設定檔裡（Windows 的命令列參數會把 UTF-8 弄壞）
+cat > ecleaf.cnf <<'CNF'
+[req]
+prompt = no
+utf8 = yes
+string_mask = utf8only
+distinguished_name = dn
+[dn]
+CN = 王小明
+O = 測試公司
+CNF
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout ecleaf.key -out ecleaf.csr -config ecleaf.cnf 2>/dev/null
+openssl x509 -req -in ecleaf.csr -CA ecroot.crt -CAkey ecroot.key -CAcreateserial -out ecleaf.crt -days 3650 -extfile leaf.ext 2>/dev/null
+openssl pkcs12 -export -inkey ecleaf.key -in ecleaf.crt -certfile ecroot.crt -out ec-chain.p12 -passout pass:test1234
+rm -f *.key *.csr *.srl *.ext *.cnf chain.crt mid.crt leaf.crt ec.crt enc.crt exp.crt ec-*.crt ed.crt ecroot.crt ecleaf.crt
 echo ok

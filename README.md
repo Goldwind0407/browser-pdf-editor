@@ -42,7 +42,7 @@ Free PDF tools that run **entirely in your browser** — edit text in its origin
 - **Editing scanned pages.** On a scanned page the editor recognizes the text (in the browser, with the same OCR as the OCR tool), and each line becomes clickable. Changing a line erases only the old letters' pixels (paper texture, underlines and table borders stay) and writes the new text in a similar font: sans/serif and bold are judged from the stroke shapes, and size, position, letter spacing and color are measured from the original letters. Pages that were already OCR'd can be edited right away, and their hidden text layer is updated too, so search finds the new text.
 - **Real redaction.** "Redact" deletes the text, image pixels and vector art under the box; "White-out" only covers (the UI explains the difference).
 - **Tolerant of damaged files.** Truncated or partly corrupted PDFs still open, render and save in the editor and the other tools (tested against 29 kinds of broken files); files that can't be read get a clear message, never a crash. Repeatedly opening a 200 MB file doesn't pile up memory.
-- **Digital signatures with your own certificate** (.p12/.pfx, PAdES). The certificate and password stay in the browser; expired, ECC and encryption-only certificates are refused with an explanation.
+- **Digital signatures with your own certificate** (.p12/.pfx, RSA or ECC P-256/P-384/P-521). The certificate and password stay in the browser; expired, encryption-only and unsupported-key certificates are refused with an explanation.
 - **9 languages:** English, 繁體中文, 简体中文, 日本語, 한국어, Español, Português (Brasil), Deutsch, Français — UI, tool pages, FAQ and legal pages.
 
 ## Tech stack
@@ -112,7 +112,7 @@ Setting `SITE_URL` adds `hreflang` / canonical links, `sitemap.xml` and `robots.
 - PDF → Word re-flows text into editable paragraphs; complex tables and multi-column layouts may differ. Scanned PDFs should go through the OCR tool first.
 - Text on scanned pages is rewritten in a similar open font, not the original typeface (a scan has no font to reuse). OCR can misread characters, so check the recognized text before changing a line.
 - Text that the original PDF draws with a "faux bold" outline (a technique Word uses) is re-written without the outline, so it can look slightly thinner.
-- Digital signatures need an RSA certificate (.p12/.pfx). ECC certificates and certificates not issued for signing are refused with a clear message.
+- Digital signatures need a .p12/.pfx certificate with an RSA or ECC (P-256, P-384, P-521) key. Other keys (secp256k1, Ed25519) and certificates not issued for signing are refused with a clear message.
 - Safari support is tested with Playwright's WebKit build, not on physical Apple devices. Phones are not tested on real hardware either.
 
 ## License
