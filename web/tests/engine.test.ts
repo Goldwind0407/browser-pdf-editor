@@ -275,14 +275,57 @@ describe("多行往下推", () => {
     const e = open("pushdown.pdf");
     expect(() => e.applyEdit(0, find(e, "Software").id, { text: "Software Information\nKernel" })).toThrow(/往下再加大/);
   });
-  it("會超出頁面底部 → push-overflow，文件完全沒被改", () => {
+  const lines = (n: number) => ["Software Information", ...Array.from({ length: n - 1 }, (_, k) => `Added line ${k + 1}`)].join("\n");
+  it("頁尾（頁面最下方、上面隔一大段空白的頁碼之類）固定不動，其他照常往下推", () => {
     const e = open("pushdown-full.pdf");
-    try { e.applyEdit(0, find(e, "Software").id, { text: "Software Information\nKernel", pushDown: true }); expect.fail(); }
+    const os = find(e, "OS Name"), foot = find(e, "Footer");
+    e.applyEdit(0, find(e, "Software").id, { text: lines(2), pushDown: true });
+    expect(find(e, "OS Name").origin[1] - os.origin[1]).toBeCloseTo(12 * 1.2, 1);
+    expect(find(e, "Footer").origin[1]).toBeCloseTo(foot.origin[1], 2);
+    expect(find(e, "Footer").text).toBe(foot.text);
+  });
+  it("整片往下會超出頁面：段落之間多出來的空白吸收位移，修改處附近照推、頁尾不動、不會互相重疊", () => {
+    const e = open("pushdown-full.pdf");
+    const os = find(e, "OS Name"), op = find(e, "OPERATOR"), foot = find(e, "Footer");
+    const push = 19 * 12 * 1.2; // 多 19 行：OPERATOR 整片推下去會超過頁尾
+    expect(op.bbox[3] + push).toBeGreaterThan(foot.bbox[1]);
+    e.applyEdit(0, find(e, "Software").id, { text: lines(20), pushDown: true });
+    expect(find(e, "OS Name").origin[1] - os.origin[1]).toBeCloseTo(push, 0); // 緊接在下面的照推
+    const op2 = find(e, "OPERATOR");
+    expect(op2.origin[1] - op.origin[1]).toBeLessThan(push);           // 空白吸收了一部分
+    expect(op2.origin[1]).toBeGreaterThan(op.origin[1]);               // 但還是往下
+    expect(op2.bbox[3]).toBeLessThan(find(e, "Footer").bbox[1]);       // 沒壓到頁尾
+    expect(find(e, "Footer").origin[1]).toBeCloseTo(foot.origin[1], 2);
+    expect(textOf(e.save())).toContain("Added line 19");
+  });
+  it("空白吸收完還是放不下 → push-overflow，文件完全沒被改", () => {
+    const e = open("pushdown-full.pdf");
+    try { e.applyEdit(0, find(e, "Software").id, { text: lines(60), pushDown: true }); expect.fail(); }
     catch (err) {
       expect((err as EngineError).code).toBe("push-overflow");
       expect(Number((err as EngineError).detail.extra)).toBeGreaterThan(0);
     }
     expect(e.canUndo).toBe(false);
+  });
+  it("簡單字型的 ToUnicode 寫成 4 位數字碼（<0020>）：搬動時不會多寫一個 00 字碼，可以連續推兩次", () => {
+    // 嵌入的簡單 TrueType 字型（WinAnsi）＋ 4 位數字碼的 ToUnicode（實際檔案常見）
+    const doc = new mupdf.PDFDocument();
+    const lato = new mupdf.Font("Lato", fs.readFileSync(path.join(__dirname, "../public/fonts/Lato-Regular.ttf")));
+    const font = doc.addSimpleFont(lato, "Latin");
+    const cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Adobe-Identity-UCS def /CMapType 2 def\n" +
+      "1 begincodespacerange <0000> <FFFF> endcodespacerange\n1 beginbfrange <0020> <007E> <0020> endbfrange\nendcmap CMapName currentdict /CMap defineresource pop end end";
+    font.resolve().put("ToUnicode", doc.addStream(cmap, {}));
+    const content = "BT /F1 12 Tf 72 742 Td (Software Information) Tj 0 -18 Td (OS Name: macOS) Tj ET BT /F1 8 Tf 120 130 Td (OPERATOR) Tj ET";
+    doc.insertPage(-1, doc.addPage([0, 0, 595, 842], 0, doc.addObject({ Font: { F1: font } }), content));
+    const e = new PdfEditorEngine();
+    e.open(doc.saveToBuffer("").asUint8Array().slice());
+    expect(find(e, "OS Name").text).toBe("OS Name: macOS");
+    e.applyEdit(0, find(e, "Software").id, { text: lines(2), pushDown: true });
+    expect(find(e, "OS Name").text).toBe("OS Name: macOS"); // 沒有多出「�」
+    e.applyEdit(0, find(e, "OS Name").id, { text: "OS Name: macOS\nVersion 15", pushDown: true }); // 再推一次
+    const t = textOf(e.save());
+    expect(t).toContain("OPERATOR");
+    expect(t).not.toContain("�");
   });
   it("整行編輯也能往下推", () => {
     const e = open("pushdown.pdf");

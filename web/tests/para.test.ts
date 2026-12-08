@@ -114,7 +114,7 @@ describe("段落自動重排", () => {
     e.applyBlockEdit(0, p2.id, { text, pushDown: true });
     expect(block(e, "第二段").text).toBe(text);
     expect(lineAt(e, "第三行").origin[1]).toBeCloseTo(third + 20, 1);
-    expect(lineAt(e, "Footer").origin[1]).toBeCloseTo(foot + 20, 1);
+    expect(lineAt(e, "Footer").origin[1]).toBeCloseTo(foot, 1); // 頁尾固定不動
 
     const e2 = open();
     const q = block(e2, "第二段");

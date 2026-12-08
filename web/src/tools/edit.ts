@@ -1,5 +1,5 @@
 import { createEngineClient, EngineCallError } from "../core/client";
-import type { Span, Rect, RGB, NewObject, ShapeKind, TextBlock } from "../core/engine";
+import type { Span, Rect, RGB, NewObject, ShapeKind, TextBlock, ScanLook, ScanEditRequest } from "../core/engine";
 import { ANNOT_UI, type Mode } from "../i18n/annot-ui";
 import { readImage, trimCanvas } from "./img-util";
 import { arrivedWithHandoff, goWithFiles, takeHandoff } from "../handoff";
@@ -49,10 +49,16 @@ function errText(err: unknown): string {
       case "not-pdf": return t.errNotPdf;
       case "bad-image": return ANNOT_UI[locale].errImage;
       case "no-pages": return t.errNoPages;
+      case "out-of-memory": return t.errOutOfMemory;
       case "overflow": return t.errOverflow(Number(d.width), Number(d.available));
       case "overflow-height": return t.errOverflowHeight(Number(d.extra));
       case "push-overflow": return t.errPushOverflow(Number(d.extra));
-      case "push-unsupported": return t.errPushUnsupported;
+      case "push-unsupported": {
+        // 說出是哪一種原因（圖片／文字跨在這一行上、字型無法重寫、直排），後面接原本「可以取消往下推」的建議
+        const why = t.errPushWhy[String(d.reason) as keyof typeof t.errPushWhy];
+        const g = t.errPushUnsupported, cut = Math.max(g.lastIndexOf("）"), g.lastIndexOf(")"));
+        return why ? `${why} ${g.slice(cut + 1).replace(/^[。.]\s*/, "")}` : g;
+      }
       case "no-font": return t.errNoFont(String(d.missing ?? ""));
       case "unsupported-script": return t.errScript;
     }
@@ -74,6 +80,12 @@ const MODE_ICONS: Record<Mode, string> = {
   redact: ico('<rect x="4" y="6" width="16" height="12" rx="1" fill="currentColor"/>'),
 };
 const MODE_ORDER: Mode[] = ["edit", "text", "image", "sign", "highlight", "draw", "shape", "whiteout", "redact"];
+/** 「黑體（粗）」「Serif (bold)」：中日韓介面用全形括號 */
+const paren = (a: string, b: string) => (/^(zh|ja|ko)/.test(document.documentElement.dataset.locale ?? "") ? `${a}（${b}）` : `${a} (${b})`);
+/** 掃描頁辨識文字的語言（tesseract 語言碼） */
+const SCAN_LANGS: [string, string][] = [["chi_tra+eng", "繁體中文 + English"], ["chi_sim+eng", "简体中文 + English"], ["jpn+eng", "日本語 + English"], ["kor+eng", "한국어 + English"],
+  ["eng", "English"], ["spa", "Español"], ["por", "Português"], ["deu", "Deutsch"], ["fra", "Français"]];
+const SCAN_LANG_DEFAULT: Record<LocaleCode, string> = { en: "eng", "zh-TW": "chi_tra+eng", "zh-CN": "chi_sim+eng", ja: "jpn+eng", ko: "kor+eng", es: "spa", "pt-BR": "por", de: "deu", fr: "fra" };
 const app = $<HTMLDivElement>("#app");
 app.innerHTML = `
   <section id="drop" class="drop">
@@ -150,10 +162,19 @@ app.innerHTML = `
       <aside class="panel edit-panel" id="editPanel">
         <h2 id="editTitle">${esc(t.editTitle)}</h2>
         <p id="editHint" class="hint">${esc(t.editHint)}</p>
+        <div id="scanBox" class="scan-box" hidden>
+          <p class="hint">${esc(t.scanPrompt)}</p>
+          <label class="lbl">${esc(t.scanLang)}<select id="scanLang" class="field">${SCAN_LANGS.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join("")}</select></label>
+          <button type="button" id="scanRun" class="btn primary wide">${esc(t.scanRun)}</button>
+        </div>
         <div id="modePanel" class="mode-panel" hidden></div>
         <form id="editForm" hidden>
           <label class="lbl">${esc(t.text)}<textarea id="eText" class="field" rows="3"></textarea></label>
           <div id="planNote" class="plan"></div>
+          <label class="lbl" id="scanStyleWrap" hidden>${esc(t.scanStyle)}<select id="scanStyle" class="field">
+            <option value="">${esc(t.scanStyleAuto)}</option>
+            ${(["sans", "serif", "kai"] as const).flatMap(k => [`<option value="${k}">${esc(t.scanStyles[k])}</option>`, ...(k === "kai" ? [] : [`<option value="${k}-bold">${esc(paren(t.scanStyles[k], t.scanBold))}</option>`])]).join("")}
+          </select></label>
           <a class="fb-inline" href="mailto:feedback@samefontpdf.com?subject=SameFontPDF" data-feedback>${esc(t.fbOpen)}</a>
           <label class="toggle" id="pushWrap" hidden><input type="checkbox" id="pushDown"> ${esc(t.pushDown)}</label>
           <div id="overlapNote" class="plan warn"></div>
@@ -161,8 +182,8 @@ app.innerHTML = `
             <label class="lbl">${esc(t.size)}<input id="eSize" class="field" type="number" step="any" min="1"></label>
             <label class="lbl">${esc(t.textColor)}<span class="color"><input id="eColorPick" type="color"><input id="eColor" class="field"></span></label>
           </div>
-          <label class="lbl">${esc(t.bgColor)}<span class="color"><input id="eBgPick" type="color"><input id="eBg" class="field"></span></label>
-          <fieldset class="range">
+          <label class="lbl" id="bgWrap">${esc(t.bgColor)}<span class="color"><input id="eBgPick" type="color"><input id="eBg" class="field"></span></label>
+          <fieldset class="range" id="rangeBox">
             <legend>${esc(t.range)}<button type="button" id="resetRange" class="link">${esc(t.reset)}</button></legend>
             <label>${esc(t.left)}<input id="eX0" class="field" type="number" step="any"></label>
             <label>${esc(t.top)}<input id="eY0" class="field" type="number" step="any"></label>
@@ -199,6 +220,31 @@ const blockMode = () => lineMode && paraMode;
 const isPara = (s: Span | null | undefined): s is TextBlock => !!s && !!(s as TextBlock).para;
 /** 編輯框的左緣：段落取首行與其他行較左的那個（首行縮排或凸排），其他取文字起點 */
 const boxLeft = (s: Span) => (isPara(s) ? Math.min(s.para!.first, s.para!.left) : s.origin[0]);
+
+// ---------------- 掃描頁：辨識出來的每一行 ----------------
+/** OCR 辨識出的一行（或已 OCR 檔案文字層的一行）：text 是辨識結果，current 是目前頁面上的內容（改過就是新字） */
+interface ScanLine {
+  bbox: Rect; text: string; current: string;
+  /** 量過的樣子（含擦字補丁）：第一次選到這一行時量，之後重改同一行都用它（原圖已經被蓋掉了） */
+  look?: ScanLook;
+  /** 這一行改過的物件編號（再改就換掉它） */
+  oid?: number;
+  /** look 是在這一行還沒改過時量的（量的是原圖）：再改時可以換掉上一次的物件；否則只能疊上去 */
+  lookBase?: boolean;
+  /** 規劃後的字級、起點、風格（給編輯框對齊） */
+  size?: number; origin?: [number, number]; kind?: FontKind; bold?: boolean;
+}
+type ScanSpan = Span & { scan: ScanLine };
+const isScan = (s: Span | null | undefined): s is ScanSpan => !!s && "scan" in s;
+const SCAN_ID = 100000;
+/** 每一頁辨識出的行；ops 是辨識當時的頁面管理次數（之後旋轉、搬移過就作廢重來） */
+const scanPages = new Map<number, { ops: number; lines: ScanLine[] }>();
+/** 這一頁是掃描頁、還沒辨識 */
+let scanPending = false;
+/** 使用者辨識過一頁 → 換到其他還沒辨識的掃描頁時自動辨識 */
+let scanAuto = false;
+/** 使用者選的字型風格（空字串 = 依原字判斷） */
+let scanStyle = "";
 // 整行編輯時：使用者有動過字級／顏色才統一覆蓋，否則每段保留原樣式
 let sizeTouched = false, colorTouched = false;
 // 多行時把下方內容往下推（預設開啟，記住使用者選擇）
@@ -223,6 +269,7 @@ async function openFile(file: File) {
   closeInline(false);
   if (dirty && !confirm(t.unsaved)) return;
   docFontList = null; opts.textFont = ""; opts.textFontTouched = false;
+  scanPages.clear(); scanAuto = false; scanPending = false;
   if (file.size > MAX_BYTES) { status(t.tooLarge(mb(file.size), MAX_MB), "error"); return; }
   try {
     await withBusy(t.opening(file.name), async () => {
@@ -249,7 +296,7 @@ async function openFile(file: File) {
       $("#docName").title = file.name;
       buildThumbs();
       await loadPage();
-      status(info.hasText ? t.opened(file.name, pageCount) : t.scanned, info.hasText ? "ok" : "error");
+      status(info.hasText ? t.opened(file.name, pageCount) : t.scanned, info.hasText ? "ok" : "info");
       prefetchFallbackFont();
       // 「簽署 PDF」「塗黑 PDF」頁：開檔後直接進對應的模式
       if (app.dataset.tool === "sign-pdf" && mode === "edit") await setMode("sign");
@@ -281,7 +328,8 @@ async function loadPage() {
   canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
   const box = $("#pageBox");
   box.style.width = `${pageW * scale}px`; box.style.height = `${pageH * scale}px`;
-  spans = blockMode() ? await engine.getBlocks(pageIndex) : lineMode ? await engine.getLines(pageIndex) : await engine.getSpans(pageIndex);
+  const raw = blockMode() ? await engine.getBlocks(pageIndex) : lineMode ? await engine.getLines(pageIndex) : await engine.getSpans(pageIndex);
+  spans = await scanAware(raw);
   if (selected) selected = spans.find(s => s.id === selected!.id && s.text === selected!.text) ?? null;
   $<HTMLSelectElement>("#page").value = String(pageIndex);
   $("#zoomLabel").textContent = `${Math.round(zoom * 100)}%`;
@@ -295,7 +343,239 @@ async function loadPage() {
   if (selectedObj !== null && !objects.some(o => o.oid === selectedObj)) selectedObj = null;
   renderObjects();
   await refreshState();
+  updateScanBox();
+  // 辨識過一頁之後，換到其他還沒辨識的掃描頁就自動辨識
+  if (scanPending && scanAuto && !scanRunning && mode === "edit") void recognizePage();
 }
+
+// ---------------- 掃描頁 ----------------
+const overlapRatio = (a: Rect, b: Rect) => {
+  const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), hh = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+  if (w <= 0 || hh <= 0) return 0;
+  return (w * hh) / Math.max(1e-6, Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1])));
+};
+/**
+ * 掃描頁（沒有看得見的文字：只有 OCR 的隱形文字層，或掃描改字寫上的字）改用辨識出的行，一行一個可以點的框。
+ * 還沒辨識 → scanPending（右側顯示「辨識這一頁的文字」）。
+ */
+async function scanAware(raw: Span[]): Promise<Span[]> {
+  scanPending = false;
+  const st = await engine.state();
+  let entry = scanPages.get(pageIndex);
+  if (entry && entry.ops !== st.pageOps) { scanPages.delete(pageIndex); entry = undefined; }
+  const edits = await engine.scanEdits(pageIndex);
+  const layer = raw.filter(sp => /GlyphLess/i.test(sp.baseFont));
+  const visible = raw.filter(sp => !/GlyphLess/i.test(sp.baseFont) && !edits.some(e => overlapRatio(sp.bbox, e.line) > 0.5));
+  if (!entry && visible.length) return raw;
+  if (!entry && (layer.length || edits.length)) {
+    // 已經 OCR 過的檔案：直接用看不見的文字層，一行一個（不合成段落）
+    const lines = layer.length ? (await engine.getLines(pageIndex)).filter(l => /GlyphLess/i.test(l.baseFont) && l.text.trim()) : [];
+    entry = { ops: st.pageOps, lines: lines.map(l => ({ bbox: l.bbox, text: l.text.trim(), current: l.text.trim() })) };
+    scanPages.set(pageIndex, entry);
+  }
+  if (!entry) { scanPending = true; return []; }
+  // 對回改過的行（上一步、下一步之後也對得上）；對不到的（頁面管理後重建的）當成新的一行
+  for (const e of edits) if (!entry.lines.some(l => overlapRatio(l.bbox, e.line) > 0.5)) entry.lines.push({ bbox: e.line, text: e.text, current: e.text });
+  for (const l of entry.lines) {
+    const e = edits.find(x => overlapRatio(l.bbox, x.line) > 0.5);
+    l.oid = e?.oid; l.current = e ? e.text : l.text;
+  }
+  return entry.lines.map((l, k) => scanSpan(l, k));
+}
+function scanSpan(l: ScanLine, k: number): ScanSpan {
+  const hh = Math.max(1, l.bbox[3] - l.bbox[1]);
+  return {
+    id: SCAN_ID + k, text: l.current, bbox: l.bbox, fontName: "", baseFont: "", size: l.size ?? hh * 0.95, color: l.look?.ink ?? [0, 0, 0],
+    origin: l.origin ?? [l.bbox[0], l.bbox[3] - hh * 0.12], dir: [1, 0], bold: !!l.bold, italic: false, kind: l.kind, scan: l,
+  };
+}
+function updateScanBox() {
+  const show = scanPending && mode === "edit" && !selected;
+  $("#scanBox").hidden = !show;
+  if (show) $("#editHint").hidden = true;
+}
+/** 量這一行的樣子（擦字補丁、紙色、字色、風格）；第一次選到時量 */
+async function ensureLook(s: ScanSpan) {
+  const l = s.scan;
+  if (l.look) return;
+  const others = spans.filter(x => x !== s).map(x => x.bbox);
+  try {
+    l.look = await engine.scanLook(pageIndex, l.bbox, others);
+    l.lookBase = l.oid === undefined;
+  } catch (err) { status(errText(err), "error"); }
+}
+const CJK_CH = "\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f";
+/**
+ * 整理辨識出的文字：中日韓字之間的空白拿掉（tesseract 會在每個「詞」後面加空白）；
+ * 夾在中文旁邊的半形標點（「姓名 : 王」）改回全形（中文掃描檔裡幾乎都是全形）。
+ */
+function tidyOcrText(s: string): string {
+  const cjk = new RegExp(`[${CJK_CH}]`);
+  const FULL: Record<string, string> = { ":": "：", ";": "；", ",": "，", "!": "！", "?": "？", "(": "（", ")": "）" };
+  let out = s.replace(new RegExp(`([${CJK_CH}])\\s+(?=[${CJK_CH}])`, "g"), "$1");
+  out = out.replace(/\s*([:;,!?()])\s*/g, (m, p: string, at: number, str: string) => {
+    const before = str.slice(0, at).trimEnd().slice(-1), after = str.slice(at + m.length).trimStart().charAt(0);
+    return cjk.test(before) || cjk.test(after) ? FULL[p] : m;
+  });
+  return out;
+}
+interface OcrWord { text: string; bbox: { x0: number; y0: number; x1: number; y1: number } }
+interface OcrLine { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number }; words?: OcrWord[] }
+interface OcrBlocks { blocks: { paragraphs: { lines: OcrLine[] }[] }[] | null }
+/**
+ * tesseract 的結果 → 每一行（頁面座標）。同一行裡字與字之間空很大（表格的格子、雙欄排版）就拆開，
+ * 各自是一行（改一格不會動到另一格）。
+ */
+function ocrLines(data: OcrBlocks, scale: number): ScanLine[] {
+  const out: ScanLine[] = [];
+  const push = (words: OcrWord[]) => {
+    const text = tidyOcrText(words.map(w => w.text).join(" ").trim());
+    if (!text) return;
+    const bb: Rect = [Math.min(...words.map(w => w.bbox.x0)) / scale, Math.min(...words.map(w => w.bbox.y0)) / scale,
+      Math.max(...words.map(w => w.bbox.x1)) / scale, Math.max(...words.map(w => w.bbox.y1)) / scale];
+    if (bb[3] - bb[1] < 3 || bb[2] - bb[0] < 2) return;
+    out.push({ bbox: bb, text, current: text });
+  };
+  for (const b of data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) {
+    if (!l.text.trim() || l.confidence < 25) continue;
+    const words = (l.words ?? []).filter(w => w.text.trim());
+    if (!words.length) { push([{ text: l.text, bbox: l.bbox }]); continue; }
+    const gap = (l.bbox.y1 - l.bbox.y0) * 1.5;
+    let seg: OcrWord[] = [words[0]];
+    for (const w of words.slice(1)) {
+      if (w.bbox.x0 - seg[seg.length - 1].bbox.x1 > gap) { push(seg); seg = []; }
+      seg.push(w);
+    }
+    push(seg);
+  }
+  return out;
+}
+let scanRunning = false;
+type OcrWorker = { setParameters(p: Record<string, string>): Promise<unknown>; recognize(img: Blob, o: object, out: object): Promise<{ data: OcrBlocks }>; terminate(): Promise<unknown> };
+let ocrWorker: { langs: string; job: Promise<OcrWorker> } | null = null;
+/** 辨識引擎（同一種語言重複用；語言資料由本站提供，不連外部） */
+function getOcrWorker(langs: string): Promise<OcrWorker> {
+  if (ocrWorker?.langs === langs) return ocrWorker.job;
+  if (ocrWorker) { const old = ocrWorker.job; ocrWorker = null; old.then(w => w.terminate()).catch(() => {}); }
+  const job = (async () => {
+    const { createWorker, OEM } = await import("tesseract.js");
+    return (await createWorker(langs.split("+"), OEM.LSTM_ONLY, {
+      workerPath: "/ocr/worker.min.js", corePath: "/ocr/core", langPath: "/ocr/lang", gzip: true, cacheMethod: "none", workerBlobURL: false,
+      logger: (m: { status: string; progress: number }) => { if (m.status === "recognizing text") status(t.scanProgress(Math.round(m.progress * 100))); },
+    })) as unknown as OcrWorker;
+  })();
+  ocrWorker = { langs, job };
+  job.catch(() => { if (ocrWorker?.job === job) ocrWorker = null; });
+  return job;
+}
+/** 辨識目前這一頁的文字 */
+async function recognizePage() {
+  if (scanRunning) return;
+  scanRunning = true;
+  const page = pageIndex;
+  const langs = $<HTMLSelectElement>("#scanLang").value;
+  try {
+    let lines: ScanLine[] = [];
+    await withBusy(t.scanLoading, async () => {
+      const worker = await getOcrWorker(langs);
+      // 300 dpi（大頁面降低，長邊最多約 3500 像素，免得手機記憶體不夠）
+      const dpi = Math.min(300, Math.floor(3500 / Math.max(pageW, pageH) * 72));
+      const scale = dpi / 72;
+      const png = await engine.renderPNG(page, scale);
+      // 單欄模式（PSM 4）：自動版面分析常把表格格子、框起來的字當成圖片漏掉；並排的格子之後依間距拆開
+      await worker.setParameters({ user_defined_dpi: String(dpi), tessedit_pageseg_mode: "4" });
+      status(t.scanProgress(0));
+      const r = await worker.recognize(new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" }), {}, { blocks: true, text: false });
+      lines = ocrLines(r.data, scale);
+    });
+    const st = await engine.state();
+    scanPages.set(page, { ops: st.pageOps, lines });
+    scanAuto = true;
+    if (page === pageIndex) await loadPage();
+    status(lines.length ? t.scanDone(lines.length) : t.scanNone, lines.length ? "ok" : "error");
+  } catch {
+    status(t.scanFailed, "error");
+  } finally { scanRunning = false; }
+}
+const SCAN_CSS: Record<FontKind, string> = {
+  sans: `"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", Arial, sans-serif`,
+  serif: `"Noto Serif TC", PMingLiU, MingLiU, "Songti TC", "Noto Serif CJK TC", "Times New Roman", serif`,
+  kai: `"TW-Kai", DFKai-SB, BiauKai, "Kaiti TC", KaiTi, serif`,
+  rounded: `"jf open huninn", "Noto Sans TC", sans-serif`,
+};
+const scanStyleName = (kind: FontKind, bold: boolean) => {
+  const name = t.scanStyles[kind === "serif" || kind === "kai" ? kind : "sans"];
+  return bold ? paren(name, t.scanBold) : name;
+};
+function scanRequest(s: ScanSpan, text: string): ScanEditRequest | null {
+  const l = s.scan;
+  if (!l.look) return null;
+  const [kind, b] = scanStyle.split("-");
+  const size = parseFloat($<HTMLInputElement>("#eSize").value);
+  const color = fromHex($<HTMLInputElement>("#eColor").value);
+  return {
+    look: l.look, orig: l.text, text,
+    ...(kind ? { kind: kind as FontKind, bold: b === "bold" } : {}),
+    ...(sizeTouched && size > 0 ? { size } : {}), ...(colorTouched && color ? { color } : {}),
+  };
+}
+/** 掃描行的字型提示：用哪個相近字型、依原字判斷的風格；缺的備援字型先下載 */
+async function updateScanPlan(s: ScanSpan, text: string, seq: number) {
+  const note = $("#planNote");
+  const req = scanRequest(s, text);
+  if (!req) return;
+  let p = await engine.planScan(pageIndex, req);
+  // 粗細要等有字型、知道字級才判斷得出來：下載後再規劃，最多兩輪
+  const all = text + req.orig;
+  for (let k = 0; k < 2 && /[^\x00-\x7f]/.test(all); k++) {
+    const want: FallbackWant = { bold: p.bold, kind: p.kind };
+    if (fallbackDone.has(fallbackSpec(all, want).file) && p.source) break;
+    if (!(await ensureFallbackFont(all, want))) break;
+    p = await engine.planScan(pageIndex, req);
+  }
+  if (seq !== planSeq || selected !== s) return;
+  const l = s.scan;
+  l.size = s.size = p.size; l.origin = s.origin = [p.x, p.baseline]; l.kind = s.kind = p.kind; l.bold = s.bold = p.bold;
+  if (!sizeTouched) $<HTMLInputElement>("#eSize").value = String(round1(p.size));
+  styleInline();
+  note.dataset.key = "";
+  if (p.unsupported) { note.className = "plan error"; note.textContent = "✕ " + t.errScript; }
+  else if (!p.source) { note.className = "plan error"; note.textContent = "✕ " + t.errNoFont(p.missing.join("")); }
+  else { note.className = "plan info"; note.textContent = t.scanNote(fallbackDisplayName(p.fallbackName ?? ""), scanStyleName(p.kind, p.bold)); }
+}
+async function applyScanEdit(s: ScanSpan): Promise<boolean> {
+  const errEl = $("#editError");
+  errEl.textContent = "";
+  const text = $<HTMLTextAreaElement>("#eText").value.replace(/\s+$/, "");
+  try {
+    await withBusy(t.applying, async () => {
+      await ensureLook(s);
+      await updatePlan();
+      const req = scanRequest(s, text);
+      if (!req) throw new Error(t.scanFailed);
+      const l = s.scan;
+      // 改過的行再改：換掉上一次的（補丁是原圖量的才行，否則疊上去）
+      const r = await engine.applyScan(pageIndex, req, l.lookBase ? l.oid : undefined);
+      l.oid = r.oid; l.current = text;
+      const id = s.id;
+      selected = null;
+      await loadPage();
+      closeInline();
+      const again = spans.find(x => x.id === id);
+      if (again) await select(again);
+      status(t.scanApplied, "ok");
+      findDirty = true;
+    });
+    return true;
+  } catch (err) {
+    errEl.textContent = err instanceof EngineCallError ? errText(err) : t.errApply(errText(err));
+    status(errEl.textContent, "error");
+    return false;
+  }
+}
+$<HTMLSelectElement>("#scanLang").value = SCAN_LANG_DEFAULT[locale];
+$("#scanRun").addEventListener("click", () => { void recognizePage(); });
+$("#scanStyle").addEventListener("change", () => { scanStyle = $<HTMLSelectElement>("#scanStyle").value; void updatePlan(); });
 
 // ---------------- 左側：頁面縮圖／文字清單 ----------------
 const SIDE_KEY = "pdfedit-side-tab";
@@ -463,7 +743,7 @@ function renderOverlay() {
     const el = h("button", { class: "box" + (s.symbol ? " sym" : "") + (selected?.id === s.id ? " selected" : ""), title: s.symbol ? `${s.text} — ${t.symbolBox}` : s.text, "aria-label": t.editBlock(s.text) });
     Object.assign(el.style, { left: `${s.bbox[0] * scale}px`, top: `${s.bbox[1] * scale}px`, width: `${(s.bbox[2] - s.bbox[0]) * scale}px`, height: `${(s.bbox[3] - s.bbox[1]) * scale}px` });
     el.addEventListener("click", (ev) => { if (!moveJustEnded) activate(s, ev.clientX, false, ev.clientY); });
-    enableBoxMove(el, s);
+    if (!isScan(s)) enableBoxMove(el, s); // 掃描行不能拖動（拖走會露出原字）
     overlay.append(el);
   }
   if (selected) {
@@ -517,9 +797,16 @@ function renderList() {
 async function select(s: Span, scroll = false) {
   selected = s;
   showEditor(s);
-  const bg = await engine.detectBackground(pageIndex, s.bbox);
-  if (selected !== s) return;
-  setColor("eBg", bg);
+  if (isScan(s)) {
+    // 掃描行：量原字的樣子（紙色、字色）
+    await ensureLook(s);
+    if (selected !== s) return;
+    if (s.scan.look) { setColor("eBg", s.scan.look.paper); setColor("eColor", s.scan.look.ink); }
+  } else {
+    const bg = await engine.detectBackground(pageIndex, s.bbox);
+    if (selected !== s) return;
+    setColor("eBg", bg);
+  }
   await updatePlan();
   renderOverlay(); renderList();
   if (scroll) {
@@ -553,6 +840,7 @@ async function activate(s: Span, clientX?: number, scroll = false, clientY?: num
 /** PDF 字型名稱 → CSS 字型清單（電腦上有同名字型就會用它，外觀最接近） */
 const catalogFaces = new Map<string, string>();
 function cssFamilies(s: Span): string {
+  if (isScan(s)) return SCAN_CSS[s.scan.kind ?? "sans"];
   const names = new Set<string>();
   for (const raw of [s.realName, s.baseFont]) {
     if (!raw) continue;
@@ -631,6 +919,7 @@ function paraLetterSpacing(s: TextBlock, ta: HTMLTextAreaElement, px: number): s
  * 否則到頁面右邊界（留和左邊差不多的邊距）。直排、斜的文字不換行（null）。
  */
 function wrapLimit(s: Span): number | null {
+  if (isScan(s)) return null; // 掃描行：一行，不自動換行
   // 段落：寬度就是段落寬（從編輯框左緣算）；拉過拉桿就用拉的寬度
   if (isPara(s)) return inlineW ?? s.para!.right - boxLeft(s);
   if (Math.abs(s.dir[0] - 1) > 0.01 || Math.abs(s.dir[1]) > 0.01) return null;
@@ -743,7 +1032,7 @@ function openInline(s: Span, clientX?: number, clientY?: number) {
     const at = clientX === undefined ? ta.value.length : caretAt(ta, clientX, clientY);
     ta.setSelectionRange(at, at);
   }
-  status(isPara(s) ? t.paraInline : t.inlineHint);
+  status(isScan(s) ? t.scanInline : isPara(s) ? t.paraInline : t.inlineHint);
   loadCatalogCss(s);
   ta.addEventListener("input", () => {
     ta.classList.remove("error");
@@ -781,8 +1070,8 @@ function commitInline(): Promise<void> {
     const scale = displayScale();
     const r = readRange();
     let text = ta.value;
-    if (isPara(inlineFor)) {
-      // 段落：引擎依段落寬度自己重排（範圍右緣 = 段落寬，拉過拉桿時已經更新）
+    if (isPara(inlineFor) || isScan(inlineFor)) {
+      // 段落：引擎依段落寬度自己重排；掃描行：照打的字寫，不換行（範圍右緣 = 段落寬，拉過拉桿時已經更新）
     } else if (ta.classList.contains("wrapping") && selected && inlineFor) {
       // 自動換行：用引擎依實際字型寬度斷行（編輯框裡的換行只是瀏覽器字型的近似），範圍右緣 = 編輯框右緣
       const w = ta.offsetWidth / scale;
@@ -821,7 +1110,7 @@ function showEditor(s: Span | null) {
   $("#editForm").hidden = !s;
   $("#editHint").hidden = !!s || mode !== "edit";
   $("#editError").textContent = "";
-  if (!s) { renderOverlay(); renderList(); return; }
+  if (!s) { renderOverlay(); renderList(); updateScanBox(); return; }
   $<HTMLTextAreaElement>("#eText").value = s.text;
   $<HTMLInputElement>("#eSize").value = String(round1(s.size));
   setColor("eColor", s.color);
@@ -829,6 +1118,14 @@ function showEditor(s: Span | null) {
   $("#overlapNote").textContent = "";
   $("#pushWrap").hidden = true;
   sizeTouched = colorTouched = false;
+  // 掃描行：沒有背景色、範圍可調（擦的是原字的像素），改成選字型風格
+  const scan = isScan(s);
+  $("#scanStyleWrap").hidden = !scan;
+  $("#bgWrap").hidden = scan;
+  $("#rangeBox").hidden = scan;
+  scanStyle = "";
+  $<HTMLSelectElement>("#scanStyle").value = "";
+  updateScanBox();
 }
 const rangeIds = ["eX0", "eY0", "eX1", "eY1"];
 function setRange(r: Rect) { rangeIds.forEach((id, k) => ($<HTMLInputElement>(`#${id}`).value = String(round1(r[k])))); }
@@ -843,6 +1140,7 @@ async function updatePlan() {
   if (!selected) return;
   const seq = ++planSeq;
   const text = $<HTMLTextAreaElement>("#eText").value;
+  if (isScan(selected)) { await updateScanPlan(selected, text, seq); return; }
   const plan = (txt: string) => (blockMode() ? engine.planBlockEdit(pageIndex, selected!.id, txt) : lineMode ? engine.planLineEdit(pageIndex, selected!.id, txt) : engine.planEdit(pageIndex, selected!.id, txt));
   const bold = selected.bold;
   let p = await plan(text);
@@ -1190,6 +1488,7 @@ async function useLocalFont(baseFont: string, label: string) {
 async function apply(ev: Event): Promise<boolean> {
   ev.preventDefault();
   if (!selected) return false;
+  if (isScan(selected)) return applyScanEdit(selected);
   const errEl = $("#editError");
   errEl.textContent = "";
   const text = $<HTMLTextAreaElement>("#eText").value;
@@ -1364,6 +1663,7 @@ async function setMode(m: Mode) {
   for (const b of document.querySelectorAll<HTMLButtonElement>("#modebar [data-mode]")) b.setAttribute("aria-pressed", String(b.dataset.mode === m));
   $("#editTitle").textContent = m === "edit" ? t.editTitle : a.modes[m];
   $("#editHint").hidden = m !== "edit";
+  updateScanBox();
   modePanel.hidden = m === "edit";
   renderModePanel();
   status(a.hints[m]);
@@ -1983,6 +2283,7 @@ $("#eX1").addEventListener("input", () => {
 let pushSeq = 0;
 function fitLines() {
   if (!selected) return;
+  if (isScan(selected)) { $("#pushWrap").hidden = true; $("#overlapNote").textContent = ""; return; }
   const para = isPara(selected);
   // 段落重排後行數由引擎決定：一律當成可能多行
   const lines = para ? 2 : $<HTMLTextAreaElement>("#eText").value.split(/\r?\n/).length;

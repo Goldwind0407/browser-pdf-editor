@@ -318,6 +318,29 @@ test("OCR：掃描檔辨識後可以搜尋（英文＋繁中），引擎與語�
   done();
 });
 
+test("OCR：辨識中可以取消（載入中、辨識到一半都能停），不產生檔案，之後可以重新執行", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto("/zh-tw/ocr-pdf/");
+  await page.setInputFiles("#file", pdf("ocr.pdf"));
+  await expect(page.locator("#ocrCancel")).toBeHidden();
+  // 1. 一按執行就取消（還在載入辨識引擎）
+  await page.click("#run");
+  await page.click("#ocrCancel");
+  await expect(page.locator("#status")).toContainText("已取消", { timeout: 60_000 });
+  await expect(page.locator("#ocrCancel")).toBeHidden();
+  await expect(page.locator("#run")).toBeEnabled();
+  // 2. 辨識到一半取消
+  await page.click("#run");
+  await expect(page.locator("#status")).toContainText("第 1", { timeout: 120_000 });
+  await page.click("#ocrCancel");
+  await expect(page.locator("#status")).toContainText("已取消", { timeout: 30_000 });
+  await expect(page.locator(".result-sub")).toHaveCount(0);
+  await expect(page.locator("#run")).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
 test("OCR：已經有文字的頁面略過；沒選語言會提示", async ({ page }) => {
   await page.goto("/ocr-pdf/");
   await page.setInputFiles("#file", pdf("basic.pdf"));
@@ -817,6 +840,28 @@ test("數位憑證簽章：選憑證、輸入密碼、顯示在頁面上；下�
   const w = pg.getObject().get("Annots").get(0).resolve();
   expect(w.get("FT").asName()).toBe("Sig");
   expect(w.get("Rect").get(2).asNumber()).toBeGreaterThan(450);
+  done();
+});
+
+test("數位憑證簽章：ECC、只能加密、沒有私鑰、過期的憑證各有清楚的提示；OpenSSL 3 的 AES 憑證鏈能簽", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const done = watch(page);
+  const { verifySignature } = await import("../src/core/digisign");
+  const cert = (f: string) => ({ name: f, mimeType: "application/x-pkcs12", buffer: fs.readFileSync(path.join(FIX, "certs", f)) });
+  await page.goto("/zh-tw/digital-sign-pdf/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await page.fill("#certPassword", "test1234");
+  for (const [f, msg] of [["ec.p12", "ECC"], ["encrypt-only.p12", "不能用來簽章"], ["nokey.p12", "沒有私鑰"], ["expired.p12", "有效期間"]]) {
+    await page.setInputFiles("#certFile", cert(f));
+    await page.click("#run");
+    await expect(page.locator("#status"), f).toContainText(msg, { timeout: 30_000 });
+  }
+  await page.setInputFiles("#certFile", cert("aes.p12"));
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("Test Signer", { timeout: 60_000 });
+  await expect(page.locator(".result-sub")).not.toContainText("自簽憑證");
+  const out = await download(page, info.outputDir);
+  expect(verifySignature(new Uint8Array(out.bytes))).toEqual({ ok: true, coversWholeFile: true, signer: "Test Signer" });
   done();
 });
 

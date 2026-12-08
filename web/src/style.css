@@ -92,6 +92,8 @@ textarea.field { resize: vertical; }
 .toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin: 0 0 10px; cursor: pointer; }
 .toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
 .toggle.sub { margin-left: 24px; margin-top: -4px; }
+/* 掃描頁：辨識文字的說明、語言、按鈕 */
+.scan-box { display: grid; gap: 10px; margin-bottom: 14px; }
 .toggle:has(input:disabled) { opacity: .5; cursor: default; }
 
 /* ============ 頂部導覽 ============ */

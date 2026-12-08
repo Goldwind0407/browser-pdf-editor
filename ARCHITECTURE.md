@@ -36,9 +36,11 @@ web/
       docinfo.ts       metadata, hidden-data removal, repair
       compare.ts       text diff between two PDFs
       ocr.ts           overlay Tesseract's text-only PDF onto scanned pages
+      scan.ts          scanned-page editing: erase a line's letters (keep rules and paper), measure ink color and stroke widths
       to-word.ts, docx.ts, tables.ts   PDF → .docx (layout, ruled tables)
       digisign.ts      PAdES digital signatures (.p12/.pfx, node-forge)
       exif.ts          JPEG orientation (main thread)
+      mupdf-patch.ts   MuPDF.js fixes: PDFObject.Null.get() returns Null; destroying a document also destroys its pages; out-of-memory detection
     tools/
       edit.ts          the editor UI (also serves sign-pdf and redact-pdf)
       framework.ts     shared tool UI: file picking, thumbnail grid, results, ZIP
@@ -106,6 +108,8 @@ The plan's `source`, `exact`, `missing` and `fallbackName` drive the UI messages
 
 Paragraph reflow (`applyBlockEdit` → `layoutBlock`): the edited text is diffed against the paragraph. Lines before the first change are left untouched; from there the text is re-broken greedily (CJK per character with line-start/line-end punctuation rules, Latin per word) to the paragraph width, calibrated by how much the original lines were squeezed. Once a break lands on an original line start and the rest of the text is unchanged, the remaining lines are kept (not rewritten at all if the line count didn't change). Justified paragraphs get character spacing (`Tc`, CJK) or word spacing (`TJ` offsets, Latin) on full lines. `writeLines` takes per-line x offsets (first-line indent) and `added` (extra lines) so push-down works the same way. Changing the width or the size reflows the whole paragraph. The log records the unwrapped text, so replay re-runs the same layout.
 
+Scanned pages (`scanLook` → `planScan` → `applyScan`): the editor runs tesseract.js on the rendered page (PSM 4, lines split at wide gaps so table cells stay separate) or, for files that were already OCR'd, uses the invisible GlyphLessFont layer. `scanLook` renders the line's surroundings at the scan's own resolution and `eraseLine` (scan.ts) builds the patch: per-column paper level, ink = clearly darker pixels minus long horizontal/vertical runs (underlines, table rules), only components touching the OCR box, grown over anti-aliasing and JPEG ringing, filled with paper colour plus texture sampled nearby. The patch is stored as a full-colour PNG plus a separate mask (an SMask), so downscaled rendering doesn't show a dark seam. `planScan` picks a font (Helvetica/Times for ASCII, otherwise a style-matched fallback), derives size and baseline from the original ink box and the OCR text's glyph extents in that font, and letter spacing (`Tc` for CJK) or horizontal scale (`Tz` for Latin) from the ink width; bold is decided from vertical stroke width ÷ size (different thresholds for CJK and Latin). The result is an added object of kind `scan` (patch + text, values precomputed so replay is identical); editing the same line again replaces it through a `change` entry. On already-OCR'd pages the invisible text under the line is removed with a text-only redaction.
+
 Wrapping: outside paragraphs the engine doesn't wrap on its own; lines come from newline characters in the text. The editor's inline box wraps visually (drag handle or page margin), and on commit calls `wrapText(page, id, text, width)`, which breaks lines using the same fonts and widths `writeLines` will use. The wrapped text (with its newlines) is what gets logged, so replay is deterministic.
 
 ### Added objects
@@ -156,6 +160,8 @@ A single module; read it top to bottom.
   - MuPDF writes the signature field and a placeholder. ByteRange placeholder values must stay below 2³¹, because MuPDF integers are 32-bit.
   - node-forge builds a detached PKCS#7 (`adbe.pkcs7.detached`), which is written into `/Contents`.
   - `verifySignature` re-checks the result. Output has been verified with pyHanko.
+  - `readP12` rejects ECC keys (`unsupported-key`; node-forge only signs with RSA) and certificates whose keyUsage lacks digitalSignature/nonRepudiation (`not-for-signing`). Expiry is checked in the UI. Test certificates: `tests/make_certs.sh` → `tests/fixtures/certs/`.
+- MuPDF.js memory: a page keeps its document (and the whole file buffer) alive, and WASM memory doesn't trigger JS garbage collection. `mupdf-patch.ts` tracks loaded pages (WeakRef) and destroys them with the document; without it, reopening a 200 MB file ran out of memory on the 11th time. Allocation failures map to the `out-of-memory` error code instead of `not-pdf`.
 
 ## Testing
 
@@ -165,6 +171,8 @@ A single module; read it top to bottom.
 | E2E, all 4 browsers (builds, then serves on :4173) | `npx playwright test` |
 | E2E against the live site | `BASE_URL=https://samefontpdf.com npx playwright test` |
 
+- Damaged files (`tests/damaged.test.ts`): truncated, garbage, wrong file type, broken xref, page-tree loops, corrupt streams, absurd MediaBox, random byte flips. Each tool must either work or fail with a coded error, and the editor and the other tools must agree.
+- Browser memory (Chromium, renderer process peak): `MEM=1 npx playwright test e2e/memory.spec.ts --project=chromium` → `test-results/memory.txt`.
 - Fixtures are generated by `tests/make_*.py` (PyMuPDF, fontTools) and committed.
 - Python tools run in `web/.venv`. `python-docx` is in `web/.venv-docx`, used by `tests/check_docx.py`.
 - On Windows, run vitest from a path with an uppercase drive letter (`C:\…`).

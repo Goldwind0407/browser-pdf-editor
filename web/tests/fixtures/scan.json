@@ -1,0 +1,146 @@
+[
+ {
+  "text": "一、申請人資料",
+  "ink": [
+   73.08,
+   78.48,
+   169.2,
+   90.72
+  ],
+  "size": 14,
+  "kind": "sans",
+  "bold": true,
+  "baseline": 90,
+  "x": 72,
+  "spacing": 0,
+  "rule": false
+ },
+ {
+  "text": "申請人姓名：王小明",
+  "ink": [
+   73.44,
+   119.88,
+   178.92,
+   130.68
+  ],
+  "size": 12,
+  "kind": "sans",
+  "bold": false,
+  "baseline": 130,
+  "x": 72,
+  "spacing": 0,
+  "rule": true
+ },
+ {
+  "text": "本公司同意依照合約條款辦理退款事宜。",
+  "ink": [
+   72.72,
+   155.88,
+   282.96,
+   167.04
+  ],
+  "size": 12,
+  "kind": "serif",
+  "bold": false,
+  "baseline": 165,
+  "x": 72,
+  "spacing": 0,
+  "rule": false
+ },
+ {
+  "text": "Invoice number 2024-117",
+  "ink": [
+   73.08,
+   191.52,
+   207.72,
+   200.16
+  ],
+  "size": 12,
+  "kind": "sans",
+  "bold": false,
+  "baseline": 200,
+  "x": 72,
+  "spacing": 0,
+  "rule": false
+ },
+ {
+  "text": "The quick brown fox jumps over the lazy dog.",
+  "ink": [
+   72.36,
+   223.56,
+   293.4,
+   234.36
+  ],
+  "size": 12,
+  "kind": "serif",
+  "bold": false,
+  "baseline": 232,
+  "x": 72,
+  "spacing": 0,
+  "rule": false
+ },
+ {
+  "text": "數量",
+  "ink": [
+   80.64,
+   263.16,
+   101.16,
+   272.52
+  ],
+  "size": 11,
+  "kind": "sans",
+  "bold": false,
+  "baseline": 272,
+  "x": 80,
+  "spacing": 0,
+  "rule": true
+ },
+ {
+  "text": "120 件",
+  "ink": [
+   191.16,
+   263.16,
+   222.12,
+   272.88
+  ],
+  "size": 11,
+  "kind": "sans",
+  "bold": false,
+  "baseline": 272,
+  "x": 190,
+  "spacing": 0,
+  "rule": true
+ },
+ {
+  "text": "中華民國一一五年十二月八日",
+  "ink": [
+   74.52,
+   311.04,
+   224.64,
+   321.84
+  ],
+  "size": 12,
+  "kind": "kai",
+  "bold": false,
+  "baseline": 320,
+  "x": 72,
+  "spacing": 0,
+  "rule": false
+ },
+ {
+  "text": "核准日期",
+  "ink": [
+   72.72,
+   345.24,
+   136.8,
+   355.68
+  ],
+  "size": 12,
+  "kind": "sans",
+  "bold": false,
+  "baseline": 355,
+  "x": 72,
+  "spacing": 6,
+  "rule": false
+ }
+]

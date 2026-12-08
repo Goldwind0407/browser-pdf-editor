@@ -35,6 +35,7 @@ export function errMessage(err: unknown): string {
       case "not-pdf": return t.errNotPdf(name);
       case "encrypted": return t.errEncrypted(name);
       case "no-pages": return t.errNoPages;
+      case "out-of-memory": return t.errOutOfMemory;
       case "need-files": return t.errNeedFiles;
       case "bad-range": return t.errBadRange(String(err.detail?.part ?? ""));
       case "not-image": return c.errNotImage(name);

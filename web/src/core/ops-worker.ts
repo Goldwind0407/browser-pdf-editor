@@ -3,6 +3,7 @@
 // 檔案只傳進來一次（put，轉移不複製），之後用編號參照；縮圖用快取的已開啟文件，不必每次重開。
 import * as mupdf from "mupdf";
 import * as ops from "./ops";
+import { isOutOfMemory } from "./mupdf-patch";
 import * as proc from "./process";
 import { pdfToDocx } from "./to-word";
 import * as box from "./pagebox";
@@ -104,7 +105,7 @@ self.onmessage = async (ev: MessageEvent<{ id: number; method: keyof OpsMethods;
     self.postMessage({ id, ok: true, result }, { transfer: transferables(result) });
   } catch (err) {
     const signCode = (err as { name?: string; code?: string })?.name === "SignError" ? (err as { code: string }).code : null;
-    const code = err instanceof ops.OpsError ? err.code : signCode ?? "internal";
+    const code = err instanceof ops.OpsError ? err.code : signCode ?? (isOutOfMemory(err) ? "out-of-memory" : "internal");
     const message = err instanceof Error ? err.message : String(err);
     const detail = err instanceof ops.OpsError ? err.detail : {};
     self.postMessage({ id, ok: false, code, message, detail });

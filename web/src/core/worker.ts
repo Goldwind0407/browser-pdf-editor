@@ -1,8 +1,9 @@
 /// <reference lib="webworker" />
 // 在 Web Worker 裡跑 MuPDF，避免大檔處理時畫面卡住。
 // 協定：{ id, method, args } → { id, ok: true, result } | { id, ok: false, code, message }
-import { PdfEditorEngine, EngineError, type NewObject, type PageOp } from "./engine";
+import { PdfEditorEngine, EngineError, type NewObject, type PageOp, type ScanEditRequest } from "./engine";
 import type { FontKind } from "./fontname";
+import { isOutOfMemory } from "./mupdf-patch";
 
 const engine = new PdfEditorEngine();
 
@@ -35,9 +36,15 @@ const methods = {
   docFonts: () => engine.docFonts(),
   pushPreview: (i: number, id: number, text: string, opts: { line?: boolean; block?: boolean; size?: number; bbox?: [number, number, number, number] }) => engine.pushPreview(i, id, text, opts),
   measureTextBox: (text: string, size: number, bold: boolean, font?: string, page?: number) => engine.measureTextBox(text, size, bold, 1.25, font, page),
+  // 掃描頁改字：辨識用的整頁圖、量一行字的樣子（含擦字補丁）、規劃、套用、這一頁改過的行
+  renderPNG: (i: number, scale: number) => engine.renderPNG(i, scale),
+  scanLook: (i: number, line: [number, number, number, number], avoid: [number, number, number, number][]) => engine.scanLook(i, line, avoid),
+  planScan: (i: number, req: ScanEditRequest) => engine.planScan(i, req),
+  applyScan: (i: number, req: ScanEditRequest, replace?: number) => engine.applyScan(i, req, replace),
+  scanEdits: (i: number) => engine.scanEdits(i),
   undo: () => engine.undo(),
   redo: () => engine.redo(),
-  state: () => ({ canUndo: engine.canUndo, canRedo: engine.canRedo, dirty: engine.dirty, hasFallbackFont: engine.hasFallbackFont, pages: engine.pageCount }),
+  state: () => ({ canUndo: engine.canUndo, canRedo: engine.canRedo, dirty: engine.dirty, hasFallbackFont: engine.hasFallbackFont, pages: engine.pageCount, pageOps: engine.pageOpCount }),
   /** 編輯器裡的頁面管理；回傳新的總頁數 */
   pageOp: (op: PageOp) => { engine.pageOp(op); return engine.pageCount; },
   save: () => engine.save(),
@@ -55,7 +62,7 @@ self.onmessage = (ev: MessageEvent<{ id: number; method: keyof EngineMethods; ar
       transfer.push((result as { data: Uint8ClampedArray }).data.buffer);
     self.postMessage({ id, ok: true, result }, { transfer });
   } catch (err) {
-    const code = err instanceof EngineError ? err.code : "internal";
+    const code = err instanceof EngineError ? err.code : isOutOfMemory(err) ? "out-of-memory" : "internal";
     const message = err instanceof Error ? err.message : String(err);
     const detail = err instanceof EngineError ? err.detail : {};
     self.postMessage({ id, ok: false, code, message, detail });

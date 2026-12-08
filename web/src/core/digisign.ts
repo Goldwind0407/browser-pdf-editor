@@ -12,7 +12,7 @@ import * as mupdf from "mupdf";
 import forge from "node-forge";
 import { openPdf } from "./ops";
 
-export type SignErrorCode = "bad-password" | "bad-certificate" | "no-key" | "already-signed" | "too-big";
+export type SignErrorCode = "bad-password" | "bad-certificate" | "no-key" | "unsupported-key" | "not-for-signing" | "already-signed" | "too-big";
 export class SignError extends Error {
   code: SignErrorCode;
   constructor(code: SignErrorCode, message: string) { super(message); this.code = code; this.name = "SignError"; }
@@ -54,10 +54,15 @@ export function readP12(p12: Uint8Array, password: string) {
   const keys = [...(p.getBags({ bagType: oids.pkcs8ShroudedKeyBag })[oids.pkcs8ShroudedKeyBag] ?? []), ...(p.getBags({ bagType: oids.keyBag })[oids.keyBag] ?? [])];
   const certs = (p.getBags({ bagType: oids.certBag })[oids.certBag] ?? []).map(b => b.cert).filter((c): c is forge.pki.Certificate => !!c);
   const key = keys.find(k => k.key)?.key as forge.pki.rsa.PrivateKey | undefined;
+  // forge 只認得 RSA：ECC 等其他金鑰的私鑰袋存在但解不出 key（憑證也一樣），要和「真的沒有私鑰」分開說
+  if (!key && keys.length) throw new SignError("unsupported-key", "目前只支援 RSA 金鑰的憑證（ECC 等其他金鑰還不支援）");
   if (!key) throw new SignError("no-key", "憑證檔裡沒有私鑰（可能只匯出了公開憑證）");
   if (!certs.length) throw new SignError("bad-certificate", "憑證檔裡沒有憑證");
   // 和私鑰配對的憑證（比對公開金鑰的模數）
   const cert = certs.find(c => (c.publicKey as forge.pki.rsa.PublicKey).n?.equals?.(key.n)) ?? certs[0];
+  // 憑證寫明了用途（keyUsage）卻不包含簽章用途（例如只能加密）：簽出來的檔案在 Acrobat 會被判無效，先擋下
+  const ku = cert.getExtension("keyUsage") as { digitalSignature?: boolean; nonRepudiation?: boolean } | undefined;
+  if (ku && !ku.digitalSignature && !ku.nonRepudiation) throw new SignError("not-for-signing", "這張憑證不能用來簽章（用途只限加密等）");
   const cn = (c: forge.pki.Certificate["subject"]) => String(c.getField("CN")?.value ?? c.getField("O")?.value ?? "");
   // 憑證裡的名字是 UTF-8 位元組，轉回文字（中文名字才不會亂碼）
   const utf8 = (s: string) => { try { return forge.util.decodeUtf8(s); } catch { return s; } };

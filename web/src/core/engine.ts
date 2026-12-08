@@ -9,6 +9,7 @@
  *   4. 呼叫端註冊的備援字型（思源黑體）→ 不一致，exact=false，UI 必須提示
  */
 import * as mupdf from "mupdf";
+import { isOutOfMemory } from "./mupdf-patch";
 
 export type Rect = [number, number, number, number];
 export type RGB = [number, number, number];
@@ -21,7 +22,13 @@ export type NewObject =
   | { kind: "rect"; rect: Rect; color: RGB; opacity?: number; multiply?: boolean }
   /** 形狀：a、b 是拖拉的起點與終點（方框、橢圓取兩點圍成的範圍；箭頭的尖端在 b） */
   | { kind: "shape"; shape: ShapeKind; a: [number, number]; b: [number, number]; color: RGB; width: number }
-  | { kind: "redact"; rects: Rect[] };
+  | { kind: "redact"; rects: Rect[] }
+  /**
+   * 掃描頁改字：patch 是擦掉原字的補丁（PNG，畫在 rect），mask 是哪些像素要蓋（灰階 PNG；只蓋原字），再用相近字型寫上 text。
+   * 位置、字級、字距在套用時算好存起來（重放結果一樣）。line 是 OCR 的行外框（介面用來對回同一行）。
+   */
+  | { kind: "scan"; rect: Rect; patch: Uint8Array; mask: Uint8Array; line: Rect; text: string; x: number; baseline: number; size: number; color: RGB;
+      font: { name: string; kind: FontKind; bold: boolean }; tc?: number; tz?: number; lineHeight: number };
 
 type LogEntry =
   | { kind: "edit"; line: boolean; para?: true; page: number; id: number; req: EditRequest; orig?: { text: string; bbox: Rect } }
@@ -37,7 +44,7 @@ export type PageOp =
   | { type: "insert"; at: number }
   | { type: "move"; from: number; to: number };
 
-export type EngineErrorCode = "not-pdf" | "bad-image" | "encrypted" | "no-pages" | "no-span" | "overflow" | "overflow-height" | "push-overflow" | "push-unsupported" | "no-font" | "no-doc" | "unsupported-script";
+export type EngineErrorCode = "not-pdf" | "bad-image" | "encrypted" | "no-pages" | "no-span" | "overflow" | "overflow-height" | "push-overflow" | "push-unsupported" | "no-font" | "no-doc" | "unsupported-script" | "out-of-memory";
 export class EngineError extends Error {
   code: EngineErrorCode;
   /** 給介面組多語系訊息用的數值（例如 overflow 的寬度、no-font 的缺字） */
@@ -155,8 +162,41 @@ export interface EditPlan {
   needFontFor?: string;
 }
 
+/** 掃描頁一行字的樣子（scanLook）：擦字補丁、紙色、字色、墨跡範圍、風格 */
+export interface ScanLook {
+  /** 補丁範圍（頁面座標） */
+  rect: Rect;
+  /** 補丁（PNG）：整塊都是顏色（原字換成紙色，其他照原圖），縮小顯示時邊緣混色才不會有一圈暗線 */
+  patch: Uint8Array;
+  /** 補丁要蓋的像素（灰階 PNG，255 = 原字） */
+  mask: Uint8Array;
+  /** OCR 的行外框 */
+  line: Rect;
+  paper: RGB;
+  ink: RGB;
+  /** 原字的墨跡範圍（頁面座標）；量不到時是 OCR 外框 */
+  inkBox: Rect;
+  kind: "sans" | "serif";
+  /** 豎筆畫、橫筆畫的粗細（pt）：判斷粗體用（要先知道字級，見 planScan） */
+  stroke: { v: number; h: number };
+}
+export interface ScanEditRequest {
+  look: ScanLook;
+  /** 原本的字（OCR 結果），用來量字級、字距 */
+  orig: string;
+  text: string;
+  kind?: FontKind;
+  bold?: boolean;
+  /** 使用者改過的字級、顏色；省略＝依原字 */
+  size?: number;
+  color?: RGB;
+  lineHeight?: number;
+}
+export interface ScanPlan extends EditPlan { size: number; x: number; baseline: number; tc?: number; tz?: number; fontName?: string; bold: boolean; kind: FontKind }
+
 const BG_SCALE = 2;
 
+import { eraseLine, guessKind } from "./scan";
 import { normalizeFontName, fontKey, FALLBACK_ALIASES, readFontNames, matchFontFace, fontKindOf, weightFromName, weightFromStemV, type FontKind } from "./fontname";
 export { normalizeFontName, fontKey, FALLBACK_ALIASES };
 
@@ -170,6 +210,10 @@ const NO_START = /^[，。、；：！？）」』》〉】〕…‧·,.;:!?)\]}
 const NO_END = /^[（「『《〈【〔(\[{]$/;
 /** 項目符號、編號開頭的行：是新的一項，不和上一行合成一段 */
 const LIST_START = /^\s*(?:[•●○◦▪■□◆◇◎※・►▶✓✔☐☑]|[-–—*+]\s|\(?\d{1,3}[.)、．](?!\d)|\(?[a-zA-Z][.)]\s|[①-⑳⑴-⒇]|[一二三四五六七八九十]+[、．.]|[（(][一二三四五六七八九十\d]{1,3}[）)]|第[一二三四五六七八九十\d]+[條章節項款])/;
+/** 兩個範圍有重疊 */
+const overlaps = (a: Rect, b: Rect) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+/** 掃描字的粗體門檻：豎筆畫粗細 ÷ 字級（微軟正黑體一般 0.055、粗體 0.08；Arial 0.09、Arial Bold 0.15） */
+const SCAN_BOLD_CJK = 0.076, SCAN_BOLD_LATIN = 0.12;
 /** 圖片（單位正方形經 ctm 轉換）的外框 */
 function unitBox(ctm: mupdf.Matrix): Rect {
   const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [x * ctm[0] + y * ctm[2] + ctm[4], x * ctm[1] + y * ctm[3] + ctm[5]]);
@@ -382,7 +426,63 @@ interface StyledRun extends Run { size: number; color: RGB; pre?: number }
 interface MovedPath {
   fill: boolean; ops: string; ctm: mupdf.Matrix; evenOdd: boolean; color: number[];
   width: number; cap: number; join: number; miter: number; dashes: number[]; phase: number;
+  /** 往下推時這條路徑的位移（省略＝整體位移） */
+  dy?: number;
 }
+/** 往下推時要搬的一個東西：範圍＋設定它的位移 */
+interface Mover { box: Rect; set: (dy: number) => void; item: object; fixed?: boolean }
+
+/**
+ * 決定下方每個東西往下推多少（預設都推 pushBy）：
+ * - 頁尾（頁碼等：最後一條橫帶、在頁面下方 12% 內、不高、上方有一大段空白）固定不動。
+ * - 會超出頁面（或壓到頁尾）時，用段落之間多出來的空白吸收：把東西依上下位置合成一條條橫帶，
+ *   帶與帶的「正常間距」取中位數，比它大的空隙可以縮到正常間距；從最下面的空隙開始吸收（離修改處最近的排版不變）。
+ * 回傳吸收後仍超出的量（0＝放得下）。
+ */
+export function settleBelow(movers: Mover[], pushBy: number, pageBottom: number): { left: number; footTop?: number } {
+  for (const m of movers) m.set(pushBy);
+  if (!movers.length) return { left: 0 };
+  const order = movers.map((_, k) => k).sort((a, b) => movers[a].box[1] - movers[b].box[1]);
+  let bands: { top: number; bottom: number; members: number[] }[] = [];
+  for (const k of order) {
+    const b = movers[k].box, last = bands.at(-1);
+    if (last && b[1] < last.bottom - 0.5) { last.bottom = Math.max(last.bottom, b[3]); last.members.push(k); }
+    else bands.push({ top: b[1], bottom: b[3], members: [k] });
+  }
+  const median = (v: number[]) => { const w = [...v].sort((a, b) => a - b); return w.length ? w[Math.floor((w.length - 1) / 2)] : 0; };
+  let limit = pageBottom, footTop: number | undefined;
+  if (bands.length >= 2) {
+    const foot = bands[bands.length - 1], above = bands[bands.length - 2];
+    const normal = median(bands.slice(1).map((b, k) => b.top - bands[k].bottom));
+    const gap = foot.top - above.bottom;
+    if (foot.top > pageBottom - (pageBottom * 0.12) && foot.bottom - foot.top < 24 && gap >= Math.max(2 * normal, 12)) {
+      for (const k of foot.members) { movers[k].set(0); movers[k].fixed = true; }
+      footTop = foot.top;
+      limit = foot.top - Math.max(normal, 6);
+      bands = bands.slice(0, -1);
+    }
+  }
+  const over = Math.max(...bands.map(b => b.bottom)) + pushBy - limit;
+  if (over <= 0.5) return { left: 0, footTop };
+  if (bands.length < 2) return { left: over, footTop };
+  const gaps = bands.slice(1).map((b, k) => b.top - bands[k].bottom);
+  const normal = median(gaps);
+  const take = gaps.map(() => 0);
+  let need = over, sum = 0;
+  for (let k = gaps.length - 1; k >= 0 && need > 0; k--) {
+    const room = Math.max(0, gaps[k] - Math.max(normal, 0) - 0.5);
+    take[k] = Math.min(room, need, pushBy - sum); // 位移不會變成往上
+    need -= take[k]; sum += take[k];
+  }
+  // 第 j 條帶的位移 = 整體位移 − 上方各空隙吸收的總和
+  let absorbed = 0;
+  bands.forEach((band, j) => {
+    if (j > 0) absorbed += take[j - 1];
+    for (const k of band.members) movers[k].set(pushBy - absorbed);
+  });
+  return { left: need > 0.5 ? need : 0, footTop };
+}
+
 /** 矩陣相乘：先 a 再 b */
 function concat(a: mupdf.Matrix, b: mupdf.Matrix): mupdf.Matrix {
   return [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3],
@@ -406,7 +506,10 @@ export class PdfEditorEngine {
   open(bytes: Uint8Array): { pageCount: number; hasText: boolean; cmaps: string[] } {
     let d: mupdf.Document;
     try { d = mupdf.Document.openDocument(bytes, "application/pdf"); }
-    catch { throw new EngineError("not-pdf", "無法開啟，這不是有效的 PDF 檔"); }
+    catch (e) {
+      if (isOutOfMemory(e)) throw new EngineError("out-of-memory", "記憶體不夠，開不了這個檔案");
+      throw new EngineError("not-pdf", "無法開啟，這不是有效的 PDF 檔");
+    }
     const pdf = d.asPDF();
     if (!pdf) throw new EngineError("not-pdf", "這不是 PDF 檔");
     if (pdf.needsPassword()) throw new EngineError("encrypted", "這份 PDF 有密碼保護，無法編輯");
@@ -497,13 +600,27 @@ export class PdfEditorEngine {
   }
 
   /** 渲染成 RGBA（給 canvas 用） */
+  /**
+   * 畫面用的倍率上限：頁面大到離譜（損壞或刻意做的 MediaBox）時 MuPDF 會直接失敗（Overly large image），
+   * 瀏覽器畫布也放不下（iOS Safari 上限約 1600 萬像素）。畫面的 CSS 大小另外設定，所以只是畫得比較粗，位置不受影響。
+   */
+  private capScale(page: mupdf.Page, scale: number): number {
+    const [x0, y0, x1, y1] = page.getBounds();
+    const w = Math.max(1, x1 - x0) * scale, h = Math.max(1, y1 - y0) * scale;
+    const k = Math.min(1, 16384 / w, 16384 / h, Math.sqrt(16_000_000 / (w * h)));
+    return scale * k;
+  }
   renderRGBA(i: number, scale: number): { width: number; height: number; data: Uint8ClampedArray } {
-    const pix = this.requireDoc().loadPage(i).toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, true);
+    const page = this.requireDoc().loadPage(i);
+    const s = this.capScale(page, scale);
+    const pix = page.toPixmap(mupdf.Matrix.scale(s, s), mupdf.ColorSpace.DeviceRGB, true);
     try { return { width: pix.getWidth(), height: pix.getHeight(), data: new Uint8ClampedArray(pix.getPixels()) }; }
     finally { pix.destroy(); } // 立刻釋放 WASM 記憶體，不等垃圾回收
   }
   renderPNG(i: number, scale: number): Uint8Array {
-    const pix = this.requireDoc().loadPage(i).toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, false);
+    const page = this.requireDoc().loadPage(i);
+    const s = this.capScale(page, scale);
+    const pix = page.toPixmap(mupdf.Matrix.scale(s, s), mupdf.ColorSpace.DeviceRGB, false);
     try { return Uint8Array.from(pix.asPNG()); } finally { pix.destroy(); }
   }
 
@@ -626,7 +743,8 @@ export class PdfEditorEngine {
     if (res.isNull()) return list;
     const fontDict = res.get("Font");
     if (fontDict.isNull()) return list;
-    fontDict.forEach((ref) => {
+    // 損壞的檔案：字型參照指到不存在的物件時 MuPDF 會丟錯，略過那一個字型就好（頁面其他內容照常）
+    const readFont = (ref: mupdf.PDFObject) => {
       const obj = ref.resolve();
       const base = obj.get("BaseFont");
       if (base.isNull()) return;
@@ -647,6 +765,16 @@ export class PdfEditorEngine {
       const weight = weightFromName(baseName) ?? weightFromName(realName) ?? (fw && fw >= 100 && fw <= 900 ? fw : null) ?? weightFromStemV(fdNum("StemV")) ?? undefined;
       const tu = obj.get("ToUnicode");
       let toUnicode = tu.isNull() || !tu.isStream() ? new Map<string, string>() : parseToUnicode(tu.readStream().asString());
+      // 簡單字型（非 Type0）的字碼只有 1 個位元組；有些 ToUnicode 寫成 4 位數（<0020>），照抄會多寫一個 00 字碼
+      // （畫面上多一個看不見的字、之後抽出來是「�」，再推一次就判成字型不能重寫）
+      if (!type0 && [...toUnicode.values()].some(c => c.length !== 2)) {
+        const fixed = new Map<string, string>();
+        for (const [ch, code] of toUnicode) {
+          const v = parseInt(code, 16);
+          if (v <= 0xff) fixed.set(ch, v.toString(16).toUpperCase().padStart(2, "0"));
+        }
+        toUnicode = fixed;
+      }
       const tuFromPdf = toUnicode.size > 0;
       // 中日韓 CID 字型沒有 ToUnicode：用 Adobe 標準順序（字碼＝CID）
       if (type0 && !toUnicode.size) {
@@ -684,7 +812,8 @@ export class PdfEditorEngine {
           return cid;
         },
       });
-    });
+    };
+    fontDict.forEach((ref) => { try { readFont(ref); } catch { /* 略過損壞的字型 */ } });
     return list;
   }
 
@@ -1312,7 +1441,7 @@ export class PdfEditorEngine {
     if (moved) {
       // 下方整片：刪掉文字、完全在範圍內的線條與圖片（之後原樣往下畫回去）
       const area = page.createAnnotation("Redact");
-      area.setRect([pageBox[0] - 1, moved.cutY, pageBox[2] + 1, pageBox[3] + 1]);
+      area.setRect([pageBox[0] - 1, moved.cutY, pageBox[2] + 1, moved.bottomY ?? pageBox[3] + 1]);
       this.protectTextStrokeWidths(page);
       page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_REMOVE, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_REMOVE);
     }
@@ -1378,8 +1507,8 @@ export class PdfEditorEngine {
         return `${v.map(f).join(" ")} ${stroke ? op.toUpperCase() : op}`;
       };
       for (const p of moved.paths) {
-        if (p.fill) artOps += `q ${toPdf(p.ctm)} cm ${col(p.color, false)} ${p.ops}${p.evenOdd ? "f*" : "f"} Q\n`;
-        else artOps += `q ${toPdf(p.ctm)} cm ${col(p.color, true)} ${f(p.width)} w ${p.cap} J ${p.join} j ${f(p.miter)} M [${p.dashes.map(f).join(" ")}] ${f(p.phase)} d ${p.ops}S Q\n`;
+        if (p.fill) artOps += `q ${toPdf(p.ctm, p.dy)} cm ${col(p.color, false)} ${p.ops}${p.evenOdd ? "f*" : "f"} Q\n`;
+        else artOps += `q ${toPdf(p.ctm, p.dy)} cm ${col(p.color, true)} ${f(p.width)} w ${p.cap} J ${p.join} j ${f(p.miter)} M [${p.dashes.map(f).join(" ")}] ${f(p.phase)} d ${p.ops}S Q\n`;
       }
       const xobj = dictOf("XObject");
       moved.images.forEach((im, k) => {
@@ -1640,6 +1769,8 @@ export class PdfEditorEngine {
     let problem = "";
     const paths: MovedPath[] = [];
     const images: { image: mupdf.Image; ctm: mupdf.Matrix; dy: number }[] = [];
+    /** 每個要往下搬的東西：範圍與設定位移（空白吸收時，下面的東西位移比較小） */
+    const movers: Mover[] = [];
     const walk = (path: mupdf.Path) => {
       let s = "";
       path.walk({
@@ -1661,22 +1792,28 @@ export class PdfEditorEngine {
         if (!below(b)) return;
         bottom = Math.max(bottom, b[3]);
         movedBoxes.push(b);
-        paths.push({ fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0 });
+        const p: MovedPath = { fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0 };
+        paths.push(p); movers.push({ box: b, set: dy => { p.dy = dy; }, item: p });
       },
       strokePath(path, stroke, ctm, _cs, color) {
         const b = path.getBounds(stroke, ctm);
         if (!below(b)) return;
         bottom = Math.max(bottom, b[3]);
         movedBoxes.push(b);
-        paths.push({
+        const p: MovedPath = {
           fill: false, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd: false, color: [...color],
           width: stroke.getLineWidth(), cap: stroke.getLineCap(), join: stroke.getLineJoin(), miter: stroke.getMiterLimit(),
           dashes: stroke.getDashes() ?? [], phase: stroke.getDashPhase(),
-        });
+        };
+        paths.push(p); movers.push({ box: b, set: dy => { p.dy = dy; }, item: p });
       },
       fillImage(image, ctm) {
         const b = imageBox(ctm);
-        if (below(b)) { bottom = Math.max(bottom, b[3]); movedBoxes.push(b); images.push({ image, ctm: [...ctm] as mupdf.Matrix, dy: pushBy }); }
+        if (below(b)) {
+          bottom = Math.max(bottom, b[3]); movedBoxes.push(b);
+          const im = { image, ctm: [...ctm] as mupdf.Matrix, dy: pushBy };
+          images.push(im); movers.push({ box: b, set: dy => { im.dy = dy; }, item: im });
+        }
         else if (crosses(b)) {
           if (inCols(b)) problem ||= "image";
           else { stayBoxes.push(b); images.push({ image, ctm: [...ctm] as mupdf.Matrix, dy: 0 }); }
@@ -1693,12 +1830,15 @@ export class PdfEditorEngine {
     const texts: { origin: [number, number]; runs: StyledRun[]; dy: number }[] = [];
     const rewrite = (s: Span, dy: number) => {
       const r = this.resolveLine(i, s.id, s.text, s.size);
-      if (r.plan.source !== "original" && r.plan.source !== "standard") { problem ||= "font"; return; }
-      texts.push({ origin: s.origin, runs: r.runs.map(run => ({ ...run, size: s.size, color: s.color })), dy });
+      if (r.plan.source !== "original" && r.plan.source !== "standard") { problem ||= "font"; return null; }
+      const t = { origin: s.origin, runs: r.runs.map(run => ({ ...run, size: s.size, color: s.color })), dy };
+      texts.push(t);
+      return t;
     };
     for (const s of this.loadSpans(i).spans) {
       if (below(s.bbox)) {
-        rewrite(s, pushBy);
+        const t = rewrite(s, pushBy);
+        if (t) movers.push({ box: s.bbox, set: dy => { t.dy = dy; }, item: t });
         movedBoxes.push(s.bbox);
         bottom = Math.max(bottom, s.bbox[3]);
       } else if (crosses(s.bbox)) {
@@ -1710,11 +1850,17 @@ export class PdfEditorEngine {
     const overlap = (a: Rect, b: Rect) => a[0] < b[2] - 0.5 && a[2] > b[0] + 0.5 && a[1] < b[3] - 0.5 && a[3] > b[1] + 0.5;
     if (stayBoxes.some(sb => movedBoxes.some(mb => overlap(sb, mb)))) problem ||= "image";
     if (problem) throw new EngineError("push-unsupported", `無法往下推（${problem}）`, { reason: problem });
-    if (bottom + pushBy > pageBox[3] + 0.5) {
-      throw new EngineError("push-overflow", `往下推會超出頁面底部 ${(bottom + pushBy - pageBox[3]).toFixed(1)} pt`,
-        { extra: Math.ceil((bottom + pushBy - pageBox[3]) * 10) / 10 });
+    // 頁尾固定；超出頁面時用段落間的空白吸收
+    const { left, footTop } = settleBelow(movers, pushBy, pageBox[3]);
+    if (left > 0.5) {
+      throw new EngineError("push-overflow", `往下推會超出頁面底部 ${left.toFixed(1)} pt`, { extra: Math.ceil(left * 10) / 10 });
     }
-    return { cutY, paths, images, texts };
+    // 頁尾不動：不刪也不重寫（重寫可能換成同字的另一個字碼，寬度略有不同）
+    if (footTop !== undefined) {
+      const fixed = new Set(movers.filter(m => m.fixed).map(m => m.item));
+      return { cutY, bottomY: footTop - 0.5, paths: paths.filter(p => !fixed.has(p)), images: images.filter(im => !fixed.has(im)), texts: texts.filter(t => !fixed.has(t)) };
+    }
+    return { cutY, bottomY: undefined as number | undefined, paths, images, texts };
   }
 
   // ---------------- 整行編輯 ----------------
@@ -2475,9 +2621,24 @@ export class PdfEditorEngine {
     if (obj.kind === "image") {
       try { image = new mupdf.Image(obj.bytes); } catch { throw new EngineError("bad-image", "無法讀取這張圖片"); }
     }
+    let scanRuns: Run[][] = [];
+    if (obj.kind === "scan") {
+      if (COMPLEX_SCRIPT.test(obj.text)) throw scriptError();
+      scanRuns = this.scanRuns(obj);
+      try {
+        // 補丁＋遮罩合成一張帶 SMask 的圖：只蓋原字的像素
+        const m = new mupdf.Image(obj.mask), pix = new mupdf.Image(obj.patch).toPixmap();
+        try { image = new mupdf.Image(pix, m); } finally { pix.destroy(); m.destroy(); }
+      } catch { throw new EngineError("bad-image", "無法讀取擦字補丁"); }
+    }
     doc.beginOperation(obj.kind);
     try {
       const page = doc.loadPage(i) as mupdf.PDFPage;
+      // 已經 OCR 過的掃描頁：這一行看不見的文字層（GlyphLessFont）一起拿掉，改成新寫的字（搜尋、複製才會是新的內容）
+      if (obj.kind === "scan" && this.loadSpans(i).spans.some(sp => /GlyphLess/i.test(sp.baseFont) && overlaps(sp.bbox, obj.line))) {
+        page.createAnnotation("Redact").setRect(obj.line);
+        page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
+      }
       if (obj.kind === "redact") {
         // 真正刪除底下的文字、圖片像素與線條，再畫黑框。
         // 線條：碰到黑框就整條刪掉（不只完全在框內的）。否則穿出框外的線（例如手寫板簽名的筆畫）會整條留在檔案裡，
@@ -2527,6 +2688,21 @@ ${shapeOps(obj, f)} Q`;
           const [x0, y0, x1, y1] = obj.rect;
           const key = put("XObject", "EdImg", this.safeRef(d => d.addImage(image!)));
           ops = `q ${cm} cm ${f(x1 - x0)} 0 0 ${f(-(y1 - y0))} ${f(x0)} ${f(y1)} cm /${key} Do Q`;
+        } else if (obj.kind === "scan") {
+          const [x0, y0, x1, y1] = obj.rect;
+          const key = put("XObject", "EdImg", this.safeRef(d => d.addImage(image!)));
+          const spacing = (obj.tc ? `${f(obj.tc)} Tc ` : "") + (obj.tz && obj.tz !== 1 ? `${f(obj.tz * 100)} Tz ` : "");
+          const body = scanRuns.map((runs, k) => {
+            const parts = runs.filter(r => r.hex).map(r => {
+              const fk = put("Font", "EdTx", r.makeRef());
+              return r.bolden
+                ? `${col(obj.color)} RG ${f(obj.size * r.bolden)} w 2 Tr /${fk} ${f(obj.size)} Tf ${showOp(r)} 0 Tr`
+                : `/${fk} ${f(obj.size)} Tf ${showOp(r)}`;
+            });
+            return parts.length ? `1 0 0 -1 ${f(obj.x)} ${f(obj.baseline + obj.lineHeight * k)} Tm ${parts.join(" ")}` : "";
+          }).filter(Boolean).join("\n");
+          ops = `q ${cm} cm ${f(x1 - x0)} 0 0 ${f(-(y1 - y0))} ${f(x0)} ${f(y1)} cm /${key} Do Q` +
+            (body ? `\nq ${cm} cm ${col(obj.color)} rg BT ${spacing}\n${body}\nET Q` : "");
         } else if (obj.kind === "text") {
           const lh = obj.size * (obj.lineHeight ?? 1.25);
           // 每一行可能有好幾段（文件字型寫得出的字＋缺字改用的替代字型），各段自己的字型與字級比例
@@ -2561,6 +2737,226 @@ ${shapeOps(obj, f)} Q`;
     this.invalidate();
     this.dirty = true;
     return this.recordObject(i, obj);
+  }
+
+  // ---------------- 掃描頁改字 ----------------
+  /** 頁面上掃描圖的解析度（像素／pt）：擦字補丁用同樣的解析度，才不會比原圖糊或浪費空間 */
+  private scanScale(i: number): number {
+    let best = 0, area = 0;
+    const page = this.requireDoc().loadPage(i);
+    const dev = new mupdf.Device({
+      fillImage(im, ctm) {
+        const sx = Math.hypot(ctm[0], ctm[1]), sy = Math.hypot(ctm[2], ctm[3]);
+        if (sx * sy > area && sx > 0 && sy > 0) { area = sx * sy; best = Math.min(im.getWidth() / sx, im.getHeight() / sy); }
+      },
+    });
+    try { page.run(dev, mupdf.Matrix.identity); } finally { dev.close(); }
+    return Math.min(6, Math.max(2, best || 300 / 72));
+  }
+
+  /**
+   * 量掃描頁上一行字的樣子，並做出擦字補丁。line：OCR 的行外框；avoid：其他行的外框（補丁不伸進去）。
+   * 只換掉字的像素（底線、表格框線、紙張紋理留著），補丁其他地方透明。
+   */
+  scanLook(i: number, line: Rect, avoid: Rect[] = []): ScanLook {
+    const page = this.requireDoc().loadPage(i);
+    const pb = page.getBounds();
+    const S = this.scanScale(i);
+    const bh = Math.max(2, line[3] - line[1]);
+    let top = line[1] - bh * 0.45, bottom = line[3] + bh * 0.45;
+    const left = Math.max(pb[0], line[0] - bh * 0.8), right = Math.min(pb[2], line[2] + bh * 0.8);
+    for (const a of avoid) {
+      if (a[0] >= right || a[2] <= left || (a[1] === line[1] && a[3] === line[3] && a[0] === line[0])) continue;
+      if (a[3] <= line[1] + bh * 0.25) top = Math.max(top, (a[3] + line[1]) / 2);
+      else if (a[1] >= line[3] - bh * 0.25) bottom = Math.min(bottom, (a[1] + line[3]) / 2);
+    }
+    top = Math.max(pb[1], top); bottom = Math.min(pb[3], bottom);
+    const bb: Rect = [Math.floor(left * S), Math.floor(top * S), Math.ceil(right * S), Math.ceil(bottom * S)];
+    const w = bb[2] - bb[0], h = bb[3] - bb[1];
+    const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, bb, false);
+    let rgb: Uint8Array;
+    try {
+      pix.clear(255);
+      const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
+      try { page.run(dev, mupdf.Matrix.scale(S, S)); } finally { dev.close(); }
+      const stride = pix.getStride(), src = pix.getPixels();
+      rgb = new Uint8Array(w * h * 3);
+      for (let y = 0; y < h; y++) rgb.set(src.subarray(y * stride, y * stride + w * 3), y * w * 3);
+    } finally { pix.destroy(); }
+    const box: Rect = [Math.round(line[0] * S) - bb[0], Math.round(line[1] * S) - bb[1], Math.round(line[2] * S) - bb[0], Math.round(line[3] * S) - bb[1]];
+    const e = eraseLine(rgb, w, h, box);
+    const png = (cs: mupdf.ColorSpace, data: Uint8Array, n: number) => {
+      const out = new mupdf.Pixmap(cs, [0, 0, w, h], false);
+      try {
+        const px = out.getPixels(), stride = out.getStride();
+        for (let y = 0; y < h; y++) px.set(data.subarray(y * w * n, (y + 1) * w * n), y * stride);
+        return out.asPNG().slice();
+      } finally { out.destroy(); }
+    };
+    const patch = png(mupdf.ColorSpace.DeviceRGB, e.patch, 3);
+    const mask = png(mupdf.ColorSpace.DeviceGray, e.mask.map(v => (v ? 255 : 0)), 1);
+    const inkBox: Rect = e.inkBox
+      ? [(e.inkBox[0] + bb[0]) / S, (e.inkBox[1] + bb[1]) / S, (e.inkBox[2] + bb[0]) / S, (e.inkBox[3] + bb[1]) / S]
+      : [...line] as Rect;
+    return {
+      rect: [bb[0] / S, bb[1] / S, bb[2] / S, bb[3] / S], patch, mask, line: [...line] as Rect,
+      paper: e.paper, ink: e.ink, inkBox, kind: guessKind(e), stroke: { v: e.vStroke / S, h: e.hStroke / S },
+    };
+  }
+
+  private baseFonts = new Map<string, mupdf.Font>();
+  /** 掃描頁新字用的字型：全是英數字 → 內建的 Helvetica／Times（不必下載）；其他 → 依風格挑備援字型 */
+  private scanFont(text: string, kind: FontKind, bold: boolean, name?: string): { font: mupdf.Font; name: string; simple: boolean; weight: number; kind: FontKind } | null {
+    const simple = (n: string) => {
+      let font = this.baseFonts.get(n);
+      if (!font) { font = new mupdf.Font(n); this.baseFonts.set(n, font); }
+      return { font, name: n, simple: true, weight: /Bold/.test(n) ? 700 : 400, kind: (/Times/.test(n) ? "serif" : "sans") as FontKind };
+    };
+    if (name && /^(Helvetica|Times)/.test(name)) return simple(name);
+    if (name) { const fb = this.fallbacks.find(f => f.name === name); if (fb) return { font: fb.font, name: fb.name, simple: false, weight: fb.weight ?? 400, kind: fb.kind ?? "sans" }; }
+    if (/^[\x20-\x7e\n]*$/.test(text)) {
+      const serif = kind === "serif" || kind === "kai";
+      return simple(serif ? (bold ? "Times-Bold" : "Times-Roman") : (bold ? "Helvetica-Bold" : "Helvetica"));
+    }
+    const fb = this.pickFallback(text, { kind, weight: bold ? 700 : 400 });
+    return fb ? { font: fb.font, name: fb.name, simple: false, weight: fb.weight ?? 400, kind: fb.kind ?? "sans" } : null;
+  }
+  private glyphBoxCache = new Map<mupdf.Font, Map<number, Rect | null>>();
+  /** 字形的墨跡範圍（em，y 向上：[左, 下, 右, 上]） */
+  private glyphBox(font: mupdf.Font, gid: number): Rect | null {
+    let m = this.glyphBoxCache.get(font);
+    if (!m) { m = new Map(); this.glyphBoxCache.set(font, m); }
+    if (m.has(gid)) return m.get(gid)!;
+    const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, [0, 0, 170, 170], false);
+    let r: Rect | null = null;
+    try {
+      pix.clear(255);
+      const dev = new mupdf.DrawDevice([1, 0, 0, 1, 0, 0], pix);
+      const t = new mupdf.Text();
+      t.showGlyph(font, [100, 0, 0, -100, 25, 130], gid, 0);
+      dev.fillText(t, [1, 0, 0, 1, 0, 0], mupdf.ColorSpace.DeviceGray, [0], 1);
+      dev.close();
+      const px = pix.getPixels();
+      let x0 = 999, y0 = 999, x1 = -1, y1 = -1;
+      for (let y = 0; y < 170; y++) for (let x = 0; x < 170; x++) if (px[y * 170 + x] < 128) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      if (x1 >= 0) r = [(x0 - 25) / 100, (130 - y1 - 1) / 100, (x1 + 1 - 25) / 100, (130 - y0) / 100];
+    } finally { pix.destroy(); }
+    m.set(gid, r);
+    return r;
+  }
+
+  /** 掃描頁改字的規劃：用哪個字型、字級、位置、字距（依原字的墨跡範圍和原本的字反推）；粗體也在知道字級後判斷 */
+  planScan(_i: number, req: ScanEditRequest): ScanPlan {
+    const look = req.look;
+    const kind = req.kind ?? look.kind;
+    const ink = look.inkBox;
+    const inkH = Math.max(1, ink[3] - ink[1]), inkW = Math.max(1, ink[2] - ink[0]);
+    const orig = [...req.orig.trim()];
+    const visible = orig.filter(ch => !/\s/.test(ch));
+    const cjk = visible.filter(ch => isCJK(ch)).length >= visible.length / 2;
+    const rough = { size: inkH / 0.86, x: ink[0], baseline: ink[3] };
+    if (COMPLEX_SCRIPT.test(req.text)) return { source: null, exact: false, unsupported: "script", missing: [], ...rough, bold: !!req.bold, kind };
+    const pick = (bold: boolean) => this.scanFont(req.text.trim() ? req.text : req.text + req.orig, kind, bold);
+    const measure = (f: NonNullable<ReturnType<typeof pick>>) => {
+      const gid = (ch: string) => (f.simple ? f.font.encodeCharacter(ch.charCodeAt(0)) : f.font.encodeCharacter(ch.codePointAt(0)!));
+      const box = (ch?: string) => (ch && gid(ch) > 0 ? this.glyphBox(f.font, gid(ch)) : null);
+      // 原本那些字在這套字型裡的墨跡上下緣 → 字級 = 原字墨跡高 ÷ 字形墨跡高
+      let gt = -Infinity, gb = Infinity;
+      for (const ch of visible) { const b = box(ch); if (b) { gt = Math.max(gt, b[3]); gb = Math.min(gb, b[1]); } }
+      const fit = gt > gb;
+      const auto = Math.min(inkH * 1.8, Math.max(inkH * 0.6, fit ? inkH / (gt - gb) : inkH / 0.86));
+      const first = box(visible[0]), lastCh = visible.at(-1), last = box(lastCh);
+      const x = ink[0] - (first ? first[0] : 0) * auto;
+      const baseline = fit ? ink[3] + gb * auto : ink[3] - inkH * 0.1;
+      // 字距：照原字的寬度。中日韓字（常見字距拉開、左右對齊）用字距 Tc；英文用水平比例 Tz（原字型比替代字型窄或寬）
+      let tcEm: number | undefined, tz: number | undefined;
+      if (orig.length > 1 && fit) {
+        const adv = orig.reduce((w, ch) => { const g = gid(ch); return w + (g > 0 ? f.font.advanceGlyph(g) : 0.5); }, 0);
+        const lastAdv = lastCh && gid(lastCh) > 0 ? f.font.advanceGlyph(gid(lastCh)) : 0;
+        const natural = (adv - (first ? first[0] : 0) - (last ? lastAdv - last[2] : 0)) * auto;
+        if (cjk) {
+          const v = (inkW - natural) / (orig.length - 1) / auto;
+          if (Math.abs(v) > 0.02) tcEm = Math.min(0.8, Math.max(-0.1, v));
+        } else if (natural > 0) {
+          const v = inkW / natural;
+          if (Math.abs(v - 1) > 0.02) tz = Math.min(1.2, Math.max(0.8, v));
+        }
+      }
+      return { auto, x, baseline, tcEm, tz };
+    };
+    let bold = !!req.bold;
+    let f = pick(bold);
+    let m = f ? measure(f) : null;
+    // 粗體：豎筆畫粗細 ÷ 字級（中日韓字筆畫多、本來就細，門檻比英文低）
+    if (req.bold === undefined && m && look.stroke.v / m.auto > (cjk ? SCAN_BOLD_CJK : SCAN_BOLD_LATIN)) {
+      bold = true;
+      f = pick(true);
+      m = f ? measure(f) : null;
+    }
+    const missing = f ? [...new Set([...req.text.replace(/\s/g, "")].filter(ch => !f!.simple && f!.font.encodeCharacter(ch.codePointAt(0)!) <= 0))] : [...new Set(req.text.replace(/\s/g, ""))];
+    if (!f || !m || missing.length) return { source: null, exact: false, missing, needFontFor: "", ...rough, bold, kind, font: { baseFont: "", kind, weight: bold ? 700 : 400 } };
+    const size = req.size ?? m.auto;
+    return {
+      source: "fallback", exact: false, fallbackName: f.name, fontName: f.name, missing: [],
+      ...(bold && f.weight < 600 ? { fauxBold: true as const } : {}),
+      font: { baseFont: "", kind: f.kind, weight: f.weight },
+      size, x: m.x, baseline: m.baseline, bold, kind,
+      ...(m.tcEm !== undefined ? { tc: m.tcEm * size } : {}), ...(m.tz !== undefined ? { tz: m.tz } : {}),
+    };
+  }
+
+  /** 掃描頁改字：擦掉原字、寫上新字。replace：同一行之前改過的物件編號（換成新的內容，不疊上去） */
+  applyScan(i: number, req: ScanEditRequest, replace?: number): { plan: ScanPlan; oid: number } {
+    const plan = this.planScan(i, req);
+    if (plan.unsupported) throw scriptError();
+    if (!plan.source) throw new EngineError("no-font", `需要備援字型才能寫入這些字：${plan.missing.join("")}`, { font: "", missing: plan.missing.join("") });
+    const bold = plan.bold;
+    const obj: NewObject = {
+      kind: "scan", rect: req.look.rect, patch: req.look.patch, mask: req.look.mask, line: req.look.line, text: req.text,
+      x: plan.x, baseline: plan.baseline, size: plan.size, color: req.color ?? req.look.ink,
+      font: { name: plan.fontName!, kind: req.kind ?? req.look.kind, bold },
+      ...(plan.tc !== undefined ? { tc: plan.tc } : {}), ...(plan.tz !== undefined ? { tz: plan.tz } : {}),
+      lineHeight: req.lineHeight ?? plan.size * 1.25,
+    };
+    if (replace !== undefined) {
+      const { entry } = this.currentObject(replace);
+      this.pushChange(entry.page, replace, obj);
+      return { plan, oid: replace };
+    }
+    return { plan, oid: this.addObject(i, obj) };
+  }
+  /** 這一頁掃描改字的物件（目前的內容），介面用 line 對回 OCR 的那一行 */
+  scanEdits(page: number): { oid: number; line: Rect; text: string; size: number; color: RGB }[] {
+    const changed = this.effectiveObjects(this.pos);
+    const out: { oid: number; line: Rect; text: string; size: number; color: RGB }[] = [];
+    for (const [k, e] of this.log.slice(0, this.pos).entries()) {
+      if (e.kind !== "add" || this.mapPage(e.page, k + 1, this.pos) !== page) continue;
+      const o = changed.has(e.oid) ? changed.get(e.oid)! : e.obj;
+      if (o?.kind === "scan") out.push({ oid: e.oid, line: o.line, text: o.text, size: o.size, color: o.color });
+    }
+    return out;
+  }
+  /** 掃描改字物件的文字（每行一組 Run） */
+  private scanRuns(o: Extract<NewObject, { kind: "scan" }>): Run[][] {
+    if (!o.text.trim()) return [];
+    const f = this.scanFont(o.text, o.font.kind, o.font.bold, o.font.name);
+    if (!f) throw new EngineError("no-font", "需要備援字型", { font: "", missing: o.text });
+    const bolden = o.font.bold && f.weight < 600 ? 0.03 : undefined;
+    let ref: mupdf.PDFObject | null = null;
+    return o.text.split("\n").map(l => {
+      if (!l) return [];
+      if (f.simple) {
+        return [{
+          makeRef: () => (ref ??= this.safeRef(d => d.addSimpleFont(f.font, "Latin"))),
+          hex: [...l].map(ch => ch.charCodeAt(0).toString(16).padStart(2, "0")).join(""),
+          width: [...l].reduce((w, ch) => w + f.font.advanceGlyph(f.font.encodeCharacter(ch.charCodeAt(0))) * o.size, 0), bolden,
+        }];
+      }
+      const r = this.fullFontRun(f.font, l, o.size);
+      return [{ ...r, makeRef: () => (ref ??= r.makeRef()), bolden }];
+    });
   }
 
   // ---------------- 復原 / 重做 ----------------
@@ -2611,14 +3007,14 @@ ${shapeOps(obj, f)} Q`;
     for (const [k, e] of this.log.slice(0, this.pos).entries()) {
       if (e.kind !== "add" || this.mapPage(e.page, k + 1, this.pos) !== page) continue;
       const o = changed.has(e.oid) ? changed.get(e.oid)! : e.obj;
-      if (!o) continue;
+      if (!o || o.kind === "scan") continue; // 掃描頁改的字不能拖動（拖走會露出底下的原字），從那一行重新編輯
       const rect = this.objectRect(o, page);
       if (rect) out.push({ oid: e.oid, kind: o.kind, rect, multiply: "multiply" in o ? !!o.multiply : undefined });
     }
     return out;
   }
   private objectRect(o: NewObject, page = 0): Rect | null {
-    if (o.kind === "image" || o.kind === "rect") return [...o.rect] as Rect;
+    if (o.kind === "image" || o.kind === "rect" || o.kind === "scan") return [...o.rect] as Rect;
     if (o.kind === "redact") {
       if (!o.rects.length) return null;
       return [Math.min(...o.rects.map(r => r[0])), Math.min(...o.rects.map(r => r[1])), Math.max(...o.rects.map(r => r[2])), Math.max(...o.rects.map(r => r[3]))];
@@ -2641,6 +3037,7 @@ ${shapeOps(obj, f)} Q`;
   private reshape(o: NewObject, from: Rect, to: Rect): NewObject {
     const sx = (to[2] - to[0]) / Math.max(0.01, from[2] - from[0]), sy = (to[3] - to[1]) / Math.max(0.01, from[3] - from[1]);
     const map = (p: [number, number]): [number, number] => [to[0] + (p[0] - from[0]) * sx, to[1] + (p[1] - from[1]) * sy];
+    if (o.kind === "scan") return o;
     if (o.kind === "image" || o.kind === "rect") return { ...o, rect: to };
     if (o.kind === "redact") return { ...o, rects: o.rects.map(r => [...map([r[0], r[1]]), ...map([r[2], r[3]])] as Rect) };
     if (o.kind === "ink") return { ...o, paths: o.paths.map(p => p.map(map)) };
@@ -2757,6 +3154,8 @@ ${shapeOps(obj, f)} Q`;
     // journal 只有在「每筆修改都對應一個 journal 操作」時才可靠（有移動／刪除物件就不是）
     this.journalValid = !this.log.slice(0, n).some(e => e.kind === "change" || e.kind === "page" || (e.kind === "add" && this.effectiveObjects(n).get(e.oid) === null));
   }
+  /** 目前生效的頁面管理次數（旋轉、刪除、插入、搬移）：介面用來判斷之前辨識的文字位置還能不能用 */
+  get pageOpCount() { return this.log.slice(0, this.pos).filter(e => e.kind === "page").length; }
   get canUndo() { return this.pos > 0; }
   /** 目前的修改清單裡有移動／刪除物件時，journal 和清單對不上，一律重放 */
   get canRedo() { return this.pos < this.log.length; }
@@ -2780,8 +3179,12 @@ ${shapeOps(obj, f)} Q`;
   save(): Uint8Array {
     // 存目前的文件會改寫它的內部物件（journal 之後不可靠），重活在副本上做。
     // 大檔時記憶體很吃緊：副本直接讀 WASM 裡的緩衝區、不另外複製，用完立刻釋放。
-    const raw = this.requireDoc().saveToBuffer("");
+    const doc = this.requireDoc();
     this.journalValid = false;
+    // 損壞的檔案裡可能有沒被引用、內容又壞掉的物件（例如字典的鍵不是名稱），照原樣寫出會失敗；
+    // 改用 garbage=1 先丟掉沒用到的物件（反正最後輸出也會清掉），使用者改好的內容才存得下來
+    let raw: mupdf.Buffer;
+    try { raw = doc.saveToBuffer(""); } catch { raw = doc.saveToBuffer("garbage=1"); }
     let copy: mupdf.PDFDocument | null = null;
     let outBuf: mupdf.Buffer | null = null;
     try {

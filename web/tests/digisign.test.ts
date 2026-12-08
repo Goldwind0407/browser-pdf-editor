@@ -76,3 +76,60 @@ describe("數位憑證簽章", () => {
     catch (e) { expect((e as SignError).code).toBe("already-signed"); }
   });
 });
+
+/** OpenSSL 產生的各種憑證檔（tests/make_certs.sh），密碼 test1234 */
+describe("數位憑證簽章：各種憑證檔", () => {
+  const cert = (f: string) => load("certs/" + f);
+  const code = (fn: () => unknown) => { try { fn(); return "ok"; } catch (e) { return (e as SignError).code ?? String(e); } };
+  const signOk = (f: string, pw = "test1234") => {
+    const r = signPdf(load("basic.pdf"), { p12: cert(f), password: pw });
+    const v = verifySignature(r.bytes);
+    expect(v.ok).toBe(true);
+    expect(v.coversWholeFile).toBe(true);
+    return r;
+  };
+
+  it("OpenSSL 3 預設（AES＋PBKDF2）含憑證鏈：挑出簽署人那張，鏈上其他兩張也帶著", () => {
+    const r = readP12(cert("aes.p12"), "test1234");
+    expect(r.info.name).toBe("Test Signer");
+    expect(r.info.issuer).toBe("Test Intermediate CA");
+    expect(r.info.selfSigned).toBe(false);
+    expect(r.chain.length).toBe(2);
+    signOk("aes.p12");
+  });
+
+  it("舊格式（3DES）、沒有密碼的憑證都能簽", () => {
+    signOk("legacy.p12");
+    signOk("nopass.p12", "");
+  });
+
+  it("密碼錯：AES 和舊格式都回報密碼錯誤", () => {
+    expect(code(() => readP12(cert("aes.p12"), "wrong"))).toBe("bad-password");
+    expect(code(() => readP12(cert("legacy.p12"), "wrong"))).toBe("bad-password");
+  });
+
+  it("ECC 金鑰：明確說不支援，不會誤報「沒有私鑰」", () => {
+    expect(code(() => readP12(cert("ec.p12"), "test1234"))).toBe("unsupported-key");
+  });
+
+  it("只匯出憑證、沒有私鑰", () => {
+    expect(code(() => readP12(cert("nokey.p12"), "test1234"))).toBe("no-key");
+  });
+
+  it("用途只限加密的憑證不能簽", () => {
+    expect(code(() => signPdf(load("basic.pdf"), { p12: cert("encrypt-only.p12"), password: "test1234" }))).toBe("not-for-signing");
+  });
+
+  it("過期的憑證：讀得到有效期間（畫面據此擋下）", () => {
+    const r = readP12(cert("expired.p12"), "test1234");
+    expect(r.info.notAfter.getTime()).toBe(Date.UTC(2021, 0, 1));
+    expect(r.info.notAfter.getTime()).toBeLessThan(Date.now());
+  });
+
+  it("壞掉的憑證檔（截斷、空檔、拿 PDF 當憑證）：回報不是有效的憑證檔", () => {
+    const full = cert("aes.p12");
+    expect(code(() => readP12(full.slice(0, full.length >> 1), "test1234"))).toMatch(/bad-certificate|bad-password/);
+    expect(code(() => readP12(new Uint8Array(0), "test1234"))).toBe("bad-certificate");
+    expect(code(() => readP12(load("basic.pdf"), "test1234"))).toBe("bad-certificate");
+  });
+});

@@ -453,3 +453,75 @@ test("省流量模式不預載字型", async ({ page }) => {
   await page.waitForTimeout(3500);
   expect(fontRequests).toHaveLength(0);
 });
+
+test.describe("掃描檔改字", () => {
+  test("辨識這一頁 → 點一行直接改（英文、中文）→ 舊字擦掉、新字寫上 → 上一步 → 下載", async ({ page }, info) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    page.on("pageerror", e => errors.push(e.message));
+    await page.goto("/zh-tw/edit-pdf/");
+    await page.setInputFiles("#file", path.join(FIX, "scan.pdf"));
+    await expect(page.locator("#status")).toContainText("掃描檔");
+    await expect(page.locator("#scanBox")).toBeVisible();
+    await expect(page.locator("#scanLang")).toHaveValue("chi_tra+eng");
+    await page.click("#scanRun");
+    await expect(page.locator("#status")).toContainText("辨識到", { timeout: 180_000 });
+    await expect(page.locator("#scanBox")).toBeHidden();
+    expect(await page.locator("#overlay .box").count()).toBeGreaterThanOrEqual(7);
+
+    // 英文：內建 Helvetica，大小照原字
+    await page.locator(".span-item", { hasText: "Invoice" }).click();
+    await expect(page.locator("#scanStyleWrap")).toBeVisible();
+    await expect(page.locator("#rangeBox")).toBeHidden();
+    await expect(page.locator("#planNote")).toContainText("Helvetica", { timeout: 30_000 });
+    expect(Math.abs(parseFloat(await page.locator("#eSize").inputValue()) - 12)).toBeLessThan(1);
+    await page.fill("#eText", "Invoice number 2026-342");
+    await page.click("#apply");
+    await expect(page.locator(".span-item", { hasText: "2026-342" })).toHaveCount(1);
+
+    // 中文明體：下載思源宋體
+    await page.locator(".span-item", { hasText: "合約" }).click();
+    await expect(page.locator("#planNote")).toContainText("明體", { timeout: 60_000 });
+    const before = await page.locator("#eText").inputValue();
+    await page.fill("#eText", before.replace(/退款/, "換貨"));
+    await expect(page.locator("#planNote")).toContainText("思源宋體", { timeout: 60_000 });
+    await page.click("#apply");
+    await expect(page.locator(".span-item", { hasText: "換貨" })).toHaveCount(1);
+    await page.locator("#canvasWrap").screenshot({ path: info.outputPath("scan-edited.png") });
+
+    // 同一行再改一次 → 換掉，不疊上去；上一步回到第一次改的內容
+    await page.locator(".span-item", { hasText: "2026-342" }).click();
+    await page.fill("#eText", "Invoice number 2026-999");
+    await page.click("#apply");
+    await expect(page.locator(".span-item", { hasText: "2026-999" })).toHaveCount(1);
+    await expect(page.locator(".span-item", { hasText: "2026-342" })).toHaveCount(0);
+    await page.click("#undo");
+    await expect(page.locator(".span-item", { hasText: "2026-342" })).toHaveCount(1);
+
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+    const out = info.outputPath("scan_edited.pdf");
+    await download.saveAs(out);
+    const text = textOf(out);
+    expect(text).toContain("Invoice number 2026-342");
+    expect(text).not.toContain("2026-999");
+    expect(text).toContain("換貨");
+    expect(errors).toEqual([]);
+  });
+
+  test("已經 OCR 過的掃描檔：不必辨識，直接點行改；搜尋到的是新內容", async ({ page }, info) => {
+    await page.goto("/zh-tw/edit-pdf/");
+    await page.setInputFiles("#file", path.join(FIX, "scan_ocr.pdf"));
+    await expect(page.locator(".span-item", { hasText: "Invoice" })).toHaveCount(1);
+    await expect(page.locator("#scanBox")).toBeHidden();
+    await page.locator(".span-item", { hasText: "Invoice" }).click();
+    await page.fill("#eText", "Invoice number 2026-342");
+    await expect(page.locator("#planNote")).toContainText("Helvetica", { timeout: 30_000 });
+    await page.click("#apply");
+    await expect(page.locator(".span-item", { hasText: "2026-342" })).toHaveCount(1);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+    const out = info.outputPath("scan_ocr_edited.pdf");
+    await download.saveAs(out);
+    expect(textOf(out)).toContain("2026-342");
+    expect(textOf(out)).not.toContain("2024-117");
+  });
+});

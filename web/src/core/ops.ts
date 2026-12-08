@@ -4,10 +4,11 @@
  * 盡量在原文件上重新排列頁面而不是把頁面複製到新文件，書籤、連結、表單才會保留。
  */
 import * as mupdf from "mupdf";
+import { isOutOfMemory } from "./mupdf-patch";
 export { jpegOrientation } from "./exif";
 
 export class OpsError extends Error {
-  code: "not-pdf" | "encrypted" | "no-pages" | "bad-range" | "need-files" | "not-image" | "bad-password" | "not-encrypted" | "bad-input";
+  code: "not-pdf" | "encrypted" | "no-pages" | "bad-range" | "need-files" | "not-image" | "bad-password" | "not-encrypted" | "bad-input" | "out-of-memory";
   detail: Record<string, string | number>;
   constructor(code: OpsError["code"], message: string, detail: Record<string, string | number> = {}) {
     super(message);
@@ -20,7 +21,10 @@ export class OpsError extends Error {
 export function openPdf(bytes: Uint8Array, name = ""): mupdf.PDFDocument {
   let d: mupdf.Document;
   try { d = mupdf.Document.openDocument(bytes, "application/pdf"); }
-  catch { throw new OpsError("not-pdf", "這不是有效的 PDF 檔", { name }); }
+  catch (e) {
+    if (isOutOfMemory(e)) throw new OpsError("out-of-memory", "記憶體不夠，處理不了這個檔案", { name });
+    throw new OpsError("not-pdf", "這不是有效的 PDF 檔", { name });
+  }
   const pdf = d.asPDF();
   if (!pdf) throw new OpsError("not-pdf", "這不是 PDF 檔", { name });
   if (pdf.needsPassword()) throw new OpsError("encrypted", "這份 PDF 有密碼保護", { name });
