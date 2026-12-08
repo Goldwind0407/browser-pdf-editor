@@ -1,14 +1,36 @@
 # SameFontPDF
 
-Free PDF tools that run **entirely in your browser** — edit text in its original font, sign, merge, split, convert, compress and protect PDFs. Files are never uploaded: all processing happens locally with [MuPDF.js](https://mupdf.com/) compiled to WebAssembly.
+**Edit the text already in a PDF — in its own font — right in your browser. Nothing is uploaded.**
+
+[**Try it at samefontpdf.com →**](https://samefontpdf.com)
+
+[![Live site](https://img.shields.io/badge/live-samefontpdf.com-1c3370)](https://samefontpdf.com)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+![No upload](https://img.shields.io/badge/files-never%20uploaded-2e7d32)
+![9 languages](https://img.shields.io/badge/languages-9-6a1b9a)
+![MuPDF.js + WebAssembly](https://img.shields.io/badge/engine-MuPDF.js%20%2B%20WASM-555)
+
+![Editing a date in a PDF: the edit box sits on the original line and the new text uses the PDF's own font](docs/screenshots/editor.png)
+
+Free PDF tools that run **entirely in your browser** — edit text in its original font, edit scanned pages, sign, merge, split, convert, compress and protect PDFs. All processing happens locally with [MuPDF.js](https://mupdf.com/) compiled to WebAssembly, so your files never leave your device. No account, no watermark, no usage limits.
 
 > 繁體中文說明在[下方](#繁體中文)。
+
+## Screenshots
+
+| Click any line and type — the new text keeps the original font | Scanned page: recognize, then edit a line in a matching font |
+| --- | --- |
+| ![Edited text next to untouched text, same font](docs/screenshots/editor-applied.png) | ![A scanned page after editing one line](docs/screenshots/scan.png) |
+| **25 tools in 9 languages** | **Organize pages by dragging thumbnails** |
+| ![Home page with the tool list](docs/screenshots/home.png) | ![Page thumbnails for reordering, rotating and deleting](docs/screenshots/organize.png) |
+
+<p align="center"><img src="docs/screenshots/mobile.png" width="260" alt="The editor on a phone"><br><sub>Works on phones too (files up to 60–100 MB).</sub></p>
 
 ## Features
 
 | Category | Tools |
 | --- | --- |
-| Edit & sign | **Edit PDF** (change existing text, keeping the original embedded font whenever possible; paragraph reflow; resizable edit box with auto-wrap; drag text to move it with alignment guides and line-spacing measurements; find & replace across pages), add text (in any font already used in the PDF), images, signatures (draw / type / upload, saved in your browser), highlighter, pen, shapes (line / arrow / rectangle / ellipse), white-out, true redaction, page management (rotate / insert / delete / reorder), keyboard shortcuts · Sign PDF · Fill PDF form · Compare PDF · Watermark · Page numbers |
+| Edit & sign | **Edit PDF** (change existing text, keeping the original embedded font whenever possible; paragraph reflow; edit scanned pages after recognizing their text; resizable edit box with auto-wrap; drag text to move it with alignment guides and line-spacing measurements; find & replace across pages), add text (in any font already used in the PDF), images, signatures (draw / type / upload, saved in your browser), highlighter, pen, shapes (line / arrow / rectangle / ellipse), white-out, true redaction, page management (rotate / insert / delete / reorder), keyboard shortcuts · Sign PDF · Fill PDF form · Compare PDF · Watermark · Page numbers |
 | Pages | Merge · Split (ranges / every page) · Organize (drag to reorder, rotate, delete) · Rotate · Delete pages · Crop · Resize (A4, Letter…) · Extract pages |
 | Convert | JPG/PNG/WebP → PDF · PDF → JPG/PNG · PDF → Word (.docx) · OCR (searchable PDF, 9 languages) |
 | Optimize & secure | Compress (batch) · Protect (AES-256) · Unlock · Redact · Edit / remove metadata and hidden data · Repair |
@@ -17,7 +39,10 @@ Free PDF tools that run **entirely in your browser** — edit text in its origin
 - **Same-font text editing.** Reuses the glyphs already embedded in the PDF (including other subsets of the same font elsewhere in the document), then matching local / user-supplied / bundled open fonts, and only falls back to Noto fonts when a character truly isn't available — and says so in the UI.
 - **Closest-style substitutes.** When the original is a commercial font you don't have, the fallback follows its style and weight (sans → Noto Sans TC, Ming/Song → Noto Serif TC, Kai → TW-Kai, rounded → jf open huninn; Light/Regular/Medium/Bold), and the size is tuned so the new characters match the old ones' height.
 - **Layout-aware editing.** Paragraphs are edited as a whole: add or delete words in the middle and the following lines re-wrap like a word processor (first-line indent and justification are kept, untouched lines are left alone). The edit box can be widened or narrowed and wraps text using the real font metrics. Adding a line pushes the content below down only when it would overlap something, and a picture in the next column stays where it is. Dragging a text block snaps to other text's edges and baselines and shows the distances to neighbouring lines, so you can see whether the line spacing matches.
+- **Editing scanned pages.** On a scanned page the editor recognizes the text (in the browser, with the same OCR as the OCR tool), and each line becomes clickable. Changing a line erases only the old letters' pixels (paper texture, underlines and table borders stay) and writes the new text in a similar font: sans/serif and bold are judged from the stroke shapes, and size, position, letter spacing and color are measured from the original letters. Pages that were already OCR'd can be edited right away, and their hidden text layer is updated too, so search finds the new text.
 - **Real redaction.** "Redact" deletes the text, image pixels and vector art under the box; "White-out" only covers (the UI explains the difference).
+- **Tolerant of damaged files.** Truncated or partly corrupted PDFs still open, render and save in the editor and the other tools (tested against 29 kinds of broken files); files that can't be read get a clear message, never a crash. Repeatedly opening a 200 MB file doesn't pile up memory.
+- **Digital signatures with your own certificate** (.p12/.pfx, PAdES). The certificate and password stay in the browser; expired, ECC and encryption-only certificates are refused with an explanation.
 - **9 languages:** English, 繁體中文, 简体中文, 日本語, 한국어, Español, Português (Brasil), Deutsch, Français — UI, tool pages, FAQ and legal pages.
 
 ## Tech stack
@@ -34,12 +59,13 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the engine, workers, font fallbac
 
 | Path | Contents |
 | --- | --- |
-| `web/src/core/` | PDF engine: `engine.ts` (text editing, new objects, undo/redo), `ops.ts` (page tools, image↔PDF), `process.ts` (compress, watermark, page numbers, encryption), `pagebox.ts` (crop, resize), `docinfo.ts` (metadata, hidden data, repair), `forms.ts`, `compare.ts`, `ocr.ts` (text layer), `to-word.ts` + `docx.ts` (PDF → Word), workers and client |
+| `web/src/core/` | PDF engine: `engine.ts` (text editing, new objects, undo/redo), `scan.ts` (scanned-page editing), `digisign.ts` (digital signatures), `mupdf-patch.ts` (MuPDF.js robustness/memory fixes), `ops.ts` (page tools, image↔PDF), `process.ts` (compress, watermark, page numbers, encryption), `pagebox.ts` (crop, resize), `docinfo.ts` (metadata, hidden data, repair), `forms.ts`, `compare.ts`, `ocr.ts` (text layer), `to-word.ts` + `docx.ts` (PDF → Word), workers and client |
 | `web/src/tools/` | Tool pages: editor, page tools, conversion and processing tools, shared framework |
 | `web/src/i18n/` | UI strings for 9 languages |
 | `web/scripts/` | Static page generator (`gen-pages.mjs`), SEO content per tool and language, font catalog builder, source-zip packer |
 | `web/tests/` | Unit tests (Vitest) and fixtures |
 | `web/e2e/` | Browser tests (Playwright: Chromium, Edge, Firefox, WebKit) |
+| `docs/screenshots/` | README screenshots and the sample PDF they use (`make_demo.py`; regenerate with `SHOTS=1 npx playwright test e2e/screenshots.spec.ts --project=chromium`) |
 | `spike/` | Week-1 technical spike |
 | `PROGRESS.md`, `ACCEPTANCE.md` | Development log and acceptance reports (Chinese) |
 
@@ -64,6 +90,9 @@ REAL_PDFS="a.pdf;b.pdf" REAL_OUT=./real-out npx vitest run tests/real.test.ts
 
 # 1,000-page / 200 MB performance test (python tests/make_big200.py first)
 BIG=1 npx vitest run tests/big.test.ts
+
+# Browser memory (Chromium, peak of the tab's renderer process) → test-results/memory.txt
+MEM=1 npx playwright test e2e/memory.spec.ts --project=chromium
 ```
 
 PDF → Word tests also open the generated `.docx` with python-docx when `web/.venv-docx` exists
@@ -80,9 +109,11 @@ Setting `SITE_URL` adds `hreflang` / canonical links, `sitemap.xml` and `robots.
 ## Known limitations
 
 - Page numbers support Latin characters only; text watermarks are rendered as images (any language works, but the text isn't selectable).
-- PDF → Word re-flows text into editable paragraphs; complex tables and multi-column layouts may differ. Scanned PDFs need OCR, which isn't included yet.
+- PDF → Word re-flows text into editable paragraphs; complex tables and multi-column layouts may differ. Scanned PDFs should go through the OCR tool first.
+- Text on scanned pages is rewritten in a similar open font, not the original typeface (a scan has no font to reuse). OCR can misread characters, so check the recognized text before changing a line.
 - Text that the original PDF draws with a "faux bold" outline (a technique Word uses) is re-written without the outline, so it can look slightly thinner.
-- Safari support is tested with Playwright's WebKit build, not on physical Apple devices.
+- Digital signatures need an RSA certificate (.p12/.pfx). ECC certificates and certificates not issued for signing are refused with a clear message.
+- Safari support is tested with Playwright's WebKit build, not on physical Apple devices. Phones are not tested on real hardware either.
 
 ## License
 
@@ -98,9 +129,13 @@ Only edit documents you have the right to modify. Do not use this project to alt
 
 ## 繁體中文
 
+**[立即使用：samefontpdf.com →](https://samefontpdf.com/zh-tw/)**
+
+![掃描檔辨識後直接改一行](docs/screenshots/scan.png)
+
 完全在瀏覽器裡執行的免費 PDF 工具：保留原字型改字、簽名、填寫表單、比較、OCR、合併、分割、裁切、轉檔、壓縮、加密、塗黑。**檔案不會上傳**，所有處理都在你的裝置上用 MuPDF.js（WebAssembly）完成，免註冊、不限次數，電腦最大 200 MB。
 
-**工具（25 個）**：編輯 PDF（改原有文字並盡量保留原字型；編輯框可拉寬縮窄、依實際字型自動換行；拖曳移動文字，顯示對齊參考線與上下行距、左右間距；跨頁尋找與取代，另可加文字（可選用 PDF 裡原有的字型）、圖片、簽名（可存在瀏覽器重複使用）、螢光筆、畫筆、形狀（直線／箭頭／方框／圓形）、白底遮蓋、真正刪除內容的塗黑，頁面旋轉／插入／刪除／排序，快捷鍵）、簽署、數位憑證簽章（.p12／.pfx，PAdES 分離式簽章）、浮水印、頁碼、填寫表單、比較、合併、分割、整理頁面、旋轉、刪除頁面、擷取頁面、裁切、調整尺寸、圖片轉 PDF、PDF 轉圖片、PDF 轉 Word（有框線的表格轉成 Word 表格）、OCR（快速／精準）、壓縮（圖片＋字型子集化）、加密、解除密碼、塗黑、文件資訊、修復。介面與說明頁共 9 種語言。
+**工具（25 個）**：編輯 PDF（改原有文字並盡量保留原字型；整段自動重排；掃描檔辨識後直接改字；編輯框可拉寬縮窄、依實際字型自動換行；拖曳移動文字，顯示對齊參考線與上下行距、左右間距；跨頁尋找與取代，另可加文字（可選用 PDF 裡原有的字型）、圖片、簽名（可存在瀏覽器重複使用）、螢光筆、畫筆、形狀（直線／箭頭／方框／圓形）、白底遮蓋、真正刪除內容的塗黑，頁面旋轉／插入／刪除／排序，快捷鍵）、簽署、數位憑證簽章（.p12／.pfx，PAdES 分離式簽章）、浮水印、頁碼、填寫表單、比較、合併、分割、整理頁面、旋轉、刪除頁面、擷取頁面、裁切、調整尺寸、圖片轉 PDF、PDF 轉圖片、PDF 轉 Word（有框線的表格轉成 Word 表格）、OCR（快速／精準）、壓縮（圖片＋字型子集化）、加密、解除密碼、塗黑、文件資訊、修復。介面與說明頁共 9 種語言。
 
 **開發**：見上方 [Development](#development)（`cd web && npm install && npm run dev`）。開發紀錄與驗收報告在 `PROGRESS.md`、`ACCEPTANCE.md`。
 

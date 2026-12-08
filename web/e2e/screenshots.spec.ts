@@ -15,13 +15,15 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => { try { localStorage.setItem("pdfedit-side-tab", "text"); } catch { /* ignore */ } });
 });
 
-const shot = (page: Page, name: string) => page.screenshot({ path: path.join(SHOTS, name) });
+// 狀態提示（「已開啟」「已套用」）不會自己消失，截圖時藏起來
+const hideStatus = (page: Page) => page.addStyleTag({ content: "#status{display:none!important}" });
+const shot = async (page: Page, name: string) => { await hideStatus(page); await page.screenshot({ path: path.join(SHOTS, name) }); };
 
 test("編輯器：點日期直接改，沿用原字型", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/edit-pdf/");
   await page.setInputFiles("#file", DEMO);
-  const box = page.locator('.box[title*="January 17"]');
+  const box = page.getByRole("button", { name: /^Edit .*January 17/ });
   await expect(box).toBeVisible({ timeout: 30_000 });
   await box.click();
   const ed = page.locator(".inline-edit");
@@ -34,7 +36,9 @@ test("編輯器：點日期直接改，沿用原字型", async ({ page }) => {
   // 套用後的樣子（新字和旁邊的原文同一套字型）
   await ed.press("Control+Enter");
   await expect(page.locator(".span-item", { hasText: "January 24" })).toHaveCount(1, { timeout: 30_000 });
-  await page.waitForTimeout(500);
+  // 看到的是頁面本身（不是編輯中的預覽）；選取框留著標出改過的那一行
+  await page.waitForTimeout(1500);
+  await hideStatus(page);
   await page.locator("#canvasWrap").screenshot({ path: path.join(SHOTS, "editor-applied.png") });
 });
 
@@ -74,7 +78,7 @@ test.describe("手機", () => {
   test("手機上編輯", async ({ page }) => {
     await page.goto("/edit-pdf/");
     await page.setInputFiles("#file", DEMO);
-    await expect(page.locator('.box[title*="January 17"]')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: /^Edit .*January 17/ })).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(800);
     await shot(page, "mobile.png");
   });

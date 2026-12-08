@@ -754,9 +754,11 @@ function renderOverlay() {
     const fg = fromHex($<HTMLInputElement>("#eColor").value);
     const size = parseFloat($<HTMLInputElement>("#eSize").value) || selected.size;
     const value = $<HTMLTextAreaElement>("#eText").value;
-    // 段落沒改字時不蓋預覽（頁面上就是結果）；改了才依段落寬度、行距、首行縮排排出近似的樣子
+    // 沒改（或剛套用完）時不蓋預覽：頁面上就是實際結果（原字型）；預覽是瀏覽器字型的近似，蓋上去反而像字型跑掉了。
+    // 改了字、字級或顏色才蓋；段落依段落寬度、行距、首行縮排排出近似的樣子
     const p = isPara(selected) ? selected.para! : null;
-    const showText = !inlineEl && (!p || value !== selected.text);
+    const changed = value !== selected.text || Math.abs(size - selected.size) > 0.01 || (!!fg && toHex(fg) !== toHex(selected.color));
+    const showText = !inlineEl && changed;
     Object.assign(pv.style, {
       left: `${r[0] * scale}px`, top: `${r[1] * scale}px`, width: `${(r[2] - r[0]) * scale}px`, height: `${(r[3] - r[1]) * scale}px`,
       background: bg && showText ? toHex(bg) : "transparent",
