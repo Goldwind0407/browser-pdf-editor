@@ -1,5 +1,5 @@
 import { createEngineClient, EngineCallError } from "../core/client";
-import type { Span, Rect, RGB, NewObject, ShapeKind } from "../core/engine";
+import type { Span, Rect, RGB, NewObject, ShapeKind, TextBlock } from "../core/engine";
 import { ANNOT_UI, type Mode } from "../i18n/annot-ui";
 import { readImage, trimCanvas } from "./img-util";
 import { arrivedWithHandoff, goWithFiles, takeHandoff } from "../handoff";
@@ -123,6 +123,7 @@ app.innerHTML = `
         <div id="thumbs" class="thumbs" role="tabpanel"></div>
         <div id="textTab" class="list-panel" role="tabpanel" hidden>
           <label class="toggle" title="${esc(t.lineModeHint)}"><input type="checkbox" id="lineMode"> ${esc(t.lineMode)}</label>
+          <label class="toggle sub" title="${esc(t.paraModeHint)}"><input type="checkbox" id="paraMode"> ${esc(t.paraMode)}</label>
           <input id="filter" class="field" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}">
           <ul id="spanList" class="span-list"></ul>
         </div>
@@ -190,6 +191,14 @@ let busy = 0;
 // 整行編輯（預設開啟，記住使用者選擇）
 const LINE_MODE_KEY = "pdfedit-line-mode";
 let lineMode = (() => { try { return localStorage.getItem(LINE_MODE_KEY) !== "0"; } catch { return true; } })();
+/** 整段自動重排（整行編輯時才有作用）：文字框是段落，改字後後面的行自動重排 */
+const PARA_MODE_KEY = "pdfedit-para-mode";
+let paraMode = (() => { try { return localStorage.getItem(PARA_MODE_KEY) !== "0"; } catch { return true; } })();
+const blockMode = () => lineMode && paraMode;
+/** 這個文字框是能重排的段落（兩行以上） */
+const isPara = (s: Span | null | undefined): s is TextBlock => !!s && !!(s as TextBlock).para;
+/** 編輯框的左緣：段落取首行與其他行較左的那個（首行縮排或凸排），其他取文字起點 */
+const boxLeft = (s: Span) => (isPara(s) ? Math.min(s.para!.first, s.para!.left) : s.origin[0]);
 // 整行編輯時：使用者有動過字級／顏色才統一覆蓋，否則每段保留原樣式
 let sizeTouched = false, colorTouched = false;
 // 多行時把下方內容往下推（預設開啟，記住使用者選擇）
@@ -272,7 +281,7 @@ async function loadPage() {
   canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
   const box = $("#pageBox");
   box.style.width = `${pageW * scale}px`; box.style.height = `${pageH * scale}px`;
-  spans = lineMode ? await engine.getLines(pageIndex) : await engine.getSpans(pageIndex);
+  spans = blockMode() ? await engine.getBlocks(pageIndex) : lineMode ? await engine.getLines(pageIndex) : await engine.getSpans(pageIndex);
   if (selected) selected = spans.find(s => s.id === selected!.id && s.text === selected!.text) ?? null;
   $<HTMLSelectElement>("#page").value = String(pageIndex);
   $("#zoomLabel").textContent = `${Math.round(zoom * 100)}%`;
@@ -453,7 +462,7 @@ function renderOverlay() {
     // 符號字型畫的符號（根號、分數線…）：框改成灰色點線，滑鼠移上去說明框裡的字母其實是符號
     const el = h("button", { class: "box" + (s.symbol ? " sym" : "") + (selected?.id === s.id ? " selected" : ""), title: s.symbol ? `${s.text} — ${t.symbolBox}` : s.text, "aria-label": t.editBlock(s.text) });
     Object.assign(el.style, { left: `${s.bbox[0] * scale}px`, top: `${s.bbox[1] * scale}px`, width: `${(s.bbox[2] - s.bbox[0]) * scale}px`, height: `${(s.bbox[3] - s.bbox[1]) * scale}px` });
-    el.addEventListener("click", (ev) => { if (!moveJustEnded) activate(s, ev.clientX); });
+    el.addEventListener("click", (ev) => { if (!moveJustEnded) activate(s, ev.clientX, false, ev.clientY); });
     enableBoxMove(el, s);
     overlay.append(el);
   }
@@ -464,16 +473,27 @@ function renderOverlay() {
     const bg = fromHex($<HTMLInputElement>("#eBg").value);
     const fg = fromHex($<HTMLInputElement>("#eColor").value);
     const size = parseFloat($<HTMLInputElement>("#eSize").value) || selected.size;
+    const value = $<HTMLTextAreaElement>("#eText").value;
+    // 段落沒改字時不蓋預覽（頁面上就是結果）；改了才依段落寬度、行距、首行縮排排出近似的樣子
+    const p = isPara(selected) ? selected.para! : null;
+    const showText = !inlineEl && (!p || value !== selected.text);
     Object.assign(pv.style, {
       left: `${r[0] * scale}px`, top: `${r[1] * scale}px`, width: `${(r[2] - r[0]) * scale}px`, height: `${(r[3] - r[1]) * scale}px`,
-      background: bg && !inlineEl ? toHex(bg) : "transparent",
+      background: bg && showText ? toHex(bg) : "transparent",
     });
-    const txt = h("span", { class: "preview-text" }, $<HTMLTextAreaElement>("#eText").value);
+    const txt = h("span", { class: "preview-text" }, value);
+    const k = size / selected.size;
+    const lh = p ? p.lineHeight * k : size * LINE_HEIGHT;
+    const x0 = boxLeft(selected);
     Object.assign(txt.style, {
-      left: `${(selected.origin[0] - r[0]) * scale}px`, top: `${(selected.origin[1] - r[1] - size * (0.88 + (LINE_HEIGHT - 1) / 2)) * scale}px`,
-      fontSize: `${size * scale}px`, lineHeight: `${size * LINE_HEIGHT * scale}px`, color: fg ? toHex(fg) : "#000", fontWeight: selected.bold ? "700" : "400",
+      left: `${(x0 - r[0]) * scale}px`, top: `${(selected.origin[1] - r[1] - size * 0.88 - (lh - size) / 2) * scale}px`,
+      fontSize: `${size * scale}px`, lineHeight: `${lh * scale}px`, color: fg ? toHex(fg) : "#000", fontWeight: selected.bold ? "700" : "400",
+      ...(p ? {
+        whiteSpace: "pre-wrap", boxSizing: "border-box", width: `${(r[2] - x0) * scale}px`,
+        paddingLeft: `${(p.left - x0) * scale}px`, textIndent: `${(p.first - p.left) * scale}px`, textAlign: p.justified ? "justify" : "",
+      } : {}),
     });
-    if (!inlineEl) pv.append(txt);
+    if (showText) pv.append(txt);
     overlay.append(pv);
   }
 }
@@ -517,7 +537,7 @@ let committing: Promise<void> | null = null;
 const settle = () => committing ?? Promise.resolve();
 
 /** 點文字：先把正在編輯的那段套用掉，再在新位置打開編輯框 */
-async function activate(s: Span, clientX?: number, scroll = false) {
+async function activate(s: Span, clientX?: number, scroll = false, clientY?: number) {
   if (inlineEl && inlineFor && inlineFor.id === s.id && inlineFor.text === s.text) return;
   if (inlineEl) {
     const was = { origin: s.origin, text: s.text };
@@ -527,7 +547,7 @@ async function activate(s: Span, clientX?: number, scroll = false) {
     if (inlineEl) return; // 套用失敗：留在原本的編輯框
   }
   await select(s, scroll);
-  if (selected) openInline(selected, clientX);
+  if (selected) openInline(selected, clientX, clientY);
 }
 
 /** PDF 字型名稱 → CSS 字型清單（電腦上有同名字型就會用它，外觀最接近） */
@@ -568,23 +588,51 @@ function styleInline() {
   const fg = fromHex($<HTMLInputElement>("#eColor").value) ?? s.color;
   const bg = fromHex($<HTMLInputElement>("#eBg").value) ?? [1, 1, 1];
   // 讓第一行的基線剛好落在原文的基線：上緣 = 基線 − 行內基線位置（字的上下高度取自原文外框）
-  const asc = (s.origin[1] - s.bbox[1]) * k, desc = (s.bbox[3] - s.origin[1]) * k;
-  const lh = size * LINE_HEIGHT;
+  // 段落：外框是整段，下緣改用字級估；行距用段落原本的行距，首行縮排用 text-indent
+  const p = isPara(s) ? s.para! : null;
+  const asc = (s.origin[1] - s.bbox[1]) * k, desc = p ? size * 0.22 : (s.bbox[3] - s.origin[1]) * k;
+  const lh = p ? p.lineHeight * k : size * LINE_HEIGHT;
   const baseline = (lh - (asc + desc)) / 2 + asc;
+  const x0 = boxLeft(s);
   Object.assign(ta.style, {
-    left: `${s.origin[0] * scale}px`, top: `${(s.origin[1] - baseline) * scale}px`,
+    left: `${x0 * scale}px`, top: `${(s.origin[1] - baseline) * scale}px`,
     fontSize: `${size * scale}px`, lineHeight: `${lh * scale}px`, fontFamily: cssFamilies(s),
     fontWeight: s.bold ? "700" : "400", fontStyle: s.italic ? "italic" : "normal",
     color: toHex(fg as RGB), background: toHex(bg as RGB),
-    minWidth: `${(s.bbox[2] - s.origin[0]) * scale}px`,
+    minWidth: p ? "0px" : `${(s.bbox[2] - s.origin[0]) * scale}px`,
+    boxSizing: p ? "border-box" : "",
+    paddingLeft: p ? `${(p.left - x0) * scale}px` : "",
+    textIndent: p ? `${(p.first - p.left) * scale}px` : "",
+    textAlign: p?.justified ? "justify" : "",
   });
+  // 字型設好之後才能量
+  ta.style.letterSpacing = isPara(s) ? paraLetterSpacing(s, ta, size * scale) : "";
   autosizeInline();
+}
+/**
+ * 段落編輯框的字距校正：瀏覽器字型的字寬常和 PDF 裡的不一樣（字型版本、像素取整），同樣的寬度會多放或少放一兩個字。
+ * 用原本排滿的一行量瀏覽器寫出來多寬、和 PDF 裡的實際寬度比，差的平均分到每個字（letter-spacing），斷行就接近套用後的結果。
+ */
+function paraLetterSpacing(s: TextBlock, ta: HTMLTextAreaElement, px: number): string {
+  const p = s.para!, n = p.starts.length;
+  const k = n >= 3 ? 1 : 0;
+  const chars = [...s.text];
+  const line = chars.slice(p.starts[k], p.starts[k + 1]).join("").trimEnd();
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx || !line) return "";
+  ctx.font = `${ta.style.fontStyle || "normal"} ${ta.style.fontWeight || "400"} ${px}px ${ta.style.fontFamily}`;
+  const scale = displayScale(), kz = px / (s.size * scale);
+  const target = (p.rights[k] - (k === 0 ? p.first : p.left)) * scale * kz;
+  const ls = (target - ctx.measureText(line).width) / [...line].length;
+  return Math.abs(ls) < px * 0.2 ? `${ls.toFixed(2)}px` : "";
 }
 /**
  * 自動換行的寬度（pt，從文字起點算）：使用者拉過右邊的拉桿就用拉的寬度；
  * 否則到頁面右邊界（留和左邊差不多的邊距）。直排、斜的文字不換行（null）。
  */
 function wrapLimit(s: Span): number | null {
+  // 段落：寬度就是段落寬（從編輯框左緣算）；拉過拉桿就用拉的寬度
+  if (isPara(s)) return inlineW ?? s.para!.right - boxLeft(s);
   if (Math.abs(s.dir[0] - 1) > 0.01 || Math.abs(s.dir[1]) > 0.01) return null;
   if (inlineW !== null) return inlineW;
   const margin = Math.max(18, Math.min(54, s.bbox[0]));
@@ -597,11 +645,11 @@ function autosizeInline() {
   const limit = wrapLimit(s);
   // 先量不換行時的寬度；超過寬度上限（或使用者拉過寬度）就固定寬度、自動換行
   ta.classList.remove("wrapping");
-  ta.style.minWidth = inlineW !== null ? "0px" : `${(s.bbox[2] - s.origin[0]) * scale}px`;
+  ta.style.minWidth = inlineW !== null || isPara(s) ? "0px" : `${(s.bbox[2] - s.origin[0]) * scale}px`;
   ta.style.width = "0px";
   const natural = ta.scrollWidth + 4;
   const maxPx = limit === null ? Infinity : limit * scale;
-  const wrap = inlineW !== null || natural > maxPx;
+  const wrap = inlineW !== null || natural > maxPx || isPara(s);
   ta.classList.toggle("wrapping", wrap);
   ta.style.width = `${wrap ? maxPx : natural}px`;
   ta.style.height = "0px";
@@ -632,10 +680,12 @@ function placeGrip() {
       e.preventDefault(); e.stopPropagation();
       g.setPointerCapture(e.pointerId);
       const sp = inlineFor!, scale = displayScale(), left = $("#pageBox").getBoundingClientRect().left;
+      const x0 = boxLeft(sp);
       g.onpointermove = (ev) => {
         const x = (ev.clientX - left) / scale;
-        inlineW = Math.max(Math.max(sp.size, 12), Math.min(pageW - sp.origin[0], x - sp.origin[0]));
-        $<HTMLInputElement>("#eX1").value = String(round1(sp.origin[0] + inlineW));
+        inlineW = Math.max(Math.max(sp.size, 12) * (isPara(sp) ? 3 : 1), Math.min(pageW - x0, x - x0));
+        $<HTMLInputElement>("#eX1").value = String(round1(x0 + inlineW));
+        if (isPara(sp)) fitLines();
         autosizeInline();
       };
       g.onpointerup = g.onpointercancel = () => { g.onpointermove = null; g.onpointerup = null; checkOverlap(); inlineEl?.focus(); };
@@ -646,23 +696,33 @@ function placeGrip() {
   Object.assign(gripEl.style, { left: `${ta.offsetLeft + ta.offsetWidth + 3}px`, top: `${ta.offsetTop}px`, height: `${Math.max(16, ta.offsetHeight)}px` });
 }
 /** 點的位置換成游標位置（用同一個字型量每個字的寬度） */
-function caretAt(ta: HTMLTextAreaElement, clientX: number): number {
+function caretAt(ta: HTMLTextAreaElement, clientX: number, clientY?: number): number {
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return ta.value.length;
   const cs = getComputedStyle(ta);
   ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  const x = clientX - ta.getBoundingClientRect().left;
-  const line = ta.value.split("\n")[0];
+  const rect = ta.getBoundingClientRect();
+  let x = clientX - rect.left;
+  let line = ta.value.split("\n")[0], base = 0;
+  // 段落：點在第幾行（依原本的斷行），從那一行的開頭量
+  const s = inlineFor;
+  if (isPara(s) && clientY !== undefined) {
+    const p = s.para!, chars = [...ta.value];
+    const k = Math.max(0, Math.min(p.starts.length - 1, Math.floor((clientY - rect.top) / (parseFloat(cs.lineHeight) || 1))));
+    line = chars.slice(p.starts[k], p.starts[k + 1] ?? chars.length).join("");
+    base = chars.slice(0, p.starts[k]).join("").length;
+    x -= ((k === 0 ? p.first : p.left) - boxLeft(s)) * displayScale();
+  }
   let best = line.length;
   for (let i = 0; i <= line.length; i++) {
     const w = ctx.measureText(line.slice(0, i)).width;
     const next = i < line.length ? ctx.measureText(line.slice(0, i + 1)).width : Infinity;
     if (x < (w + next) / 2) { best = i; break; }
   }
-  return best;
+  return base + best;
 }
 
-function openInline(s: Span, clientX?: number) {
+function openInline(s: Span, clientX?: number, clientY?: number) {
   closeInline(false);
   const ta = document.createElement("textarea");
   ta.className = "inline-edit";
@@ -680,10 +740,10 @@ function openInline(s: Span, clientX?: number) {
   const userMovedOn = !!active && active !== document.body && !active.closest(".box, .span-item, #pageBox");
   if (!userMovedOn) {
     ta.focus();
-    const at = clientX === undefined ? ta.value.length : caretAt(ta, clientX);
+    const at = clientX === undefined ? ta.value.length : caretAt(ta, clientX, clientY);
     ta.setSelectionRange(at, at);
   }
-  status(t.inlineHint);
+  status(isPara(s) ? t.paraInline : t.inlineHint);
   loadCatalogCss(s);
   ta.addEventListener("input", () => {
     ta.classList.remove("error");
@@ -721,12 +781,14 @@ function commitInline(): Promise<void> {
     const scale = displayScale();
     const r = readRange();
     let text = ta.value;
-    if (ta.classList.contains("wrapping") && selected && inlineFor) {
+    if (isPara(inlineFor)) {
+      // 段落：引擎依段落寬度自己重排（範圍右緣 = 段落寬，拉過拉桿時已經更新）
+    } else if (ta.classList.contains("wrapping") && selected && inlineFor) {
       // 自動換行：用引擎依實際字型寬度斷行（編輯框裡的換行只是瀏覽器字型的近似），範圍右緣 = 編輯框右緣
       const w = ta.offsetWidth / scale;
       const size = parseFloat($<HTMLInputElement>("#eSize").value) || inlineFor.size;
       try {
-        text = await engine.wrapText(pageIndex, selected.id, text, w, { line: lineMode, size: lineMode && !sizeTouched ? undefined : size });
+        text = await engine.wrapText(pageIndex, selected.id, text, w, { line: lineMode, block: blockMode(), size: lineMode && !sizeTouched ? undefined : size });
       } catch { /* 量不到（例如缺字型）：照原文字套用，由套用流程顯示原因 */ }
       $<HTMLInputElement>("#eX1").value = String(Math.ceil((inlineFor.origin[0] + w) * 2) / 2);
     } else {
@@ -781,7 +843,7 @@ async function updatePlan() {
   if (!selected) return;
   const seq = ++planSeq;
   const text = $<HTMLTextAreaElement>("#eText").value;
-  const plan = (txt: string) => (lineMode ? engine.planLineEdit(pageIndex, selected!.id, txt) : engine.planEdit(pageIndex, selected!.id, txt));
+  const plan = (txt: string) => (blockMode() ? engine.planBlockEdit(pageIndex, selected!.id, txt) : lineMode ? engine.planLineEdit(pageIndex, selected!.id, txt) : engine.planEdit(pageIndex, selected!.id, txt));
   const bold = selected.bold;
   let p = await plan(text);
   // 字型提示用「結果最不一致的那一段」原本的字型（整行編輯時可能不是第一段）
@@ -1125,12 +1187,16 @@ async function apply(ev: Event): Promise<boolean> {
   if (!(size > 0)) { errEl.textContent = t.errSize; return false; }
   if (!color || !bg) { errEl.textContent = t.errColor; return false; }
   if (!bbox) { errEl.textContent = t.errRange; return false; }
-  const multi = /\n/.test(text);
+  // 段落：改字後可能多出幾行，一律照「往下推」的設定處理
+  const multi = /\n/.test(text) || isPara(selected);
   try {
     await withBusy(t.applying, async () => {
       await updatePlan();
-      const used = lineMode
-        ? await engine.applyLineEdit(pageIndex, selected!.id, { text, bg, bbox, pushDown: multi && pushDown, ...(sizeTouched ? { size } : {}), ...(colorTouched ? { color } : {}) })
+      const lreq = { text, bg, bbox, pushDown: multi && pushDown, ...(sizeTouched ? { size } : {}), ...(colorTouched ? { color } : {}) };
+      const used = blockMode()
+        ? await engine.applyBlockEdit(pageIndex, selected!.id, lreq)
+        : lineMode
+        ? await engine.applyLineEdit(pageIndex, selected!.id, lreq)
         : await engine.applyEdit(pageIndex, selected!.id, { text, size, color, bg, bbox, pushDown: multi && pushDown });
       const keep = { origin: selected!.origin };
       selected = null;
@@ -1894,8 +1960,8 @@ for (const id of ["eSize", "eX0", "eY0", "eX1", "eY1"]) $(`#${id}`).addEventList
 // 面板改了範圍右緣：直接編輯的框跟著變寬／變窄（自動換行）
 $("#eX1").addEventListener("input", () => {
   const x1 = parseFloat($<HTMLInputElement>("#eX1").value);
-  if (!inlineEl || !inlineFor || !(x1 > inlineFor.origin[0])) return;
-  inlineW = x1 - inlineFor.origin[0];
+  if (!inlineEl || !inlineFor || !(x1 > boxLeft(inlineFor))) return;
+  inlineW = x1 - boxLeft(inlineFor);
   autosizeInline();
 });
 
@@ -1903,19 +1969,22 @@ $("#eX1").addEventListener("input", () => {
 let pushSeq = 0;
 function fitLines() {
   if (!selected) return;
-  const lines = $<HTMLTextAreaElement>("#eText").value.split(/\r?\n/).length;
+  const para = isPara(selected);
+  // 段落重排後行數由引擎決定：一律當成可能多行
+  const lines = para ? 2 : $<HTMLTextAreaElement>("#eText").value.split(/\r?\n/).length;
   const size = parseFloat($<HTMLInputElement>("#eSize").value) || selected.size;
   const r = readRange();
   $("#pushWrap").hidden = lines < 2;
+  if (para && !pushDown) { $("#overlapNote").textContent = ""; return; }
   if (lines > 1 && pushDown) {
     // 往下推：新行放進騰出來的空間，範圍不延伸（延伸會把下一行刪掉）
     if (r && r[3] > selected.bbox[3]) $<HTMLInputElement>("#eY1").value = String(round1(selected.bbox[3]));
     $("#overlapNote").className = "plan info";
-    $("#overlapNote").textContent = t.pushInfo(round1((lines - 1) * size * LINE_HEIGHT));
+    $("#overlapNote").textContent = para ? "" : t.pushInfo(round1((lines - 1) * size * LINE_HEIGHT));
     // 下方有空位就不推：問引擎實際要推多少
     const sel = selected, text = $<HTMLTextAreaElement>("#eText").value, seq = ++pushSeq;
-    engine.pushPreview(pageIndex, sel.id, text, { line: lineMode, size: lineMode && !sizeTouched ? undefined : size, ...(r ? { bbox: r } : {}) })
-      .then(n => { if (seq === pushSeq && selected === sel) $("#overlapNote").textContent = n > 0 ? t.pushInfo(round1(n)) : t.pushNone; })
+    engine.pushPreview(pageIndex, sel.id, text, { line: lineMode, block: blockMode(), size: lineMode && !sizeTouched ? undefined : size, ...(r ? { bbox: r } : {}) })
+      .then(n => { if (seq === pushSeq && selected === sel) $("#overlapNote").textContent = n > 0 ? t.pushInfo(round1(n)) : para ? "" : t.pushNone; })
       .catch(() => { /* 字型還沒準備好等：維持預估 */ });
     return;
   }
@@ -1946,10 +2015,20 @@ pushToggle.addEventListener("change", () => {
   fitLines(); renderOverlay();
 });
 const lineToggle = $<HTMLInputElement>("#lineMode");
+const paraToggle = $<HTMLInputElement>("#paraMode");
 lineToggle.checked = lineMode;
+paraToggle.checked = paraMode;
+paraToggle.disabled = !lineMode;
 lineToggle.addEventListener("change", () => {
   lineMode = lineToggle.checked;
+  paraToggle.disabled = !lineMode;
   try { localStorage.setItem(LINE_MODE_KEY, lineMode ? "1" : "0"); } catch { /* 無痕模式等 */ }
+  selected = null;
+  if (pageCount) reload(t.loadingPage);
+});
+paraToggle.addEventListener("change", () => {
+  paraMode = paraToggle.checked;
+  try { localStorage.setItem(PARA_MODE_KEY, paraMode ? "1" : "0"); } catch { /* 無痕模式等 */ }
   selected = null;
   if (pageCount) reload(t.loadingPage);
 });
@@ -2103,10 +2182,20 @@ async function replaceHit(hh: FindHit, from: string, to: string): Promise<boolea
   await settle();
   if (hh.page !== pageIndex) { pageIndex = hh.page; selected = null; await loadPage(); }
   // 套用後行的編號可能改變：用文字與位置找回同一行
-  const s = spans.find(x => x.id === hh.id && x.text === hh.text)
-    ?? spans.find(x => x.text === hh.text && Math.abs(x.origin[0] - hh.origin[0]) < 1 && Math.abs(x.origin[1] - hh.origin[1]) < 1);
+  const near = (x: Span) => x.text === hh.text && Math.abs(x.origin[0] - hh.origin[0]) < 1 && Math.abs(x.origin[1] - hh.origin[1]) < 1;
+  let s: Span | undefined, base = 0;
+  if (blockMode()) {
+    // 整段模式：搜尋是一行一行找的，取代時改那一行所在的段落（從那一行在段落裡的位置開始找）
+    const ls = await engine.getLines(pageIndex);
+    const line = ls.find(x => x.id === hh.id && x.text === hh.text) ?? ls.find(near);
+    const b = line && (spans as TextBlock[]).find(x => x.lineIds.includes(line.id));
+    if (b && line) {
+      s = b;
+      if (b.para) base = [...b.text].slice(0, b.para.starts[b.lineIds.indexOf(line.id)]).join("").length;
+    }
+  } else s = spans.find(x => x.id === hh.id && x.text === hh.text) ?? spans.find(near);
   if (!s) return false;
-  const idx = norm(s.text).indexOf(norm(from), hh.start > 0 ? Math.max(0, hh.start - 2) : 0);
+  const idx = norm(s.text).indexOf(norm(from), base + (hh.start > 0 ? Math.max(0, hh.start - 2) : 0));
   const at = idx >= 0 ? idx : norm(s.text).indexOf(norm(from));
   if (at < 0) return false;
   const next = s.text.slice(0, at) + to + s.text.slice(at + from.length);
@@ -2306,7 +2395,8 @@ async function moveText(s: Span, text: string, off: [number, number], range: Rec
   try {
     await withBusy(t.moving, async () => {
       const req = { text, offset: off, ...(range ? { bbox: range } : {}) };
-      if (lineMode) await engine.applyLineEdit(pageIndex, s.id, req);
+      if (blockMode()) await engine.applyBlockEdit(pageIndex, s.id, req);
+      else if (lineMode) await engine.applyLineEdit(pageIndex, s.id, req);
       else await engine.applyEdit(pageIndex, s.id, req);
       selected = null;
       await loadPage();

@@ -320,6 +320,45 @@ test.describe("直接在頁面上編輯", () => {
     await expect(page.locator("#planNote")).toHaveClass(/ok/);
   });
 
+  test("整段自動重排：點段落整段一起改，在中間加字後面的行跟著重排；下載後文字正確；可切回整行", async ({ page }, info) => {
+    await page.goto("/zh-tw/edit-pdf/");
+    await page.setInputFiles("#file", path.join(FIX, "para.pdf"));
+    await expect(page.locator("#paraMode")).toBeChecked();
+    const box = page.locator('.box[title^="本計畫"]');
+    await expect(box).toHaveCount(1);
+    const b = (await box.boundingBox())!;
+    await box.click({ position: { x: b.width * 0.5, y: 4 } });
+    const ed = page.locator(".inline-edit");
+    await expect(ed).toBeFocused();
+    const original = await ed.inputValue();
+    expect(original.startsWith("本計畫")).toBe(true);
+    expect(original).not.toContain("\n");
+    await expect(page.locator("#status")).toContainText("整段編輯");
+    // 編輯框和段落一樣寬、蓋住整段（四行）
+    const e = (await ed.boundingBox())!;
+    expect(Math.abs(e.width - b.width)).toBeLessThan(8);
+    expect(e.height).toBeGreaterThan(b.height * 0.8);
+    // 在「提升學生的」後面插入「學習」
+    const at = original.indexOf("提升學生的") + 5;
+    await ed.evaluate((el, k) => (el as HTMLTextAreaElement).setSelectionRange(k, k), at);
+    await ed.pressSequentially("學習");
+    await expect(page.locator("#planNote")).toContainText("完全一致");
+    await ed.press("Control+Enter");
+    await expect(page.locator(".inline-edit")).toHaveCount(0);
+    const want = original.slice(0, at) + "學習" + original.slice(at);
+    await expect(page.locator(".span-item", { hasText: "本計畫" })).toHaveText(want);
+    // 下一段沒有被推動、也沒有被蓋到
+    await expect(page.locator(".span-item", { hasText: "第二段" })).toHaveCount(1);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+    const out = info.outputPath("para.pdf");
+    await download.saveAs(out);
+    expect(textOf(out).replace(/\s+/g, "")).toContain(want);
+    // 切回整行：段落又拆回一行一行
+    await page.locator("#paraMode").uncheck();
+    await expect(page.locator(".span-item", { hasText: "本計畫" })).not.toHaveText(want);
+    expect(await page.locator(".span-item").count()).toBeGreaterThan(12);
+  });
+
   test("一直打字超過頁面右邊界：自動換行，不會跑出頁面", async ({ page }) => {
     await openBasic(page);
     await boxFor(page, "Total").click();

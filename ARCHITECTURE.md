@@ -88,6 +88,7 @@ The per-locale folders in `web/` (`zh-tw/`, `edit-pdf/`, `index.html`, …) are 
 
 - `getSpans(page)` returns MuPDF structured-text spans, enriched with font info: base font, embedded or not, bold/italic, `kind`, `weight`, and `symbol` for math/symbol fonts.
 - `getLines(page)` groups spans into lines for whole-line editing.
+- `getBlocks(page)` groups lines into paragraphs (`TextBlock.para`): consecutive lines in the same column with the same size and line spacing, where each line ended because it was full (the next line's first word wouldn't fit before the column's right margin). List items, lines with symbol fonts or super/subscripts, and paragraphs with line art or images inside (formulas, underlines) stay single lines. A two-line group needs another line in the same column to confirm the right margin.
 - Coordinates are MuPDF page space: top-left origin, rotation applied, in points.
 
 ### Editing text: the font decision chain
@@ -103,7 +104,9 @@ The plan's `source`, `exact`, `missing` and `fallbackName` drive the UI messages
 
 `writeLines` removes the old text, draws the new text, and can push content below downward when a block grows (`captureBelow`). It only pushes when the new lines would actually hit something (`pushAmount`): if the blank space below is enough, nothing moves and the erase box simply grows. The UI previews this with `pushPreview`. Items that straddle the cut line but don't overlap the new text horizontally (a picture in the next column) stay where they are; they are erased with the rest and redrawn unmoved.
 
-Wrapping: the engine doesn't wrap on its own; lines come from newline characters in the text. The editor's inline box wraps visually (drag handle or page margin), and on commit calls `wrapText(page, id, text, width)`, which breaks lines using the same fonts and widths `writeLines` will use. The wrapped text (with its newlines) is what gets logged, so replay is deterministic.
+Paragraph reflow (`applyBlockEdit` → `layoutBlock`): the edited text is diffed against the paragraph. Lines before the first change are left untouched; from there the text is re-broken greedily (CJK per character with line-start/line-end punctuation rules, Latin per word) to the paragraph width, calibrated by how much the original lines were squeezed. Once a break lands on an original line start and the rest of the text is unchanged, the remaining lines are kept (not rewritten at all if the line count didn't change). Justified paragraphs get character spacing (`Tc`, CJK) or word spacing (`TJ` offsets, Latin) on full lines. `writeLines` takes per-line x offsets (first-line indent) and `added` (extra lines) so push-down works the same way. Changing the width or the size reflows the whole paragraph. The log records the unwrapped text, so replay re-runs the same layout.
+
+Wrapping: outside paragraphs the engine doesn't wrap on its own; lines come from newline characters in the text. The editor's inline box wraps visually (drag handle or page margin), and on commit calls `wrapText(page, id, text, width)`, which breaks lines using the same fonts and widths `writeLines` will use. The wrapped text (with its newlines) is what gets logged, so replay is deterministic.
 
 ### Added objects
 
@@ -137,6 +140,7 @@ A single module; read it top to bottom.
   - find hits
 - Modes (`MODE_ORDER`): edit, text, image, sign, highlight, draw, shape, whiteout, redact. Number keys 1–9 switch modes; `?` shows all shortcuts.
 - Text editing happens in place: `openInline` opens a textarea over the block, and `commitInline` calls `applyEdit`.
+- Edit granularity: span, line (`lineMode`), or paragraph (`paraMode`, on by default; uses `getBlocks` / `applyBlockEdit`). For paragraphs the textarea gets the paragraph's width, line height, first-line `text-indent` and a calibrated `letter-spacing` so the browser's wrapping matches the engine's; the right-hand grip changes the paragraph width.
 - Find and replace (Ctrl+F) searches every page's spans or lines. Replace goes through the same inline-edit path, so the font rules still apply.
 - Add text can use a font from the PDF (`docFonts`, `NewObject.text.font`). The engine writes it through `resolveLine` on a span that uses that font, so the same font chain as editing applies (original subsets, then a style-matched fallback for missing characters).
 - Moving text: dragging a text box (or the inline editor's move handle) shows snap guides and distances (`snapMove` / `drawGuides`), then applies an edit with `offset`. The engine erases the original spot and writes the text, in the same fonts, at origin + offset.

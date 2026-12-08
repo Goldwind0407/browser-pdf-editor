@@ -24,7 +24,7 @@ export type NewObject =
   | { kind: "redact"; rects: Rect[] };
 
 type LogEntry =
-  | { kind: "edit"; line: boolean; page: number; id: number; req: EditRequest; orig?: { text: string; bbox: Rect } }
+  | { kind: "edit"; line: boolean; para?: true; page: number; id: number; req: EditRequest; orig?: { text: string; bbox: Rect } }
   | { kind: "add"; obj: NewObject; page: number; oid: number }
   | { kind: "change"; page: number; oid: number; obj: NewObject | null }
   | { kind: "page"; op: PageOp };
@@ -89,6 +89,27 @@ export interface TextLine extends Span {
   chars: { ch: string; span: number; sep?: true }[];
 }
 
+/**
+ * 段落（自動重排的單位）：連續幾行、同一欄、行距一致、前一行是排滿才換行的。
+ * 只有一行（或不能重排）時 para 省略，就是一般的整行。id 是 getBlocks 的編號；origin 是第一行的起點。
+ */
+export interface TextBlock extends TextLine {
+  /** 組成的行（getLines 的 id） */
+  lineIds: number[];
+  para?: {
+    /** 第一行起點 x、第二行起的左邊界、右邊界、行距（基線間距） */
+    first: number; left: number; right: number; lineHeight: number;
+    /** 左右對齊（排滿的行右緣切齊） */
+    justified: boolean;
+    /** 每一行在 text 裡從第幾個字開始（以字元計，不是 UTF-16） */
+    starts: number[];
+    /** 每一行原本的右緣（介面用來校正編輯框的字距，讓瀏覽器的斷行接近實際結果） */
+    rights: number[];
+    /** 這一行行尾原本有斷字的連字號（合併成一段時拿掉了） */
+    hyph: boolean[];
+  };
+}
+
 export interface EditRequest {
   text: string;
   size?: number;
@@ -143,6 +164,17 @@ const stripSubset = (name: string) =>
   name.length > 7 && name[6] === "+" && /^[A-Z]{6}$/.test(name.slice(0, 6)) ? name.slice(7) : name;
 
 const isCJK = (ch: string) => /[぀-ヿ㐀-䶿一-鿿가-힣＀-￯　-〿]/.test(ch);
+/** 不放行首的標點（中日韓：前一個字一起帶到下一行） */
+const NO_START = /^[，。、；：！？）」』》〉】〕…‧·,.;:!?)\]}%]$/;
+/** 不放行尾的開括號 */
+const NO_END = /^[（「『《〈【〔(\[{]$/;
+/** 項目符號、編號開頭的行：是新的一項，不和上一行合成一段 */
+const LIST_START = /^\s*(?:[•●○◦▪■□◆◇◎※・►▶✓✔☐☑]|[-–—*+]\s|\(?\d{1,3}[.)、．](?!\d)|\(?[a-zA-Z][.)]\s|[①-⑳⑴-⒇]|[一二三四五六七八九十]+[、．.]|[（(][一二三四五六七八九十\d]{1,3}[）)]|第[一二三四五六七八九十\d]+[條章節項款])/;
+/** 圖片（單位正方形經 ctm 轉換）的外框 */
+function unitBox(ctm: mupdf.Matrix): Rect {
+  const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [x * ctm[0] + y * ctm[2] + ctm[4], x * ctm[1] + y * ctm[3] + ctm[5]]);
+  return [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
+}
 const isLatin1 = (text: string) => [...text].every(ch => { const c = ch.codePointAt(0)!; return (c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff); });
 
 function toRGB(c: number[]): RGB {
@@ -324,14 +356,28 @@ interface Run {
 }
 /** 一段文字的顯示指令 */
 const showOp = (r: Run) => (r.tj ? `[${r.tj}] TJ` : `<${r.hex}> Tj`);
+/** 一段文字由好幾段（各自的字型邏輯）組成時，合成一個給介面看的結果：以最不一致的那段為主 */
+function mergePlans(plans: EditPlan[]): EditPlan {
+  if (!plans.length) return { source: "original", exact: true, missing: [] };
+  const rank = (p: EditPlan) => (p.source === null ? 4 : p.source === "fallback" ? 3 : p.source === "registered" ? (p.exact ? 1 : 2) : 0);
+  const worst = plans.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+  return {
+    ...worst,
+    exact: plans.every(p => p.exact),
+    missing: [...new Set(plans.filter(p => p.source !== "original" && p.source !== "standard").flatMap(p => p.missing))],
+    fromOtherSubset: plans.some(p => p.fromOtherSubset) || undefined,
+    nearby: plans.find(p => p.nearby)?.nearby,
+    fallbackName: plans.find(p => p.fallbackName)?.fallbackName,
+  };
+}
 /** 子集字型沒有空白字形時（Word、「Microsoft Print to PDF」很常見），空白改用位移表示 */
 const GAP = Symbol("gap");
 /** 估計空白寬度（em）：中日韓字型的空白通常是半形寬 0.5em，其他字型約 0.25em */
 function spaceEm(fontName: string): number {
   return /sun|song|ming|hei|kai|gothic|mincho|yahei|jhenghei|batang|gulim|dotum|malgun|meiryo|yu |cjk|han/i.test(fontName) ? 0.5 : 0.25;
 }
-/** 帶樣式的一段（整行編輯時每段可有不同字級、顏色） */
-interface StyledRun extends Run { size: number; color: RGB }
+/** 帶樣式的一段（整行編輯時每段可有不同字級、顏色）；pre：寫這段之前多空的距離（pt，段落左右對齊的字間距） */
+interface StyledRun extends Run { size: number; color: RGB; pre?: number }
 /** 往下推時要搬的一條路徑（線條、框線、色塊） */
 interface MovedPath {
   fill: boolean; ops: string; ctm: mupdf.Matrix; evenOdd: boolean; color: number[];
@@ -441,7 +487,7 @@ export class PdfEditorEngine {
     if (!this.doc) throw new EngineError("no-doc", "尚未開啟檔案");
     return this.doc;
   }
-  private invalidate() { this.pageFontsCache.clear(); this.bgCache.clear(); this.spanCache.clear(); this.familyCache.clear(); this.fontNameCache.clear(); this.lineCache.clear(); }
+  private invalidate() { this.pageFontsCache.clear(); this.bgCache.clear(); this.spanCache.clear(); this.familyCache.clear(); this.fontNameCache.clear(); this.lineCache.clear(); this.blockCache.clear(); this.artCache.clear(); }
 
   get pageCount() { return this.requireDoc().countPages(); }
 
@@ -1195,7 +1241,15 @@ export class PdfEditorEngine {
    * 共用的寫入：檢查寬高 → redaction 刪除舊字 → 補底色 → 每行一個文字矩陣，每段各自的字型、字級、顏色。
    * 放不下時丟 overflow / overflow-height，不會改動文件。
    */
-  private writeLines(i: number, g: { origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; lineHeight: number; maxSize: number; push?: boolean; shift?: [number, number] }, lines: StyledRun[][]) {
+  private writeLines(i: number, g: {
+    origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; lineHeight: number; maxSize: number; push?: boolean; shift?: [number, number];
+    /** 段落重排：每一行起點相對 origin 沿文字方向的位移（首行縮排）、每一行的字距（Tc，左右對齊用） */
+    xs?: number[]; tc?: number[];
+    /** 比原本多出幾行（決定要不要往下推、推多少）；省略 = 行數 − 1（原本是一行） */
+    added?: number;
+    /** 寬度已經排好（段落重排）：稍微超出就壓縮，不丟 overflow */
+    fit?: boolean;
+  }, lines: StyledRun[][]) {
     const doc = this.requireDoc();
     const { origin, dir, lineHeight } = g;
     let bbox = g.bbox;
@@ -1205,22 +1259,28 @@ export class PdfEditorEngine {
     const down: [number, number] = [-dir[1], dir[0]];
     const proj = (p: [number, number], v: [number, number]) => p[0] * v[0] + p[1] * v[1];
     const available = Math.max(...corners.map(c => proj(c, dir))) - proj(origin, dir);
-    const lineWidths = lines.map(runs => runs.reduce((w, r) => w + r.width, 0));
-    const width = Math.max(...lineWidths);
+    const off = (k: number) => g.xs?.[k] ?? 0;
+    const lineWidths = lines.map(runs => runs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0));
+    // 每一行的右端（相對 origin）：首行縮排的行可用寬度比較少
+    const width = Math.max(...lineWidths.map((w, k) => w + off(k)));
     // 原檔常把字距壓得比字型寬度略窄（Word、「列印成 PDF」），照字型寬度算會多出 1–4%：
     // 超出 6% 以內就把該行水平壓縮放進範圍（肉眼看不出來），超過才算放不下
     const SQUEEZE = 1.06;
-    const hscale = lineWidths.map(w => (w > available + 0.5 ? Math.max(0, available) / w : 1));
-    if (width > available * SQUEEZE + 0.5) {
-      throw new EngineError("overflow", `新文字寬 ${width.toFixed(1)} pt，超過範圍 ${available.toFixed(1)} pt。請加大範圍或縮小字級`,
-        { width: Math.round(width * 10) / 10, available: Math.round(available * 10) / 10 });
+    const hscale = lineWidths.map((w, k) => { const av = available - off(k); return w > av + 0.5 ? Math.max(0, av) / w : 1; });
+    const worst = lineWidths.reduce((b, w, k) => (w - (available - off(k)) * SQUEEZE > b.over ? { over: w - (available - off(k)) * SQUEEZE, k } : b), { over: 0.5, k: -1 });
+    if (worst.k >= 0 && !g.fit) {
+      const w = lineWidths[worst.k], av = available - off(worst.k);
+      throw new EngineError("overflow", `新文字寬 ${w.toFixed(1)} pt，超過範圍 ${av.toFixed(1)} pt。請加大範圍或縮小字級`,
+        { width: Math.round(w * 10) / 10, available: Math.round(av * 10) / 10 });
     }
     // 往下推：新的行放不進下方的空位時，才把下方內容整片往下移（只推不夠的那一段）；
     // 下方有空位（例如段落之間的空行）就直接寫進去，下方內容不動
+    const added = g.added ?? lines.length - 1;
+    const minOff = Math.min(0, ...lines.map((_, k) => off(k)));
     let pushBy = 0;
-    if (g.push && lines.length > 1) {
-      const xs: [number, number] = [Math.min(origin[0], g.orig[0], bbox[0]), Math.max(origin[0] + width, g.orig[2], bbox[2])];
-      pushBy = this.pushAmount(i, g.orig[3], xs, origin, lines.length, lineHeight, g.maxSize, dir);
+    if (g.push && added > 0) {
+      const xs: [number, number] = [Math.min(origin[0] + minOff, g.orig[0], bbox[0]), Math.max(origin[0] + width, g.orig[2], bbox[2])];
+      pushBy = this.pushAmount(i, g.orig[3], xs, origin, lines.length, lineHeight, g.maxSize, dir, added);
       if (pushBy === 0) {
         // 不推：範圍往下延伸到新的最後一行（那裡是空的），底色與刪字範圍跟著涵蓋
         const lastBottom = origin[1] + (lines.length - 1) * lineHeight + g.maxSize * DESCENT;
@@ -1229,7 +1289,7 @@ export class PdfEditorEngine {
       }
     }
     // 不往下推時，最後一行的下緣也要在範圍內，否則新行會蓋到範圍外、而那裡的舊內容不會被清掉
-    if (lines.length > 1 && !pushBy) {
+    if (added > 0 && !pushBy) {
       const need = proj(origin, down) + (lines.length - 1) * lineHeight + g.maxSize * DESCENT;
       const have = Math.max(...corners.map(c => proj(c, down)));
       if (need > have + 0.5) {
@@ -1239,7 +1299,7 @@ export class PdfEditorEngine {
     }
     // 先記錄下方要搬的內容（任何做不到的情況在動文件之前就丟錯）
     // 新文字左右佔的範圍：跨在切線上、但和這個範圍左右不重疊的圖片與文字（例如旁邊一欄的圖）留在原位
-    const cols: [number, number] = [Math.min(origin[0], g.orig[0]), Math.max(origin[0] + width, g.orig[2])];
+    const cols: [number, number] = [Math.min(origin[0] + minOff, g.orig[0]), Math.max(origin[0] + width, g.orig[2])];
     const moved = pushBy > 0 ? this.captureBelow(i, g.orig[3], pushBy, dir, cols) : null;
     // 底色會蓋住範圍內的線條（底線、表格框線、儲存格底色）：先記下來，補完底色再畫回去
     const keep = this.captureArtIn(i, bbox);
@@ -1291,14 +1351,17 @@ export class PdfEditorEngine {
     const textOps = lines.map((runs, k) => {
       if (!runs.length) return "";
       const [sx, sy] = g.shift ?? [0, 0];
-      return tm([origin[0] + down[0] * lineHeight * k + sx, origin[1] + down[1] * lineHeight * k + sy]) +
-        `${f(hscale[k] * 100)} Tz ` +
+      const tc = g.tc?.[k] ?? 0;
+      return tm([origin[0] + down[0] * lineHeight * k + dir[0] * off(k) + sx, origin[1] + down[1] * lineHeight * k + dir[1] * off(k) + sy]) +
+        `${f(hscale[k] * 100)} Tz ` + (tc ? `${f(tc)} Tc ` : "") +
         runs.map((r, j) => {
           const c = r.color.map(f).join(" ");
+          // 段落左右對齊：這段前面多空一點（TJ 的數字是千分之一字級，負的往右）
+          const pre = r.pre ? `[${f(-r.pre / r.size * 1000)}] TJ ` : "";
           // 仿粗體：填色＋同色描邊（2 Tr），寫完換回一般填色（0 Tr）
-          if (r.bolden) return `${c} rg ${c} RG ${f(r.size * r.bolden)} w 2 Tr /${keys[k][j]} ${f(r.size)} Tf ${showOp(r)} 0 Tr`;
-          return `${c} rg /${keys[k][j]} ${f(r.size)} Tf ${showOp(r)}`;
-        }).join(" ");
+          if (r.bolden) return `${c} rg ${c} RG ${f(r.size * r.bolden)} w 2 Tr /${keys[k][j]} ${f(r.size)} Tf ${pre}${showOp(r)} 0 Tr`;
+          return `${c} rg /${keys[k][j]} ${f(r.size)} Tf ${pre}${showOp(r)}`;
+        }).join(" ") + (tc ? " 0 Tc" : "");
     });
     let artOps = "";
     if (moved) {
@@ -1494,10 +1557,10 @@ export class PdfEditorEngine {
    * 下方的文字：基線要離新的最後一行至少一個行距（容許 10%）；線條、圖片：上緣要在新最後一行的字母下緣以下。
    * 有東西擋到 → 推「多出來的行數 × 行距」（和原本一樣，下方的間距不變）；都沒擋到 → 0，直接寫進空位。橫排以外的文字一律推。
    */
-  private pushAmount(i: number, cutY: number, xs: [number, number], origin: [number, number], n: number, lh: number, maxSize: number, dir: [number, number]): number {
-    const full = (n - 1) * lh;
+  private pushAmount(i: number, cutY: number, xs: [number, number], origin: [number, number], n: number, lh: number, maxSize: number, dir: [number, number], added = n - 1): number {
+    const full = added * lh;
     if (Math.abs(dir[0] - 1) > 0.01 || Math.abs(dir[1]) > 0.01) return full;
-    const last = origin[1] + full;
+    const last = origin[1] + (n - 1) * lh;
     const inX = (b: Rect) => b[0] < xs[1] - 0.5 && b[2] > xs[0] + 0.5;
     const below = (b: Rect) => b[1] >= cutY - 0.5;
     // 跨在切線上、又和新文字左右重疊的東西（例如同一欄的圖）：新的行一定會壓到它
@@ -1531,7 +1594,17 @@ export class PdfEditorEngine {
     return need > 0.5 ? full : 0;
   }
   /** 介面預覽：這次修改（多行、勾選往下推）會把下方內容往下推多少 pt；0 = 下方有空位，不用推 */
-  pushPreview(i: number, id: number, text: string, opts: { line?: boolean; size?: number; bbox?: Rect } = {}): number {
+  pushPreview(i: number, id: number, text: string, opts: { line?: boolean; block?: boolean; size?: number; bbox?: Rect } = {}): number {
+    if (opts.block) {
+      const b = this.getBlocks(i)[id];
+      if (!b) return 0;
+      if (!b.para) return this.pushPreview(i, b.lineIds[0], text, { size: opts.size, bbox: opts.bbox, line: true });
+      const L = this.layoutBlock(i, b, text.replace(/\r/g, ""), { size: opts.size, right: opts.bbox?.[2] });
+      if (L.added <= 0) return 0;
+      const ends = L.lines.map((rs, k) => rs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0) + L.xs[k]);
+      const xs: [number, number] = [Math.min(L.origin[0] + Math.min(0, ...L.xs), L.region[0]), Math.max(L.origin[0] + Math.max(...ends), L.region[2], L.right)];
+      return this.pushAmount(i, L.region[3], xs, L.origin, L.lines.length, L.lh, L.maxSize, b.dir, L.added);
+    }
     const n = text.split(/\r?\n/).length;
     if (n < 2) return 0;
     let origin: [number, number], orig: Rect, dir: [number, number], widths: number[], maxSize: number;
@@ -1765,18 +1838,7 @@ export class PdfEditorEngine {
       visual.at(-1)!.push(...r.runs.map(run => ({ ...run, size: size * (run.scale ?? 1), color })));
       k = e;
     }
-    if (!plans.length) plans.push({ source: "original", exact: true, missing: [] });
-    const rank = (p: EditPlan) => (p.source === null ? 4 : p.source === "fallback" ? 3 : p.source === "registered" ? (p.exact ? 1 : 2) : 0);
-    const worst = plans.reduce((a, b) => (rank(b) > rank(a) ? b : a));
-    const plan: EditPlan = {
-      ...worst,
-      exact: plans.every(p => p.exact),
-      missing: [...new Set(plans.filter(p => p.source !== "original" && p.source !== "standard").flatMap(p => p.missing))],
-      fromOtherSubset: plans.some(p => p.fromOtherSubset) || undefined,
-      nearby: plans.find(p => p.nearby)?.nearby,
-      fallbackName: plans.find(p => p.fallbackName)?.fallbackName,
-    };
-    return { line, plan, visual };
+    return { line, plan: mergePlans(plans), visual };
   }
 
   /**
@@ -1784,7 +1846,13 @@ export class PdfEditorEngine {
    * 中日韓文字任何字之間都能斷（行首不放「，。」等標點，前一個字一起帶下去）；其他文字在空白處斷，單字比整行還長才從中間斷。
    * line = true：整行編輯（id 是行的編號）；size 省略＝原字級。
    */
-  wrapText(i: number, id: number, text: string, width: number, opts: { size?: number; line?: boolean } = {}): string {
+  wrapText(i: number, id: number, text: string, width: number, opts: { size?: number; line?: boolean; block?: boolean } = {}): string {
+    if (opts.block) {
+      // 整段編輯：段落由引擎自己重排（不先插換行）；只有一行的照整行換行
+      const b = this.getBlocks(i)[id];
+      if (!b) throw new EngineError("no-span", "找不到這一段");
+      return b.para ? text : this.wrapText(i, b.lineIds[0], text, width, { size: opts.size, line: true });
+    }
     const measure = (t: string): number => {
       if (!t) return 0;
       if (opts.line) return this.resolveLineGroup(i, id, t, { size: opts.size }).visual[0].reduce((w, r) => w + r.width, 0);
@@ -1795,7 +1863,6 @@ export class PdfEditorEngine {
     const fits = (cs: string[]) => measure(cs.join("")) <= width + 0.5;
     const cjk = (ch: string | undefined) => !!ch && /[⺀-鿿가-힯豈-﫿＀-￯　-〿]/.test(ch);
     const space = (ch: string | undefined) => !!ch && /\s/.test(ch);
-    const NO_START = /^[，。、；：！？）」』》〉】〕…‧·,.;:!?)\]}%]$/;
     const out: string[] = [];
     for (const para of text.split(/\r?\n/)) {
       let rest = [...para];
@@ -1889,6 +1956,412 @@ export class PdfEditorEngine {
     this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown && !req.offset, shift: req.offset }, visual);
     this.record(true, i, lineId, req, origL);
     return plan;
+  }
+
+  // ---------------- 段落：自動重排 ----------------
+  // 在段落中間加字、刪字，後面的行跟著重新排（像文書處理器）。只重寫改到的那一行起、到斷行和原本對齊為止；
+  // 沒改到的行不動。有公式、上下標、底線、行內圖片的段落不當成段落（照整行處理），避免排壞。
+
+  private blockCache = new Map<number, TextBlock[]>();
+  private artCache = new Map<number, { box: Rect; fill?: RGB }[]>();
+
+  /** 這一頁的線條、色塊、圖片外框（判斷段落裡有沒有分數線、根號、底線、行內圖片） */
+  private artBoxes(i: number): { box: Rect; fill?: RGB }[] {
+    const cached = this.artCache.get(i);
+    if (cached) return cached;
+    const out: { box: Rect; fill?: RGB }[] = [];
+    const page = this.requireDoc().loadPage(i) as mupdf.PDFPage;
+    const hairline = new mupdf.StrokeState({ lineCap: "Butt", lineJoin: "Miter", lineWidth: 0, miterLimit: 10 });
+    const dev = new mupdf.Device({
+      fillPath(path, _e, ctm, _cs, color) { out.push({ box: path.getBounds(hairline, ctm) as Rect, fill: toRGB([...color]) }); },
+      strokePath(path, stroke, ctm) { out.push({ box: path.getBounds(stroke, ctm) as Rect }); },
+      fillImage(_im, ctm) { out.push({ box: unitBox(ctm) }); },
+      fillImageMask(_im, ctm) { out.push({ box: unitBox(ctm) }); },
+    });
+    try { page.runPageContents(dev, mupdf.Matrix.identity); } finally { dev.close(); }
+    this.artCache.set(i, out);
+    return out;
+  }
+
+  /** 這一頁的文字，依段落分組（給「整段編輯」）：能重排的段落有 para，其他是一行一個 */
+  getBlocks(i: number): TextBlock[] {
+    const cached = this.blockCache.get(i);
+    if (cached) return cached;
+    const groups: TextLine[][] = [];
+    for (const l of this.getLines(i)) {
+      const g = groups.at(-1);
+      if (g && this.continuesPara(i, g, l)) g.push(l); else groups.push([l]);
+    }
+    const final: TextLine[][] = [];
+    for (const g of groups) {
+      for (const part of this.splitFull(i, g)) {
+        if (part.length > 1 && !this.reflowable(i, part)) part.forEach(l => final.push([l]));
+        else final.push(part);
+      }
+    }
+    const blocks = final.map((g, id) => this.makeBlock(g, id));
+    this.blockCache.set(i, blocks);
+    return blocks;
+  }
+
+  /** l 是不是 g 這一段的下一行：同一欄、字級與行距一致、不是項目符號開頭、前一行排滿才換行 */
+  private continuesPara(i: number, g: TextLine[], l: TextLine): boolean {
+    const prev = g[g.length - 1];
+    const horiz = (x: TextLine) => Math.abs(x.dir[0] - 1) < 0.01 && Math.abs(x.dir[1]) < 0.01;
+    if (!horiz(prev) || !horiz(l) || !l.text.trim() || !prev.text.trim()) return false;
+    const size = Math.max(prev.size, l.size);
+    if (Math.abs(prev.size - l.size) > 0.12 * size) return false;
+    const d = l.origin[1] - prev.origin[1];
+    if (d < 0.9 * size || d > 2 * size) return false;
+    if (g.length >= 2) {
+      const d0 = g[1].origin[1] - g[0].origin[1];
+      if (Math.abs(d - d0) > Math.max(0.6, 0.08 * d0)) return false;
+      if (Math.abs(l.origin[0] - g[1].origin[0]) > Math.max(1.5, 0.15 * size)) return false;
+    } else if (Math.abs(l.origin[0] - prev.origin[0]) > 4 * size) return false;
+    if (LIST_START.test(l.text)) return false;
+    return this.lineFull(i, prev, l, Math.max(...g.map(x => x.bbox[2]), l.bbox[2]));
+  }
+  /** prev 是排滿才換行的：next 的第一個字（英文是第一個詞）放不進 prev 右邊剩下的空間 */
+  private lineFull(i: number, prev: TextLine, next: TextLine, right: number): boolean {
+    const t = next.text.trimStart();
+    const first = [...t][0] ?? "";
+    const last = [...prev.text.trimEnd()].at(-1) ?? "";
+    let need: number;
+    if (isCJK(first)) need = next.size;
+    else {
+      const word = /^\S+/.exec(t)?.[0] ?? "";
+      // 用實際字型量這個詞的寬度；量不到才用這一行的平均字寬估
+      const at = next.chars.findIndex(c => !/\s/.test(c.ch));
+      let w: number | null = null;
+      if (at >= 0) {
+        try { const r = this.resolveLine(i, next.chars[at].span, word, next.size); if (r.runs.length) w = r.runs.reduce((a, x) => a + x.width, 0); } catch { /* 用估計 */ }
+      }
+      w ??= 0.8 * [...word].length * (next.bbox[2] - next.origin[0]) / Math.max(1, [...next.text].length);
+      need = w + (isCJK(last) ? 0 : 0.25 * next.size);
+    }
+    return prev.bbox[2] + need > right - 0.5;
+  }
+  /**
+   * 分好的段落再檢查一次：中間有沒排滿的行就從那裡切開。
+   * 右邊界看「這一欄」：附近（上下幾行內）同一個左緣開始的行最右到哪裡。只看段落自己的話，
+   * 兩行的組合（例如「電話…」「傳真…」、標題下面一行）第一行一定最寬，會被誤認成排滿的段落。
+   */
+  private splitFull(i: number, g: TextLine[]): TextLine[][] {
+    if (g.length < 2) return [g];
+    const left = g[1].origin[0], size = g[0].size;
+    const top = g[0].origin[1], bottom = g[g.length - 1].origin[1], win = 6 * Math.max(size * 1.2, g[1].origin[1] - g[0].origin[1]);
+    let right = Math.max(...g.map(x => x.bbox[2]));
+    let others = 0;
+    for (const l of this.getLines(i)) {
+      if (g.includes(l) || !l.text.trim()) continue;
+      if (Math.abs(l.origin[0] - left) > Math.max(2, 0.2 * size) || l.origin[1] < top - win || l.origin[1] > bottom + win) continue;
+      if (Math.abs(l.dir[0] - 1) > 0.01 || Math.abs(l.dir[1]) > 0.01) continue;
+      right = Math.max(right, l.bbox[2]);
+      others++;
+    }
+    // 只有兩行、這一欄又沒有別的行可以確認右邊界：看不出是不是排滿換行，不當成段落
+    if (g.length === 2 && !others) return [[g[0]], [g[1]]];
+    for (let k = 0; k < g.length - 1; k++) {
+      if (!this.lineFull(i, g[k], g[k + 1], right)) return [g.slice(0, k + 1), ...this.splitFull(i, g.slice(k + 1))];
+    }
+    return [g];
+  }
+  /** 能不能安全重排：沒有符號字型、上下標、複雜文字，段落範圍裡沒有線條或圖片（底色、外框除外） */
+  private reflowable(i: number, g: TextLine[]): boolean {
+    const { spans } = this.loadSpans(i);
+    for (const l of g) {
+      if (COMPLEX_SCRIPT.test(l.text)) return false;
+      for (const id of l.spanIds) {
+        const s = spans[id];
+        if (!s.text.trim()) continue;
+        if (s.symbol) return false;
+        if (Math.abs(s.origin[1] - l.origin[1]) > 0.12 * l.size || s.size < 0.8 * l.size || s.size > 1.25 * l.size) return false;
+      }
+    }
+    const box: Rect = [Math.min(...g.map(l => l.bbox[0])), Math.min(...g.map(l => l.bbox[1])), Math.max(...g.map(l => l.bbox[2])), Math.max(...g.map(l => l.bbox[3]))];
+    const inner: Rect = [box[0] + 1, box[1] + 1, box[2] - 1, box[3] - 1];
+    let bg: RGB | null = null;
+    for (const a of this.artBoxes(i)) {
+      const b = a.box;
+      if (!(b[0] < inner[2] && b[2] > inner[0] && b[1] < inner[3] && b[3] > inner[1])) continue;
+      // 整片墊在段落後面的底色、外框
+      if (b[0] <= box[0] + 1 && b[2] >= box[2] - 1 && b[1] <= box[1] + 1 && b[3] >= box[3] - 1) continue;
+      // 和底色同色的色塊（例如之前修改補的底色）看不出來
+      if (a.fill) {
+        bg ??= this.detectBackground(i, box);
+        const c = bg;
+        if (a.fill.every((v, k) => Math.abs(v - c[k]) < 0.04)) continue;
+      }
+      return false;
+    }
+    return true;
+  }
+  private makeBlock(g: TextLine[], id: number): TextBlock {
+    const first = g[0];
+    if (g.length === 1) return { ...first, id, lineIds: [first.id] };
+    const chars: TextLine["chars"] = [];
+    const starts: number[] = [], hyph: boolean[] = [];
+    g.forEach((l, k) => {
+      if (k > 0) {
+        const prev = chars[chars.length - 1];
+        const nextCh = [...l.text][0] ?? "";
+        // 行尾斷字的連字號（exam- / ple）：合併成一段時拿掉，重排後再看要不要
+        if (prev.ch === "-" && /\p{L}/u.test(chars[chars.length - 2]?.ch ?? "") && /\p{Ll}/u.test(nextCh)) { chars.pop(); hyph[k - 1] = true; }
+        else if (!/\s/.test(prev.ch) && !isCJK(prev.ch) && !isCJK(nextCh)) chars.push({ ch: " ", span: prev.span, sep: true });
+      }
+      hyph[k] = false;
+      starts.push(chars.length);
+      for (const c of l.chars) chars.push(c);
+    });
+    const right = Math.max(...g.map(l => l.bbox[2]));
+    const gaps = g.slice(1).map((l, k) => l.origin[1] - g[k].origin[1]).sort((a, b) => a - b);
+    const tol = Math.max(1, 0.15 * first.size);
+    const flush = g.slice(0, -1).every(l => Math.abs(l.bbox[2] - right) <= tol);
+    const cjk = chars.filter(c => isCJK(c.ch)).length, latin = chars.filter(c => /[A-Za-z]/.test(c.ch)).length;
+    // 只有兩行的英文段落看不出是不是左右對齊（第一行本來就最寬）：當作靠左
+    const justified = flush && (g.length > 2 || cjk >= latin);
+    const bbox: Rect = [Math.min(...g.map(l => l.bbox[0])), Math.min(...g.map(l => l.bbox[1])), right, Math.max(...g.map(l => l.bbox[3]))];
+    return {
+      ...first, id, text: chars.map(c => c.ch).join(""), bbox, chars, spanIds: g.flatMap(l => l.spanIds), symbol: undefined, lineIds: g.map(l => l.id),
+      para: { first: first.origin[0], left: g[1].origin[0], right, lineHeight: gaps[gaps.length >> 1], justified, starts, rights: g.map(l => l.bbox[2]), hyph },
+    };
+  }
+
+  /**
+   * 段落重排：把新文字排成一行一行。改到的那一行之前不動；從那一行起依段落寬度重新斷行，
+   * 斷行和原本某一行的開頭對齊、而且之後的文字都沒改時就停（後面的行原樣保留，行數變了才照原斷行往下移）。
+   * 寬度或字級改了就整段重排。rewriteAll（整段移動）：每一行都重寫，沒改到的照原本斷行。
+   */
+  private layoutBlock(i: number, b: TextBlock, text: string, o: { size?: number; color?: RGB; right?: number; rewriteAll?: boolean }) {
+    const para = b.para!;
+    const { spans } = this.loadSpans(i);
+    const allLines = this.getLines(i);
+    const A = b.chars.map(c => c.ch), B = [...text];
+    const n = b.lineIds.length;
+    let P = 0;
+    while (P < A.length && P < B.length && A[P] === B[P]) P++;
+    let S = 0;
+    while (S < A.length - P && S < B.length - P && A[A.length - 1 - S] === B[B.length - 1 - S]) S++;
+    const delta = B.length - A.length;
+    const right = o.right ?? para.right;
+    const k0 = o.size ? o.size / b.size : 1;
+    const lh = para.lineHeight * k0;
+    const reflowAll = Math.abs(right - para.right) > 0.5 || Math.abs(k0 - 1) > 0.001;
+    let p0 = 0;
+    if (!reflowAll) for (let j = 0; j < n; j++) if (para.starts[j] <= P) p0 = j;
+    const style = this.styleNewText(b, text, i);
+    const sizeOf = (st: number) => o.size ?? spans[st].size;
+    const sp = (ch: string | undefined) => !!ch && /\s/.test(ch) && ch !== "　" && ch !== "\n";
+
+    // 量寬度：同一種樣式的一小段用實際寫入的字型量（空白：子集沒有空白字形時用位移的寬度）
+    const memo = new Map<string, number>();
+    const pieceW = (st: number, str: string, sz: number): number => {
+      const key = `${st}|${sz}|${str}`;
+      let w = memo.get(key);
+      if (w !== undefined) return w;
+      const s = spans[st];
+      if ([...str].every(ch => sp(ch))) {
+        const r0 = this.originalRuns(i, st, str, sz);
+        w = r0.runs.length ? r0.runs.reduce((a, r) => a + r.width, 0)
+          : (r0.missing.length ? 0.25 : spaceEm(s.realName ?? s.baseFont)) * sz * [...str].length;
+      } else {
+        const r = this.resolveLine(i, st, str, sz);
+        w = r.runs.length ? r.runs.reduce((a, x) => a + x.width, 0) : sz * [...str].reduce((a, ch) => a + (isCJK(ch) ? 1 : 0.5), 0);
+      }
+      memo.set(key, w);
+      return w;
+    };
+    const rangeW = (a: number, e: number) => {
+      let w = 0;
+      for (let k = a; k < e;) { let j = k; while (j < e && style[j] === style[k]) j++; w += pieceW(style[k], B.slice(k, j).join(""), sizeOf(style[k])); k = j; }
+      return w;
+    };
+    // 校正：原檔常把字距壓得比字型寬度窄一點。用原本排滿的行算出比例，新的行也照這個比例放（寫入時壓縮回去）
+    let ratio = 1;
+    b.lineIds.slice(0, -1).forEach((lid, j) => {
+      const l = allLines[lid];
+      let e = para.starts[j + 1];
+      while (e > para.starts[j] && /\s/.test(A[e - 1])) e--;
+      let w = 0;
+      for (let k = para.starts[j]; k < e;) {
+        let q = k; while (q < e && b.chars[q].span === b.chars[k].span) q++;
+        w += pieceW(b.chars[k].span, A.slice(k, q).join(""), spans[b.chars[k].span].size);
+        k = q;
+      }
+      const actual = l.bbox[2] - l.origin[0];
+      if (actual > 1) ratio = Math.max(ratio, w / actual);
+    });
+    ratio = Math.min(ratio, 1.06);
+
+    // 切成不能再分的單位：中日韓一個字一個；英文一個詞；空白；換行
+    type Tok = { a: number; e: number; kind: "cjk" | "word" | "space" | "nl"; w: number };
+    const c0 = reflowAll ? 0 : para.starts[p0];
+    const toks: Tok[] = [];
+    for (let k = c0; k < B.length;) {
+      const ch = B[k];
+      if (ch === "\n") { toks.push({ a: k, e: k + 1, kind: "nl", w: 0 }); k++; continue; }
+      let e = k + 1;
+      let kind: Tok["kind"];
+      if (sp(ch)) { while (e < B.length && sp(B[e])) e++; kind = "space"; }
+      else if (isCJK(ch)) kind = "cjk";
+      else { while (e < B.length && !sp(B[e]) && B[e] !== "\n" && !isCJK(B[e])) e++; kind = "word"; }
+      toks.push({ a: k, e, kind, w: rangeW(k, e) });
+      k = e;
+    }
+
+    type Out = { a: number; e: number; x: number; hard: boolean; orig?: number };
+    const out: Out[] = [];
+    const xOf = (k: number) => (k === 0 ? para.first : para.left);
+    const verbatim = (j: number, d: number, k: number): Out => ({ a: para.starts[j] + d, e: (j + 1 < n ? para.starts[j + 1] : A.length) + d, x: xOf(k), hard: j === n - 1, orig: j });
+    let k = 0;
+    if (o.rewriteAll) for (; k < p0; k++) out.push(verbatim(k, 0, k));
+    else k = p0;
+    // 之後的文字都沒改、而且這裡剛好是原本某一行的開頭
+    const syncAt = (c: number) => {
+      if (reflowAll || c < B.length - S) return -1;
+      const j = para.starts.indexOf(c - delta);
+      return j > 0 ? j : -1;
+    };
+    let ti = 0, soft = false, keepFrom = -1;
+    while (ti < toks.length) {
+      if (soft) while (ti < toks.length && toks[ti].kind === "space") ti++;
+      if (ti >= toks.length) break;
+      if (k > p0) {
+        const j = syncAt(toks[ti].a);
+        if (j > 0) {
+          if (j === k && !o.rewriteAll) keepFrom = j;
+          else for (let jj = j; jj < n; jj++, k++) out.push(verbatim(jj, delta, k));
+          break;
+        }
+      }
+      const x = xOf(k), cap = (right - x) * ratio;
+      let w = 0, end = ti, hard = false;
+      while (end < toks.length) {
+        const tk = toks[end];
+        if (tk.kind === "nl") { hard = true; break; }
+        if (tk.kind === "space" || w + tk.w <= cap + 0.01) { w += tk.w; end++; continue; }
+        break;
+      }
+      if (!hard && end === ti) {
+        // 一個詞就比整行寬：從中間斷（至少放一個字）
+        const tk = toks[ti];
+        if (tk.e - tk.a <= 1) end = ti + 1;
+        else {
+          let m = tk.a + 1;
+          while (m < tk.e - 1 && rangeW(tk.a, m + 1) <= cap + 0.01) m++;
+          toks.splice(ti, 1, { a: tk.a, e: m, kind: tk.kind, w: rangeW(tk.a, m) }, { a: m, e: tk.e, kind: tk.kind, w: rangeW(m, tk.e) });
+          continue;
+        }
+      }
+      if (!hard && end < toks.length) {
+        // 標點不放行首：前一個字一起帶到下一行；開括號不放行尾
+        const nx = toks[end];
+        if (nx.kind !== "space" && NO_START.test(B[nx.a]) && end - ti > 1 && toks[end - 1].kind !== "space") end--;
+        let ln = end - 1;
+        while (ln > ti && toks[ln].kind === "space") ln--;
+        if (ln > ti && NO_END.test(B[toks[ln].e - 1])) end = ln;
+      }
+      const a = end > ti ? toks[ti].a : toks[ti].a, e = end > ti ? toks[end - 1].e : toks[ti].a;
+      out.push({ a, e, x, hard });
+      ti = hard ? end + 1 : end;
+      soft = !hard;
+      k++;
+    }
+    if (!out.length) out.push({ a: c0, e: c0, x: xOf(k), hard: true });
+
+    // 組出每一行要寫的各段；左右對齊的段落，排滿的行用字距（中文）或詞距（英文）撐到右邊界
+    const plans: EditPlan[] = [];
+    let maxSize = 0;
+    const lines: StyledRun[][] = [], tc: number[] = [];
+    out.forEach((l, m) => {
+      let e = l.e;
+      while (e > l.a && sp(B[e - 1])) e--;
+      const isLast = l.hard || (m === out.length - 1 && keepFrom < 0);
+      const lc = B.slice(l.a, e);
+      const latinLine = lc.some(ch => sp(ch)) && lc.filter(ch => /[A-Za-z]/.test(ch)).length > lc.filter(ch => isCJK(ch)).length;
+      const wordSplit = para.justified && !isLast && latinLine;
+      const pieces: { st: number; str: string; gap: boolean }[] = [];
+      for (let q = l.a; q < e;) {
+        let j = q + 1;
+        while (j < e && style[j] === style[q] && !(wordSplit && sp(B[j - 1]) && !sp(B[j]))) j++;
+        pieces.push({ st: style[q], str: B.slice(q, j).join(""), gap: wordSplit && q > l.a && sp(B[q - 1]) });
+        q = j;
+      }
+      if (l.orig !== undefined && para.hyph[l.orig] && e > l.a) pieces.push({ st: style[e - 1], str: "-", gap: false });
+      const runs: StyledRun[] = [];
+      for (const p of pieces) {
+        const sz = sizeOf(p.st), color = o.color ?? spans[p.st].color;
+        const r = this.resolveLine(i, p.st, p.str, sz);
+        plans.push(r.plan);
+        r.runs.forEach((run, q) => runs.push({ ...run, size: sz * (run.scale ?? 1), color, ...(q === 0 && p.gap ? { pre: 0 } : {}) }));
+        maxSize = Math.max(maxSize, sz);
+      }
+      let t = 0;
+      if (para.justified && !isLast && runs.length) {
+        const target = right - l.x;
+        const extra = target - runs.reduce((s, r) => s + r.width, 0);
+        if (extra > 0.2 && extra < target * 0.3) {
+          const slots = runs.filter(r => r.pre !== undefined);
+          if (wordSplit && slots.length) slots.forEach(r => (r.pre = extra / slots.length));
+          else {
+            const glyphs = lc.filter(ch => !ZERO_WIDTH.test(ch)).length + (pieces.at(-1)?.str === "-" ? 1 : 0);
+            if (glyphs > 1) t = extra / (glyphs - 1);
+          }
+        }
+      }
+      for (const r of runs) if (r.pre === 0) delete r.pre;
+      lines.push(runs);
+      tc.push(t);
+    });
+
+    const fw = o.rewriteAll ? 0 : p0;
+    const lastOrig = keepFrom >= 0 ? keepFrom - 1 : n - 1;
+    const region = b.lineIds.slice(fw, lastOrig + 1).map(id => allLines[id]);
+    const box: Rect = [Math.min(...region.map(l => l.bbox[0])), Math.min(...region.map(l => l.bbox[1])), Math.max(...region.map(l => l.bbox[2])), Math.max(...region.map(l => l.bbox[3]))];
+    const origin: [number, number] = [out[0].x, allLines[b.lineIds[fw]].origin[1]];
+    return {
+      plan: mergePlans(plans), lines, tc, origin, region: box, right, lh, maxSize: maxSize || b.size,
+      xs: out.map(l => l.x - origin[0]),
+      added: out.length - region.length,
+    };
+  }
+
+  planBlockEdit(i: number, blockId: number, text: string): EditPlan {
+    const b = this.getBlocks(i)[blockId];
+    if (!b) throw new EngineError("no-span", "找不到這一段");
+    if (!b.para) return this.planLineEdit(i, b.lineIds[0], text);
+    if (needsShaping(text, b.text)) return unsupportedPlan();
+    return this.layoutBlock(i, b, text.replace(/\r/g, ""), {}).plan;
+  }
+
+  /** 套用整段修改：段落自動重排（只有一行的照整行處理）。req.bbox 的右緣 = 段落寬度（拉過拉桿就整段重排） */
+  applyBlockEdit(i: number, blockId: number, req: EditRequest): EditPlan {
+    const b = this.getBlocks(i)[blockId];
+    if (!b) throw new EngineError("no-span", "找不到這一段");
+    if (!b.para) return this.applyLineEdit(i, b.lineIds[0], req);
+    if (needsShaping(req.text, b.text)) throw scriptError();
+    const L = this.layoutBlock(i, b, req.text.replace(/\r/g, ""), { size: req.size, color: req.color, right: req.bbox?.[2], rewriteAll: !!req.offset });
+    this.requireFonts(L.plan);
+    const para = b.para;
+    const bbox: Rect = [Math.min(L.region[0], para.left, para.first), L.region[1], Math.max(L.region[2], L.right), L.region[3]];
+    const origB = { text: b.text, bbox: [...b.bbox] as Rect };
+    let push = !!req.pushDown && !req.offset;
+    if (!push && !req.offset && L.added > 0) {
+      // 沒勾往下推：下方有空位就直接寫進去；會蓋到下方內容才擋下來
+      const ends = L.lines.map((rs, k) => rs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0) + L.xs[k]);
+      const xs: [number, number] = [Math.min(L.origin[0] + Math.min(0, ...L.xs), L.region[0]), Math.max(L.origin[0] + Math.max(...ends), L.region[2], L.right)];
+      if (this.pushAmount(i, L.region[3], xs, L.origin, L.lines.length, L.lh, L.maxSize, b.dir, L.added) > 0) {
+        const bottom = L.origin[1] + (L.lines.length - 1) * L.lh + L.maxSize * DESCENT;
+        throw new EngineError("overflow-height", `段落多了 ${L.added} 行，會蓋到下方內容`, { extra: Math.ceil((bottom - L.region[3]) * 10) / 10, bottom: Math.ceil(bottom * 10) / 10 });
+      }
+      push = true;
+    }
+    this.writeLines(i, {
+      origin: L.origin, dir: b.dir, bbox, orig: L.region, bg: req.bg, lineHeight: L.lh, maxSize: L.maxSize,
+      push, shift: req.offset, xs: L.xs, tc: L.tc, added: L.added, fit: true,
+    }, L.lines);
+    this.record(true, i, blockId, req, origB, true);
+    return L.plan;
   }
 
   // ---------------- 加入新物件（文字方塊、圖片、簽名、畫筆、螢光筆、白底遮蓋、塗黑） ----------------
@@ -2101,10 +2574,10 @@ ${shapeOps(obj, f)} Q`;
   private replaying = false;
 
   /** 每次修改成功後記下指令（重放時不記） */
-  private record(line: boolean, page: number, id: number, req: EditRequest, orig?: { text: string; bbox: Rect }) {
+  private record(line: boolean, page: number, id: number, req: EditRequest, orig?: { text: string; bbox: Rect }, para = false) {
     if (this.replaying) return;
     this.log = this.log.slice(0, this.pos);
-    this.log.push({ kind: "edit", line, page, id, req: structuredClone(req), orig });
+    this.log.push({ kind: "edit", line, ...(para ? { para: true as const } : {}), page, id, req: structuredClone(req), orig });
     this.pos = this.log.length;
   }
   private recordObject(page: number, obj: NewObject): number {
@@ -2124,7 +2597,7 @@ ${shapeOps(obj, f)} Q`;
   /** 重放文字修改時找回「同一行」：加入的文字方塊被移動後，行的編號可能改變 */
   private replayTarget(op: Extract<LogEntry, { kind: "edit" }>): number {
     if (!op.orig) return op.id;
-    const list = op.line ? this.getLines(op.page) : this.loadSpans(op.page).spans;
+    const list = op.para ? this.getBlocks(op.page) : op.line ? this.getLines(op.page) : this.loadSpans(op.page).spans;
     const near = (a: Rect, b: Rect) => Math.abs(a[0] - b[0]) < 0.6 && Math.abs(a[1] - b[1]) < 0.6;
     const hit = list.find(l => l.text === op.orig!.text && near(l.bbox, op.orig!.bbox));
     return hit ? hit.id : op.id;
@@ -2273,7 +2746,8 @@ ${shapeOps(obj, f)} Q`;
         if (op.kind === "add") {
           const o = changed.has(op.oid) ? changed.get(op.oid) : op.obj;
           if (o) this.addObject(op.page, o);
-        } else if (op.line) this.applyLineEdit(op.page, this.replayTarget(op), op.req);
+        } else if (op.para) this.applyBlockEdit(op.page, this.replayTarget(op), op.req);
+        else if (op.line) this.applyLineEdit(op.page, this.replayTarget(op), op.req);
         else this.applyEdit(op.page, this.replayTarget(op), op.req);
       }
     } finally {
