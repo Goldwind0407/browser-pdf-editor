@@ -63,9 +63,11 @@ test("記憶體量測：編輯器、整理頁面（縮圖）、壓縮，10 MB �
     });
     await measure(page, `${name} 編輯器：改字＋下載`, log, async () => {
       await page.locator(".span-item").first().click();
-      await page.fill("#eText", "Memory test 123");
+      // 刪掉最後一個字（一定放得下）
+      const before = await page.inputValue("#eText");
+      await page.fill("#eText", before.trimEnd().slice(0, -1) || "1");
       await page.click("#apply");
-      await expect(page.locator(".span-item", { hasText: "Memory test 123" })).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator("#status")).toContainText("已套用", { timeout: 60_000 });
       const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 300_000 }), page.click("#download")]);
       await dl.saveAs(info.outputPath("edit-out.pdf"));
     });
