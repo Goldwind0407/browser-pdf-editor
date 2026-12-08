@@ -156,6 +156,8 @@ export interface EditPlan {
   nearby?: string;
   /** 替代字型沒有夠粗的字重，用仿粗體（描邊）補粗細 */
   fauxBold?: true;
+  /** 只有原字型缺的那幾個字用備援字型，其他字仍是原字型 */
+  mixed?: true;
   /** 結果最不一致的那一段原本用的字型（整行編輯時可能不是第一段） */
   font?: { baseFont: string; realName?: string; kind?: FontKind; weight?: number };
   /** 原內嵌字型缺的字（source 不是 original 時才有） */
@@ -414,7 +416,13 @@ function mergePlans(plans: EditPlan[]): EditPlan {
     fromOtherSubset: plans.some(p => p.fromOtherSubset) || undefined,
     nearby: plans.find(p => p.nearby)?.nearby,
     fallbackName: plans.find(p => p.fallbackName)?.fallbackName,
+    mixed: allMixed(plans),
   };
+}
+/** 用到備援字型的每一段都只有缺的字換掉（其他字仍是原字型） */
+function allMixed(plans: EditPlan[]): true | undefined {
+  const fb = plans.filter(p => p.source === "fallback");
+  return fb.length && fb.every(p => p.mixed) ? true : undefined;
 }
 /** 子集字型沒有空白字形時（Word、「Microsoft Print to PDF」很常見），空白改用位移表示 */
 const GAP = Symbol("gap");
@@ -1160,7 +1168,7 @@ export class PdfEditorEngine {
    * 用原字型（含同一份文件其他頁的同名子集）組出整段文字。
    * 每個字取第一個有這個字的子集；全部字都找得到才成功。
    */
-  private originalRuns(i: number, spanId: number, text: string, size: number): { runs: Run[]; missing: string[]; usedOther: boolean; nearby?: string; fallback?: { name: string; missing: string[] } } {
+  private originalRuns(i: number, spanId: number, text: string, size: number): { runs: Run[]; missing: string[]; usedOther: boolean; nearby?: string; fallback?: { name: string; missing: string[]; mixed?: true; fauxBold?: true } } {
     const { spans, fonts } = this.loadSpans(i);
     const s = spans[spanId];
     const own = this.matchPdfFont(this.pageFonts(i), s.fontName);
@@ -1197,13 +1205,32 @@ export class PdfEditorEngine {
     if (missing.length && isNew && chars.every((_, k) => chosen[k] || isNew![k])) {
       fb = this.fallbacks.find(f => this.fontCovers(f.font, missing.join("").replace(/\s/g, "")));
     }
+    // 一般文字：原字型子集只缺幾個字（例如改數字時子集裡沒有「5」）→ 只有缺的字用備援字型（風格、粗細、字高對齊原字型），
+    // 其他字照原字型寫，不會因為一個字整段換掉。缺的字比原字型有的還多時，整段換成同一套比較一致（交給後面的步驟）
+    let mixed: { k: number; bolden: number } | null = null;
+    if (missing.length && !isNew && own && own.embedded) {
+      const solid = chosen.filter(c => c && c !== GAP).length;
+      const need = chosen.filter(c => !c).length;
+      const f = solid && need <= solid ? this.pickFallback(missing.join(""), { kind: s.kind, weight: s.weight }) : undefined;
+      // 備援字型就是原字型那一套（例如原文是思源黑體）：整段用它才完全一致，不混
+      const same = f && !s.bold && !s.italic && (f.aliases.has(fontKey(s.baseFont)) || (!!s.realName && f.aliases.has(fontKey(s.realName))));
+      if (f && !same) { fb = f; mixed = { k: this.sizeMatch(i, spanId, f.font), bolden: fauxBoldFor(s.weight, f.weight) }; }
+    }
     if (missing.length && !fb) return { runs: [], missing: missing.length ? missing : chars, usedOther: false };
     // 連續使用同一個子集的字合成一段；空白位移放進 TJ 陣列
     type Cur = { c: SubsetCandidate; hex: string; parts: (string | number)[]; width: number; gaps: boolean };
     const runs: Run[] = [];
     let cur: Cur | null = null;
     let fbText = "";
-    const flushFb = () => { if (fbText) { runs.push(this.fullFontRun(fb!.font, fbText, size)); fbText = ""; } };
+    const flushFb = () => {
+      if (!fbText) return;
+      const k = mixed?.k ?? 1;
+      const r = this.fullFontRun(fb!.font, fbText, size * k);
+      if (k !== 1) r.scale = k;
+      if (mixed?.bolden) r.bolden = mixed.bolden;
+      runs.push(r);
+      fbText = "";
+    };
     const gapW = size * spaceEm(s.realName ?? s.baseFont);
     let pendingGap = 0;
     chars.forEach((ch, k) => {
@@ -1231,7 +1258,7 @@ export class PdfEditorEngine {
     if (cur) runs.push(toRun(cur));
     flushFb();
     const nearby = isNew ? chosen.find((c, k) => isNew![k] && c && c !== GAP) as SubsetCandidate | undefined : undefined;
-    return { runs, missing: [], usedOther, nearby: nearby?.info.baseFont, fallback: fb ? { name: fb.name, missing } : undefined };
+    return { runs, missing: [], usedOther, nearby: nearby?.info.baseFont, fallback: fb ? { name: fb.name, missing, ...(mixed ? { mixed: true as const } : {}), ...(mixed?.bolden ? { fauxBold: true as const } : {}) } : undefined };
     function toRun(r: Cur): Run {
       return { makeRef: () => r.c.info.ref, hex: r.hex, width: r.width,
         ...(r.gaps ? { tj: r.parts.map(x => (typeof x === "number" ? String(x) : `<${x}>`)).join(" ") } : {}) };
@@ -1307,6 +1334,7 @@ export class PdfEditorEngine {
       fromOtherSubset: results.some(r => r.plan.fromOtherSubset) || undefined,
       nearby: results.find(r => r.plan.nearby)?.plan.nearby,
       fallbackName: results.find(r => r.plan.fallbackName)?.plan.fallbackName,
+      mixed: allMixed(results.map(r => r.plan)),
     };
     return { plan, lines: results.map(r => r.runs) };
   }
@@ -1325,14 +1353,18 @@ export class PdfEditorEngine {
 
     // 1. 原字型（含同一份文件其他頁的同名子集）
     const orig = this.originalRuns(i, spanId, text, size);
-    const missing = orig.missing;
-    if (orig.fallback) return { plan: { source: "fallback", exact: false, missing: orig.fallback.missing, fallbackName: orig.fallback.name, nearby: orig.nearby }, runs: orig.runs };
-    if (orig.runs.length) return { plan: { source: "original", exact: true, missing: [], fromOtherSubset: orig.usedOther, nearby: orig.nearby }, runs: orig.runs };
+    const missing = orig.fallback?.missing ?? orig.missing;
+    // 符號區塊：符號本身仍是原字型，只有新打、附近字型也沒有的字用備援字型
+    if (orig.fallback && !orig.fallback.mixed) return { plan: { source: "fallback", exact: false, missing: orig.fallback.missing, fallbackName: orig.fallback.name, nearby: orig.nearby, mixed: true }, runs: orig.runs };
+    if (orig.runs.length && !orig.fallback) return { plan: { source: "original", exact: true, missing: [], fromOtherSubset: orig.usedOther, nearby: orig.nearby }, runs: orig.runs };
 
     // 2. 註冊的完整字型（本機字型 / 使用者選的字型檔 / 網站提供的同名開源字型）
     const key = normalizeFontName(s.baseFont);
     const reg = this.fonts.find(f => f.exactFor === key && this.fontCovers(f.font, text));
     if (reg) return { plan: { source: "registered", exact: reg.exact, missing }, runs: [this.fullFontRun(reg.font, text, size)] };
+
+    // 只有缺的字用備援字型、其他字是原字型（沒有同名的完整字型可以整段用時）
+    if (orig.fallback) return { plan: { source: "fallback", exact: false, missing, fallbackName: orig.fallback.name, mixed: true, fauxBold: orig.fallback.fauxBold, fromOtherSubset: orig.usedOther || undefined }, runs: orig.runs };
 
     // 3. 原字型是 PDF 標準字型、且文字是 Latin-1
     const std = info && !info.embedded ? this.standardFontFor(s.baseFont, s.bold, s.italic) : null;

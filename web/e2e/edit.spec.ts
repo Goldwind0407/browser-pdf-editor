@@ -12,6 +12,15 @@ const FIX = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\
 const textOf = (file: string) =>
   mupdf.Document.openDocument(fs.readFileSync(file), "application/pdf").loadPage(0).toStructuredText("preserve-whitespace").asText();
 
+/** 每個字實際用的字型名稱 */
+function fontOfChars(file: string, chars: string) {
+  const out: Record<string, string> = {};
+  mupdf.Document.openDocument(fs.readFileSync(file), "application/pdf").loadPage(0).toStructuredText().walk({
+    onChar(c, _o, font) { if (chars.includes(c) && !out[c]) out[c] = font.getName(); },
+  });
+  return out;
+}
+
 test("開檔 → 改字（原字型 + 缺字備援）→ 下載，全程沒有上傳", async ({ page }, info) => {
   const requests: Request[] = [];
   page.on("request", r => requests.push(r));
@@ -37,6 +46,8 @@ test("開檔 → 改字（原字型 + 缺字備援）→ 下載，全程沒有�
   [217, 235, 255].forEach((v, k) => expect(Math.abs(bg[k] - v)).toBeLessThanOrEqual(2));
   await page.fill("#eText", "交貨日期：十二月八日");
   await expect(page.locator("#planNote")).toContainText("思源黑體", { timeout: 30_000 });
+  // 只缺一個字：只有「八」換，其他字仍是原字型
+  await expect(page.locator("#planNote")).toContainText("只有這幾個字");
   await page.click("#apply");
   await expect(page.locator(".span-item", { hasText: "十二月八日" })).toHaveCount(1);
 
@@ -61,6 +72,9 @@ test("開檔 → 改字（原字型 + 缺字備援）→ 下載，全程沒有�
   expect(t).toContain("A321");
   expect(t).toContain("十二月八日");
   expect(t).not.toContain("A123");
+  const fonts = fontOfChars(out, "交八日");
+  expect(fonts["交"]).toBe(fonts["日"]);
+  expect(fonts["八"]).not.toBe(fonts["交"]);
   expect(fs.statSync(out).size).toBeLessThan(300_000);
 
   await page.screenshot({ path: info.outputPath("editor.png"), fullPage: true });

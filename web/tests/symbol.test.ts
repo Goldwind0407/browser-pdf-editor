@@ -64,6 +64,7 @@ describe("符號字型（根號、分數線…）", () => {
     const plan = e.planEdit(0, root.id, "a中");
     expect(plan.source).toBe("fallback");
     expect(plan.missing).toEqual(["中"]);
+    expect(plan.mixed).toBe(true); // 介面提示「只有這幾個字改用…」
     e.applyEdit(0, root.id, { text: "a中", bbox: [root.bbox[0], root.bbox[1], root.bbox[2] + 30, root.bbox[3]] });
     const after = fontsNear(e.save());
     expect(after[0]).toMatch(/^a:HLLineKin/);

@@ -1290,7 +1290,7 @@ async function updatePlan() {
   } else if (p.source === "registered") {
     cls = "plan warn"; msg = t.warnUserFile(missing, label);
   } else if (p.source === "fallback") {
-    cls = "plan warn"; msg = t.warnFallback(missing, fallbackDisplayName(p.fallbackName ?? "Noto Sans"));
+    cls = "plan warn"; msg = (p.mixed ? t.warnMixed : t.warnFallback)(missing, fallbackDisplayName(p.fallbackName ?? "Noto Sans"));
     if (want.kind || (want.weight && want.weight !== 400)) msg += " " + t.styleMatched;
     if (p.fauxBold) msg += " " + t.fauxBold;
   } else {

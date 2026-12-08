@@ -30,7 +30,7 @@ export interface UIStrings {
   errEncrypted: string; errNotPdf: string; errNoPages: string; errOutOfMemory: string;
   errOverflow: (w: number, a: number) => string; errOverflowBlocked: (w: number, a: number) => string; errNoFont: (missing: string) => string; errScript: string;
   okOriginal: string; okOriginalOther: string; okNearby: (f: string) => string; symbolBox: string; okStandard: string; okCatalog: (f: string) => string; okSame: string;
-  warnUserFile: (missing: string, f: string) => string; warnFallback: (missing: string, fb: string) => string;
+  warnUserFile: (missing: string, f: string) => string; warnFallback: (missing: string, fb: string) => string; warnMixed: (missing: string, fb: string) => string;
   offerIntro: (f: string) => string; useLocal: string; localMissing: string; localDenied: string;
   pickFile: string; fontPrivacy: string;
   readingLocal: string; localLoaded: (n: string) => string; localFailed: (m: string) => string;
@@ -80,7 +80,7 @@ const en: UIStrings = {
   okOriginal: "✓ Uses the original font — identical", okOriginalOther: "✓ Uses the original font (some characters from other pages) — identical", okNearby: f => `✓ The symbol stays as it is; new characters use “${f}”, the font of the text next to it in this document`, symbolBox: "Symbol (e.g. a root sign or fraction bar). The PDF stores it as a letter, so the box shows a letter. Keep that letter to keep the symbol; new characters use the font of the nearby text.",
   okStandard: "✓ Uses the standard PDF font — identical", okCatalog: f => `✓ Uses the same open-source font “${f}” provided by this site — identical`, okSame: "✓ Uses the same font — identical",
   warnUserFile: (m, f) => `⚠ The original font has no “${m}”. This line will use the font file you chose, which differs from “${f}”.`,
-  warnFallback: (m, fb) => `⚠ The original font has no “${m}”. This line will use ${fb}, which looks different from the original.`,
+  warnFallback: (m, fb) => `⚠ The original font has no “${m}”. This line will use ${fb}, which looks different from the original.`, warnMixed: (m, fb) => `⚠ The original font has no “${m}”. Only these characters use ${fb}; everything else keeps its original font`,
   offerIntro: f => `For an identical result, provide the original font “${f}”:`, useLocal: "Use the same font from my computer",
   localMissing: "This font isn’t installed on your computer.", localDenied: "Font access wasn’t allowed. You can allow “Fonts” in the site settings next to the address bar.",
   pickFile: "Choose a font file (.ttf / .otf / .ttc)", fontPrivacy: "Fonts are used only in your browser and never uploaded.",
@@ -136,7 +136,7 @@ const zhTW: UIStrings = {
   okOriginal: "✓ 使用原本的字型，完全一致", okOriginalOther: "✓ 使用原本的字型（部分字取自本文件其他頁），完全一致", okNearby: f => `✓ 符號保留原樣；新打的字用本文件旁邊文字的字型「${f}」，與文件一致`, symbolBox: "符號（例如根號、分數線）：PDF 把它記成字母，所以框裡顯示字母。保留那個字母符號就不變，新打的字會用旁邊文字的字型。",
   okStandard: "✓ 使用 PDF 標準字型，完全一致", okCatalog: f => `✓ 使用網站提供的同一套開源字型「${f}」，完全一致`, okSame: "✓ 使用同名字型，完全一致",
   warnUserFile: (m, f) => `⚠ 原字型沒有「${m}」，這段將改用你選的字型檔，與原字型「${f}」不同`,
-  warnFallback: (m, fb) => `⚠ 原字型沒有「${m}」，這段將改用${fb}，與原字型不同`,
+  warnFallback: (m, fb) => `⚠ 原字型沒有「${m}」，這段將改用${fb}，與原字型不同`, warnMixed: (m, fb) => `⚠ 原字型沒有「${m}」：只有這幾個字改用${fb}，其他字維持原本的字型`,
   offerIntro: f => `想要完全一致，可以提供原字型「${f}」：`, useLocal: "用我電腦上的同名字型",
   localMissing: "你的電腦沒有安裝這個字型。", localDenied: "沒有取得讀取本機字型的權限，可在網址列左側的網站設定中允許「字型」。",
   pickFile: "選擇字型檔（.ttf / .otf / .ttc）", fontPrivacy: "字型只在你的瀏覽器裡使用，不會上傳。Windows 的字型在 C:\\Windows\\Fonts。",
@@ -192,7 +192,7 @@ const zhCN: UIStrings = {
   okOriginal: "✓ 使用原来的字体，完全一致", okOriginalOther: "✓ 使用原来的字体（部分字取自本文件其他页），完全一致", okNearby: f => `✓ 符号保留原样；新输入的字用本文件旁边文字的字体「${f}」，与文件一致`, symbolBox: "符号（例如根号、分数线）：PDF 把它记成字母，所以框里显示字母。保留那个字母符号就不变，新输入的字会用旁边文字的字体。",
   okStandard: "✓ 使用 PDF 标准字体，完全一致", okCatalog: f => `✓ 使用本站提供的同一款开源字体“${f}”，完全一致`, okSame: "✓ 使用同名字体，完全一致",
   warnUserFile: (m, f) => `⚠ 原字体没有“${m}”，这段将改用你选择的字体文件，与原字体“${f}”不同`,
-  warnFallback: (m, fb) => `⚠ 原字体没有“${m}”，这段将改用 ${fb}，与原字体不同`,
+  warnFallback: (m, fb) => `⚠ 原字体没有“${m}”，这段将改用 ${fb}，与原字体不同`, warnMixed: (m, fb) => `⚠ 原字体没有“${m}”：只有这几个字改用 ${fb}，其他字维持原本的字体`,
   offerIntro: f => `想要完全一致，可以提供原字体“${f}”：`, useLocal: "使用我电脑上的同名字体",
   localMissing: "你的电脑没有安装这个字体。", localDenied: "没有获得读取本地字体的权限，可在地址栏左侧的网站设置中允许“字体”。",
   pickFile: "选择字体文件（.ttf / .otf / .ttc）", fontPrivacy: "字体只在你的浏览器里使用，不会上传。",
@@ -248,7 +248,7 @@ const ja: UIStrings = {
   okOriginal: "✓ 元のフォントを使用 — 完全に一致", okOriginalOther: "✓ 元のフォントを使用（一部の文字は他のページから）— 完全に一致", okNearby: f => `✓ 記号はそのまま。新しい文字は文書内の近くの文字と同じフォント「${f}」を使用`, symbolBox: "記号（根号や分数線など）：PDF では文字として記録されているため、枠には文字が表示されます。その文字を残せば記号はそのまま、新しい文字は近くの文字と同じフォントになります。",
   okStandard: "✓ PDF 標準フォントを使用 — 完全に一致", okCatalog: f => `✓ 当サイトが提供する同じオープンソースフォント「${f}」を使用 — 完全に一致`, okSame: "✓ 同名のフォントを使用 — 完全に一致",
   warnUserFile: (m, f) => `⚠ 元のフォントに「${m}」がありません。選択したフォントファイルを使用しますが、「${f}」とは異なります`,
-  warnFallback: (m, fb) => `⚠ 元のフォントに「${m}」がありません。${fb} を使用するため、元のフォントとは見た目が異なります`,
+  warnFallback: (m, fb) => `⚠ 元のフォントに「${m}」がありません。${fb} を使用するため、元のフォントとは見た目が異なります`, warnMixed: (m, fb) => `⚠ 元のフォントに「${m}」がありません。この文字だけ ${fb} を使い、ほかの文字は元のフォントのままです`,
   offerIntro: f => `完全に一致させるには、元のフォント「${f}」を指定してください：`, useLocal: "パソコンの同名フォントを使う",
   localMissing: "このフォントはパソコンにインストールされていません。", localDenied: "フォントへのアクセスが許可されませんでした。アドレスバー左のサイト設定で「フォント」を許可できます。",
   pickFile: "フォントファイルを選択（.ttf / .otf / .ttc）", fontPrivacy: "フォントはブラウザ内でのみ使用され、アップロードされません。",
@@ -304,7 +304,7 @@ const ko: UIStrings = {
   okOriginal: "✓ 원래 글꼴 사용 — 완전히 동일", okOriginalOther: "✓ 원래 글꼴 사용(일부 글자는 다른 페이지에서) — 완전히 동일", okNearby: f => `✓ 기호는 그대로 두고, 새 글자는 문서에서 옆 글자와 같은 글꼴 “${f}” 사용`, symbolBox: "기호(근호, 분수선 등): PDF에 문자로 기록되어 있어 상자에 문자가 표시됩니다. 그 문자를 남기면 기호는 그대로이고, 새 글자는 옆 글자와 같은 글꼴을 씁니다.",
   okStandard: "✓ PDF 표준 글꼴 사용 — 완전히 동일", okCatalog: f => `✓ 이 사이트가 제공하는 같은 오픈 소스 글꼴 “${f}” 사용 — 완전히 동일`, okSame: "✓ 같은 이름의 글꼴 사용 — 완전히 동일",
   warnUserFile: (m, f) => `⚠ 원래 글꼴에 “${m}”이(가) 없습니다. 선택한 글꼴 파일을 사용하며 “${f}”와(과) 다릅니다`,
-  warnFallback: (m, fb) => `⚠ 원래 글꼴에 “${m}”이(가) 없습니다. ${fb}을(를) 사용하므로 원래 글꼴과 모양이 다릅니다`,
+  warnFallback: (m, fb) => `⚠ 원래 글꼴에 “${m}”이(가) 없습니다. ${fb}을(를) 사용하므로 원래 글꼴과 모양이 다릅니다`, warnMixed: (m, fb) => `⚠ 원래 글꼴에 “${m}”이(가) 없습니다. 이 글자만 ${fb}을(를) 쓰고, 나머지는 원래 글꼴 그대로입니다`,
   offerIntro: f => `완전히 같게 하려면 원래 글꼴 “${f}”을(를) 제공하세요:`, useLocal: "내 컴퓨터의 같은 글꼴 사용",
   localMissing: "이 글꼴이 컴퓨터에 설치되어 있지 않습니다.", localDenied: "글꼴 접근이 허용되지 않았습니다. 주소창 왼쪽 사이트 설정에서 ‘글꼴’을 허용할 수 있습니다.",
   pickFile: "글꼴 파일 선택(.ttf / .otf / .ttc)", fontPrivacy: "글꼴은 브라우저 안에서만 사용되며 업로드되지 않습니다.",
@@ -360,7 +360,7 @@ const es: UIStrings = {
   okOriginal: "✓ Usa la fuente original: idéntico", okOriginalOther: "✓ Usa la fuente original (algunos caracteres de otras páginas): idéntico", okNearby: f => `✓ El símbolo se mantiene; los caracteres nuevos usan “${f}”, la fuente del texto cercano del documento`, symbolBox: "Símbolo (p. ej., raíz o raya de fracción). El PDF lo guarda como una letra, por eso el cuadro muestra una letra. Si la conservas, el símbolo no cambia; los caracteres nuevos usan la fuente del texto cercano.",
   okStandard: "✓ Usa la fuente estándar de PDF: idéntico", okCatalog: f => `✓ Usa la misma fuente libre «${f}» que ofrece este sitio: idéntico`, okSame: "✓ Usa la misma fuente: idéntico",
   warnUserFile: (m, f) => `⚠ La fuente original no tiene «${m}». Se usará el archivo de fuente que elegiste, distinto de «${f}».`,
-  warnFallback: (m, fb) => `⚠ La fuente original no tiene «${m}». Se usará ${fb}, que se ve distinta.`,
+  warnFallback: (m, fb) => `⚠ La fuente original no tiene «${m}». Se usará ${fb}, que se ve distinta.`, warnMixed: (m, fb) => `⚠ La fuente original no tiene «${m}». Solo esos caracteres usan ${fb}; el resto sigue en la fuente original`,
   offerIntro: f => `Para un resultado idéntico, proporciona la fuente original «${f}»:`, useLocal: "Usar la misma fuente de mi equipo",
   localMissing: "Esta fuente no está instalada en tu equipo.", localDenied: "No se permitió el acceso a las fuentes. Puedes permitir «Fuentes» en la configuración del sitio, junto a la barra de direcciones.",
   pickFile: "Elegir archivo de fuente (.ttf / .otf / .ttc)", fontPrivacy: "Las fuentes se usan solo en tu navegador y nunca se suben.",
@@ -416,7 +416,7 @@ const ptBR: UIStrings = {
   okOriginal: "✓ Usa a fonte original — idêntico", okOriginalOther: "✓ Usa a fonte original (alguns caracteres de outras páginas) — idêntico", okNearby: f => `✓ O símbolo fica como está; caracteres novos usam “${f}”, a fonte do texto ao lado no documento`, symbolBox: "Símbolo (ex.: raiz ou traço de fração). O PDF o guarda como uma letra, por isso a caixa mostra uma letra. Mantendo essa letra, o símbolo não muda; caracteres novos usam a fonte do texto ao lado.",
   okStandard: "✓ Usa a fonte padrão do PDF — idêntico", okCatalog: f => `✓ Usa a mesma fonte livre “${f}” oferecida por este site — idêntico`, okSame: "✓ Usa a mesma fonte — idêntico",
   warnUserFile: (m, f) => `⚠ A fonte original não tem “${m}”. Será usado o arquivo de fonte que você escolheu, diferente de “${f}”.`,
-  warnFallback: (m, fb) => `⚠ A fonte original não tem “${m}”. Será usada a ${fb}, com aparência diferente.`,
+  warnFallback: (m, fb) => `⚠ A fonte original não tem “${m}”. Será usada a ${fb}, com aparência diferente.`, warnMixed: (m, fb) => `⚠ A fonte original não tem “${m}”. Só esses caracteres usam a ${fb}; o resto continua na fonte original`,
   offerIntro: f => `Para um resultado idêntico, forneça a fonte original “${f}”:`, useLocal: "Usar a mesma fonte do meu computador",
   localMissing: "Esta fonte não está instalada no seu computador.", localDenied: "O acesso às fontes não foi permitido. Você pode permitir “Fontes” nas configurações do site, ao lado da barra de endereço.",
   pickFile: "Escolher arquivo de fonte (.ttf / .otf / .ttc)", fontPrivacy: "As fontes são usadas só no seu navegador e nunca são enviadas.",
@@ -472,7 +472,7 @@ const de: UIStrings = {
   okOriginal: "✓ Originalschrift – identisch", okOriginalOther: "✓ Originalschrift (einige Zeichen von anderen Seiten) – identisch", okNearby: f => `✓ Das Symbol bleibt erhalten; neue Zeichen verwenden „${f}“, die Schrift des Textes daneben`, symbolBox: "Symbol (z. B. Wurzelzeichen oder Bruchstrich). Das PDF speichert es als Buchstaben, daher zeigt das Feld einen Buchstaben. Behalten Sie ihn, bleibt das Symbol; neue Zeichen verwenden die Schrift des Textes daneben.",
   okStandard: "✓ PDF-Standardschrift – identisch", okCatalog: f => `✓ Dieselbe freie Schrift „${f}“ von dieser Website – identisch`, okSame: "✓ Gleichnamige Schrift – identisch",
   warnUserFile: (m, f) => `⚠ Der Originalschrift fehlt „${m}“. Es wird die von dir gewählte Schriftdatei verwendet, die sich von „${f}“ unterscheidet.`,
-  warnFallback: (m, fb) => `⚠ Der Originalschrift fehlt „${m}“. Es wird ${fb} verwendet, die anders aussieht.`,
+  warnFallback: (m, fb) => `⚠ Der Originalschrift fehlt „${m}“. Es wird ${fb} verwendet, die anders aussieht.`, warnMixed: (m, fb) => `⚠ Der Originalschrift fehlt „${m}“. Nur diese Zeichen verwenden ${fb}; alles andere bleibt in der Originalschrift`,
   offerIntro: f => `Für ein identisches Ergebnis die Originalschrift „${f}“ bereitstellen:`, useLocal: "Gleiche Schrift von meinem Computer verwenden",
   localMissing: "Diese Schrift ist auf deinem Computer nicht installiert.", localDenied: "Der Zugriff auf Schriften wurde nicht erlaubt. Du kannst „Schriftarten“ in den Website-Einstellungen neben der Adressleiste erlauben.",
   pickFile: "Schriftdatei wählen (.ttf / .otf / .ttc)", fontPrivacy: "Schriften werden nur in deinem Browser verwendet und nie hochgeladen.",
@@ -528,7 +528,7 @@ const fr: UIStrings = {
   okOriginal: "✓ Police d’origine : identique", okOriginalOther: "✓ Police d’origine (certains caractères pris sur d’autres pages) : identique", okNearby: f => `✓ Le symbole reste tel quel ; les nouveaux caractères utilisent « ${f} », la police du texte voisin`, symbolBox: "Symbole (racine, barre de fraction…). Le PDF l’enregistre comme une lettre, d’où la lettre affichée. Gardez-la pour conserver le symbole ; les nouveaux caractères utilisent la police du texte voisin.",
   okStandard: "✓ Police PDF standard : identique", okCatalog: f => `✓ Même police libre « ${f} » fournie par ce site : identique`, okSame: "✓ Police du même nom : identique",
   warnUserFile: (m, f) => `⚠ La police d’origine n’a pas « ${m} ». Le fichier de police choisi sera utilisé, différent de « ${f} ».`,
-  warnFallback: (m, fb) => `⚠ La police d’origine n’a pas « ${m} ». ${fb} sera utilisée, d’apparence différente.`,
+  warnFallback: (m, fb) => `⚠ La police d’origine n’a pas « ${m} ». ${fb} sera utilisée, d’apparence différente.`, warnMixed: (m, fb) => `⚠ La police d’origine n’a pas « ${m} ». Seuls ces caractères utilisent ${fb} ; le reste garde la police d’origine`,
   offerIntro: f => `Pour un résultat identique, fournissez la police d’origine « ${f} » :`, useLocal: "Utiliser la même police de mon ordinateur",
   localMissing: "Cette police n’est pas installée sur votre ordinateur.", localDenied: "L’accès aux polices n’a pas été autorisé. Vous pouvez autoriser « Polices » dans les paramètres du site, à côté de la barre d’adresse.",
   pickFile: "Choisir un fichier de police (.ttf / .otf / .ttc)", fontPrivacy: "Les polices sont utilisées uniquement dans votre navigateur et ne sont jamais envoyées.",
