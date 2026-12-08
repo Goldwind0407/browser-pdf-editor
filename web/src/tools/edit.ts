@@ -850,7 +850,7 @@ async function updatePlan() {
   const baseFont = p.font?.baseFont ?? selected.baseFont;
   // 比對本機字型、開源字型時用真實名稱（BaseFont 可能只是 CIDFont+F2 這種代號）
   const label = p.font?.realName ?? (p.font ? p.font.baseFont : selected.realName ?? baseFont);
-  if (!p.exact && (await loadCatalogFont(baseFont, label))) {
+  if (!p.exact && registeredFrom.get(baseFont) !== "catalog" && (await loadCatalogFont(baseFont, label))) {
     // 原文用的是網站有提供的開源字型 → 自動下載同一套來補字
     p = await plan(text);
   }
@@ -919,14 +919,28 @@ async function updatePlan() {
 // ---------------- 網站提供的開源字型（方法 4） ----------------
 const registeredFrom = new Map<string, "catalog" | "local" | "file">();
 let catalogPromise: Promise<CatalogFace[]> | null = null;
-const getCatalog = () => (catalogPromise ??= fetch(`${FONT_BASE}catalog.json`).then(r => (r.ok ? r.json() : [])).catch(() => []));
-const catalogTried = new Set<string>();
-/** 原字型在目錄裡有同一套 → 下載並註冊，回傳是否有載入 */
-async function loadCatalogFont(baseFont: string, label: string): Promise<boolean> {
-  if (catalogTried.has(baseFont)) return false;
-  catalogTried.add(baseFont);
-  const face = matchCatalog(label, await getCatalog()) ?? matchCatalog(baseFont, await getCatalog());
-  if (!face) return false;
+// 目錄抓不到（網路斷掉等）不要記住空清單，下次再抓
+const getCatalog = () => (catalogPromise ??= fetch(`${FONT_BASE}catalog.json`)
+  .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+  .catch(() => { catalogPromise = null; return []; }));
+/** 每個字型只下載一次；下載中再被問到（例如選取時與打字後的排版檢查同時跑）就等同一個下載，不要當成「沒有」而改用備援字型 */
+const catalogLoads = new Map<string, Promise<boolean>>();
+/** 原字型在目錄裡有同一套 → 下載並註冊，回傳是否已載入 */
+function loadCatalogFont(baseFont: string, label: string): Promise<boolean> {
+  let p = catalogLoads.get(baseFont);
+  if (!p) {
+    p = fetchCatalogFont(baseFont, label).then(r => {
+      if (r === "retry") catalogLoads.delete(baseFont); // 下載失敗或目錄暫時抓不到 → 之後可以再試
+      return r === "loaded";
+    });
+    catalogLoads.set(baseFont, p);
+  }
+  return p;
+}
+async function fetchCatalogFont(baseFont: string, label: string): Promise<"loaded" | "none" | "retry"> {
+  const catalog = await getCatalog();
+  const face = matchCatalog(label, catalog) ?? matchCatalog(baseFont, catalog);
+  if (!face) return catalog.length ? "none" : "retry";
   try {
     await withBusy(t.downloadingFont(`${face.family} ${face.style}`, mb(face.bytes)), async () => {
       const res = await fetch(`${FONT_BASE}${face.file}`);
@@ -935,10 +949,10 @@ async function loadCatalogFont(baseFont: string, label: string): Promise<boolean
       registeredFrom.set(baseFont, "catalog");
       status("");
     });
-    return true;
+    return "loaded";
   } catch (err) {
     status((err as Error).message, "error");
-    return false;
+    return "none"; // 下載失敗只試一次，免得每打一個字就重下載、重報錯
   }
 }
 

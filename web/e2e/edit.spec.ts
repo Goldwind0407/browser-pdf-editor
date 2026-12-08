@@ -103,6 +103,21 @@ test("原文是網站有提供的開源字型（Roboto）→ 自動下載同一�
   await expect(page.locator(".span-item", { hasText: "2099" })).toHaveCount(1);
 });
 
+test("開源字型下載中又打字 → 等同一個下載，不會半路改用備援字型", async ({ page }) => {
+  // 下載拖慢 1.5 秒：第二次排版檢查一定落在下載途中
+  await page.route(/\/fonts\/(?!catalog\.json).*Roboto/i, async route => {
+    await new Promise(r => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", path.join(FIX, "roboto.pdf"));
+  await page.locator(".span-item", { hasText: "Invoice" }).click();
+  await page.fill("#eText", "Invoice 9");
+  await page.waitForTimeout(500);
+  await page.fill("#eText", "Invoice 2099");
+  await expect(page.locator("#planNote")).toContainText("網站提供的同一套開源字型", { timeout: 30_000 });
+});
+
 test("缺的字在同份 PDF 其他頁 → 沿用原字型（方法 2）", async ({ page }) => {
   await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "multisubset.pdf"));
