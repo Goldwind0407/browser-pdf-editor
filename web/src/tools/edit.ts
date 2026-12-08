@@ -40,6 +40,18 @@ const fromHex = (s: string): RGB | null => {
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
 
+/**
+ * 放不下（寬度不夠）時剛好放得下的字級：寬度和字級成正比，照比例縮小、取到 0.1pt。
+ * 要縮到一半以下就不提議（這時應該縮短文字）。
+ */
+function fitSize(err: unknown, size: number): number | null {
+  if (!(err instanceof EngineCallError) || err.code !== "overflow") return null;
+  const w = Number(err.detail?.width), a = Number(err.detail?.available);
+  if (!(w > 0) || !(a > 0) || !(size > 0) || a >= w) return null;
+  const k = Math.floor((size * a) / w * 10) / 10;
+  return k >= size * 0.5 && k >= 3 ? k : null;
+}
+
 /** 引擎錯誤 → 目前語言的訊息 */
 function errText(err: unknown): string {
   if (err instanceof EngineCallError) {
@@ -571,6 +583,7 @@ async function applyScanEdit(s: ScanSpan): Promise<boolean> {
   } catch (err) {
     errEl.textContent = err instanceof EngineCallError ? errText(err) : t.errApply(errText(err));
     status(errEl.textContent, "error");
+    offerFit(err);
     return false;
   }
 }
@@ -1063,6 +1076,8 @@ function openInline(s: Span, clientX?: number, clientY?: number) {
 // 把那張圖蓋在頁面上、編輯框的字變透明（只留游標）：看到的就是套用後的樣子，包括往右推、往下推、段落重排。
 let truePreview: HTMLCanvasElement | null = null;
 let previewTimer = 0, previewSeq = 0, previewLs = "", previewErr = false;
+/** 停止打字後多久預覽：一般 0.18 秒；上一次預覽算得久（大頁、整段重排）就等久一點，免得打字中一直重算 */
+let previewDelay = 180;
 function hidePreview() {
   previewSeq++;
   clearTimeout(previewTimer);
@@ -1084,7 +1099,7 @@ function hidePreview() {
 function schedulePreview() {
   hidePreview();
   if (!selected || isScan(selected) || mode !== "edit") return;
-  previewTimer = window.setTimeout(() => void runPreview(), 350);
+  previewTimer = window.setTimeout(() => void runPreview(), previewDelay);
 }
 /** 和套用時一樣的請求（直接編輯時的範圍延伸、自動換行也照做）；沒有改動就回傳 null */
 async function previewRequest(sel: Span): Promise<EditRequest | null> {
@@ -1123,13 +1138,16 @@ async function runPreview() {
   if (!req || seq !== previewSeq || selected !== sel) return;
   const scale = displayScale(), dpr = Math.min(window.devicePixelRatio || 1, 2);
   let p: EditPreview;
+  const t0 = performance.now();
   try {
     p = await engine.previewEdit(pageIndex, sel.id, req, { line: lineMode, block: blockMode() }, scale * dpr);
+    previewDelay = performance.now() - t0 > 250 ? 350 : 180;
   } catch (err) {
     // 放不下之類：先標出來（套用時會說明原因）；缺字型等由字型提示處理
     if (seq === previewSeq && selected === sel && err instanceof EngineCallError && /^(overflow|overflow-height|push-overflow|push-unsupported)$/.test(err.code)) {
       inlineEl?.classList.add("error");
       status(errText(err), "error");
+      offerFit(err);
       previewErr = true;
     }
     return;
@@ -1158,6 +1176,20 @@ async function runPreview() {
         const n = [...value].length;
         const ls = (p.widths[0] * scale - ctx.measureText(value).width) / n;
         if (Math.abs(ls) < parseFloat(cs.fontSize) * 0.3) ta.style.letterSpacing = `${ls.toFixed(2)}px`;
+      }
+    } else if (isPara(sel) && p.widths.length) {
+      // 段落：瀏覽器字型和 PDF 字型的字寬不同，編輯框裡的斷行、游標會和畫出來的字錯開。
+      // 用實際寫出的各行總寬校正字距（平均分到每個字），斷行和游標就接近畫出來的樣子
+      const ctx = document.createElement("canvas").getContext("2d");
+      const cs = getComputedStyle(ta);
+      const flat = value.replace(/\n/g, "");
+      if (ctx && flat) {
+        ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        // 斷行處的空白不會寫出來（不算寬度）
+        const breaks = /\s/.test(flat) ? (p.widths.length - 1) * ctx.measureText(" ").width : 0;
+        const target = p.widths.reduce((a, w) => a + w, 0) * scale;
+        const ls = (target - (ctx.measureText(flat).width - breaks)) / [...flat].length;
+        if (Math.abs(ls) < parseFloat(cs.fontSize) * 0.2) ta.style.letterSpacing = `${ls.toFixed(2)}px`;
       }
     }
     ta.classList.add("previewing");
@@ -1211,10 +1243,32 @@ function commitInline(): Promise<void> {
   })().finally(() => { committing = null; });
   return committing;
 }
+/** 放不下時在提示後面附「縮小到 X pt」按鈕（側邊面板的錯誤訊息和頁面下方的提示都有） */
+function offerFit(err: unknown) {
+  const k = fitSize(err, parseFloat($<HTMLInputElement>("#eSize").value));
+  if (k === null) return;
+  const make = () => {
+    const b = h("button", { type: "button", class: "btn small fit-size" }, t.fitSize(k)) as HTMLButtonElement;
+    b.addEventListener("click", () => {
+      const el = $<HTMLInputElement>("#eSize");
+      el.value = String(k);
+      el.dispatchEvent(new Event("input")); // 記成使用者改過字級、重新排版與預覽
+      $("#editError").textContent = "";
+      inlineEl?.classList.remove("error");
+      status(inlineFor ? (isPara(inlineFor) ? t.paraInline : t.inlineHint) : "");
+      inlineEl?.focus();
+    });
+    return b;
+  };
+  const errEl = $("#editError");
+  if (errEl.textContent) errEl.append(" ", make());
+  $("#status").append(make());
+}
+
 // 點編輯框以外的地方（側邊面板、其他文字框除外）= 套用
 document.addEventListener("pointerdown", (e) => {
   const target = e.target as HTMLElement;
-  if (!inlineEl || inlineEl.contains(target) || $("#editPanel").contains(target) || target.closest(".box, .span-item, .inline-grip, .inline-move")) return;
+  if (!inlineEl || inlineEl.contains(target) || $("#editPanel").contains(target) || target.closest(".box, .span-item, .inline-grip, .inline-move, .fit-size")) return;
   // 按「上一步／下一步」= 放棄還沒套用的直接編輯（不是先套用再復原）
   if (target.closest("#undo, #redo")) return;
   commitInline();
@@ -1263,6 +1317,7 @@ async function updatePlan() {
   const plan = (txt: string) => (blockMode() ? engine.planBlockEdit(pageIndex, selected!.id, txt) : lineMode ? engine.planLineEdit(pageIndex, selected!.id, txt) : engine.planEdit(pageIndex, selected!.id, txt));
   const bold = selected.bold;
   let p = await plan(text);
+  let loaded = false;
   // 字型提示用「結果最不一致的那一段」原本的字型（整行編輯時可能不是第一段）
   const baseFont = p.font?.baseFont ?? selected.baseFont;
   // 比對本機字型、開源字型時用真實名稱（BaseFont 可能只是 CIDFont+F2 這種代號）
@@ -1270,6 +1325,7 @@ async function updatePlan() {
   if (!p.exact && registeredFrom.get(baseFont) !== "catalog" && (await loadCatalogFont(baseFont, label))) {
     // 原文用的是網站有提供的開源字型 → 自動下載同一套來補字
     p = await plan(text);
+    loaded = true;
   }
   // 原字型缺字 → 依原字型的風格與粗細挑替代字型；已經在用的備援字型風格不合（例如原文是明體、卻用了先載好的黑體），也改下載對的那套
   const want: FallbackWant = { bold, kind: p.font?.kind ?? selected.kind, weight: p.font?.weight ?? selected.weight };
@@ -1277,8 +1333,11 @@ async function updatePlan() {
   if (((!p.source && p.needFontFor) || needBetter) && (await ensureFallbackFont(text, want))) {
     // 原字型缺字 → 依文字的書寫系統下載對應的備援字型（第一次較久）
     p = await plan(text);
+    loaded = true;
   }
   if (seq !== planSeq || !selected) return;
+  // 剛下載好字型：預覽可能剛才因為缺字型做不出來，現在重做（不然要再打一個字才會出現）
+  if (loaded && !truePreview) schedulePreview();
   const note = $("#planNote");
   if (!text.trim()) { note.className = "plan"; note.textContent = ""; note.dataset.key = ""; return; }
   const missing = p.missing.join("");
@@ -1645,6 +1704,7 @@ async function apply(ev: Event): Promise<boolean> {
   } catch (err) {
     errEl.textContent = err instanceof EngineCallError ? errText(err) : t.errApply(errText(err));
     status(errEl.textContent, "error");
+    offerFit(err);
     return false;
   }
 }

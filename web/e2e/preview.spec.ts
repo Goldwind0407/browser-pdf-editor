@@ -116,3 +116,86 @@ test("右邊那一欄的金額多一位數：不會被換行（右邊界照整�
   await ed.press("Control+Enter");
   await expect(page.locator('.box[title="NT$10,150"]')).toBeVisible();
 });
+
+test("放不下：提示後面有「縮小到 X pt」，按了就改字級、重新預覽，套用成功", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1800 });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pushPdf());
+  const line = page.locator('.box[title^="Total"]');
+  await expect(line).toHaveAttribute("title", "Total: 100 kg", { timeout: 20_000 });
+  await line.click();
+  const ed = page.locator(".inline-edit");
+  await expect(ed).toBeFocused();
+  await ed.press("End");
+  for (let k = 0; k < 3; k++) await ed.press("ArrowLeft");
+  await ed.pressSequentially("0".repeat(40));
+  await expect(ed).toHaveClass(/error/, { timeout: 10_000 });
+  const fit = page.locator("#status .fit-size");
+  await expect(fit).toContainText(/縮小到 [\d.]+ pt 放得下/);
+  const want = Number((await fit.textContent())!.match(/[\d.]+/)![0]);
+  expect(want).toBeLessThan(12);
+  await fit.click();
+  // 字級改了、錯誤拿掉、編輯框仍在編輯中，重新預覽
+  await expect(page.locator("#eSize")).toHaveValue(String(want));
+  await expect(ed).not.toHaveClass(/error/);
+  await expect(ed).toBeFocused();
+  await expect(page.locator(".true-preview")).toHaveCount(1, { timeout: 10_000 });
+  await ed.press("Control+Enter");
+  // kg 推到 Note 旁邊（間距變小，合成同一行），Note 還在
+  await expect(page.locator(`.box[title^="Total: 100${"0".repeat(40)} kg"]`)).toHaveAttribute("title", /Note$/);
+});
+
+test("側邊面板套用時放不下：錯誤訊息後面也有縮小按鈕", async ({ page }) => {
+  await page.addInitScript(() => { try { localStorage.setItem("pdfedit-side-tab", "text"); } catch { /* ignore */ } });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await page.locator(".span-item", { hasText: "Total" }).click();
+  await page.fill("#eText", "Total: 1,200,000,000 USD");
+  await page.click("#apply");
+  await expect(page.locator("#editError")).toContainText("超過範圍");
+  await page.locator("#editError .fit-size").click();
+  await expect(page.locator("#editError")).toBeEmpty();
+  await page.click("#apply");
+  await expect(page.locator(".span-item", { hasText: "1,200,000,000 USD" })).toHaveCount(1);
+});
+
+test("整段編輯：預覽後編輯框的行數和實際寫出的一樣（字距照實際寬度校正）", async ({ page }) => {
+  await page.addInitScript(() => { try { localStorage.setItem("pdfedit-side-tab", "text"); } catch { /* ignore */ } });
+  await page.setViewportSize({ width: 1400, height: 1800 });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pdf("para.pdf"));
+  const box = page.locator('.box[title^="本計畫"]');
+  await expect(box).toHaveCount(1, { timeout: 20_000 });
+  const b = (await box.boundingBox())!;
+  await box.click({ position: { x: b.width * 0.5, y: 4 } });
+  const ed = page.locator(".inline-edit");
+  await expect(ed).toBeFocused();
+  const original = await ed.inputValue();
+  const at = original.indexOf("提升學生的") + 5;
+  await ed.evaluate((el, k) => (el as HTMLTextAreaElement).setSelectionRange(k, k), at);
+  await ed.pressSequentially("學習與思考");
+  const pv = page.locator(".true-preview");
+  await expect(pv).toHaveCount(1, { timeout: 10_000 });
+  await expect(ed).toHaveClass(/previewing/);
+  // 編輯框的行數（瀏覽器斷行）＝ 套用後的行數
+  const rows = await ed.evaluate((el: HTMLTextAreaElement) => {
+    const cs = getComputedStyle(el);
+    const prev = el.style.height; el.style.height = "0px";
+    const h = el.scrollHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    el.style.height = prev;
+    return Math.round(h / parseFloat(cs.lineHeight));
+  });
+  await ed.press("Control+Enter");
+  await expect(ed).toHaveCount(0);
+  const after = page.locator('.box[title^="本計畫"]');
+  await expect(after).toHaveCount(1);
+  // 套用後框會重畫（WebKit 偶爾量到 null）：重試到量得到為止
+  let ab: { x: number; y: number; width: number; height: number } | null = null;
+  await expect.poll(async () => (ab = await after.boundingBox()) !== null).toBe(true);
+  // 切回整行：數這一段實際寫成幾行
+  await page.locator("#paraMode").uncheck();
+  await expect.poll(() => page.locator(".box").evaluateAll((els, r) => els.filter(e => {
+    const q = e.getBoundingClientRect(), cy = q.y + q.height / 2;
+    return cy > r.y && cy < r.y + r.height && q.x < r.x + r.width && q.x + q.width > r.x;
+  }).length, ab)).toBe(rows);
+});

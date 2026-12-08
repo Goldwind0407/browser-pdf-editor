@@ -244,6 +244,9 @@ textarea.field { resize: vertical; }
 .status.show { opacity: 1; transform: translateX(-50%); }
 .status.error { background: var(--danger); color: #fff; }
 .status.ok { background: var(--ok); color: #fff; }
+/* 放不下時的「縮小到 X pt」：提示本身不擋點擊，只有按鈕可以按 */
+.status .fit-size { pointer-events: auto; margin-left: 10px; background: #fff; color: var(--danger); border-color: transparent; }
+.error .fit-size { margin-top: 6px; }
 
 /* ============ 說明文章、文件頁 ============ */
 .content { max-width: 880px; padding-top: 24px; padding-bottom: 24px; line-height: 1.7; }
