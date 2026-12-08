@@ -2,6 +2,7 @@
 //   /{語言}/                首頁（工具總覽）
 //   /{語言}/{工具}/          每個已完成工具的頁面（例：/zh-tw/edit-pdf/）
 //   /{語言}/privacy/、terms/
+//   /{語言}/edit-pdf-text-same-font/  說明頁：改字為什麼會換字型、怎樣沿用原字型（scripts/i18n/guide.mjs）
 // 英文在根目錄（/、/edit-pdf/ …）。設定 SITE_URL 時另外輸出 hreflang、canonical、sitemap.xml、robots.txt。
 // 執行：node scripts/gen-pages.mjs（npm run dev / build 會自動執行）
 import fs from "node:fs";
@@ -10,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { LOCALES, CONTENT } from "./i18n/content.mjs";
 import { TOOLS, CATEGORIES, SHELL, icon, toolText, NEXT } from "./i18n/tools.mjs";
 import { TOOL_CONTENT } from "./i18n/tool-content.mjs";
+import { GUIDE, GUIDE_SLUG } from "./i18n/guide.mjs";
 
 /** 首頁比較圖（e2e/before-after.spec.ts 產生，2 倍解析度）的顯示高度：讀 PNG 檔頭的實際大小 */
 function figHeight(code) {
@@ -168,6 +170,7 @@ ${header(loc, "index")}
             <p>${s.featText}</p>
             <ul class="feature-points">${s.featPoints.map(x => `<li>${x}</li>`).join("")}</ul>
             <a class="btn primary big" href="${url(loc, "edit-pdf")}">${icon("edit", 20)}${s.featCta}</a>
+            <p class="guide-link"><a href="${url(loc, GUIDE_SLUG)}">${GUIDE[loc.code].link} →</a></p>
           </div>
           <figure class="feature-figure"><img src="/img/before-after-${loc.code.toLowerCase()}.png" width="692" height="${figHeight(loc.code)}" alt="${esc(s.featAlt)}" loading="lazy"><figcaption>${s.featAlt}</figcaption></figure>
         </div>
@@ -219,6 +222,7 @@ function toolPage(loc, t) {
     a.steps.length ? `<section><h2>${a.stepsTitle}</h2><ol class="steps">${a.steps.map(x => `<li>${x}</li>`).join("")}</ol></section>` : "",
     a.features.length ? `<section><h2>${a.featuresTitle}</h2><ul class="features">${a.features.map(x => `<li>${x}</li>`).join("")}</ul></section>` : "",
     a.faq.length ? `<section><h2>${a.faqTitle}</h2>${a.faq.map(([q, ans]) => `<details><summary>${q}</summary><p>${ans}</p></details>`).join("")}</section>` : "",
+    t.slug === "edit-pdf" ? `<p class="guide-link"><a href="${url(loc, GUIDE_SLUG)}">${GUIDE[loc.code].link} →</a></p>` : "",
     a.notice ? `<section class="notice"><h2>${a.notice.title}</h2><p>${a.notice.body}</p></section>` : "",
   ].filter(Boolean).join("\n        ");
   return `${head(loc, t.slug, a.title, a.desc, ld.map(o => `    <script type="application/ld+json">${JSON.stringify(o)}</script>\n`).join(""))}
@@ -263,8 +267,33 @@ ${footer(loc, page)}
 `;
 }
 
+/** 說明頁：為什麼改字會換字型、SameFontPDF 怎麼沿用原字型（附首頁的比較圖） */
+function guidePage(loc) {
+  const g = GUIDE[loc.code];
+  const s = SHELL[loc.code];
+  const ld = { "@context": "https://schema.org", "@type": "Article", headline: g.h1, description: g.metaDesc, inLanguage: loc.html,
+    author: { "@type": "Organization", name: s.site }, publisher: { "@type": "Organization", name: s.site } };
+  return `${head(loc, GUIDE_SLUG, g.metaTitle, g.metaDesc, `    <script type="application/ld+json">${JSON.stringify(ld)}</script>\n`)}
+  <body class="page-doc page-guide">
+${header(loc, GUIDE_SLUG)}
+    <main class="wrap doc">
+      <h1>${g.h1}</h1>
+      <p class="lead">${g.intro}</p>
+      <figure class="guide-figure"><img src="/img/before-after-${loc.code.toLowerCase()}.png" width="692" height="${figHeight(loc.code)}" alt="${esc(s.featAlt)}"><figcaption>${s.featAlt}</figcaption></figure>
+${g.sections.map(([h, body]) => `      <h2>${h}</h2>\n      ${body}`).join("\n")}
+      <p class="guide-cta"><a class="btn primary big" href="${url(loc, "edit-pdf")}">${icon("edit", 20)}${g.cta}</a></p>
+      <h2>${g.noticeTitle}</h2>
+      <p>${g.notice.replace("{terms}", url(loc, "terms"))}</p>
+    </main>
+${footer(loc, GUIDE_SLUG)}
+    <script type="module" src="/src/home.ts"></script>
+  </body>
+</html>
+`;
+}
+
 /** 所有要產生的頁面代號（Vite 也用這份清單決定打包入口） */
-export const PAGES = ["index", "privacy", "terms", ...READY.map(t => t.slug)];
+export const PAGES = ["index", "privacy", "terms", GUIDE_SLUG, ...READY.map(t => t.slug)];
 export const pageFiles = () => LOCALES.flatMap(loc => PAGES.map(p => path.relative(ROOT, file(loc, p)).replace(/\\/g, "/")));
 
 function main() {
@@ -273,6 +302,7 @@ function main() {
     for (const page of PAGES) {
       const html = page === "index" ? homePage(loc)
         : page === "privacy" || page === "terms" ? docPage(loc, page)
+        : page === GUIDE_SLUG ? guidePage(loc)
         : toolPage(loc, TOOLS.find(t => t.slug === page));
       const f = file(loc, page);
       fs.mkdirSync(path.dirname(f), { recursive: true });

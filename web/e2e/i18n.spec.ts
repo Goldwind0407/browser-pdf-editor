@@ -43,6 +43,27 @@ for (const [url, lang, homeH1, editH1] of PAGES) {
   });
 }
 
+test("說明頁（改字不換字型）：9 種語言都能從首頁與編輯器頁連過去，比較圖載得出來，按鈕通往編輯器", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  for (const [url, lang] of PAGES) {
+    await page.goto(url);
+    await page.locator(".feature-edit .guide-link a").click();
+    await expect(page).toHaveURL(new RegExp(`${url}edit-pdf-text-same-font/$`));
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    await expect(page.locator("main h2")).toHaveCount(5);
+    const img = page.locator(".guide-figure img");
+    await img.scrollIntoViewIfNeeded();
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), url).toBe(true);
+    await expect(page.locator(".langs a")).toHaveCount(8);
+    await page.locator(".guide-cta a").click();
+    await expect(page).toHaveURL(new RegExp(`${url}edit-pdf/$`));
+    await expect(page.locator(".content .guide-link a")).toHaveAttribute("href", `${url}edit-pdf-text-same-font/`);
+    await page.waitForLoadState("networkidle"); // 等引擎載完，跳頁時才不會中斷下載
+  }
+  expect(errors).toEqual([]);
+});
+
 test("英文版完整流程：缺中文字時自動用簡中備援字型，全程沒有上傳", async ({ page }) => {
   const requests: Request[] = [];
   page.on("request", r => requests.push(r));

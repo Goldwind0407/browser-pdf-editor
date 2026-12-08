@@ -413,3 +413,7 @@
   - secp256k1、Ed25519 等 WebCrypto 沒有的金鑰：9 語言說明「金鑰類型還不支援，支援 RSA 與 ECC P-256／P-384／P-521」。
   - 驗證：單元 4 項＋OpenSSL `cms -verify` 獨立檢查 4 種憑證（並確認放進去的憑證和憑證檔裡的一模一樣）；pyHanko 檢查 RSA、P-256、P-384、P-521、ECC 憑證鏈 5 份：完整、有效、信任鏈成立、涵蓋整份檔案。e2e 在 Chromium、Edge、Firefox、WebKit 都用 ECC 憑證鏈簽章、下載後驗證。測試憑證：`tests/make_certs.sh` 加 P-384、P-521、secp256k1、Ed25519、ECC 憑證鏈（中文名字寫在設定檔，Windows 命令列會弄壞 UTF-8）。
   - 測試工具：vitest 有時每個測試檔都載入失敗（failed to find the current suite），原因是工作目錄的磁碟代號是小寫（c:\…，vitest 會載入自己兩次）；從 C:\ 開頭的路徑執行就正常。上一項以為是轉譯快取而關掉的設定已拿掉。
+- [x] 曝光內容（2026-12-08，改進第 7 項）：
+  - 說明頁 `/{語言}/edit-pdf-text-same-font/`（9 語言，`scripts/i18n/guide.mjs`）：為什麼改字後字型會變（PDF 只內嵌子集）、常見的三種做法與怎麼看出來（蓋白框、換標準字型、轉 Word 再轉回）、SameFontPDF 怎麼沿用原字型（內嵌字型、只換缺的字、套用前預覽與縮小到放得下）、小技巧、使用須知。附首頁的三段比較圖、Article 結構化資料，列入 sitemap 與 hreflang。首頁「直接改 PDF 裡的字」區塊與編輯器頁的常見問題下方都連過去。
+  - e2e 1 項（9 種語言：首頁連結 → 說明頁語言正確、比較圖載得出來 → 按鈕到編輯器 → 編輯器頁有連回說明頁），4 種瀏覽器通過。
+  - 更新貼文草稿（Threads 中文、X／Reddit 英文）放在 `marketing/update-posts-2026-12.md`（不進版控），由使用者自行發布。

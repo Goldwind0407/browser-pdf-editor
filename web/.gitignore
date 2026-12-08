@@ -47,6 +47,7 @@ public/sitemap.xml
 public/robots.txt
 tests/fixtures/big200.pdf
 /edit-pdf/
+/edit-pdf-text-same-font/
 .venv-docx/
 
 # wrangler dev 本機暫存

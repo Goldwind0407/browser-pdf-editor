@@ -4,6 +4,8 @@
 
 [**Try it at samefontpdf.com →**](https://samefontpdf.com)
 
+Why do most editors change the font when you fix a typo? [How PDF fonts work and how SameFontPDF keeps them →](https://samefontpdf.com/edit-pdf-text-same-font/)
+
 [![Live site](https://img.shields.io/badge/live-samefontpdf.com-1c3370)](https://samefontpdf.com)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![No upload](https://img.shields.io/badge/files-never%20uploaded-2e7d32)

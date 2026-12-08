@@ -263,6 +263,16 @@ textarea.field { resize: vertical; }
 .doc h1 { font-size: 30px; margin-bottom: 4px; }
 .doc h2 { font-size: 19px; margin: 28px 0 8px; }
 .meta { color: var(--muted); font-size: 14px; margin: 0; }
+/* 說明頁 */
+.doc .lead { font-size: 17px; color: var(--muted); margin: 10px 0 20px; }
+.doc ul { padding-left: 1.3em; }
+.doc li { margin: 6px 0; }
+.guide-figure { margin: 0 0 8px; text-align: center; }
+.guide-figure img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); background: #fff; }
+.guide-figure figcaption { font-size: 13px; color: var(--muted); margin-top: 8px; }
+.guide-cta { margin: 28px 0 8px; }
+.guide-link { margin: 14px 0 0; font-size: 15px; }
+.content .guide-link { margin: 0 0 16px; padding: 0 4px; }
 
 /* ============ 頁尾 ============ */
 .site-footer { margin-top: 24px; padding: 32px 0 40px; border-top: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: 13px; }
