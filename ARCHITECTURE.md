@@ -40,7 +40,7 @@ web/
       to-word.ts, docx.ts, tables.ts   PDF → .docx (layout, ruled tables)
       digisign.ts      PAdES digital signatures (.p12/.pfx, node-forge)
       exif.ts          JPEG orientation (main thread)
-      mupdf-patch.ts   MuPDF.js fixes: PDFObject.Null.get() returns Null; destroying a document also destroys its pages; out-of-memory detection
+      mupdf-patch.ts   MuPDF.js fixes: PDFObject.Null.get() returns Null; destroying a document also destroys its pages; loadImage reference leak; no extra copy when opening; out-of-memory detection
     tools/
       edit.ts          the editor UI (also serves sign-pdf and redact-pdf)
       framework.ts     shared tool UI: file picking, thumbnail grid, results, ZIP
@@ -165,7 +165,7 @@ A single module; read it top to bottom.
   - node-forge builds a detached PKCS#7 (`adbe.pkcs7.detached`), which is written into `/Contents`.
   - `verifySignature` re-checks the result. Output has been verified with pyHanko.
   - `readP12` rejects ECC keys (`unsupported-key`; node-forge only signs with RSA) and certificates whose keyUsage lacks digitalSignature/nonRepudiation (`not-for-signing`). Expiry is checked in the UI. Test certificates: `tests/make_certs.sh` → `tests/fixtures/certs/`.
-- MuPDF.js memory: a page keeps its document (and the whole file buffer) alive, and WASM memory doesn't trigger JS garbage collection. `mupdf-patch.ts` tracks loaded pages (WeakRef) and destroys them with the document; without it, reopening a 200 MB file ran out of memory on the 11th time. Allocation failures map to the `out-of-memory` error code instead of `not-pdf`.
+- MuPDF.js memory: a page keeps its document (and the whole file buffer) alive, and WASM memory doesn't trigger JS garbage collection. `mupdf-patch.ts` tracks loaded pages (WeakRef) and destroys them with the document; without it, reopening a 200 MB file ran out of memory on the 11th time. Allocation failures map to the `out-of-memory` error code instead of `not-pdf`. `PDFDocument.loadImage()` returns an image with one reference too many (the `Image` constructor keeps the pointer again), so `destroy()` never freed it; the patch drops the extra reference, detected by matching the constructor and `loadImage` source in a way that survives minification. `openDocument(Uint8Array)` copies the array in JS first; the patch hands over the whole `ArrayBuffer` when the array covers it. The editor keeps the original file as a WASM `Buffer` and opens documents from it (no JS copy, no copy on rebuild). Saving still peaks at about 3× the output size in WASM because MuPDF grows its output buffer by 1.5× and the freed blocks can't be reused.
 
 ## Testing
 

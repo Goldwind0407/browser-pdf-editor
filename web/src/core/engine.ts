@@ -9,7 +9,7 @@
  *   4. 呼叫端註冊的備援字型（思源黑體）→ 不一致，exact=false，UI 必須提示
  */
 import * as mupdf from "mupdf";
-import { isOutOfMemory } from "./mupdf-patch";
+import { isOutOfMemory, noCopy } from "./mupdf-patch";
 
 export type Rect = [number, number, number, number];
 export type RGB = [number, number, number];
@@ -537,21 +537,32 @@ export class PdfEditorEngine {
 
   // ---------------- 開檔 ----------------
   open(bytes: Uint8Array): { pageCount: number; hasText: boolean; cmaps: string[] } {
-    let d: mupdf.Document;
-    try { d = mupdf.Document.openDocument(bytes, "application/pdf"); }
-    catch (e) {
-      if (isOutOfMemory(e)) throw new EngineError("out-of-memory", "記憶體不夠，開不了這個檔案");
-      throw new EngineError("not-pdf", "無法開啟，這不是有效的 PDF 檔");
+    let buf: mupdf.Buffer | null = null;
+    let d: mupdf.Document | null = null;
+    let pdf: mupdf.PDFDocument | null, pageCount: number;
+    try {
+      try {
+        buf = new mupdf.Buffer(noCopy(bytes));
+        d = mupdf.Document.openDocument(buf, "application/pdf");
+      } catch (e) {
+        if (isOutOfMemory(e)) throw new EngineError("out-of-memory", "記憶體不夠，開不了這個檔案");
+        throw new EngineError("not-pdf", "無法開啟，這不是有效的 PDF 檔");
+      }
+      pdf = d.asPDF();
+      if (!pdf) throw new EngineError("not-pdf", "這不是 PDF 檔");
+      if (pdf.needsPassword()) throw new EngineError("encrypted", "這份 PDF 有密碼保護，無法編輯");
+      pageCount = pdf.countPages();
+      if (pageCount === 0) throw new EngineError("no-pages", "這份 PDF 沒有任何頁面");
+    } catch (e) {
+      d?.destroy();
+      buf?.destroy();
+      throw e;
     }
-    const pdf = d.asPDF();
-    if (!pdf) throw new EngineError("not-pdf", "這不是 PDF 檔");
-    if (pdf.needsPassword()) throw new EngineError("encrypted", "這份 PDF 有密碼保護，無法編輯");
-    const pageCount = pdf.countPages();
-    if (pageCount === 0) throw new EngineError("no-pages", "這份 PDF 沒有任何頁面");
     this.doc?.destroy();
+    this.original?.destroy();
     this.doc = pdf;
     pdf.enableJournal();
-    this.original = bytes;
+    this.original = buf;
     this.log = []; this.pos = 0; this.journalValid = true; this.freeExtraFonts();
     this.invalidate();
     this.dirty = false;
@@ -3230,7 +3241,8 @@ ${shapeOps(obj, f)} Q`;
   // ---------------- 復原 / 重做 ----------------
   // 平常用 mupdf journal（只記錄變動的物件）。但「存檔」會改寫文件內部物件，之後 journal 會還原錯版本，
   // 所以另外保留「原始檔一份 ＋ 修改指令清單」：存過檔後要復原／重做，就重開原始檔、重放前 n 個修改。
-  private original: Uint8Array | null = null;
+  // 原始檔放在 WASM 裡、文件直接讀這一份（不另外留 JS 的副本；重開時也不必再複製一次）
+  private original: mupdf.Buffer | null = null;
   private log: LogEntry[] = [];
   private oidSeq = 0;
   private pos = 0;

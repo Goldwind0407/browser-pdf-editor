@@ -3,7 +3,8 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import * as mupdf from "mupdf";
-import { isOutOfMemory } from "../src/core/mupdf-patch";
+import { isOutOfMemory, noCopy } from "../src/core/mupdf-patch";
+import { PdfEditorEngine, EngineError } from "../src/core/engine";
 import * as ops from "../src/core/ops";
 
 const FIX = path.join(__dirname, "fixtures");
@@ -31,6 +32,41 @@ describe("MuPDF.js 修正", () => {
     expect(isOutOfMemory(new Error("malloc (203535339 bytes) failed"))).toBe(true);
     expect(isOutOfMemory(new Error("Cannot enlarge memory arrays"))).toBe(true);
     expect(isOutOfMemory(new Error("no objects found"))).toBe(false);
+  });
+
+  it("開檔不複製 JS 陣列：整份 ArrayBuffer 直接交出；只是一段的照舊複製，內容都正確", () => {
+    const pdf = load("multipage.pdf");
+    const whole = new Uint8Array(pdf); // 自己擁有整個 ArrayBuffer
+    expect(noCopy(whole)).toBe(whole.buffer);
+    // 前後夾著別的資料：只能用這一段
+    const padded = new Uint8Array(pdf.length + 200);
+    padded.fill(0x41);
+    padded.set(pdf, 100);
+    const part = padded.subarray(100, 100 + pdf.length);
+    expect(noCopy(part)).toBe(part);
+    for (const src of [whole, part]) {
+      const doc = mupdf.Document.openDocument(src, "application/pdf");
+      expect(doc.countPages()).toBe(20);
+      doc.destroy();
+    }
+    expect(whole[0]).toBe(0x25); // 呼叫端的陣列沒有被動到
+  });
+
+  it("編輯器：原始檔留在 WASM 裡；開壞檔失敗不影響目前的文件，換檔、存檔後復原都正常", () => {
+    const e = new PdfEditorEngine();
+    const pdf = load("basic.pdf");
+    const padded = new Uint8Array(pdf.length + 64);
+    padded.set(pdf, 32);
+    e.open(padded.subarray(32, 32 + pdf.length));
+    const span = () => e.getSpans(0).find(s => s.text.includes("Total"))!;
+    e.applyEdit(0, span().id, { text: "Total: 9,999 USD" });
+    expect(() => e.open(new TextEncoder().encode("not a pdf at all"))).toThrow(EngineError);
+    expect(span().text).toBe("Total: 9,999 USD");
+    e.save();
+    e.undo(); // 存檔後復原 = 從 WASM 裡的原始檔重開
+    expect(span().text).toBe("Total: 1,200 USD");
+    e.open(load("multipage.pdf")); // 換檔：上一份原始檔釋放
+    expect(e.getSpans(1).length).toBeGreaterThan(0);
   });
 
   const BIG = path.join(FIX, "big200.pdf");

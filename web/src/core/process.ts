@@ -44,13 +44,16 @@ export function compress(bytes: Uint8Array, level: CompressLevel): CompressResul
       if (dict.get("ImageMask").asBoolean?.() || dict.get("BitsPerComponent").asNumber() === 1) continue;
       const w = dict.get("Width").asNumber(), h = dict.get("Height").asNumber();
       if (w * h < 128 * 128) continue;
-      const rawLen = obj.readRawStream().getLength();
-      let image: mupdf.Image | undefined, pix: mupdf.Pixmap | undefined, small: mupdf.Pixmap | undefined;
+      // 原本的大小：讀字典的 Length 就好（readRawStream 會把整段資料複製一份，要等 JS 垃圾回收才釋放，上千張圖會累積好幾百 MB）
+      let rawLen = dict.get("Length").asNumber?.() ?? 0;
+      if (!(rawLen > 0)) { const raw = obj.readRawStream(); try { rawLen = raw.getLength(); } finally { raw.destroy(); } }
+      let image: mupdf.Image | undefined, small: mupdf.Pixmap | undefined;
       try {
         image = doc.loadImage(obj);
-        pix = image.toPixmap();
-        // 轉成 RGB 或灰階、不含透明（透明度由 SMask 另外處理）
-        const gray = pix.getNumberOfComponents() - pix.getAlpha() === 1;
+        // 轉成 RGB 或灰階、不含透明（透明度由 SMask 另外處理）。不必先整張解開來看：色彩空間就知道是不是灰階
+        // （以前先 toPixmap() 一次，大圖多佔一份完整像素）
+        const cs0 = image.getColorSpace();
+        const gray = !!cs0 && cs0.isGray();
         const cs = gray ? mupdf.ColorSpace.DeviceGray : mupdf.ColorSpace.DeviceRGB;
         const scale = Math.min(1, maxSide / Math.max(w, h));
         const tw = Math.max(1, Math.round(w * scale)), th = Math.max(1, Math.round(h * scale));
@@ -70,7 +73,11 @@ export function compress(bytes: Uint8Array, level: CompressLevel): CompressResul
         dict.put("ColorSpace", doc.newName(gray ? "DeviceGray" : "DeviceRGB"));
         images++;
       } catch { /* 解不開的圖就不動 */ }
-      finally { small?.destroy(); pix?.destroy(); image?.destroy(); }
+      finally {
+        small?.destroy(); image?.destroy();
+        // MuPDF 會把解開的圖留在快取裡（大檔上千張圖會一路累積到好幾百 MB），每張處理完就清掉
+        mupdf.emptyStore();
+      }
     }
     // 字型：很多 PDF 內嵌整套字型（一套中文字型就好幾 MB），只留用到的字（頁面與註解外觀用到的都會保留）。
     // 有可填寫的表單欄位時不做：之後在欄位裡打新字會需要原本沒用到的字。

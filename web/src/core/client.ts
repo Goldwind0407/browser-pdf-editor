@@ -41,8 +41,8 @@ function connect<T>(worker: Worker): Client<T> {
     new Promise((resolve, reject) => {
       const id = nextId++;
       pending.set(id, { resolve, reject });
-      // 放入檔案時用「轉移」送進 Worker，大檔不必再複製一份（呼叫端之後不能再用這個陣列）
-      const transfer = method === "put" ? args.filter(a => ArrayBuffer.isView(a)).map(a => (a as Uint8Array).buffer as ArrayBuffer) : [];
+      // 放入檔案（ops 的 put、編輯器的 open）時用「轉移」送進 Worker，大檔不必再複製一份（呼叫端之後不能再用這個陣列）
+      const transfer = method === "put" || method === "open" ?args.filter(a => ArrayBuffer.isView(a)).map(a => (a as Uint8Array).buffer as ArrayBuffer) : [];
       worker.postMessage({ id, method, args }, { transfer });
     }));
 
