@@ -118,6 +118,34 @@ describe("浮水印", () => {
   });
 });
 
+describe("浮水印位置", () => {
+  it("九宮格、自訂位置（旋轉頁面以看到的方向為準）", () => {
+    const png = blackPng(60, 20);
+    for (const f of ["multipage.pdf", "rotated.pdf"]) {
+      // 左上角：寬 60pt 的黑塊，離邊 6%
+      let doc = openPdf(watermark(read(f), { image: png, width: 60, opacity: 1, angle: 0, position: "top-left" }));
+      const b = doc.loadPage(0).getBounds(), W = b[2] - b[0], H = b[3] - b[1], m = Math.min(W, H) * 0.06;
+      expect(colorAt(doc, 0, (m + 30) / W, (m + 10) / H)[0], f).toBeLessThan(60);
+      expect(colorAt(doc, 0, 0.5, 0.5)[0], f).toBeGreaterThan(200);
+      // 自訂：x 80%、y 25%（由上往下）
+      doc = openPdf(watermark(read(f), { image: png, width: 60, opacity: 1, angle: 0, position: "custom", x: 0.8, y: 0.25 }));
+      expect(colorAt(doc, 0, 0.8, 0.25)[0], f).toBeLessThan(60);
+      expect(colorAt(doc, 0, 0.2, 0.75)[0], f).toBeGreaterThan(200);
+    }
+  });
+
+  it("平鋪的間距：間距大，放的數量少", () => {
+    const count = (gap: number) => {
+      const doc = openPdf(watermark(read("multipage.pdf"), { image: blackPng(40, 10), width: 80, opacity: 0.5, angle: 30, position: "tile", gapX: gap, gapY: gap, pages: [0] }));
+      const buf = (doc.loadPage(0) as mupdf.PDFPage).getObject().get("Contents");
+      const last = buf.isArray() ? buf.get(buf.length - 1) : buf;
+      return (last.readStream().asString().match(/ Do Q/g) ?? []).length;
+    };
+    expect(count(2)).toBeLessThan(count(0.2));
+    expect(count(2)).toBeGreaterThan(0);
+  });
+});
+
 describe("頁碼", () => {
   it("格式、起始號碼、指定頁、位置", () => {
     const doc = openPdf(addPageNumbers(read("multipage.pdf"), { format: "Page {n} of {total}", position: "bottom-right", size: 10, margin: 30, start: 1, pages: [1, 2, 3] }));

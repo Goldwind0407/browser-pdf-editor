@@ -1,6 +1,7 @@
 /**
  * 處理工具：壓縮、浮水印、頁碼、加密、解除密碼。與介面無關，可在 Worker 或 Node 測試中執行。
  */
+import { wmCenters, type WmPlacement } from "./wm-layout";
 import * as mupdf from "mupdf";
 import { OpsError, finish, openPdf, rotationOf } from "./ops";
 
@@ -162,7 +163,7 @@ function pageList(count: number, pages?: number[]) {
 }
 
 // ---------- 浮水印 ----------
-export interface WatermarkOptions {
+export interface WatermarkOptions extends WmPlacement {
   /** 浮水印圖片（PNG/JPEG；文字浮水印由瀏覽器先畫成透明 PNG） */
   image: Uint8Array;
   /** 圖片在頁面上的寬度（pt）；0 表示依 widthRatio */
@@ -172,7 +173,6 @@ export interface WatermarkOptions {
   opacity: number;
   /** 逆時針角度 */
   angle: number;
-  position: "center" | "tile" | "top" | "bottom";
   pages?: number[];
 }
 
@@ -195,16 +195,8 @@ export function watermark(bytes: Uint8Array, opt: WatermarkOptions): Uint8Array 
       const stamp = (cx: number, cy: number) =>
         // 以 (cx,cy) 為中心旋轉：平移 → 旋轉 → 把圖片中心移到原點
         `q ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${num(cx)} ${num(cy)} cm ${num(w)} 0 0 ${num(h)} ${num(-w / 2)} ${num(-h / 2)} cm /${imName} Do Q`;
-      const parts: string[] = [];
-      if (opt.position === "tile") {
-        const stepX = w * 1.6, stepY = Math.max(h * 3, w * 0.8);
-        for (let y = stepY / 2, row = 0; y < f.height + stepY; y += stepY, row++)
-          for (let x = (row % 2 ? stepX / 2 : 0); x < f.width + stepX; x += stepX) parts.push(stamp(x, y));
-      } else {
-        const margin = Math.min(f.width, f.height) * 0.06;
-        const cy = opt.position === "top" ? f.height - margin - h / 2 : opt.position === "bottom" ? margin + h / 2 : f.height / 2;
-        parts.push(stamp(f.width / 2, cy));
-      }
+      // 位置的計算和預覽共用（wm-layout.ts，y 向下），這裡換成 PDF 的 y 向上
+      const parts = wmCenters(f.width, f.height, w, h, opt.angle, opt).map(([x, y]) => stamp(x, f.height - y));
       const content = `q ${f.matrix.map(num).join(" ")} cm /${gsName} gs\n${parts.join("\n")}\nQ`;
       overlay(doc, page, content, { XObject: { [imName]: ref }, ExtGState: { [gsName]: gs } });
     }

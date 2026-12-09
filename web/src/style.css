@@ -732,3 +732,17 @@ body:not(.moving-text) .page[data-mode="edit"] .box:hover { cursor: text; }
 .measure.v .measure-label { top: 50%; left: 4px; transform: translateY(-50%); }
 .measure.h .measure-label { left: 50%; top: -18px; transform: translateX(-50%); }
 body.moving-text, body.moving-text * { cursor: move !important; user-select: none; }
+
+/* 浮水印：九宮格位置、可拖曳的預覽 */
+.wm-group { display: flex; flex-direction: column; gap: 10px; }
+.wm-row { display: flex; gap: 12px; align-items: flex-end; }
+.wm-row.checks { gap: 18px; }
+.pos-grid { display: grid; grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 26px); gap: 4px; margin: 2px 0 8px; }
+.pos-grid[hidden] { display: none; }
+.pos-cell { border: 1px solid var(--border-strong); border-radius: 5px; background: var(--surface); cursor: pointer; padding: 0; position: relative; }
+.pos-cell::after { content: ""; position: absolute; inset: 0; margin: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .45; }
+.pos-cell:hover::after { opacity: .8; }
+.pos-cell[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); }
+.pos-cell[aria-pressed="true"]::after { background: var(--primary); opacity: 1; }
+.wm-canvas { cursor: move; touch-action: none; }
+.wm-canvas:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }

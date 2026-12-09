@@ -2,6 +2,7 @@
 import { app, c, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pr, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { nativeFormat, toPng } from "./img-util";
 import { MORE_UI } from "../i18n/more-ui";
+import { rotatedBox, wmCenters, type WmPlacement, type WmPosition } from "../core/wm-layout";
 
 const m = MORE_UI[locale];
 
@@ -101,108 +102,197 @@ export function compress() {
 }
 
 // ---------- 浮水印 ----------
-/** 文字浮水印由瀏覽器畫成透明 PNG：任何語言都能顯示、不必下載字型 */
-async function textPng(text: string, color: string): Promise<Uint8Array> {
+type WmFont = "sans" | "serif" | "kai" | "mono";
+/** 用裝置上的系統字型（網站的中文字型檔每個 5–19 MB，浮水印不值得下載） */
+const WM_FONTS: Record<WmFont, string> = {
+  sans: `system-ui, "Segoe UI", "Noto Sans", "Microsoft JhengHei", "PingFang TC", "Hiragino Sans", "Malgun Gothic", sans-serif`,
+  serif: `"Times New Roman", "Noto Serif", PMingLiU, MingLiU, "Songti TC", "Noto Serif CJK TC", "Hiragino Mincho ProN", "Yu Mincho", Batang, serif`,
+  kai: `DFKai-SB, BiauKai, "Kaiti TC", "TW-Kai", KaiTi, STKaiti, serif`,
+  mono: `Consolas, "Courier New", MingLiU, "Noto Sans Mono CJK TC", monospace`,
+};
+interface TextStyle { text: string; color: string; font: WmFont; bold: boolean; italic: boolean; pt: number }
+/**
+ * 文字浮水印由瀏覽器畫成透明 PNG：任何語言都能顯示、不必下載字型。
+ * 解析度跟著字級：每 pt 約 4 像素（印出來約 300 dpi），字大也不會糊。回傳圖片與它在頁面上的寬度（pt）。
+ */
+async function textPng(st: TextStyle): Promise<{ bytes: Uint8Array; widthPt: number }> {
+  const px = Math.round(Math.min(600, Math.max(160, st.pt * 4)));
+  const font = `${st.italic ? "italic " : ""}${st.bold ? "bold " : ""}${px}px ${WM_FONTS[st.font]}`;
+  const lines = st.text.split(/\r?\n/);
   const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d")!;
-  const font = `bold 160px system-ui, "Segoe UI", "Noto Sans", "Microsoft JhengHei", "PingFang TC", "Hiragino Sans", "Malgun Gothic", sans-serif`;
+  let ctx = canvas.getContext("2d")!;
   ctx.font = font;
-  const m = ctx.measureText(text);
-  canvas.width = Math.max(1, Math.ceil(m.width) + 24);
-  canvas.height = 200;
-  ctx.font = font;
-  ctx.fillStyle = color;
-  ctx.textBaseline = "middle";
-  ctx.fillText(text, 12, 100);
+  const pad = Math.round(px * 0.1), lh = px * 1.25;
+  // 斜體的字會往右凸出，多留一點
+  const W = Math.ceil(Math.max(1, ...lines.map(l => ctx.measureText(l).width)) + pad * 2 + (st.italic ? px * 0.2 : 0));
+  const H = Math.ceil(lh * lines.length + pad * 2);
+  // 畫布太大時等比例縮小（瀏覽器畫布有上限）；在頁面上的寬度不變
+  const k = Math.min(1, 8000 / W, 8000 / H);
+  canvas.width = Math.max(1, Math.round(W * k)); canvas.height = Math.max(1, Math.round(H * k));
+  ctx = canvas.getContext("2d")!;
+  ctx.scale(k, k);
+  ctx.font = font; ctx.fillStyle = st.color; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  lines.forEach((l, i) => ctx.fillText(l, W / 2, pad + lh * (i + 0.5)));
   const blob = await new Promise<Blob | null>(r => canvas.toBlob(r, "image/png"));
-  return new Uint8Array(await blob!.arrayBuffer());
+  return { bytes: new Uint8Array(await blob!.arrayBuffer()), widthPt: (W / px) * st.pt };
 }
 
 export function watermark() {
   singleFile((file, restart) => {
-    const text = h("input", { type: "text", class: "field", id: "wmText", value: pr.wmDefault }) as HTMLInputElement;
+    // ----- 文字 -----
+    const text = h("textarea", { class: "field", id: "wmText", rows: "2" }) as HTMLTextAreaElement;
+    text.value = pr.wmDefault;
     const color = h("input", { type: "color", id: "wmColor", value: "#dc2626" }) as HTMLInputElement;
+    const font = select("wmFont", [["sans", pr.fontSans], ["serif", pr.fontSerif], ["kai", pr.fontKai], ["mono", pr.fontMono]], "sans");
+    const bold = check("wmBold", pr.wmBold, true), italic = check("wmItalic", pr.wmItalic, false);
+    const fontSize = slider("wmFontSize", 8, 200, 2, 60, " pt");
+    const textBox = h("div", { class: "wm-group" }, field(pr.wmText, text),
+      h("div", { class: "wm-row" }, field(pr.wmFont, font), field(pr.wmColor, h("span", { class: "color" }, color))),
+      h("div", { class: "wm-row checks" }, bold.el, italic.el), field(pr.wmFontSize, fontSize.row));
+    // ----- 圖片 -----
     const useImg = check("wmUseImage", pr.wmUseImage, false);
     const imgIn = h("input", { type: "file", id: "wmImage", accept: "image/*", class: "field" }) as HTMLInputElement;
-    const imgBox = field(pr.wmImage, imgIn); imgBox.hidden = true;
-    const textBox = h("div", {}, field(pr.wmText, text), field(pr.wmColor, h("span", { class: "color" }, color)));
     const size = slider("wmSize", 10, 100, 5, 50, "%");
+    const imgBox = h("div", { class: "wm-group" }, field(pr.wmImage, imgIn), field(pr.wmSize, size.row));
+    imgBox.hidden = true;
+    // ----- 外觀 -----
     const opacity = slider("wmOpacity", 5, 100, 5, 30, "%");
     const angle = slider("wmAngle", -90, 90, 5, 45, "°");
-    const pos = select("wmPos", [["center", pr.posCenter], ["tile", pr.posTile], ["top", pr.posTopCenter], ["bottom", pr.posBottomCenter]], "center");
+    // ----- 位置：九宮格、整頁重複；也可以在預覽上拖曳（自訂位置） -----
+    let place: WmPlacement = { position: "center" };
+    const GRID: [WmPosition, string][] = [["top-left", pr.posTopLeft], ["top", pr.posTopCenter], ["top-right", pr.posTopRight],
+      ["left", pr.posLeft], ["center", pr.posCenter], ["right", pr.posRight],
+      ["bottom-left", pr.posBottomLeft], ["bottom", pr.posBottomCenter], ["bottom-right", pr.posBottomRight]];
+    const grid = h("div", { class: "pos-grid", id: "wmPos", role: "group", "aria-label": pr.position });
+    for (const [v, label] of GRID) {
+      const b = h("button", { type: "button", class: "pos-cell", "data-pos": v, title: label, "aria-label": label, "aria-pressed": "false" });
+      b.addEventListener("click", () => { place = { position: v }; sync(); paint(); });
+      grid.append(b);
+    }
+    const tile = check("wmTile", pr.posTile, false);
+    const gapX = slider("wmGapX", 0, 300, 10, 50, "%"), gapY = slider("wmGapY", 0, 300, 10, 50, "%");
+    const stagger = check("wmStagger", pr.wmStagger, true);
+    const tileBox = h("div", { class: "wm-group" }, field(pr.wmGapX, gapX.row), field(pr.wmGapY, gapY.row), stagger.el);
+    const hint = h("p", { class: "hint small", id: "wmDragHint" }, pr.wmDragHint);
+    const placement = (): WmPlacement => tile.input.checked
+      ? { position: "tile", gapX: Number(gapX.input.value) / 100, gapY: Number(gapY.input.value) / 100, stagger: stagger.input.checked }
+      : place;
+    const sync = () => {
+      grid.querySelectorAll<HTMLButtonElement>(".pos-cell").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pos === place.position)));
+      grid.hidden = hint.hidden = tile.input.checked;
+      tileBox.hidden = !tile.input.checked;
+    };
+    sync();
     const pagesIn = h("input", { type: "text", class: "field", id: "pages", placeholder: t.rangesHint(file.pages) }) as HTMLInputElement;
     const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, pr.runWatermark) as HTMLButtonElement;
 
-    // 預覽：第一頁縮圖＋浮水印（幾何與 process.ts 相同）
-    const canvas = h("canvas", { class: "thumb big", id: "wmPreview", "aria-hidden": "true" }) as HTMLCanvasElement;
+    // ----- 預覽：第一頁縮圖＋浮水印（位置計算與輸出共用 wm-layout.ts） -----
+    const canvas = h("canvas", { class: "thumb big wm-canvas", id: "wmPreview", tabindex: "0", "aria-label": pr.wmDragHint }) as HTMLCanvasElement;
+    const pageW = file.sizes[0]?.width || 595;
     let base: ImageData | null = null;
-    let stamp: { bytes: Uint8Array; bmp: ImageBitmap } | null = null;
+    let stamp: { bytes: Uint8Array; widthPt?: number; bmp: ImageBitmap } | null = null;
+    /** 單一浮水印時，它在預覽上的中心與旋轉後的外框（拖曳時判斷有沒有按在浮水印上） */
+    let shown: { cx: number; cy: number; bw: number; bh: number } | null = null;
     let token = 0;
-    const getStamp = async (): Promise<Uint8Array | null> => {
+    const getStamp = async (): Promise<{ bytes: Uint8Array; widthPt?: number } | null> => {
       if (useImg.input.checked) {
         const f = imgIn.files?.[0];
         if (!f) return null;
         let bytes: Uint8Array = new Uint8Array(await f.arrayBuffer());
         if (!nativeFormat(bytes)) bytes = await toPng(f);
-        return bytes;
+        return { bytes };
       }
-      return text.value.trim() ? textPng(text.value.trim(), color.value) : null;
+      const s = text.value.trim();
+      return s ? textPng({ text: s, color: color.value, font: font.value as WmFont, bold: bold.input.checked, italic: italic.input.checked, pt: Number(fontSize.input.value) }) : null;
     };
     const redraw = async () => {
       const my = ++token;
-      const bytes = await getStamp().catch(() => null);
+      const got = await getStamp().catch(() => null);
       if (my !== token) return;
+      const bmp = got ? await createImageBitmap(new Blob([got.bytes as Uint8Array<ArrayBuffer>])).catch(() => null) : null;
+      if (my !== token) { bmp?.close(); return; }
       stamp?.bmp.close();
-      stamp = bytes ? { bytes, bmp: await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>])) } : null;
+      stamp = got && bmp ? { ...got, bmp } : null;
       paint();
     };
     const paint = () => {
       if (!base) return;
       const ctx = canvas.getContext("2d")!;
       ctx.putImageData(base, 0, 0);
+      shown = null;
       if (!stamp) return;
-      const W = canvas.width, H = canvas.height;
-      const w = W * Number(size.input.value) / 100, hh = w * stamp.bmp.height / stamp.bmp.width;
-      const a = Number(angle.input.value) * Math.PI / 180;
-      const draw = (cx: number, cyFromBottom: number) => {
-        ctx.save(); ctx.translate(cx, H - cyFromBottom); ctx.rotate(-a);
-        ctx.drawImage(stamp!.bmp, -w / 2, -hh / 2, w, hh); ctx.restore();
-      };
+      const W = canvas.width, H = canvas.height, k = W / pageW;
+      const w = (stamp.widthPt ?? pageW * Number(size.input.value) / 100) * k, hh = w * stamp.bmp.height / stamp.bmp.width;
+      const deg = Number(angle.input.value), a = deg * Math.PI / 180;
+      const p = placement();
+      const centers = wmCenters(W, H, w, hh, deg, p);
       ctx.globalAlpha = Number(opacity.input.value) / 100;
-      if (pos.value === "tile") {
-        const sx = w * 1.6, sy = Math.max(hh * 3, w * 0.8);
-        for (let y = sy / 2, row = 0; y < H + sy; y += sy, row++) for (let x = row % 2 ? sx / 2 : 0; x < W + sx; x += sx) draw(x, y);
-      } else {
-        const m = Math.min(W, H) * 0.06;
-        draw(W / 2, pos.value === "top" ? H - m - hh / 2 : pos.value === "bottom" ? m + hh / 2 : H / 2);
+      for (const [cx, cy] of centers) {
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(-a);
+        ctx.drawImage(stamp.bmp, -w / 2, -hh / 2, w, hh); ctx.restore();
       }
       ctx.globalAlpha = 1;
+      if (p.position !== "tile" && centers.length) shown = { cx: centers[0][0], cy: centers[0][1], ...rotatedBox(w, hh, deg) };
     };
     ops.thumbnails(file.key, 420, [0]).then(([th]) => {
       drawThumb(canvas, th);
       base = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
       paint();
     }).catch(() => {});
+
+    // 拖曳：按在浮水印上就抓著它移動；按在別處就移到那裡
+    let grab: { dx: number; dy: number } | null = null;
+    const toCanvas = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect();
+      return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height];
+    };
+    const moveTo = (cx: number, cy: number) => {
+      const clamp = (v: number) => Math.min(1, Math.max(0, v));
+      place = { position: "custom", x: clamp(cx / canvas.width), y: clamp(cy / canvas.height) };
+      sync(); paint();
+    };
+    canvas.addEventListener("pointerdown", e => {
+      if (tile.input.checked || !stamp || !base) return;
+      const [x, y] = toCanvas(e);
+      const s = shown;
+      grab = s && Math.abs(x - s.cx) <= s.bw / 2 && Math.abs(y - s.cy) <= s.bh / 2 ? { dx: s.cx - x, dy: s.cy - y } : { dx: 0, dy: 0 };
+      canvas.setPointerCapture(e.pointerId);
+      moveTo(x + grab.dx, y + grab.dy);
+      e.preventDefault();
+    });
+    canvas.addEventListener("pointermove", e => { if (grab) { const [x, y] = toCanvas(e); moveTo(x + grab.dx, y + grab.dy); } });
+    const release = () => { grab = null; };
+    canvas.addEventListener("pointerup", release);
+    canvas.addEventListener("pointercancel", release);
+    // 鍵盤：方向鍵移動 1%（按住 Shift 移動 5%）
+    canvas.addEventListener("keydown", e => {
+      const d: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      if (!d[e.key] || tile.input.checked || !shown) return;
+      const step = (e.shiftKey ? 0.05 : 0.01);
+      moveTo(shown.cx + d[e.key][0] * step * canvas.width, shown.cy + d[e.key][1] * step * canvas.height);
+      e.preventDefault();
+    });
+
     useImg.input.addEventListener("change", () => { imgBox.hidden = !useImg.input.checked; textBox.hidden = useImg.input.checked; redraw(); });
-    for (const el of [text, color, imgIn]) el.addEventListener("input", redraw);
-    imgIn.addEventListener("change", redraw);
-    for (const el of [size.input, opacity.input, angle.input, pos]) el.addEventListener("input", paint);
-    pos.addEventListener("change", paint);
+    for (const el of [text, color, imgIn, fontSize.input]) el.addEventListener("input", redraw);
+    for (const el of [font, imgIn, bold.input, italic.input]) el.addEventListener("change", redraw);
+    for (const el of [size.input, opacity.input, angle.input, gapX.input, gapY.input]) el.addEventListener("input", paint);
+    for (const el of [tile.input, stagger.input]) el.addEventListener("change", () => { sync(); paint(); });
     redraw();
 
     runBtn.addEventListener("click", () => run(runBtn, async () => {
-      const image = await getStamp();
-      if (!image) { status(pr.errNoWatermark, "error"); return; }
+      const got = await getStamp();
+      if (!got) { status(pr.errNoWatermark, "error"); return; }
       const bytes = await ops.watermark(file.key, {
-        image, widthRatio: Number(size.input.value) / 100, opacity: Number(opacity.input.value) / 100,
-        angle: Number(angle.input.value), position: pos.value as "center", pages: await pagesFrom(pagesIn.value, file),
+        image: got.bytes, ...(got.widthPt ? { width: got.widthPt } : { widthRatio: Number(size.input.value) / 100 }),
+        opacity: Number(opacity.input.value) / 100, angle: Number(angle.input.value), ...placement(), pages: await pagesFrom(pagesIn.value, file),
       });
       showResult([{ name: outName(file.name, "_watermarked"), bytes }], t.resultPages(file.pages), restart);
     }));
     return {
       main: h("div", { class: "preview-box" }, canvas),
-      side: [h("h2", {}, pr.runWatermark), textBox, useImg.el, imgBox, field(pr.wmSize, size.row), field(pr.wmOpacity, opacity.row),
-        field(pr.wmAngle, angle.row), field(pr.position, pos), field(c.pagesLabel, pagesIn), runBtn],
+      side: [h("h2", {}, pr.runWatermark), textBox, useImg.el, imgBox, field(pr.wmOpacity, opacity.row), field(pr.wmAngle, angle.row),
+        group(pr.position, grid, tile.el), hint, tileBox, field(c.pagesLabel, pagesIn), runBtn],
     };
   });
 }

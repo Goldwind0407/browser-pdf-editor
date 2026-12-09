@@ -51,7 +51,9 @@ test("浮水印：文字、預覽、只加在指定頁", async ({ page }, info) 
   await page.setInputFiles("#file", pdf("multipage.pdf"));
   await expect(page.locator('#wmPreview[data-loaded="1"]')).toBeVisible();
   await page.fill("#wmText", "草稿 DRAFT");
-  await page.selectOption("#wmPos", "tile");
+  await page.check("#wmTile");
+  await expect(page.locator("#wmGapX")).toBeVisible();
+  await expect(page.locator("#wmPos")).toBeHidden();
   await page.fill("#pages", "2-3");
   await page.click("#run");
   const out = await download(page, info.outputDir);
@@ -60,6 +62,54 @@ test("浮水印：文字、預覽、只加在指定頁", async ({ page }, info) 
   const hasWm = (i: number) => { let f = false; (doc.loadPage(i) as mupdf.PDFPage).getObject().getInheritable("Resources").get("XObject").forEach((_v: unknown, k: string | number) => { if (String(k).startsWith("Wm")) f = true; }); return f; };
   expect([0, 1, 2, 3].map(hasWm)).toEqual([false, true, true, false]);
   expect(doc.loadPage(1).toStructuredText().asText()).toContain("Page 2 heading");
+  expect(errors).toEqual([]);
+});
+
+test("浮水印：多行文字、字型字級、九宮格、在預覽上拖曳到任意位置", async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto("/zh-tw/watermark-pdf/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  const preview = page.locator('#wmPreview[data-loaded="1"]');
+  await expect(preview).toBeVisible();
+  await page.fill("#wmText", "內部文件\nINTERNAL");
+  await page.selectOption("#wmFont", "serif");
+  await page.uncheck("#wmBold");
+  await page.locator("#wmFontSize").fill("30");
+  await page.locator("#wmAngle").fill("0");
+  await page.locator("#wmOpacity").fill("100");
+  // 九宮格：右下
+  await page.click('#wmPos [data-pos="bottom-right"]');
+  await expect(page.locator('#wmPos [data-pos="bottom-right"]')).toHaveAttribute("aria-pressed", "true");
+  // 從中間拖到左上 25%、25% 的位置
+  const box = (await preview.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.35, { steps: 5 });
+  await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.25, { steps: 5 });
+  await page.mouse.up();
+  // 拖曳後九宮格沒有選中的格子（自訂位置）
+  await expect(page.locator('#wmPos [aria-pressed="true"]')).toHaveCount(0);
+  // 方向鍵微調：往右 1%
+  await preview.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.click("#run");
+  const out = await download(page, info.outputDir);
+  const doc = open(out.bytes);
+  const pix = doc.loadPage(0).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false);
+  const w = pix.getWidth(), h = pix.getHeight(), px = pix.getPixels();
+  /** 某個範圍裡最暗的紅色通道值（浮水印是紅字） */
+  const redInk = (fx0: number, fy0: number, fx1: number, fy1: number) => {
+    let n = 0;
+    for (let y = Math.round(fy0 * h); y < fy1 * h; y++) for (let x = Math.round(fx0 * w); x < fx1 * w; x++) {
+      const o = (y * w + x) * 3;
+      if (px[o] > 150 && px[o + 1] < 90 && px[o + 2] < 90) n++;
+    }
+    return n;
+  };
+  // 左上（中心約 26%、25%）有紅字，右下沒有
+  expect(redInk(0.1, 0.18, 0.42, 0.32)).toBeGreaterThan(50);
+  expect(redInk(0.6, 0.7, 1, 1)).toBe(0);
   expect(errors).toEqual([]);
 });
 
