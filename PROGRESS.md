@@ -449,4 +449,10 @@
   - Python 比較多款 PaddleOCR 模型（逐字比對 738 字）：tesseract 精準 89.0%；PP-OCRv6 small 98.1%（tiny 91.5%、medium 97.3%、v5 mobile 96.6%、v5 server 97.0%）。v6 small 支援中（繁簡）、英、日、德、西、法、葡，不支援韓文。
   - `src/core/paddle-ocr.ts`：用 onnxruntime-web 在瀏覽器跑 PP-OCRv6 small（偵測 DB 後處理、直書旋轉、CTC 解碼，字典從模型中繼資料讀）。Node 實測 98.4%（錯 12 字），單執行緒約 13 秒／頁，載入 0.4 秒。
   - 下載量：模型約 30 MB（9.5＋20.3）＋ wasm 14 MB，各檔都在 Cloudflare 25 MiB 限制內；沒有跨來源隔離（會擋 AdSense），只能單執行緒。
-  - 尚未接進 OCR 工具；單元 4 項（CTC、框、BGR 張量、中繼資料）。
+  - 單元 4 項（CTC、框、BGR 張量、中繼資料）。
+- [x] OCR 精準模式改用 PaddleOCR（2026-12-09，使用者同意）：
+  - 精準模式且沒選韓文 → PaddleOCR（背景 Worker，300 dpi RGB 直接送，不壓 PNG）；選了韓文 → 仍用 Tesseract 精準（模型字典沒有韓文，官方另有韓文模型，之後可加）。快速模式不變。
+  - 模型 gzip 放 `public/ocr/paddle/`（7.6＋17.7 MB，`scripts/fetch_paddle_models.mjs` 核對 SHA-256），onnxruntime 的 wasm 由 Vite 打包進 /assets/（14 MB，傳輸 gzip 3.9 MB）；第一次約下載 30 MB，之後靠瀏覽器快取。ORT 只在 Worker 的程式裡，其他頁面不變大。
+  - 文字層：`addLinesLayer` 用 Tesseract 的無字形字型（Identity-H、ToUnicode 原樣對應）寫看不見的文字，Tz 讓每行填滿框寬；直書框由上往下寫。文字檔照閱讀順序（同一列由左往右）。
+  - 介面：精準選項與說明改寫（9 種語言）；OCR 工具頁加一題 FAQ「錯字很多怎麼辦」；頁尾授權加 PaddleOCR、ONNX Runtime。
+  - 測試：單元加 2 項（閱讀順序；Node 實跑模型＋文字層：中英文搜尋得到、位置對、旋轉頁、渲染不變）；e2e 精準 2 項（PaddleOCR 從本站載入＋載入中取消＋結果；選韓文改用 tessdata_best），4 種瀏覽器都過。

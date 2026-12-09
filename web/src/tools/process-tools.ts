@@ -256,14 +256,25 @@ export function watermark() {
       const [x, y] = toCanvas(e);
       const s = shown;
       grab = s && Math.abs(x - s.cx) <= s.bw / 2 && Math.abs(y - s.cy) <= s.bh / 2 ? { dx: s.cx - x, dy: s.cy - y } : { dx: 0, dy: 0 };
-      canvas.setPointerCapture(e.pointerId);
       moveTo(x + grab.dx, y + grab.dy);
       e.preventDefault();
+      // 拖曳中在整個視窗追蹤（拖出預覽圖也跟得上），放開就停止。
+      // Firefox 偶爾收不到這次拖曳的 pointerup（之後才在別的按鈕上收到）：移動時已沒按著，也當作放開，
+      // 否則移到「加上浮水印」按鈕的途中會把浮水印拖到頁面角落。也不用 setPointerCapture（同樣原因，按鈕的 click 會被搶走）
+      const id = e.pointerId;
+      const stop = () => {
+        grab = null;
+        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", end);
+      };
+      const move = (ev: PointerEvent) => {
+        if (ev.pointerId !== id) return;
+        if (!grab || !(ev.buttons & 1)) { stop(); return; }
+        const [mx, my] = toCanvas(ev);
+        moveTo(mx + grab.dx, my + grab.dy);
+      };
+      const end = (ev: PointerEvent) => { if (ev.pointerId === id) stop(); };
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", end); window.addEventListener("pointercancel", end);
     });
-    canvas.addEventListener("pointermove", e => { if (grab) { const [x, y] = toCanvas(e); moveTo(x + grab.dx, y + grab.dy); } });
-    const release = () => { grab = null; };
-    canvas.addEventListener("pointerup", release);
-    canvas.addEventListener("pointercancel", release);
     // 鍵盤：方向鍵移動 1%（按住 Shift 移動 5%）
     canvas.addEventListener("keydown", e => {
       const d: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };

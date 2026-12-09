@@ -52,7 +52,8 @@ Free PDF tools that run **entirely in your browser** — edit text in its origin
 - [MuPDF.js](https://www.npmjs.com/package/mupdf) (WASM) in Web Workers — the UI never blocks, even on 1,000-page files
 - Vite + TypeScript, no UI framework
 - [fflate](https://github.com/101arrowz/fflate) for ZIP / DOCX packaging
-- [tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0) for OCR, with [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) language data served from the site itself (`web/public/ocr/`)
+- [tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0) for fast OCR, with [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) language data served from the site itself (`web/public/ocr/`)
+- [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) PP-OCRv6 models (Apache-2.0, ONNX conversion by [RapidOCR](https://github.com/RapidAI/RapidOCR)) on [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT) for accurate OCR
 - Static output: deploy `web/dist` to any static host (Cloudflare Pages, GitHub Pages, Netlify…)
 
 ## Project layout

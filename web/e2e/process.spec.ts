@@ -96,14 +96,14 @@ test("浮水印：多行文字、字型字級、九宮格、在預覽上拖曳�
   await page.click("#run");
   const out = await download(page, info.outputDir);
   const doc = open(out.bytes);
-  const pix = doc.loadPage(0).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false);
+  const pix = doc.loadPage(0).toPixmap(mupdf.Matrix.scale(2, 2), mupdf.ColorSpace.DeviceRGB, false); // 2 倍解析度：細筆畫才畫得出來
   const w = pix.getWidth(), h = pix.getHeight(), px = pix.getPixels();
   /** 某個範圍裡最暗的紅色通道值（浮水印是紅字） */
   const redInk = (fx0: number, fy0: number, fx1: number, fy1: number) => {
     let n = 0;
     for (let y = Math.round(fy0 * h); y < fy1 * h; y++) for (let x = Math.round(fx0 * w); x < fx1 * w; x++) {
       const o = (y * w + x) * 3;
-      if (px[o] > 150 && px[o + 1] < 90 && px[o + 2] < 90) n++;
+      if (px[o] > 150 && px[o] - px[o + 1] > 60 && px[o] - px[o + 2] > 60) n++; // 細的明體（Firefox）邊緣反鋸齒偏粉紅，也算紅字
     }
     return n;
   };

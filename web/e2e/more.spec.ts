@@ -792,18 +792,55 @@ test("用電腦上名稱不同的字型補字：列出已安裝字型（同風�
   await expect(page.locator("#planNote")).not.toContainText("Noto Serif TC Medium");
 });
 
-test("OCR 精準模式：從本站載入 tessdata_best，辨識結果正確", async ({ page }) => {
+test("OCR 精準模式（PaddleOCR）：模型從本站載入，可以取消，中英文都搜尋得到，文字檔每列一行", async ({ page }, info) => {
   test.setTimeout(240_000);
   const done = watch(page);
-  const langs: string[] = [];
-  page.on("request", r => { if (/traineddata/.test(r.url())) langs.push(new URL(r.url()).pathname); });
-  await page.goto("/ocr-pdf/");
+  const got: string[] = [];
+  page.on("request", r => { if (/traineddata|onnx|ort-wasm/.test(r.url())) got.push(new URL(r.url()).pathname); });
+  await page.goto("/zh-tw/ocr-pdf/");
   await page.setInputFiles("#file", pdf("ocr.pdf"));
-  await page.fill("#pages", "1");
-  await page.locator("label.choice", { hasText: "Accurate" }).click();
+  await page.locator("label.choice", { hasText: "精準" }).click();
+  await page.check("#saveText");
+  // 載入模型時取消：不產生檔案，之後可以重新執行
   await page.click("#run");
-  await expect(page.locator(".result-sub")).toContainText("1 page", { timeout: 200_000 });
-  expect(langs).toContain("/ocr/lang-best/eng.traineddata.gz");
+  await page.click("#ocrCancel");
+  await expect(page.locator("#status")).toContainText("已取消辨識");
+  await expect(page.locator("#ocrCancel")).toBeHidden();
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("已辨識 2 頁", { timeout: 200_000 });
+  expect(got).toContain("/ocr/paddle/PP-OCRv6_det_small.onnx.gz");
+  expect(got).toContain("/ocr/paddle/PP-OCRv6_rec_small.onnx.gz");
+  expect(got.some(u => /^\/assets\/ort-wasm-simd-threaded-.*\.wasm$/.test(u))).toBe(true);
+  expect(got.some(u => /traineddata/.test(u))).toBe(false);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#downloadResult")]);
+  const file = path.join(info.outputDir, "ocr.zip");
+  await dl.saveAs(file);
+  const files = unzipSync(new Uint8Array(fs.readFileSync(file)));
+  const t = textOf(files["ocr_ocr.pdf"]);
+  expect(t).toContain("Invoice number 2024-117");
+  expect(t).toMatch(/台北市信義區/);
+  const txt = new TextDecoder().decode(files["ocr_ocr.txt"]);
+  expect(txt).toContain("Invoice number 2024-117");
+  expect(txt).toContain("台北市信義區");
+  expect(txt).toContain("3,480");
+  done();
+});
+
+test("OCR 精準模式選了韓文：PaddleOCR 不認得韓文，改從本站載入 tessdata_best", async ({ page }) => {
+  test.setTimeout(240_000);
+  const done = watch(page);
+  const got: string[] = [];
+  page.on("request", r => { if (/traineddata|onnx/.test(r.url())) got.push(new URL(r.url()).pathname); });
+  await page.goto("/ko/ocr-pdf/");
+  await page.setInputFiles("#file", pdf("ocr.pdf"));
+  await expect(page.locator("#lang-kor")).toBeChecked();
+  await page.fill("#pages", "1");
+  await page.locator("label.choice", { hasText: "정확" }).click();
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("1페이지", { timeout: 200_000 });
+  expect(got).toContain("/ocr/lang-best/eng.traineddata.gz");
+  expect(got).toContain("/ocr/lang-best/kor.traineddata.gz");
+  expect(got.some(u => /onnx/.test(u))).toBe(false);
   const out = await download(page, test.info().outputDir);
   expect(textOf(out.bytes)).toContain("Invoice number 2024-117");
   done();

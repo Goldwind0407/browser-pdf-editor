@@ -3,8 +3,8 @@ import { defineConfig } from "vitest/config";
 import { pageFiles } from "./scripts/gen-pages.mjs";
 
 export default defineConfig({
-  // mupdf 內含 WASM 與 top-level await，不要讓 Vite 預先打包它
-  optimizeDeps: { exclude: ["mupdf"] },
+  // mupdf 內含 WASM 與 top-level await、onnxruntime-web 用 import.meta.url 找 .wasm：不要讓 Vite 預先打包它們
+  optimizeDeps: { exclude: ["mupdf", "onnxruntime-web"] },
   worker: { format: "es" },
   build: {
     target: "es2022",

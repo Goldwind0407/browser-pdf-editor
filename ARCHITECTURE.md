@@ -35,7 +35,10 @@ web/
       forms.ts         list/fill/flatten AcroForm fields
       docinfo.ts       metadata, hidden-data removal, repair
       compare.ts       text diff between two PDFs
-      ocr.ts           overlay Tesseract's text-only PDF onto scanned pages
+      ocr.ts           invisible text layers on scanned pages: Tesseract's text-only PDF, or PaddleOCR lines written with Tesseract's glyphless font
+      paddle-ocr.ts    PaddleOCR (PP-OCRv6 small) on onnxruntime-web: DB detection post-process, CTC decode, dictionary from model metadata
+      paddle-worker.ts, paddle-client.ts   accurate-mode OCR worker (loads /ocr/paddle/*.onnx.gz) and its main-thread client
+      paddle-text.ts   reading order (rows, then left to right) and .txt output for OCR lines
       scan.ts          scanned-page editing: erase a line's letters (keep rules and paper), measure ink color and stroke widths
       to-word.ts, docx.ts, tables.ts   PDF → .docx (layout, ruled tables)
       to-excel.ts, xlsx.ts             PDF → .xlsx (ruled tables + columns from text alignment)
@@ -55,7 +58,8 @@ web/
     build_fonts.py     builds bundled open fonts + public/fonts/catalog.json
     build_cmaps.mjs    Adobe CJK CMaps → compact JSON (for CID fonts with no ToUnicode)
     copy-ocr.mjs       copies tesseract.js worker/core into public/ocr
-    fetch_ocr_lang.mjs downloads tessdata (fast, or `best` for accurate mode)
+    fetch_ocr_lang.mjs downloads tessdata (fast, or `best` for accurate mode with Korean)
+    fetch_paddle_models.mjs downloads the PaddleOCR models, checks SHA-256, gzips them into public/ocr/paddle
     pack-source.mjs    builds dist/source.zip; fails on any file over 25 MiB
   public/              fonts/, cmaps/, ocr/, img/ (served as-is)
   tests/               vitest unit tests (Node, real MuPDF) + fixture generators (*.py)
@@ -158,9 +162,12 @@ A single module; read it top to bottom.
 ## Other tools
 
 - Each tool follows the same pattern: pick files (`framework.ts`) → call `ops-worker` → show the result or a ZIP. The "next tool" handoff uses `handoff.ts`.
-- OCR runs tesseract.js from `/ocr/`:
-  - Fast mode uses `/ocr/lang` with the SIMD cores.
-  - Accurate mode uses `/ocr/lang-best` and **must** use the non-SIMD core `/ocr/core/tesseract-core.wasm.js` (tessdata_best needs DotProductSSE).
+- OCR, fast mode: tesseract.js from `/ocr/`, with `/ocr/lang` and the SIMD cores.
+- OCR, accurate mode: PaddleOCR PP-OCRv6 small (one model for Chinese, English, Japanese and European languages; 98% vs Tesseract best 89% on a real delivery-note scan).
+  - Runs in `paddle-worker.ts` on onnxruntime-web (CPU WASM, single thread: the site has no cross-origin isolation because COOP/COEP would break AdSense). Vite emits `ort-wasm-simd-threaded.wasm` (14 MB, 3.9 MB gzip) into `/assets/`; the jsep build is 28 MB, over Cloudflare's 25 MiB file limit, so only `onnxruntime-web/wasm` is imported.
+  - Models are `/ocr/paddle/*.onnx.gz` (7.6 + 17.7 MB), decompressed in the worker with `DecompressionStream`. The dictionary is inside the recognition model (`metadata_props.character`).
+  - Pages are rendered at 300 dpi as raw RGB (`renderPixels`); lines come back as image-pixel boxes and `addLinesLayer` writes them as invisible text (3 Tr) with Tesseract's glyphless font, scaled with Tz to fill each box.
+  - The model has no Hangul: with Korean selected, accurate mode falls back to Tesseract `/ocr/lang-best`, which **must** use the non-SIMD core `/ocr/core/tesseract-core.wasm.js` (tessdata_best needs DotProductSSE).
 - Digital signatures (`digisign.ts`):
   - MuPDF writes the signature field and a placeholder. ByteRange placeholder values must stay below 2³¹, because MuPDF integers are 32-bit.
   - node-forge builds a detached PKCS#7 (`adbe.pkcs7.detached`), which is written into `/Contents`.

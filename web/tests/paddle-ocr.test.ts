@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { boxesFromProb, ctcDecode, findMetadata, toTensorBGR } from "../src/core/paddle-ocr";
+import fs from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
+import * as mupdf from "mupdf";
+import { boxesFromProb, ctcDecode, findMetadata, PaddleOcr, toTensorBGR } from "../src/core/paddle-ocr";
+import { linesToText, readingOrder } from "../src/core/paddle-text";
+import { applyLayers, type OcrLayer } from "../src/core/ocr";
+import { openPdf } from "../src/core/ops";
 
 describe("PaddleOCR 前後處理（不需模型檔）", () => {
   it("CTC 解碼：去掉空白（0）與連續重複", () => {
@@ -41,4 +48,60 @@ describe("PaddleOCR 前後處理（不需模型檔）", () => {
     expect(findMetadata(model, "character")).toBe("甲\n乙");
     expect(findMetadata(model, "other")).toBeNull();
   });
+});
+
+describe("閱讀順序與文字檔", () => {
+  it("同一列的欄位由左往右排在一起；列由上往下", () => {
+    const L = (text: string, x0: number, y0: number, x1: number, y1: number) => ({ text, box: [x0, y0, x1, y1] as [number, number, number, number] });
+    const lines = [L("日期", 300, 102, 380, 128), L("第二列", 10, 200, 120, 230), L("公司", 10, 100, 120, 130)];
+    expect(readingOrder(lines).map(l => l.text)).toEqual(["公司", "日期", "第二列"]);
+    expect(linesToText(lines)).toBe("公司 日期\n第二列");
+  });
+});
+
+/** 真的跑模型（Node 版 onnxruntime-web；模型取自 public/ocr/paddle） */
+describe("PaddleOCR 實際辨識＋文字層", () => {
+  it("掃描檔辨識後加上文字層：英文、中文都搜尋得到、位置對得上，畫面不變", async () => {
+    const MODELS = path.join(__dirname, "../public/ocr/paddle");
+    const model = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(MODELS, n))));
+    const wasm = new Uint8Array(fs.readFileSync(path.join(__dirname, "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm")));
+    const engine = await PaddleOcr.create(model("PP-OCRv6_det_small.onnx.gz"), model("PP-OCRv6_rec_small.onnx.gz"), { binary: wasm });
+    const OCR = new Uint8Array(fs.readFileSync(path.join(__dirname, "fixtures", "ocr.pdf")));
+    const src = openPdf(OCR);
+    const layers: OcrLayer[] = [];
+    for (const p of [0, 1]) {
+      // 和瀏覽器版相同：畫面看到的方向、300 dpi、RGB
+      const pix = src.loadPage(p).toPixmap(mupdf.Matrix.scale(300 / 72, 300 / 72), mupdf.ColorSpace.DeviceRGB, false);
+      const img = { data: new Uint8Array(pix.getPixels()), width: pix.getWidth(), height: pix.getHeight(), channels: 3 as const };
+      const lines = await engine.recognize(img);
+      layers.push({ page: p, lines: { width: img.width, height: img.height, lines } });
+      if (p === 0) {
+        const txt = linesToText(lines);
+        expect(txt).toContain("Invoice number 2024-117");
+        expect(txt).toContain("台北市信義區");
+      }
+    }
+    await engine.release();
+    const out = applyLayers(OCR, layers);
+    const d = mupdf.Document.openDocument(out, "application/pdf");
+    for (const p of [0, 1]) {
+      const t = d.loadPage(p).toStructuredText().asText();
+      expect(t.replace(/\s+/g, "")).toContain("Invoicenumber2024-117");
+      expect(t).toMatch(/台北市信義區/);
+      expect(t).toContain("3,480");
+    }
+    // 第 1 頁：「Invoice」在左上方（原圖 x≈72、y≈100 pt 附近）
+    const hit = d.loadPage(0).search("Invoice")[0][0];
+    expect(Math.min(hit[0], hit[4])).toBeGreaterThan(55); expect(Math.min(hit[0], hit[4])).toBeLessThan(90);
+    expect(Math.min(hit[1], hit[3])).toBeGreaterThan(80); expect(Math.min(hit[1], hit[3])).toBeLessThan(125);
+    // 第 2 頁（/Rotate 90 轉正的掃描）：畫面上一樣在左上方、是橫的
+    const q = d.loadPage(1).search("Invoice")[0][0];
+    const xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]];
+    expect(Math.min(...xs)).toBeGreaterThan(55); expect(Math.min(...xs)).toBeLessThan(90);
+    expect(Math.min(...ys)).toBeGreaterThan(80); expect(Math.min(...ys)).toBeLessThan(125);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(Math.max(...ys) - Math.min(...ys));
+    // 文字層看不見：渲染結果與原檔相同
+    const render = (bytes: Uint8Array) => { const pix = mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceGray, false); return Buffer.from(pix.getPixels()); };
+    expect(render(out).equals(render(OCR))).toBe(true);
+  }, 120_000);
 });

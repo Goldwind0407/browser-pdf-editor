@@ -79,7 +79,15 @@ const methods = {
     if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }
     return Array.from({ length: doc.countPages() }, (_, i) => ocr.pageHasText(doc!, i));
   },
-  ocrApply: (key: number, layers: { page: number; pdf: Uint8Array }[]) => ocr.applyLayers(bytesOf(key), layers),
+  ocrApply: (key: number, layers: ocr.OcrLayer[]) => ocr.applyLayers(bytesOf(key), layers),
+  /** 一頁畫成 RGB 像素（精準模式 OCR 用，不必先壓成 PNG 再解開） */
+  renderPixels(key: number, page: number, dpi: number) {
+    let doc = opened.get(key);
+    if (!doc) { doc = ops.openPdf(bytesOf(key)); opened.set(key, doc); }
+    const s = dpi / 72;
+    const pix = doc.loadPage(page).toPixmap(mupdf.Matrix.scale(s, s), mupdf.ColorSpace.DeviceRGB, false);
+    try { return { data: new Uint8Array(pix.getPixels()), width: pix.getWidth(), height: pix.getHeight() }; } finally { pix.destroy(); }
+  },
   /** 數位憑證簽章：先讀憑證（名字、有效期，畫簽章外觀用），再簽 */
   certInfo: async (p12: Uint8Array, password: string) => (await digisign()).readP12(p12, password).info,
   digitalSign: async (key: number, opt: digi.SignOptions) => (await digisign()).signPdf(bytesOf(key), opt),

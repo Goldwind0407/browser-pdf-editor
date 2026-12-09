@@ -8,6 +8,7 @@
  * 模型用 BGR 色序、(x/255 − 0.5) / 0.5 正規化訓練，這裡照做。
  */
 import * as ort from "onnxruntime-web/wasm";
+import { readingOrder } from "./paddle-text";
 
 /** 一行辨識結果（原圖像素座標） */
 export interface OcrLine { text: string; score: number; box: [number, number, number, number] }
@@ -131,7 +132,8 @@ export class PaddleOcr {
     return new PaddleOcr(det, rec, ["", ...dict, " "]);
   }
 
-  async recognize(img: Img): Promise<OcrLine[]> {
+  /** onProgress：0–1（偵測算前 15%，之後每辨識一框往前走） */
+  async recognize(img: Img, onProgress?: (p: number) => void): Promise<OcrLine[]> {
     const { width: W, height: H } = img;
     // 1. 偵測
     const k = Math.min(1, DET_MAX / Math.max(W, H));
@@ -144,9 +146,11 @@ export class PaddleOcr {
       Math.max(0, Math.round(a * sx)), Math.max(0, Math.round(b * sy)), Math.min(W, Math.round(c * sx)), Math.min(H, Math.round(d * sy)),
     ] as [number, number, number, number]).filter(([a, b, c, d]) => c - a >= 2 && d - b >= 2);
     detIn.dispose(); for (const v of Object.values(detOut)) v.dispose();
+    onProgress?.(0.15);
     // 2. 辨識每一框
     const lines: OcrLine[] = [];
-    for (const box of boxes) {
+    for (const [bi, box] of boxes.entries()) {
+      if (bi % 8 === 0) onProgress?.(0.15 + (0.85 * bi) / boxes.length);
       const [x0, y0, x1, y1] = box;
       let bw = x1 - x0, bh = y1 - y0;
       // 直的框（直書）：轉 90° 再辨識
@@ -164,7 +168,7 @@ export class PaddleOcr {
       recIn.dispose(); t.dispose();
       if (r.text.trim() && r.score >= MIN_SCORE) lines.push({ text: r.text, score: r.score, box });
     }
-    return lines;
+    return readingOrder(lines);
   }
 
   async release() { await this.det.release(); await this.rec.release(); }
@@ -209,3 +213,4 @@ export function findMetadata(buf: Uint8Array, key: string): string | null {
   }
   return null;
 }
+

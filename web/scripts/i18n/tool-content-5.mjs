@@ -78,6 +78,10 @@ export const TOOL_CONTENT_5 = {
                 [
                       "Why is it slower than other tools?",
                       "Recognition runs on your own device instead of a server, which keeps the file private. Long documents can take a few minutes."
+                ],
+                [
+                      "The scan is unclear and there are many mistakes. What can I do?",
+                      "Choose the “Accurate” quality. It uses PaddleOCR, which makes far fewer mistakes on Chinese, Japanese, forms and poor scans. The first time, it downloads about 30 MB."
                 ]
           ]
     },
@@ -208,6 +212,10 @@ export const TOOL_CONTENT_5 = {
                 [
                       "為什麼比其他工具慢？",
                       "辨識是在你自己的裝置上進行，不是在伺服器上，所以檔案不會外流。頁數多可能要幾分鐘。"
+                ],
+                [
+                      "掃描不清楚、錯字很多怎麼辦？",
+                      "辨識品質選「精準」。它用 PaddleOCR 辨識，中日文、表單和品質差的掃描錯字少很多；第一次使用要下載約 30 MB。"
                 ]
           ]
     },
@@ -338,6 +346,10 @@ export const TOOL_CONTENT_5 = {
                 [
                       "为什么比其他工具慢？",
                       "识别是在你自己的设备上进行，不是在服务器上，所以文件不会外泄。页数多可能要几分钟。"
+                ],
+                [
+                      "扫描不清楚、错字很多怎么办？",
+                      "识别质量选“精准”。它用 PaddleOCR 识别，中日文、表单和质量差的扫描错字少很多；第一次使用需要下载约 30 MB。"
                 ]
           ]
     },
@@ -468,6 +480,10 @@ export const TOOL_CONTENT_5 = {
                 [
                       "ほかのツールより時間がかかるのはなぜ？",
                       "サーバーではなくお使いの端末で認識するため、ファイルが外に出ません。ページが多いと数分かかることがあります。"
+                ],
+                [
+                      "スキャンが不鮮明で誤認識が多いときは？",
+                      "認識の品質で「高精度」を選んでください。PaddleOCR で認識するため、日本語・中国語、帳票、品質の悪いスキャンでも誤認識が大きく減ります。初回のみ約 30 MB をダウンロードします。"
                 ]
           ]
     },
@@ -598,6 +614,10 @@ export const TOOL_CONTENT_5 = {
                 [
                       "다른 도구보다 느린 이유는요?",
                       "서버가 아니라 사용자의 기기에서 인식하기 때문에 파일이 밖으로 나가지 않습니다. 페이지가 많으면 몇 분 걸릴 수 있습니다."
+                ],
+                [
+                      "스캔이 흐려서 오인식이 많으면 어떻게 하나요?",
+                      "인식 품질에서 ‘정확’을 고르세요. 한국어 문서는 Tesseract 정밀 모델을 쓰고, 중국어·일본어·서식 문서는 PaddleOCR로 인식해 오인식이 크게 줄어듭니다."
                 ]
           ]
     },
@@ -728,6 +748,10 @@ export const TOOL_CONTENT_5 = {
                 [
                       "¿Por qué tarda más que otras herramientas?",
                       "El reconocimiento se hace en tu propio dispositivo y no en un servidor, así el archivo sigue siendo privado. Los documentos largos pueden tardar unos minutos."
+                ],
+                [
+                      "El escaneo no es nítido y hay muchos errores. ¿Qué hago?",
+                      "Elige la calidad «Preciso». Usa PaddleOCR, que comete muchos menos errores en chino, japonés, formularios y escaneos de mala calidad. La primera vez descarga unos 30 MB."
                 ]
           ]
     },
@@ -858,6 +882,10 @@ export const TOOL_CONTENT_5 = {
                 [
                       "Por que é mais lento que outras ferramentas?",
                       "O reconhecimento roda no seu dispositivo, não em um servidor, então o arquivo continua privado. Documentos longos podem levar alguns minutos."
+                ],
+                [
+                      "A digitalização está ruim e há muitos erros. O que fazer?",
+                      "Escolha a qualidade “Preciso”. Ela usa o PaddleOCR, que erra muito menos em chinês, japonês, formulários e digitalizações ruins. Na primeira vez, baixa cerca de 30 MB."
                 ]
           ]
     },
@@ -988,6 +1016,10 @@ export const TOOL_CONTENT_5 = {
                 [
                       "Warum dauert es länger als andere Werkzeuge?",
                       "Die Erkennung läuft auf deinem Gerät statt auf einem Server, damit die Datei privat bleibt. Lange Dokumente können ein paar Minuten dauern."
+                ],
+                [
+                      "Der Scan ist unscharf und es gibt viele Fehler. Was tun?",
+                      "Wählen Sie die Qualität „Genau“. Sie nutzt PaddleOCR und macht bei Chinesisch, Japanisch, Formularen und schlechten Scans deutlich weniger Fehler. Beim ersten Mal werden etwa 30 MB geladen."
                 ]
           ]
     },
@@ -1118,6 +1150,10 @@ export const TOOL_CONTENT_5 = {
                 [
                       "Pourquoi est-ce plus lent que les autres outils ?",
                       "La reconnaissance se fait sur votre appareil et non sur un serveur : le fichier reste privé. Un long document peut prendre quelques minutes."
+                ],
+                [
+                      "Le scan est flou et il y a beaucoup d’erreurs. Que faire ?",
+                      "Choisissez la qualité « Précis ». Elle utilise PaddleOCR, qui fait beaucoup moins d’erreurs sur le chinois, le japonais, les formulaires et les scans de mauvaise qualité. La première fois, environ 30 Mo sont téléchargés."
                 ]
           ]
     },

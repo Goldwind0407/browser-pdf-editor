@@ -2,6 +2,9 @@
 import { app, c as convertText, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { MORE_UI } from "../i18n/more-ui";
 import { EngineCallError } from "../core/client";
+import { startPaddle } from "../core/paddle-client";
+import { linesToText } from "../core/paddle-text";
+import type { OcrLayer } from "../core/ocr";
 
 const m = MORE_UI[locale];
 const MM = 72 / 25.4;
@@ -505,6 +508,12 @@ const OCR_DEFAULT: Record<string, string[]> = { en: ["eng"], "zh-TW": ["chi_tra"
 const OCR_DPI = { fast: 200, best: 300 } as const;
 /** 中日文：字與字之間不插空白（Tesseract 預設把每個字當一個詞、中間補空白，存出的文字檔就搜尋不到「公司」這種詞） */
 const OCR_NO_SPACE = ["chi_tra", "chi_sim", "jpn"];
+/**
+ * 精準模式改用 PaddleOCR（PP-OCRv6 small）：實測送貨單掃描檔準確 98%（Tesseract 精準 89%）。
+ * 它的字典沒有韓文：選了韓文就仍用 Tesseract 精準模式。不分語言，一套模型認得中（繁簡）、英、日、歐洲語言。
+ */
+const PADDLE_LANGS = ["eng", "chi_tra", "chi_sim", "jpn", "spa", "por", "deu", "fra"];
+const PADDLE_DPI = 300;
 
 export function ocrTool() {
   singleFile((file, restart) => {
@@ -550,58 +559,82 @@ export function ocrTool() {
       }
       if (!pages.length) { status(m.ocrNothing, "error"); return; }
       status(m.ocrLoading);
-      // 引擎與語言資料都由本站提供（public/ocr/），不連外部 CDN；不存進 IndexedDB，靠瀏覽器 HTTP 快取
-      const { createWorker, OEM } = await import("tesseract.js");
-      let current = 0;
-      // 取消時立即結束等待（停掉引擎不保證讓進行中的辨識失敗，不能只靠它）
-      let abort: () => void = () => {};
-      const cancelP = new Promise<never>((_, reject) => { abort = () => reject(new Error("cancelled")); });
-      cancelP.catch(() => {});
-      stop = abort;
-      if (cancelled) abort();
-      let worker: Awaited<ReturnType<typeof createWorker>>;
-      // 精準模式（tessdata_best 浮點數模型）要用一般完整版核心：精簡版與 SIMD 版缺浮點運算函式（DotProductSSE）會中止
-      const creating = createWorker(langs, OEM.LSTM_ONLY, {
-          workerPath: "/ocr/worker.min.js", corePath: quality.value === "best" ? "/ocr/core/tesseract-core.wasm.js" : "/ocr/core", langPath: quality.value === "best" ? "/ocr/lang-best" : "/ocr/lang", gzip: true, cacheMethod: "none", workerBlobURL: false,
-          logger: (msg: { status: string; progress: number }) => {
-            if (msg.status === "recognizing text" && current) status(m.ocrProgress(current, pages.length, Math.round(msg.progress * 100)));
-          },
-        });
-      try {
-        worker = await Promise.race([creating, cancelP]);
-      } catch {
-        // 載入中取消：載好之後再停掉
-        if (cancelled) { creating.then(async w => { try { await w.terminate(); } catch { /* 已經停了 */ } }).catch(() => {}); status(m.ocrCancelled); return; }
-        status(m.ocrFailed, "error"); return;
-      }
-      // 引擎只停一次：tesseract.js 停過之後再呼叫 terminate 會同步丟錯（內部 worker 已是 null），.catch 接不到
-      let ended = false;
-      const end = async () => { if (ended) return; ended = true; try { await worker.terminate(); } catch { /* 已經停了 */ } };
-      stop = () => { abort(); void end(); };
-      const layers: { page: number; pdf: Uint8Array }[] = [];
+      const layers: OcrLayer[] = [];
       const texts: string[] = [];
-      try {
-        const baseDpi = OCR_DPI[quality.value === "best" ? "best" : "fast"];
-        await worker.setParameters({ user_defined_dpi: String(baseDpi), preserve_interword_spaces: langs.some(l => OCR_NO_SPACE.includes(l)) ? "1" : "0" });
-        for (const [k, p] of pages.entries()) {
-          if (cancelled) break;
-          current = k + 1;
-          status(m.ocrProgress(current, pages.length, 0));
-          // 長邊最多約 3500 像素（A3 以上的大頁面降低解析度，避免手機記憶體不夠）
-          const sz = file.sizes[p];
-          const dpi = Math.min(baseDpi, Math.floor(3500 / Math.max(sz.width, sz.height) * 72));
-          const [img] = await ops.renderImages(key, [p], { format: "png", dpi });
-          // 畫圖時按了取消：引擎已經停了，不能再送工作給它（tesseract.js 會對 null 送訊息而丟出未處理的錯誤）
-          if (cancelled) break;
-          if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(dpi) });
-          const r = await Promise.race([worker.recognize(new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: "image/png" }), { pdfTitle: "", pdfTextOnly: true }, { pdf: true, text: true }), cancelP]);
-          if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(baseDpi) });
-          if (r.data.text.trim()) { layers.push({ page: p, pdf: new Uint8Array(r.data.pdf!) }); texts.push(r.data.text.trim()); }
+      if (quality.value === "best" && langs.every(l => PADDLE_LANGS.includes(l))) {
+        // 精準模式：PaddleOCR（另一個 Worker；取消就直接停掉它）
+        const paddle = startPaddle();
+        stop = () => paddle.stop();
+        if (cancelled) paddle.stop();
+        let loaded = false;
+        try {
+          await paddle.init();
+          loaded = true;
+          for (const [k, p] of pages.entries()) {
+            if (cancelled) break;
+            status(m.ocrProgress(k + 1, pages.length, 0));
+            const sz = file.sizes[p];
+            const dpi = Math.min(PADDLE_DPI, Math.floor(3500 / Math.max(sz.width, sz.height) * 72));
+            const img = await ops.renderPixels(key, p, dpi);
+            if (cancelled) break;
+            const lines = await paddle.recognize({ ...img, channels: 3 }, f => { if (!cancelled) status(m.ocrProgress(k + 1, pages.length, Math.round(f * 100))); });
+            if (lines.length) { layers.push({ page: p, lines: { width: img.width, height: img.height, lines } }); texts.push(linesToText(lines)); }
+          }
+        } catch (e) {
+          if (!cancelled) { if (!loaded) { status(m.ocrFailed, "error"); return; } throw e; }
+        } finally { stop = null; paddle.stop(); }
+      } else {
+        // 引擎與語言資料都由本站提供（public/ocr/），不連外部 CDN；不存進 IndexedDB，靠瀏覽器 HTTP 快取
+        const { createWorker, OEM } = await import("tesseract.js");
+        let current = 0;
+        // 取消時立即結束等待（停掉引擎不保證讓進行中的辨識失敗，不能只靠它）
+        let abort: () => void = () => {};
+        const cancelP = new Promise<never>((_, reject) => { abort = () => reject(new Error("cancelled")); });
+        cancelP.catch(() => {});
+        stop = abort;
+        if (cancelled) abort();
+        let worker: Awaited<ReturnType<typeof createWorker>>;
+        // 精準模式（tessdata_best 浮點數模型）要用一般完整版核心：精簡版與 SIMD 版缺浮點運算函式（DotProductSSE）會中止
+        const creating = createWorker(langs, OEM.LSTM_ONLY, {
+            workerPath: "/ocr/worker.min.js", corePath: quality.value === "best" ? "/ocr/core/tesseract-core.wasm.js" : "/ocr/core", langPath: quality.value === "best" ? "/ocr/lang-best" : "/ocr/lang", gzip: true, cacheMethod: "none", workerBlobURL: false,
+            logger: (msg: { status: string; progress: number }) => {
+              if (msg.status === "recognizing text" && current) status(m.ocrProgress(current, pages.length, Math.round(msg.progress * 100)));
+            },
+          });
+        try {
+          worker = await Promise.race([creating, cancelP]);
+        } catch {
+          // 載入中取消：載好之後再停掉
+          if (cancelled) { creating.then(async w => { try { await w.terminate(); } catch { /* 已經停了 */ } }).catch(() => {}); status(m.ocrCancelled); return; }
+          status(m.ocrFailed, "error"); return;
         }
-      } catch (e) {
-        // 按了取消：引擎被停掉，辨識中的那一頁會失敗
-        if (!cancelled) throw e;
-      } finally { stop = null; await end(); }
+        // 引擎只停一次：tesseract.js 停過之後再呼叫 terminate 會同步丟錯（內部 worker 已是 null），.catch 接不到
+        let ended = false;
+        const end = async () => { if (ended) return; ended = true; try { await worker.terminate(); } catch { /* 已經停了 */ } };
+        stop = () => { abort(); void end(); };
+        try {
+          const baseDpi = OCR_DPI[quality.value === "best" ? "best" : "fast"];
+          await worker.setParameters({ user_defined_dpi: String(baseDpi), preserve_interword_spaces: langs.some(l => OCR_NO_SPACE.includes(l)) ? "1" : "0" });
+          for (const [k, p] of pages.entries()) {
+            if (cancelled) break;
+            current = k + 1;
+            status(m.ocrProgress(current, pages.length, 0));
+            // 長邊最多約 3500 像素（A3 以上的大頁面降低解析度，避免手機記憶體不夠）
+            const sz = file.sizes[p];
+            const dpi = Math.min(baseDpi, Math.floor(3500 / Math.max(sz.width, sz.height) * 72));
+            const [img] = await ops.renderImages(key, [p], { format: "png", dpi });
+            // 畫圖時按了取消：引擎已經停了，不能再送工作給它（tesseract.js 會對 null 送訊息而丟出未處理的錯誤）
+            if (cancelled) break;
+            if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(dpi) });
+            const r = await Promise.race([worker.recognize(new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: "image/png" }), { pdfTitle: "", pdfTextOnly: true }, { pdf: true, text: true }), cancelP]);
+            if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(baseDpi) });
+            if (r.data.text.trim()) { layers.push({ page: p, pdf: new Uint8Array(r.data.pdf!) }); texts.push(r.data.text.trim()); }
+          }
+        } catch (e) {
+          // 按了取消：引擎被停掉，辨識中的那一頁會失敗
+          if (!cancelled) throw e;
+        } finally { stop = null; await end(); }
+      }
       if (cancelled) { status(m.ocrCancelled); return; }
       if (!layers.length) { status(m.ocrNoTextFound, "error"); return; }
       const bytes = await ops.ocrApply(key, layers);
