@@ -4,7 +4,7 @@ A map of the codebase for contributors and coding agents. Read this before chang
 
 ## Ground rules
 
-- **Everything runs in the browser.** No server code and no uploads. The site is static files on Cloudflare Workers (static assets). Never add a feature that sends file contents, file names or personal data anywhere.
+- **Everything runs in the browser.** No server code and no uploads. The site is static files on Cloudflare Workers (static assets). Never add a feature that sends file contents, file names or personal data anywhere. The only third-party scripts are Cloudflare Web Analytics (injected by Cloudflare) and, once `web/scripts/ads.config.mjs` has a publisher ID, Google AdSense; neither ever sees documents. e2e tests block both (`web/e2e/test.ts`).
 - **MuPDF does the PDF work.** MuPDF.js (WASM, AGPL-3.0) runs in Web Workers so the UI never blocks. The whole project is AGPL-3.0; the built site links to its own source (`/source.zip`).
 - **No UI framework.** Vite and TypeScript, with DOM built by a small `h()` helper in each tool module.
 - **9 locales everywhere:** en, zh-TW, zh-CN, ja, ko, es, pt-BR, de, fr. Every new user-facing string needs all 9 (`tests/i18n.test.ts` checks).

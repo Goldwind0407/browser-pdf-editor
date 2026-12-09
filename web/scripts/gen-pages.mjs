@@ -12,6 +12,8 @@ import { LOCALES, CONTENT } from "./i18n/content.mjs";
 import { TOOLS, CATEGORIES, SHELL, icon, toolText, NEXT } from "./i18n/tools.mjs";
 import { TOOL_CONTENT } from "./i18n/tool-content.mjs";
 import { GUIDE, GUIDE_SLUG } from "./i18n/guide.mjs";
+import { ADS } from "./i18n/ads.mjs";
+import { ADSENSE_CLIENT, ADSENSE_SLOT } from "./ads.config.mjs";
 
 /** 首頁比較圖（e2e/before-after.spec.ts 產生，2 倍解析度）的顯示高度：讀 PNG 檔頭的實際大小 */
 function figHeight(code) {
@@ -26,6 +28,17 @@ const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, 
 // 去掉 HTML 標籤；區塊結尾補空白，避免標題和內文黏在一起
 const strip = (s) => s.replace(/<\/(h\d|p|li)>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 const READY = TOOLS.filter(t => t.ready);
+// AdSense（scripts/ads.config.mjs）：沒設定發布商 ID 時完全不輸出任何廣告相關內容
+if (ADSENSE_CLIENT && !/^ca-pub-\d{16}$/.test(ADSENSE_CLIENT)) throw new Error(`ADSENSE_CLIENT 格式不對：${ADSENSE_CLIENT}（應為 ca-pub- 加 16 位數字）`);
+if (ADSENSE_SLOT && !/^\d+$/.test(ADSENSE_SLOT)) throw new Error(`ADSENSE_SLOT 應該只有數字：${ADSENSE_SLOT}`);
+const adsHead = ADSENSE_CLIENT ? `    <meta name="google-adsense-account" content="${ADSENSE_CLIENT}" />
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}" crossorigin="anonymous"></script>
+` : "";
+/** 廣告位置（有發布商 ID 和廣告單元才輸出）；放在說明內容之後，不在編輯畫面裡 */
+const adSlot = (loc) => ADSENSE_CLIENT && ADSENSE_SLOT ? `      <aside class="wrap ad-slot" aria-label="${esc(ADS[loc.code].label)}"><p class="ad-label">${ADS[loc.code].label}</p><ins class="adsbygoogle" style="display:block" data-ad-client="${ADSENSE_CLIENT}" data-ad-slot="${ADSENSE_SLOT}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle=window.adsbygoogle||[]).push({});</script></aside>
+` : "";
+/** 隱私權政策：有廣告時把「本網站沒有廣告…」換成廣告說明 */
+const privacyText = (loc, body) => body.replace(/<!--noads-->([\s\S]*?)<!--\/noads-->/, (_, noAds) => ADSENSE_CLIENT ? ADS[loc.code].privacy : noAds);
 // 每個工具頁操作區載入後的實測高度（電腦、手機），用來先佔位置；由 e2e/measure-heights.spec.ts 產生
 const APP_HEIGHTS = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts/i18n/app-heights.json"), "utf8")).heights;
 const appHeight = (loc, slug) => {
@@ -68,7 +81,7 @@ ${SITE ? `    <link rel="canonical" href="${SITE}${url(loc, page)}" />\n` : ""}$
 ${LOCALES.filter(l => l !== loc).map(l => `    <meta property="og:locale:alternate" content="${l.og}" />`).join("\n")}
     <meta name="theme-color" content="#4f46e5" />
     <script>try{var t=localStorage.getItem("sfp-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
-${extra}  </head>`;
+${adsHead}${extra}  </head>`;
 }
 
 const LOGO = `<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--primary)"/><path d="M10 8h8l5 5v11a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z" fill="#fff"/><path d="M18 8v5h5" fill="none" stroke="var(--primary)" stroke-width="1.6"/><path d="M11.5 19.5l3 3 6-6" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -179,7 +192,7 @@ ${header(loc, "index")}
       <div class="wrap tools-wrap">
 ${groups}
       </div>
-    </main>
+${adSlot(loc)}    </main>
 ${footer(loc, "index")}
     <script type="module" src="/src/home.ts"></script>
   </body>
@@ -240,7 +253,7 @@ ${header(loc, t.slug)}
       <article class="wrap content">
         ${sections}
       </article>
-      ${related.length ? `<section class="wrap related"><h2>${s.related}</h2><div class="tool-grid">${related.map(x => toolCard(loc, x)).join("")}</div></section>` : ""}
+${adSlot(loc)}      ${related.length ? `<section class="wrap related"><h2>${s.related}</h2><div class="tool-grid">${related.map(x => toolCard(loc, x)).join("")}</div></section>` : ""}
     </main>
 ${footer(loc, t.slug)}
     <script type="module" src="/src/main.ts"></script>
@@ -252,7 +265,7 @@ ${footer(loc, t.slug)}
 function docPage(loc, page) {
   const c = CONTENT[loc.code];
   const title = page === "privacy" ? c.privacy : c.terms;
-  const body = page === "privacy" ? c.privacyBody : c.termsBody;
+  const body = page === "privacy" ? privacyText(loc, c.privacyBody) : c.termsBody;
   return `${head(loc, page, `${title} – ${SHELL[loc.code].site}`, strip(body).slice(0, 150))}
   <body class="page-doc">
 ${header(loc, page)}
@@ -286,7 +299,7 @@ ${g.sections.map(([h, body]) => `      <h2>${h}</h2>\n      ${body}`).join("\n")
       <h2>${g.noticeTitle}</h2>
       <p>${g.notice.replace("{terms}", url(loc, "terms"))}</p>
     </main>
-${footer(loc, GUIDE_SLUG)}
+${adSlot(loc)}${footer(loc, GUIDE_SLUG)}
     <script type="module" src="/src/home.ts"></script>
   </body>
 </html>
@@ -311,6 +324,10 @@ function main() {
       written.push(f);
     }
   }
+  // ads.txt：Google 用來確認廣告是這個網站授權的（f08c47fec0942fa0 是 Google 的固定識別碼）
+  const adsTxt = path.join(ROOT, "public/ads.txt");
+  if (ADSENSE_CLIENT) fs.writeFileSync(adsTxt, `google.com, ${ADSENSE_CLIENT.replace("ca-", "")}, DIRECT, f08c47fec0942fa0\n`);
+  else fs.rmSync(adsTxt, { force: true });
   if (SITE) {
     const entries = PAGES.flatMap(page => LOCALES.map(loc => `  <url>
     <loc>${SITE}${url(loc, page)}</loc>

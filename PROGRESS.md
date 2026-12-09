@@ -55,7 +55,11 @@
    - Cloudflare 帳號 → 部署 `web/dist`（免費，`*.pages.dev` 網址可先用）
    - 網域（約 NT$300–500/年）→ 申請 AdSense 必須要有
    - GitHub（選用）→ 原始碼已用 `source.zip` 滿足 AGPL，GitHub 只是方便
-4. **加廣告前**：隱私權政策要加上 Cookie／廣告說明，並依 AdSense 規定提供同意選項（9 種語言都要改）。
+4. **廣告（AdSense）**：程式這邊已準備好（2026-12-09），預設關閉。使用者要做：
+   - 申請 AdSense（要用自己的 Google 帳號和真實資料），拿到發布商 ID（ca-pub-…）給我 → 填進 `web/scripts/ads.config.mjs` 的 `ADSENSE_CLIENT`，並更新隱私權政策的「最後更新」日期。
+   - AdSense 後台：「隱私權與訊息」建立歐洲（GDPR）同意訊息；關閉「自動廣告」。
+   - 審核通過後建立一個多媒體廣告單元，把 data-ad-slot 數字給我 → 填 `ADSENSE_SLOT`。
+   - 開啟後回 AlternativeTo 把 SameFontPDF 標成有廣告（ad-supported）。
 5. **部署時設定 `SITE_URL`**（例如 `SITE_URL=https://你的網域 npm run build`）：才會輸出 hreflang、canonical、sitemap.xml、robots.txt，多語系 SEO 才完整。
 6. **翻譯審閱**：9 種語言的介面、FAQ、隱私權政策、使用條款是我翻的，正式上線前建議找母語者（至少法律頁面）看過。
 
@@ -419,3 +423,9 @@
   - 更新貼文草稿（Threads 中文、X／Reddit 英文）放在 `marketing/update-posts-2026-12.md`（不進版控），由使用者自行發布。
 - [x] 瀏覽統計（2026-12-08，使用者要求）：使用者在 Cloudflare 開啟 Web Analytics（自動設定）。網頁（HTML）拿掉 `Cache-Control: no-transform`，讓 Cloudflare 自動插入統計程式；程式、字型等其他檔案仍保留 no-transform。9 語言隱私權政策改為說明使用 Cloudflare Web Analytics（不用 Cookie、不跨站追蹤、不辨識身分，只記頁面、來源網站、瀏覽器與裝置類型、國家、載入時間；看不到 PDF 與輸入內容），更新日期改為 12 月 8 日。e2e「沒有上傳」的檢查放行統計程式與 /cdn-cgi/rum（POST 內容須小於 20 KB）。
 - [x] e2e 不算進瀏覽統計（2026-12-09）：所有 e2e 改從 `e2e/test.ts` 匯入 test，自動擋掉 static.cloudflareinsights.com 的統計程式，對正式網站測試時不會灌進 Web Analytics 的數字。
+- [x] 廣告準備（2026-12-09，使用者要求先做程式這邊）：`web/scripts/ads.config.mjs` 填了 AdSense 發布商 ID 才會開啟，目前留空，網站完全不變（產生的頁面逐字相同）。
+  - 開啟後：每頁加 AdSense 程式碼與驗證用 meta；產生 `public/ads.txt`；隱私權政策「本網站沒有廣告…」那句（`<!--noads-->` 標記）換成廣告說明（9 語言，`scripts/i18n/ads.mjs`：Google 與合作夥伴的 Cookie、個人化廣告關閉連結、歐洲同意訊息、廣告拿不到 PDF）。再填廣告單元 ID 才放廣告位置：工具頁說明下方、說明頁結尾、首頁工具列表下方，不放在編輯畫面；先佔 100px 避免版面跳動，沒有廣告可放時整塊隱藏；上方小字標示「廣告」。
+  - 歐洲同意視窗用 AdSense 後台內建的（Google 認證的 CMP），由同一段程式碼顯示，不自己寫。
+  - ID 格式不對時產生頁面直接失敗，不會悄悄上線。
+  - e2e 一律擋掉 Google 廣告網域（`e2e/test.ts`）：測試產生的曝光、點擊會被當成無效流量，可能害帳號被停權；「檔案沒有上傳」的檢查放行廣告請求（POST 要小於 20 KB）。
+  - 單元 4 項（`tests/ads.test.ts`）；單元 289、e2e Chromium 110 過。

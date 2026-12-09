@@ -160,6 +160,12 @@ textarea.field { resize: vertical; }
 .tool-hero h1 { font-size: clamp(24px, 3.2vw, 32px); letter-spacing: -.01em; }
 .tool-hero p { margin: 4px 0 0; color: var(--muted); }
 .workspace-wrap { padding-top: 16px; padding-bottom: 8px; }
+/* 廣告位置（scripts/ads.config.mjs 有設定才會出現）：先佔高度，廣告載入時版面不會跳動 */
+.ad-slot { margin: 8px auto 24px; text-align: center; }
+.ad-slot .ad-label { margin: 0 0 4px; font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+.ad-slot ins.adsbygoogle { min-height: 100px; }
+.ad-slot ins.adsbygoogle[data-ad-status="unfilled"] { display: none !important; }
+.ad-slot:has(ins[data-ad-status="unfilled"]) { display: none; }
 .related { padding-bottom: 40px; }
 .related h2 { font-size: 18px; margin: 8px 0 14px; }
 
