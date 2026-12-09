@@ -315,7 +315,10 @@ test("OCR：掃描檔辨識後可以搜尋（英文＋繁中），引擎與語�
   const t = textOf(files["ocr_ocr.pdf"]);
   expect(t).toContain("Invoice number 2024-117");
   expect(t).toMatch(/台北市信義區/);
-  expect(new TextDecoder().decode(files["ocr_ocr.txt"])).toContain("3,480");
+  const txt = new TextDecoder().decode(files["ocr_ocr.txt"]);
+  expect(txt).toContain("3,480");
+  // 中文字之間不插空白（文字檔才搜尋得到）
+  expect(txt).toContain("台北市信義區");
   done();
 });
 

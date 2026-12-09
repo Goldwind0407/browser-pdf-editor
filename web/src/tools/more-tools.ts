@@ -500,7 +500,11 @@ const OCR_LANGS: [string, string][] = [["eng", "English"], ["chi_tra", "繁體�
   ["spa", "Español"], ["por", "Português"], ["deu", "Deutsch"], ["fra", "Français"]];
 const OCR_DEFAULT: Record<string, string[]> = { en: ["eng"], "zh-TW": ["chi_tra", "eng"], "zh-CN": ["chi_sim", "eng"], ja: ["jpn", "eng"], ko: ["kor", "eng"],
   es: ["spa"], "pt-BR": ["por"], de: ["deu"], fr: ["fra"] };
-const OCR_DPI = 200;
+// 轉成圖片的解析度：精準模式 300 dpi（掃描檔多半是 300 dpi，用 200 會先縮小再辨識；實測藍底送貨單錯字從 27 個降到 13 個，400 反而變差）；
+// 快速模式的模型提高解析度沒有幫助，維持 200 比較快
+const OCR_DPI = { fast: 200, best: 300 } as const;
+/** 中日文：字與字之間不插空白（Tesseract 預設把每個字當一個詞、中間補空白，存出的文字檔就搜尋不到「公司」這種詞） */
+const OCR_NO_SPACE = ["chi_tra", "chi_sim", "jpn"];
 
 export function ocrTool() {
   singleFile((file, restart) => {
@@ -577,20 +581,21 @@ export function ocrTool() {
       const layers: { page: number; pdf: Uint8Array }[] = [];
       const texts: string[] = [];
       try {
-        await worker.setParameters({ user_defined_dpi: String(OCR_DPI) });
+        const baseDpi = OCR_DPI[quality.value === "best" ? "best" : "fast"];
+        await worker.setParameters({ user_defined_dpi: String(baseDpi), preserve_interword_spaces: langs.some(l => OCR_NO_SPACE.includes(l)) ? "1" : "0" });
         for (const [k, p] of pages.entries()) {
           if (cancelled) break;
           current = k + 1;
           status(m.ocrProgress(current, pages.length, 0));
           // 長邊最多約 3500 像素（A3 以上的大頁面降低解析度，避免手機記憶體不夠）
           const sz = file.sizes[p];
-          const dpi = Math.min(OCR_DPI, Math.floor(3500 / Math.max(sz.width, sz.height) * 72));
+          const dpi = Math.min(baseDpi, Math.floor(3500 / Math.max(sz.width, sz.height) * 72));
           const [img] = await ops.renderImages(key, [p], { format: "png", dpi });
           // 畫圖時按了取消：引擎已經停了，不能再送工作給它（tesseract.js 會對 null 送訊息而丟出未處理的錯誤）
           if (cancelled) break;
-          if (dpi !== OCR_DPI) await worker.setParameters({ user_defined_dpi: String(dpi) });
+          if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(dpi) });
           const r = await Promise.race([worker.recognize(new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: "image/png" }), { pdfTitle: "", pdfTextOnly: true }, { pdf: true, text: true }), cancelP]);
-          if (dpi !== OCR_DPI) await worker.setParameters({ user_defined_dpi: String(OCR_DPI) });
+          if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(baseDpi) });
           if (r.data.text.trim()) { layers.push({ page: p, pdf: new Uint8Array(r.data.pdf!) }); texts.push(r.data.text.trim()); }
         }
       } catch (e) {
