@@ -280,7 +280,16 @@ export function parseToUnicode(txt: string): Map<string, string> {
     const plain = text.normalize("NFKC");
     if (plain !== text && [...plain].length === 1) put(plain, code);
   }
+  // Word 的項目符號（Symbol 字型）對應到私用區 U+F0B7：文字清單和編輯框顯示成「•」，打「•」也找得到原本的字形
+  for (const [text, code] of [...map]) if (text === PUA_BULLET && !map.has("•")) put("•", code);
   return map;
+}
+
+/** Symbol 字型的項目符號對應到私用區 U+F0B7，畫面上顯示成方框，使用者會當成亂碼刪掉 */
+const PUA_BULLET = String.fromCharCode(0xf0b7);
+/** 抽出來的字給使用者看的樣子：私用區的項目符號 → • */
+function shownChar(c: string): string {
+  return c === PUA_BULLET ? "•" : c;
 }
 
 const RADICAL = /^[⺀-⿟豈-﫿]$/;
@@ -704,7 +713,8 @@ export class PdfEditorEngine {
         const len = Math.hypot(direction[0], direction[1]) || 1;
         lineDir = [direction[0] / len, direction[1] / len];
       },
-      onChar(c, origin, font, size, quad, color) {
+      onChar(c0, origin, font, size, quad, color) {
+        const c = shownChar(c0);
         const xs = [quad[0], quad[2], quad[4], quad[6]], ys = [quad[1], quad[3], quad[5], quad[7]];
         const box: Rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
         const rgb = toRGB([...color]);
@@ -772,7 +782,7 @@ export class PdfEditorEngine {
         st2.walk({
           onChar(c, origin, _f, _s, quad) {
             const xs = [quad[0], quad[2], quad[4], quad[6]], ys = [quad[1], quad[3], quad[5], quad[7]];
-            tight.set(charKey(c, origin), [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+            tight.set(charKey(shownChar(c), origin), [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
           },
         });
       } finally { st2.destroy(); }

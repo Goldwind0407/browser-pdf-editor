@@ -97,6 +97,41 @@ describe("好幾套備援字型都寫得出來時，挑漢字地區對的那套�
   });
 });
 
+describe("Word 的項目符號（私用區 U+F0B7）", () => {
+  /** 項目符號在 ToUnicode 裡對應成 U+F0B7（Word 用 Symbol 字型的樣子） */
+  function bulletDoc(): Uint8Array {
+    const lines = ["• Health Status Report", "• System Information"];
+    const d = mupdf.Document.openDocument(makeDoc("NotoSerif-Regular.ttf", lines.map(text => ({ text }))), "application/pdf") as mupdf.PDFDocument;
+    const font = new mupdf.Font("F", fs.readFileSync(path.join(FONTS, "NotoSerif-Regular.ttf")));
+    const h4 = (n: number) => n.toString(16).toUpperCase().padStart(4, "0");
+    const chars = [...new Set(lines.join(""))];
+    const entries = chars.map(ch => `<${h4(font.encodeCharacter(ch.codePointAt(0)!))}> <${ch === "•" ? "F0B7" : h4(ch.codePointAt(0)!)}>`);
+    const cmap = ["/CIDInit /ProcSet findresource begin", "12 dict begin", "begincmap", "/CMapName /Adobe-Identity-UCS def", "/CMapType 2 def",
+      "1 begincodespacerange", "<0000> <FFFF>", "endcodespacerange", `${entries.length} beginbfchar`, ...entries, "endbfchar",
+      "endcmap", "CMapName currentdict /CMap defineresource pop", "end", "end"].join("\n");
+    const t0 = d.loadPage(0).getObject().get("Resources").get("Font").get("F1").resolve();
+    t0.get("ToUnicode").writeStream(cmap);
+    return d.saveToBuffer("compress=yes").asUint8Array().slice();
+  }
+
+  it("清單與編輯框顯示成 •；保留項目符號改字 → 完全用原字型、輸出仍是原本的項目符號字形", () => {
+    const bytes = bulletDoc();
+    // 原始文字裡確實是私用區字元（一般閱讀器、編輯框會顯示成方框）
+    expect(mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText().asText()).toContain(String.fromCharCode(0xf0b7));
+    const e = new PdfEditorEngine();
+    e.open(bytes);
+    const lines = e.getLines(0);
+    expect(lines.map(l => l.text.trim())).toEqual(["• Health Status Report", "• System Information"]);
+    const k = lines.findIndex(l => l.text.includes("System"));
+    const newText = lines[k].text.replace("System Information", "Information System");
+    expect(e.planLineEdit(0, k, newText)).toMatchObject({ source: "original", exact: true, missing: [] });
+    e.applyLineEdit(0, k, { text: newText, bbox: [lines[k].bbox[0], lines[k].bbox[1], lines[k].bbox[2] + 200, lines[k].bbox[3]] });
+    const after = new PdfEditorEngine();
+    after.open(e.save());
+    expect(after.getLines(0).map(l => l.text.trim())).toContain("• Information System");
+  });
+});
+
 describe("ToUnicode 對到相容漢字／康熙部首", () => {
   it("PDF 裡「見」記成相容漢字 U+FA0A：使用者打一般的「見」仍用原字型", () => {
     const e = new PdfEditorEngine();
