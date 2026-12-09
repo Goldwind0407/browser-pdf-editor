@@ -1,0 +1,211 @@
+/**
+ * PaddleOCR（PP-OCRv6 small，Apache-2.0）在瀏覽器裡辨識文字：onnxruntime-web（CPU、WASM），模型與執行檔都由本站提供。
+ *
+ * 流程（Python 參考實作驗證過：送貨單掃描檔準確 98%，tesseract 精準模式 89%）：
+ * 1. 偵測：整頁縮到長邊 1600 → 偵測模型輸出「每個像素是文字的機率」→ > 0.3 → 2×2 膨脹 → 連通區域的外框
+ *    → 平均機率 ≥ 0.5 才算 → 依面積／周長往外擴（unclip 1.6）→ 換回原圖座標。只處理水平（或直立）的框，不處理斜的。
+ * 2. 辨識：從原解析度的圖切出每一框，縮成高 48 → 辨識模型 → 每一欄取機率最高的字 → CTC 解碼（去掉空白、重複）。
+ * 模型用 BGR 色序、(x/255 − 0.5) / 0.5 正規化訓練，這裡照做。
+ */
+import * as ort from "onnxruntime-web/wasm";
+
+/** 一行辨識結果（原圖像素座標） */
+export interface OcrLine { text: string; score: number; box: [number, number, number, number] }
+/** RGB 或 RGBA 的影像 */
+export interface Img { data: Uint8Array | Uint8ClampedArray; width: number; height: number; channels: 3 | 4 }
+
+const DET_MAX = 1600;
+const DET_THRESH = 0.3, BOX_THRESH = 0.5, UNCLIP = 1.6;
+const REC_H = 48, REC_MIN_W = 320, REC_MAX_W = REC_H * 40;
+const MIN_SCORE = 0.5;
+
+/** 縮放成 w×h 的 BGR 平面浮點數（NCHW），同時正規化。縮小用區域平均，放大用雙線性 */
+export function toTensorBGR(img: Img, x0: number, y0: number, sw: number, sh: number, w: number, h: number, padW = w): Float32Array {
+  const out = new Float32Array(3 * h * padW);
+  const { data, width, channels: ch } = img;
+  const kx = sw / w, ky = sh / h;
+  const plane = h * padW;
+  const put = (x: number, y: number, r: number, g: number, b: number) => {
+    const o = y * padW + x;
+    out[o] = (b / 255 - 0.5) / 0.5; out[plane + o] = (g / 255 - 0.5) / 0.5; out[2 * plane + o] = (r / 255 - 0.5) / 0.5;
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (kx > 1 || ky > 1) {
+        // 區域平均
+        const ax = x0 + x * kx, bx = Math.min(x0 + sw, ax + Math.max(kx, 1)), ay = y0 + y * ky, by = Math.min(y0 + sh, ay + Math.max(ky, 1));
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let yy = Math.floor(ay); yy < Math.ceil(by); yy++) for (let xx = Math.floor(ax); xx < Math.ceil(bx); xx++) {
+          const p = (yy * width + xx) * ch;
+          r += data[p]; g += data[p + 1]; b += data[p + 2]; n++;
+        }
+        put(x, y, r / n, g / n, b / n);
+      } else {
+        // 雙線性（像素中心對齊，同 OpenCV）
+        const fx = Math.min(Math.max(x0 + (x + 0.5) * kx - 0.5, x0), x0 + sw - 1), fy = Math.min(Math.max(y0 + (y + 0.5) * ky - 0.5, y0), y0 + sh - 1);
+        const ix = Math.floor(fx), iy = Math.floor(fy), dx = fx - ix, dy = fy - iy;
+        const ix1 = Math.min(ix + 1, x0 + sw - 1), iy1 = Math.min(iy + 1, y0 + sh - 1);
+        const p00 = (iy * width + ix) * ch, p01 = (iy * width + ix1) * ch, p10 = (iy1 * width + ix) * ch, p11 = (iy1 * width + ix1) * ch;
+        const mix = (c: number) => (data[p00 + c] * (1 - dx) + data[p01 + c] * dx) * (1 - dy) + (data[p10 + c] * (1 - dx) + data[p11 + c] * dx) * dy;
+        put(x, y, mix(0), mix(1), mix(2));
+      }
+    }
+  }
+  return out;
+}
+
+/** 機率圖 → 文字框（偵測圖座標）：門檻、2×2 膨脹、連通區域、平均機率、往外擴 */
+export function boxesFromProb(prob: Float32Array, w: number, h: number): [number, number, number, number][] {
+  const bin = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) bin[i] = prob[i] > DET_THRESH ? 1 : 0;
+  // 2×2 膨脹（同 OpenCV 的錨點：看自己、左、上、左上）
+  const mask = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    mask[i] = bin[i] | (x > 0 ? bin[i - 1] : 0) | (y > 0 ? bin[i - w] : 0) | (x > 0 && y > 0 ? bin[i - w - 1] : 0);
+  }
+  // 機率的積分圖：任何矩形的平均都是 O(1)
+  const S = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += prob[y * w + x]; S[(y + 1) * (w + 1) + x + 1] = S[y * (w + 1) + x + 1] + row; } }
+  const rectMean = (x0: number, y0: number, x1: number, y1: number) =>
+    (S[y1 * (w + 1) + x1] - S[y0 * (w + 1) + x1] - S[y1 * (w + 1) + x0] + S[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+  // 連通區域（4 鄰接）
+  const seen = new Uint8Array(w * h);
+  const stack = new Int32Array(w * h);
+  const boxes: [number, number, number, number][] = [];
+  for (let start = 0; start < w * h; start++) {
+    if (!mask[start] || seen[start]) continue;
+    let sp = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
+    stack[sp++] = start; seen[start] = 1;
+    while (sp) {
+      const i = stack[--sp], x = i % w, y = (i - x) / w;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0 && mask[i - 1] && !seen[i - 1]) { seen[i - 1] = 1; stack[sp++] = i - 1; }
+      if (x < w - 1 && mask[i + 1] && !seen[i + 1]) { seen[i + 1] = 1; stack[sp++] = i + 1; }
+      if (y > 0 && mask[i - w] && !seen[i - w]) { seen[i - w] = 1; stack[sp++] = i - w; }
+      if (y < h - 1 && mask[i + w] && !seen[i + w]) { seen[i + w] = 1; stack[sp++] = i + w; }
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    if (Math.min(bw, bh) < 3) continue;
+    if (rectMean(x0, y0, x1 + 1, y1 + 1) < BOX_THRESH) continue;
+    const d = (bw * bh * UNCLIP) / (2 * (bw + bh));
+    if (Math.min(bw, bh) + 2 * d < 5) continue;
+    boxes.push([x0 - d, y0 - d, x1 + 1 + d, y1 + 1 + d]);
+  }
+  return boxes;
+}
+
+/** CTC 解碼：每一欄取機率最高的字，去掉空白（0）與連續重複 */
+export function ctcDecode(logits: Float32Array, steps: number, classes: number, chars: string[]): { text: string; score: number } {
+  let text = "", prev = -1, sum = 0, n = 0;
+  for (let t = 0; t < steps; t++) {
+    let best = 0, bestV = -Infinity;
+    const o = t * classes;
+    for (let c = 0; c < classes; c++) if (logits[o + c] > bestV) { bestV = logits[o + c]; best = c; }
+    if (best !== prev && best !== 0) { text += chars[best] ?? ""; sum += bestV; n++; }
+    prev = best;
+  }
+  return { text, score: n ? sum / n : 0 };
+}
+
+export class PaddleOcr {
+  private det: ort.InferenceSession;
+  private rec: ort.InferenceSession;
+  private chars: string[];
+  private constructor(det: ort.InferenceSession, rec: ort.InferenceSession, chars: string[]) { this.det = det; this.rec = rec; this.chars = chars; }
+
+  /**
+   * wasm.paths：onnxruntime 的 .wasm 放在哪裡（瀏覽器：本站提供，不連外部 CDN）；
+   * wasm.binary：直接給 .wasm 的內容（Node 測試用）。沒有跨來源隔離時只能單執行緒。
+   */
+  static async create(detModel: Uint8Array, recModel: Uint8Array, wasm: { paths?: string; binary?: Uint8Array } = {}): Promise<PaddleOcr> {
+    if (wasm.paths) ort.env.wasm.wasmPaths = wasm.paths;
+    if (wasm.binary) ort.env.wasm.wasmBinary = wasm.binary;
+    if (typeof crossOriginIsolated === "undefined" || !crossOriginIsolated) ort.env.wasm.numThreads = 1;
+    const opt: ort.InferenceSession.SessionOptions = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
+    const det = await ort.InferenceSession.create(detModel, opt);
+    const rec = await ort.InferenceSession.create(recModel, opt);
+    // 字典內建在辨識模型的中繼資料裡；第 0 個是 CTC 的空白，最後加一個空格
+    const dict = findMetadata(recModel, "character")?.split(/\r?\n/);
+    if (!dict) throw new Error("辨識模型裡沒有字典");
+    return new PaddleOcr(det, rec, ["", ...dict, " "]);
+  }
+
+  async recognize(img: Img): Promise<OcrLine[]> {
+    const { width: W, height: H } = img;
+    // 1. 偵測
+    const k = Math.min(1, DET_MAX / Math.max(W, H));
+    const dw = Math.max(32, Math.round((W * k) / 32) * 32), dh = Math.max(32, Math.round((H * k) / 32) * 32);
+    const detIn = new ort.Tensor("float32", toTensorBGR(img, 0, 0, W, H, dw, dh), [1, 3, dh, dw]);
+    const detOut = await this.det.run({ [this.det.inputNames[0]]: detIn });
+    const prob = detOut[this.det.outputNames[0]].data as Float32Array;
+    const sx = W / dw, sy = H / dh;
+    const boxes = boxesFromProb(prob, dw, dh).map(([a, b, c, d]) => [
+      Math.max(0, Math.round(a * sx)), Math.max(0, Math.round(b * sy)), Math.min(W, Math.round(c * sx)), Math.min(H, Math.round(d * sy)),
+    ] as [number, number, number, number]).filter(([a, b, c, d]) => c - a >= 2 && d - b >= 2);
+    detIn.dispose(); for (const v of Object.values(detOut)) v.dispose();
+    // 2. 辨識每一框
+    const lines: OcrLine[] = [];
+    for (const box of boxes) {
+      const [x0, y0, x1, y1] = box;
+      let bw = x1 - x0, bh = y1 - y0;
+      // 直的框（直書）：轉 90° 再辨識
+      const vertical = bh / bw >= 1.5;
+      const crop = vertical ? rotateCrop(img, x0, y0, bw, bh) : null;
+      if (vertical) [bw, bh] = [bh, bw];
+      const rw = Math.max(1, Math.min(Math.ceil((REC_H * bw) / bh), REC_MAX_W));
+      const padW = Math.max(rw, REC_MIN_W);
+      const data = crop ? toTensorBGR(crop, 0, 0, bw, bh, rw, REC_H, padW) : toTensorBGR(img, x0, y0, bw, bh, rw, REC_H, padW);
+      const recIn = new ort.Tensor("float32", data, [1, 3, REC_H, padW]);
+      const recOut = await this.rec.run({ [this.rec.inputNames[0]]: recIn });
+      const t = recOut[this.rec.outputNames[0]];
+      const [, steps, classes] = t.dims as number[];
+      const r = ctcDecode(t.data as Float32Array, steps, classes, this.chars);
+      recIn.dispose(); t.dispose();
+      if (r.text.trim() && r.score >= MIN_SCORE) lines.push({ text: r.text, score: r.score, box });
+    }
+    return lines;
+  }
+
+  async release() { await this.det.release(); await this.rec.release(); }
+}
+
+/** 切出一塊並順時針轉 90°（直書的框） */
+function rotateCrop(img: Img, x0: number, y0: number, w: number, h: number): Img {
+  const ch = img.channels, out = new Uint8Array(w * h * ch);
+  // 轉完寬 h、高 w：新 (x', y') = (h − 1 − y, x)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const s = ((y0 + y) * img.width + x0 + x) * ch, d = (x * h + (h - 1 - y)) * ch;
+    for (let c = 0; c < ch; c++) out[d + c] = img.data[s + c];
+  }
+  return { data: out, width: h, height: w, channels: ch };
+}
+
+/**
+ * 在 ONNX（protobuf）裡找 ModelProto.metadata_props（欄位 14）中 key 相符的 value。
+ * 只解析最上層與 StringStringEntryProto，不需要完整的 protobuf 函式庫。
+ */
+export function findMetadata(buf: Uint8Array, key: string): string | null {
+  const dec = new TextDecoder();
+  let p = 0;
+  const varint = () => { let v = 0, s = 0, b: number; do { b = buf[p++]; v += (b & 0x7f) * 2 ** s; s += 7; } while (b & 0x80); return v; };
+  while (p < buf.length) {
+    const tag = varint(), field = Math.floor(tag / 8), wire = tag & 7;
+    if (wire === 0) { varint(); continue; }
+    if (wire === 1) { p += 8; continue; }
+    if (wire === 5) { p += 4; continue; }
+    if (wire !== 2) return null;
+    const len = varint(), end = p + len;
+    if (field === 14) {
+      let k = "", v = "";
+      while (p < end) {
+        const t = varint(), l = varint();
+        const s = dec.decode(buf.subarray(p, p + l)); p += l;
+        if (t >> 3 === 1) k = s; else if (t >> 3 === 2) v = s;
+      }
+      if (k === key) return v;
+    }
+    p = end;
+  }
+  return null;
+}
