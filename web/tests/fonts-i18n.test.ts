@@ -152,6 +152,75 @@ describe("項目符號和內文是不同字型的一行", () => {
   });
 });
 
+describe("Canva 匯出的樣子：字型在表單 XObject 裡、中文是 Type3 字型、底色是半透明群組", () => {
+  /** 頁面只有一個表單；表單裡：半透明群組畫的底色帶、Type3 字型（「大」「家」各一個方塊字形）寫的「大家 大」 */
+  function canvaDoc(): Uint8Array {
+    const doc = new mupdf.PDFDocument();
+    const dict = (o: Record<string, mupdf.PDFObject | number | string>) => {
+      const d = doc.newDictionary();
+      for (const [k, v] of Object.entries(o)) d.put(k, typeof v === "number" ? v : typeof v === "string" ? doc.newName(v) : v);
+      return d;
+    };
+    const arr = (xs: (number | mupdf.PDFObject)[]) => { const a = doc.newArray(); xs.forEach(x => a.push(x)); return a; };
+    const proc = (w: number) => doc.addStream(`512 0 0 0 512 512 d1 40 0 ${w} 420 re f`, {});
+    const procs = dict({ a: proc(430), b: proc(200) });
+    const enc = dict({ Type: "Encoding" }); enc.put("Differences", arr([65, doc.newName("a"), doc.newName("b")]));
+    const cmap = ["/CIDInit /ProcSet findresource begin", "12 dict begin", "begincmap", "/CMapName /Adobe-Identity-UCS def", "/CMapType 2 def",
+      "1 begincodespacerange", "<00> <FF>", "endcodespacerange", "2 beginbfchar", "<41> <5927>", "<42> <5BB6>", "endbfchar", "endcmap",
+      "CMapName currentdict /CMap defineresource pop", "end", "end"].join("\n");
+    // 字形空間 1/512（Canva 的樣子）：寬度 512 = 1 em
+    // Canva 每幾個字就換一個 Type3 字型：同樣的字形放兩份
+    const type3 = () => {
+      const t3 = doc.addObject(dict({ Type: "Font", Subtype: "Type3", FirstChar: 65, LastChar: 66 }));
+      t3.put("FontBBox", arr([0, 0, 512, 512])); t3.put("FontMatrix", arr([1 / 512, 0, 0, 1 / 512, 0, 0]));
+      t3.put("Widths", arr([512, 512])); t3.put("CharProcs", procs); t3.put("Encoding", enc); t3.put("ToUnicode", doc.addStream(cmap, {}));
+      return t3;
+    };
+    const t3 = type3(), t3b = type3();
+    // 半透明群組：裡面是不透明的深粉紅，整組 30% 透明度
+    const gs = doc.addObject(dict({ Type: "ExtGState", ca: 0.3, CA: 0.3 }));
+    const band = doc.addStream("0.7 0.4 0.45 rg 0 700 595 60 re f", dict({ Type: "XObject", Subtype: "Form", Group: dict({ S: "Transparency" }) }));
+    band.put("BBox", arr([0, 0, 595, 842]));
+    const formRes = dict({}); formRes.put("Font", dict({ T1: t3, T2: t3b })); formRes.put("ExtGState", dict({ G1: gs })); formRes.put("XObject", dict({ Band: band }));
+    // 「大家」後面隔 0.24 em 再寫一個「大」（Canva 用空隙代替空白）
+    const form = doc.addStream("1 1 1 rg 0 0 595 842 re f q /G1 gs /Band Do Q 0 0 0 rg BT /T1 20 Tf 72 720 Td <4142> Tj 44.8 0 Td /T2 20 Tf <41> Tj ET",
+      dict({ Type: "XObject", Subtype: "Form", Resources: formRes }));
+    form.put("BBox", arr([0, 0, 595, 842]));
+    const res = dict({}); res.put("XObject", dict({ Fm: form }));
+    doc.insertPage(-1, doc.addPage([0, 0, 595, 842], 0, res, "q /Fm Do Q"));
+    return doc.saveToBuffer("compress=yes").asUint8Array().slice();
+  }
+  const px = (b: Uint8Array, x: number, y: number) => {
+    const pix = mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false);
+    const p = pix.getPixels(), o = (Math.round(y) * pix.getWidth() + Math.round(x)) * 3;
+    return [p[o], p[o + 1], p[o + 2]];
+  };
+
+  it("表單裡的 Type3 字可以照原字形重寫；空隙當成空白保留；半透明底色不會被畫成不透明的深色", () => {
+    const bytes = canvaDoc();
+    const e = new PdfEditorEngine();
+    e.open(bytes);
+    const line = e.getLines(0)[0];
+    expect(line.text).toBe("大家 大");
+    expect(e.planLineEdit(0, line.id, "大 大")).toMatchObject({ source: "original", exact: true, missing: [] });
+    const bgBefore = px(bytes, 70, 842 - 760 + 3);
+    e.applyLineEdit(0, line.id, { text: "大 大", bbox: line.bbox });
+    const out = e.save();
+    const after = new PdfEditorEngine();
+    after.open(out);
+    expect(after.getLines(0)[0].text.replace(/ /g, "")).toBe("大大");
+    // 刪掉「家」後面的字往左靠（不留洞）：第二個「大」在 72 + 20 + 約 5 的位置
+    const xs: number[] = [];
+    mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText().walk({ onChar(ch, o) { if (ch === "大") xs.push(o[0]); } });
+    expect(xs).toHaveLength(2);
+    expect(xs[1]).toBeGreaterThan(95);
+    expect(xs[1]).toBeLessThan(100);
+    // 改過的範圍裡（原本「家」的位置）是原本的淡粉紅底色，不是深粉紅
+    const inside = px(out, line.bbox[2] - 2, (line.bbox[1] + line.bbox[3]) / 2);
+    expect(inside.every((v, k) => Math.abs(v - bgBefore[k]) <= 3)).toBe(true);
+  });
+});
+
 describe("ToUnicode 對到相容漢字／康熙部首", () => {
   it("PDF 裡「見」記成相容漢字 U+FA0A：使用者打一般的「見」仍用原字型", () => {
     const e = new PdfEditorEngine();

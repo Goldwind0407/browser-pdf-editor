@@ -372,6 +372,8 @@ interface PdfFontInfo {
   realName?: string;
   embedded: boolean;
   type0: boolean;
+  /** Type3 字型：字形畫在 PDF 裡，沒有字型檔可以檢查筆畫 */
+  type3?: boolean;
   toUnicode: Map<string, string>;
   gidOf: (code: string) => number;
   /** 簡單字型：PDF 裡記錄的每個字碼寬度（1/1000 em） */
@@ -768,6 +770,13 @@ export class PdfEditorEngine {
       if (!s.text.trim()) return;
       const { lastRight: _drop, keys: _keys, ...clean } = s as Span & { lastRight: number; keys: string[] };
       const info = this.matchPdfFont(pdfFonts, s.fontName);
+      // MuPDF 讀 Type3 等簡單字型時，ToUnicode 對到 BMP 以外的字（📖 U+1F4D6）只留下低 16 位元（U+F4D6，私用區、顯示成方框）：
+      // 字型的 ToUnicode 裡有低位相同的 BMP 以外的字，就換回那個字
+      if (info && /[-]/.test(clean.text)) {
+        const wide = new Map<number, string>();
+        for (const ch of info.toUnicode.keys()) { const cp = ch.codePointAt(0)!; if (cp > 0xffff) wide.set(cp & 0xffff, ch); }
+        if (wide.size) clean.text = [...clean.text].map(ch => wide.get(ch.charCodeAt(0)) ?? ch).join("");
+      }
       clean.baseFont = info ? info.baseFont : s.fontName;
       if (info?.realName && fontKey(info.realName) !== fontKey(info.baseFont)) clean.realName = info.realName;
       if (info?.symbolic && /^[\x20-\x7e]+$/.test(s.text) && !textFonts.has(s.fontName)) clean.symbol = true;
@@ -824,24 +833,45 @@ export class PdfEditorEngine {
     const res = page.getObject().getInheritable("Resources");
     const list: PdfFontInfo[] = [];
     if (res.isNull()) return list;
-    const fontDict = res.get("Font");
-    if (fontDict.isNull()) return list;
+    // 頁面本身的字型，加上表單 XObject 裡的字型（Canva 等軟體把整頁內容包在一個表單裡，字型都在表單的資源）
+    const fontDicts: mupdf.PDFObject[] = [];
+    const seenRes = new Set<number>();
+    const collect = (r: mupdf.PDFObject, depth: number) => {
+      if (r.isNull() || depth > 4) return;
+      const f = r.get("Font");
+      if (!f.isNull()) fontDicts.push(f);
+      const xo = r.get("XObject");
+      if (xo.isNull()) return;
+      xo.forEach((ref) => {
+        try {
+          if (ref.isIndirect()) { if (seenRes.has(ref.asIndirect())) return; seenRes.add(ref.asIndirect()); }
+          const x = ref.resolve();
+          if (x.get("Subtype").isName() && x.get("Subtype").asName() === "Form") collect(x.get("Resources"), depth + 1);
+        } catch { /* 損壞的物件：略過 */ }
+      });
+    };
+    collect(res, 0);
+    if (!fontDicts.length) return list;
+    const seenFont = new Set<number>();
     // 損壞的檔案：字型參照指到不存在的物件時 MuPDF 會丟錯，略過那一個字型就好（頁面其他內容照常）
     const readFont = (ref: mupdf.PDFObject) => {
       const obj = ref.resolve();
-      const base = obj.get("BaseFont");
-      if (base.isNull()) return;
       const subtype = obj.get("Subtype");
+      // Type3 字型（字形直接畫在 PDF 裡，Canva 匯出的中文常是這種）：沒有 BaseFont，MuPDF 叫它「Type3 (物件編號 0 R)」；
+      // 字形就在檔案裡，原有的字可以照原字碼重寫
+      const type3 = subtype.isName() && subtype.asName() === "Type3";
+      const base = obj.get("BaseFont");
+      if (base.isNull() && !(type3 && ref.isIndirect())) return;
       const type0 = !subtype.isNull() && subtype.asName() === "Type0";
       const descendant = type0 ? obj.get("DescendantFonts").get(0).resolve() : obj;
       const fd = descendant.get("FontDescriptor");
-      const embedded = !fd.isNull() && ["FontFile", "FontFile2", "FontFile3"].some(k => !fd.resolve().get(k).isNull());
+      const embedded = type3 || (!fd.isNull() && ["FontFile", "FontFile2", "FontFile3"].some(k => !fd.resolve().get(k).isNull()));
       const realName = embedded ? this.embeddedFontName(fd.resolve()) : undefined;
       const flags = fd.isNull() ? 0 : (fd.resolve().get("Flags").isNumber() ? fd.resolve().get("Flags").asNumber() : 0);
       const symbolic = (flags & 4) !== 0 && (flags & 32) === 0;
       // 風格與粗細：原字型不能用時，挑風格、粗細最接近的替代字型
       const fdNum = (k: string) => { if (fd.isNull()) return undefined; const v = fd.resolve().get(k); return v.isNumber() ? v.asNumber() : undefined; };
-      const baseName = stripSubset(base.asName());
+      const baseName = type3 && base.isNull() ? `Type3 (${ref.asIndirect()} 0 R)` : stripSubset(base.asName());
       const kind = fontKindOf([realName, baseName], (flags & 2) !== 0);
       const fw = fdNum("FontWeight");
       // 名稱裡的粗細（W5、Medium…）最可靠：很多排版軟體的 FontWeight 一律寫 400
@@ -872,7 +902,10 @@ export class PdfEditorEngine {
         if (!fc.isNull() && !ws.isNull()) {
           const arr = ws.resolve();
           widths = new Map();
-          for (let k = 0; k < arr.length; k++) widths.set(fc.asNumber() + k, arr.get(k).asNumber());
+          // Type3 的寬度單位是字形空間，依 FontMatrix 換成 1/1000 em（Canva 常用 1/512）
+          const fm = type3 ? obj.get("FontMatrix") : null;
+          const unit = fm && fm.isArray() && fm.get(0).isNumber() && fm.get(0).asNumber() !== 0 ? Math.abs(fm.get(0).asNumber()) * 1000 : 1;
+          for (let k = 0; k < arr.length; k++) widths.set(fc.asNumber() + k, arr.get(k).asNumber() * unit);
         }
       }
       // 簡單字型沒有 ToUnicode、但用 WinAnsi 編碼（Word 匯出的英數字常見）：直接由編碼表對應
@@ -894,7 +927,7 @@ export class PdfEditorEngine {
       // 要複製一份：asUint8Array() 只是 WASM 記憶體上的檢視，緩衝區被回收後內容會變（瀏覽器裡會讀到錯的字形編號）
       const c2gBytes = c2g && c2g.isStream() ? streamBytes(c2g) : null;
       list.push({
-        ref, baseFont: baseName, realName, embedded, type0, toUnicode, widths, tuFromPdf, symbolic, kind, weight,
+        ref, baseFont: baseName, realName, embedded, type0, type3: type3 || undefined, toUnicode, widths, tuFromPdf, symbolic, kind, weight,
         gidOf: (code) => {
           const cid = parseInt(code, 16);
           // 超出 CIDToGIDMap 範圍的 CID 沒有字形（回傳 0＝.notdef）
@@ -903,7 +936,12 @@ export class PdfEditorEngine {
         },
       });
     };
-    fontDict.forEach((ref) => { try { readFont(ref); } catch { /* 略過損壞的字型 */ } });
+    for (const fontDict of fontDicts) {
+      fontDict.forEach((ref) => {
+        if (ref.isIndirect()) { if (seenFont.has(ref.asIndirect())) return; seenFont.add(ref.asIndirect()); }
+        try { readFont(ref); } catch { /* 略過損壞的字型 */ }
+      });
+    }
     return list;
   }
 
@@ -1136,6 +1174,8 @@ export class PdfEditorEngine {
     if (code === undefined) return false;
     if (/\s/.test(ch)) return true;
     if (c.info.type0) return this.hasInk(c.font, this.gidFor(c, code, ch));
+    // Type3：ToUnicode 來自 PDF、而且有寬度就表示有這個字形
+    if (c.info.type3) return !!c.info.tuFromPdf && (c.info.widths?.get(parseInt(code, 16)) ?? 0) > 0;
     // 簡單字型：找得到字形就檢查筆畫；找不到（CFF 子集）時，ToUnicode 來自 PDF 且 /Widths 有寬度就表示子集裡有這個字
     const gid = this.simpleGid(c, code, ch);
     if (gid !== null) return this.hasInk(c.font, gid);
@@ -1876,13 +1916,29 @@ export class PdfEditorEngine {
       return s;
     };
     const hairline = new mupdf.StrokeState({ lineCap: "Butt", lineJoin: "Miter", lineWidth: 0, miterLimit: 10 });
+    // 半透明群組（Canva 把底色區塊整組設透明度，裡面的路徑本身是不透明的）、混合模式、遮罩裡的路徑：
+    // 照原色不透明畫回去會變深，不畫（底色已經用偵測到的顏色補上）；它底下（先畫的）圖形也不畫回去，否則會蓋掉半透明的顏色
+    const groups: boolean[] = [];
+    // 裁切堆疊：true＝遮罩（beginMask 開始，對應的 popClip 結束）
+    const clips: boolean[] = [];
+    let masks = 0;
+    const plain = () => masks === 0 && groups.every(Boolean);
     const dev = new mupdf.Device({
+      beginGroup(_area, _cs, _isolated, _knockout, blendmode, alpha) { groups.push(alpha >= 0.99 && (!blendmode || blendmode === "Normal")); },
+      endGroup() { groups.pop(); },
+      beginMask() { clips.push(true); masks++; },
+      popClip() { if (clips.pop()) masks--; },
+      clipPath() { clips.push(false); }, clipStrokePath() { clips.push(false); }, clipText() { clips.push(false); },
+      clipStrokeText() { clips.push(false); }, clipImageMask() { clips.push(false); },
       fillPath(path, evenOdd, ctm, _cs, color, alpha) {
-        if (alpha < 0.99 || !hit(path.getBounds(hairline, ctm))) return;
+        const b = path.getBounds(hairline, ctm);
+        if (!hit(b)) return;
+        if (alpha < 0.99 || !plain()) { if (alpha > 0.01) paths.length = 0; return; }
         paths.push({ fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0 });
       },
       strokePath(path, stroke, ctm, _cs, color, alpha) {
-        if (alpha < 0.99 || !hit(path.getBounds(stroke, ctm))) return;
+        if (!hit(path.getBounds(stroke, ctm))) return;
+        if (alpha < 0.99 || !plain()) return;
         paths.push({
           fill: false, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd: false, color: [...color],
           width: stroke.getLineWidth(), cap: stroke.getLineCap(), join: stroke.getLineJoin(), miter: stroke.getMiterLimit(),
@@ -2210,12 +2266,12 @@ export class PdfEditorEngine {
       const chars: { ch: string; span: number; sep?: true }[] = [];
       members.forEach((m, k) => {
         if (k > 0) {
-          // 兩段之間有明顯空隙、但都沒有空白字元 → 補一個空白，讓使用者看得出是分開的字
+          // 兩段之間有明顯空隙（0.2 字寬以上；Canva 用約 0.24 字寬的空隙代替空白）、但都沒有空白字元 → 補一個空白，讓使用者看得出是分開的字
           const prev = members[k - 1];
           const along = (p: [number, number]) => p[0] * first.dir[0] + p[1] * first.dir[1];
           const prevEnd = Math.max(along([prev.bbox[0], prev.bbox[1]]), along([prev.bbox[2], prev.bbox[1]]), along([prev.bbox[0], prev.bbox[3]]), along([prev.bbox[2], prev.bbox[3]]));
           const gap = along(m.origin) - prevEnd;
-          if (gap > 0.25 * Math.max(prev.size, m.size) && !/\s$/.test(prev.text) && !/^\s/.test(m.text)) chars.push({ ch: " ", span: prev.id, sep: true });
+          if (gap > 0.2 * Math.max(prev.size, m.size) && !/\s$/.test(prev.text) && !/^\s/.test(m.text)) chars.push({ ch: " ", span: prev.id, sep: true });
         }
         for (const ch of m.text) chars.push({ ch, span: m.id });
       });
@@ -2413,6 +2469,9 @@ export class PdfEditorEngine {
     // 可用寬度：到下一個區塊開始前（最後一個區塊就到整行範圍的右邊）
     const order = line.spanIds;
     const nextId = order[order.indexOf(owner) + 1];
+    // 後一段緊接著（同一串文字，例如 Canva 每個中文字各是一段）、而且字數變了：只重寫這一段會在中間留洞或擠到後面，改成整行重寫
+    const next = nextId !== undefined ? spans[nextId] : undefined;
+    if (next && [...text].length !== [...span.text].length && next.bbox[0] - span.bbox[2] < 0.3 * Math.max(span.size, next.size)) return null;
     const right = nextId !== undefined && spans[nextId] ? spans[nextId].bbox[0] - 0.5 : Math.max(span.bbox[2], req.bbox?.[2] ?? line.bbox[2]);
     const bbox: Rect = [span.bbox[0], span.bbox[1], Math.max(span.bbox[2], right), span.bbox[3]];
     // 區塊開頭的空白是 MuPDF 用來表示間距的（寬度跟真的空白不同）：不重寫它，從第一個字原本的位置開始
