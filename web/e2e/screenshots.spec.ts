@@ -1,6 +1,6 @@
 // README 用的網站截圖（只在 chromium、SHOTS=1 時執行）：SHOTS=1 npx playwright test e2e/screenshots.spec.ts --project=chromium
 // 輸出到 docs/screenshots/*.png。示範檔 docs/screenshots/demo.pdf 由 make_demo.py 產生（內容全是虛構的）。
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./test";
 import path from "node:path";
 
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..", "..");

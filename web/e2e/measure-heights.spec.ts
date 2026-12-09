@@ -1,7 +1,7 @@
 // 量每個工具頁「操作區」載入後的高度（電腦 1280px、手機 375px），寫進 scripts/i18n/app-heights.json。
 // 建置時用這個高度先佔住位置，程式載入後下方說明不會被往下推。
 // 介面文字改過、版面改過後重新量：MEASURE=1 npx playwright test e2e/measure-heights.spec.ts --project=chromium
-import { test } from "@playwright/test";
+import { test } from "./test";
 import fs from "node:fs";
 import path from "node:path";
 

@@ -1,5 +1,5 @@
 // 白底遮蓋 vs 塗黑：在網站編輯器實際拖拉操作，下載後直接檢查檔案內容（不只看畫面）
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./test";
 import fs from "node:fs";
 import * as mupdf from "mupdf";
 

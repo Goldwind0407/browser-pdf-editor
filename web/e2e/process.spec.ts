@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./test";
 import path from "node:path";
 import fs from "node:fs";
 import * as mupdf from "mupdf";

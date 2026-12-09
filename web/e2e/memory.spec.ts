@@ -2,7 +2,7 @@
 //   python tests/make_big200.py；MEM=1 npx playwright test e2e/memory.spec.ts --project=chromium
 // 量的是分頁的 renderer 行程（主執行緒＋Web Worker＋WASM 都在裡面）的私有記憶體，每 300 ms 取樣一次，記下峰值。
 // 結果寫到 test-results/memory.txt。Windows 用 PowerShell 讀行程記憶體，其他系統用 ps。
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./test";
 import path from "node:path";
 import fs from "node:fs";
 import { execFile } from "node:child_process";

@@ -1,5 +1,5 @@
 // 大檔實測（只在 chromium、而且 big200.pdf 存在時執行）：python tests/make_big200.py
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import path from "node:path";
 import fs from "node:fs";
 

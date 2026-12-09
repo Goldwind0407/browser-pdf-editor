@@ -2,7 +2,7 @@
 //   SHOTS=1 npx playwright test e2e/before-after.spec.ts --project=chromium
 // 輸出 public/img/before-after-<語言>.png。三格都是真的檔案畫出來的：
 //   原本（虛構的報價單，明體、隔行底色）／常見做法（蓋白框再用 Helvetica 打字）／本站（在網站上實際改字、下載的檔案）
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import path from "node:path";
 import fs from "node:fs";
 import * as mupdf from "mupdf";

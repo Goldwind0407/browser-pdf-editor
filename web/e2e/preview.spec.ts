@@ -1,5 +1,5 @@
 // 編輯中預覽實際結果：停下來不打字時，頁面上畫的是套用後的樣子（原字型），編輯框的字變透明、只留游標
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import path from "node:path";
 import fs from "node:fs";
 import * as mupdf from "mupdf";

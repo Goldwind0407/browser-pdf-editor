@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Request } from "@playwright/test";
+import { test, expect, type Page, type Request } from "./test";
 import { isAnalytics } from "./analytics";
 import path from "node:path";
 import fs from "node:fs";
