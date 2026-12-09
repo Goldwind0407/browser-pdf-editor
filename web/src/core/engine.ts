@@ -201,6 +201,7 @@ export interface ScanPlan extends EditPlan { size: number; x: number; baseline: 
 const BG_SCALE = 2;
 
 import { eraseLine, guessKind } from "./scan";
+import { hanRegionOf, type HanRegion } from "./script-hint";
 import { normalizeFontName, fontKey, FALLBACK_ALIASES, readFontNames, matchFontFace, fontKindOf, weightFromName, weightFromStemV, type FontKind } from "./fontname";
 export { normalizeFontName, fontKey, FALLBACK_ALIASES };
 
@@ -427,6 +428,9 @@ function allMixed(plans: EditPlan[]): true | undefined {
 /** 子集字型沒有空白字形時（Word、「Microsoft Print to PDF」很常見），空白改用位移表示 */
 const GAP = Symbol("gap");
 /** 估計空白寬度（em）：中日韓字型的空白通常是半形寬 0.5em，其他字型約 0.25em */
+/** 有真正的英文單字（3 個字母以上、至少 3 種不同字母）：用來分辨「被標成 Symbolic 的一般文字字型」與真正的符號字型 */
+const wordy = (t: string) => (t.match(/[A-Za-z]{3,}/g) ?? []).some(w => new Set(w.toLowerCase()).size >= 3);
+
 function spaceEm(fontName: string): number {
   return /sun|song|ming|hei|kai|gothic|mincho|yahei|jhenghei|batang|gulim|dotum|malgun|meiryo|yu |cjk|han/i.test(fontName) ? 0.5 : 0.25;
 }
@@ -716,7 +720,8 @@ export class PdfEditorEngine {
         const same = cur && stripSubset(cur.fontName) === stripSubset(name) && Math.abs(cur.size - size) < 0.05 &&
           cur.color.every((v, k) => Math.abs(v - rgb[k]) < 0.01) &&
           Math.abs(across(cur.origin) - across(origin)) < 2 &&
-          gap >= -1 && gap <= tol;
+          // 往回縮：字距微調（Va、AV、To…）會讓下一個字略往左，最多約 0.2 個字寬（11 pt 的 Va 是 −1.3 pt），不能當成另一段
+          gap >= -Math.max(1, size * 0.25) && gap <= tol;
         if (cur && same) {
           if (!cur.inkOrigin && c.trim()) cur.inkOrigin = [origin[0], origin[1]];
           cur.text += c;
@@ -739,13 +744,17 @@ export class PdfEditorEngine {
     const out: Span[] = [];
     const outFonts: mupdf.Font[] = [];
     const keysOf: string[][] = [];
+    // 有些產生器（字型名 CIDFont+F1、F2…）把每個字型都標成 Symbolic，連內文的 Times New Roman 也是：
+    // 這一頁用這個字型寫出真正的英文單字（3 個字母以上、至少 3 種不同字母）就是一般文字字型，不當符號。
+    // 真正的符號字型（根號、分數線）在 PDF 裡只會是 a、l、llll 這種
+    const textFonts = new Set(spans.filter(s => wordy(s.text)).map(s => s.fontName));
     spans.forEach((s, k) => {
       if (!s.text.trim()) return;
       const { lastRight: _drop, keys: _keys, ...clean } = s as Span & { lastRight: number; keys: string[] };
       const info = this.matchPdfFont(pdfFonts, s.fontName);
       clean.baseFont = info ? info.baseFont : s.fontName;
       if (info?.realName && fontKey(info.realName) !== fontKey(info.baseFont)) clean.realName = info.realName;
-      if (info?.symbolic && /^[\x20-\x7e]+$/.test(s.text)) clean.symbol = true;
+      if (info?.symbolic && /^[\x20-\x7e]+$/.test(s.text) && !textFonts.has(s.fontName)) clean.symbol = true;
       if (info?.kind) clean.kind = info.kind;
       // 粗細：字型資訊看不出來時，stext 回報粗體就當 700
       clean.weight = info?.weight ?? (s.bold ? 700 : 400);
@@ -941,27 +950,47 @@ export class PdfEditorEngine {
    * 原文就是用這些字型時，補字算完全一致。
    */
   setFallbackFont(bytes: Uint8Array, aliases: string[] = FALLBACK_ALIASES) {
-    this.addFallbackFont("Noto Sans TC", bytes, aliases);
+    this.addFallbackFont("Noto Sans TC", bytes, aliases, { region: "TC" });
   }
   /**
    * 加入一套備援字型（可多套：思源黑體 TC / SC / JP / KR、Noto Sans 拉丁字型…）。
    * 能寫出全部文字的備援字型裡，挑風格（黑體／明體／楷書／圓體）與粗細最接近原字型的；
-   * 都一樣接近時依加入順序。aliases 同 setFallbackFont。meta 標出這套備援字型的風格與粗細。
+   * 都一樣接近時依加入順序。aliases 同 setFallbackFont。meta 標出這套備援字型的風格、粗細與漢字地區（TC／SC／JP／KR）。
    */
-  addFallbackFont(name: string, bytes: Uint8Array, aliases: string[] = [], meta: { kind?: FontKind; weight?: number } = {}) {
+  addFallbackFont(name: string, bytes: Uint8Array, aliases: string[] = [], meta: { kind?: FontKind; weight?: number; region?: HanRegion } = {}) {
     if (this.fallbacks.some(f => f.name === name)) return;
-    this.fallbacks.push({ name, font: new mupdf.Font(name, bytes), aliases: new Set([name, ...aliases].map(fontKey)), kind: meta.kind, weight: meta.weight });
+    this.fallbacks.push({ name, font: new mupdf.Font(name, bytes), aliases: new Set([name, ...aliases].map(fontKey)), kind: meta.kind, weight: meta.weight, region: meta.region });
   }
-  private fallbacks: { name: string; font: mupdf.Font; aliases: Set<string>; kind?: FontKind; weight?: number }[] = [];
+  private fallbacks: { name: string; font: mupdf.Font; aliases: Set<string>; kind?: FontKind; weight?: number; region?: HanRegion }[] = [];
 
-  /** 依原字型的風格與粗細挑備援字型：風格不同扣分最重，其次是粗細差距 */
-  private pickFallback(text: string, want: { kind?: FontKind; weight?: number }) {
+  /**
+   * 依原字型挑備援字型：漢字地區不同扣分最重（繁中文件用簡中字型補字，字形會不一樣；打了假名就是日文），
+   * 其次是風格不同，再來是粗細差距
+   */
+  private pickFallback(text: string, want: { kind?: FontKind; weight?: number; region?: HanRegion | null }) {
     const covering = this.fallbacks.filter(f => this.fontCovers(f.font, text.replace(/\s/g, "")));
     if (covering.length <= 1) return covering[0];
     const kind = want.kind ?? "sans";
     const weight = want.weight ?? 400;
-    const score = (f: (typeof covering)[number]) => (f.kind && f.kind !== kind ? 10 : 0) + Math.abs((f.weight ?? 400) - weight) / 100;
+    const score = (f: (typeof covering)[number]) =>
+      (want.region && f.region && f.region !== want.region ? 100 : 0) + (f.kind && f.kind !== kind ? 10 : 0) + Math.abs((f.weight ?? 400) - weight) / 100;
     return covering.reduce((best, f) => (score(f) < score(best) ? f : best));
+  }
+
+  /**
+   * 這段文字要哪一區的漢字寫法（和編輯頁挑備援字型下載的規則相同）：有韓文字母 → 韓文、有假名 → 日文、
+   * 有漢字 → 看這一頁（文件）的寫法，看不出來再看這段文字本身；都看不出來就不指定（依加入順序）
+   */
+  private hanRegionFor(text: string, page?: number): HanRegion | null {
+    if (/[ᄀ-ᇿ㄰-㆏가-힣]/.test(text)) return "KR";
+    if (/[぀-ヿㇰ-ㇿ]/.test(text)) return "JP";
+    if (!/[㐀-鿿豈-﫿　-〿＀-￯]/.test(text)) return null;
+    if (page !== undefined && page >= 0 && page < this.pageCount) {
+      const { spans } = this.loadSpans(page);
+      const r = hanRegionOf(spans.map(s => s.text), spans.flatMap(s => [s.baseFont, s.realName ?? ""]));
+      if (r) return r;
+    }
+    return hanRegionOf([text], []);
   }
 
   /**
@@ -1214,7 +1243,7 @@ export class PdfEditorEngine {
     // 符號區塊：附近的字型也沒有的新字，只有這些字用備援字型（符號本身仍用原字型，不會整段被換掉）
     let fb: { name: string; font: mupdf.Font } | undefined;
     if (missing.length && isNew && chars.every((_, k) => chosen[k] || isNew![k])) {
-      fb = this.fallbacks.find(f => this.fontCovers(f.font, missing.join("").replace(/\s/g, "")));
+      fb = this.pickFallback(missing.join(""), { kind: s.kind, weight: s.weight, region: this.hanRegionFor(text, i) });
     }
     // 一般文字：原字型子集只缺幾個字（例如改數字時子集裡沒有「5」）→ 只有缺的字用備援字型（風格、粗細、字高對齊原字型），
     // 其他字照原字型寫，不會因為一個字整段換掉。缺的字比原字型有的還多時，整段換成同一套比較一致（交給後面的步驟）
@@ -1222,7 +1251,7 @@ export class PdfEditorEngine {
     if (missing.length && !isNew && own && own.embedded) {
       const solid = chosen.filter(c => c && c !== GAP).length;
       const need = chosen.filter(c => !c).length;
-      const f = solid && need <= solid ? this.pickFallback(missing.join(""), { kind: s.kind, weight: s.weight }) : undefined;
+      const f = solid && need <= solid ? this.pickFallback(missing.join(""), { kind: s.kind, weight: s.weight, region: this.hanRegionFor(text, i) }) : undefined;
       // 備援字型就是原字型那一套（例如原文是思源黑體）：整段用它才完全一致，不混
       const same = f && !s.bold && !s.italic && (f.aliases.has(fontKey(s.baseFont)) || (!!s.realName && f.aliases.has(fontKey(s.realName))));
       if (f && !same) { fb = f; mixed = { k: this.sizeMatch(i, spanId, f.font), bolden: fauxBoldFor(s.weight, f.weight) }; }
@@ -1287,10 +1316,12 @@ export class PdfEditorEngine {
     const mid = (b: Rect) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
     const [x, y] = mid(s.bbox);
     const best = new Map<string, { c: SubsetCandidate; d: number }>();
+    // 標成 Symbolic 但這一頁寫過真正單字的字型，也是一般文字字型
+    const textFonts = new Set(spans.filter(o => wordy(o.text)).map(o => o.fontName));
     spans.forEach((o, k) => {
       if (o.symbol || k === spanId) return;
       const info = this.matchPdfFont(pf, o.fontName);
-      if (!info || !info.embedded || info.symbolic) return;
+      if (!info || !info.embedded || (info.symbolic && !textFonts.has(o.fontName))) return;
       const [ox, oy] = mid(o.bbox);
       const d = Math.hypot(ox - x, oy - y);
       const prev = best.get(o.fontName);
@@ -1393,7 +1424,7 @@ export class PdfEditorEngine {
 
     // 4. 備援字型（思源黑體）；原文本來就是思源黑體 Regular → 同一套字，完全一致
     // 有多套能用時，挑風格（黑體／明體／楷書／圓體）與粗細最接近原字型的
-    const fb = this.pickFallback(text, { kind: s.kind, weight: s.weight });
+    const fb = this.pickFallback(text, { kind: s.kind, weight: s.weight, region: this.hanRegionFor(text, i) });
     if (fb) {
       const same = !s.bold && !s.italic && (fb.aliases.has(fontKey(s.baseFont)) || (!!s.realName && fb.aliases.has(fontKey(s.realName))));
       // 不是同一套字型時，字級依實際字高微調，讓新字和旁邊的舊字一樣大
@@ -2854,7 +2885,7 @@ export class PdfEditorEngine {
       return { lines: runs, font: name };
     }
     const chars = text.replace(/\s/g, "");
-    const fb = this.fallbacks.find(f => this.fontCovers(f.font, chars));
+    const fb = this.pickFallback(chars, { weight: bold ? 700 : 400, region: this.hanRegionFor(text, page) });
     if (!fb) {
       const missing = [...new Set([...chars].filter(ch => !this.fallbacks.some(f => this.fontCovers(f.font, ch))))];
       throw new EngineError("no-font", `需要備援字型才能寫入這些字：${missing.join("")}`, { font: "", missing: missing.join("") });
@@ -3097,7 +3128,7 @@ ${shapeOps(obj, f)} Q`;
       const serif = kind === "serif" || kind === "kai";
       return simple(serif ? (bold ? "Times-Bold" : "Times-Roman") : (bold ? "Helvetica-Bold" : "Helvetica"));
     }
-    const fb = this.pickFallback(text, { kind, weight: bold ? 700 : 400 });
+    const fb = this.pickFallback(text, { kind, weight: bold ? 700 : 400, region: this.hanRegionFor(text) });
     return fb ? { font: fb.font, name: fb.name, simple: false, weight: fb.weight ?? 400, kind: fb.kind ?? "sans" } : null;
   }
   private glyphBoxCache = new Map<mupdf.Font, Map<number, Rect | null>>();

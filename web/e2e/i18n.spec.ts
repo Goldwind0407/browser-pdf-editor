@@ -65,7 +65,7 @@ test("說明頁（改字不換字型）：9 種語言都能從首頁與編輯器
   expect(errors).toEqual([]);
 });
 
-test("英文版完整流程：缺中文字時自動用簡中備援字型，全程沒有上傳", async ({ page }) => {
+test("英文版完整流程：繁中文件缺字時用繁中備援字型（跟文件，不跟介面語言），全程沒有上傳", async ({ page }) => {
   const requests: Request[] = [];
   page.on("request", r => requests.push(r));
   await page.goto("/edit-pdf/");
@@ -73,7 +73,7 @@ test("英文版完整流程：缺中文字時自動用簡中備援字型，全�
   await expect(page.locator("#status")).toContainText("Opened basic.pdf");
   await page.locator(".span-item", { hasText: "交貨" }).click();
   await page.fill("#eText", "交貨日期：十二月八日");
-  await expect(page.locator("#planNote")).toContainText("Noto Sans SC", { timeout: 30_000 });
+  await expect(page.locator("#planNote")).toContainText("Noto Sans TC", { timeout: 30_000 });
   await page.click("#apply");
   await expect(page.locator(".span-item", { hasText: "十二月八日" })).toHaveCount(1);
   // 錯誤訊息也是英文

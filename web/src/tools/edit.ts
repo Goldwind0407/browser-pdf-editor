@@ -7,6 +7,7 @@ import { arrivedWithHandoff, goWithFiles, takeHandoff } from "../handoff";
 /** 多行文字行距倍數（與引擎一致） */
 const LINE_HEIGHT = 1.2;
 import { matchLocalFont, matchCatalog, fontKindOf, type LocalFontLike, type CatalogFace, type FontKind } from "../core/fontname";
+import { hanRegionOf, type HanRegion } from "../core/script-hint";
 import { UI, HAN_FALLBACK, type LocaleCode } from "../i18n/ui";
 
 // 檔案上限：全部在瀏覽器裡處理，受裝置記憶體限制。
@@ -218,6 +219,8 @@ let pageCount = 0, pageIndex = 0;
 let pageW = 595, pageH = 842;
 let zoom = 1;
 let spans: Span[] = [];
+/** 這一頁的漢字是哪一區的寫法（看假名、韓文、原字型名稱、繁簡常用字）；缺字時補字的字型跟著它，看不出來才看介面語言 */
+let pageHan: HanRegion | null = null;
 let selected: Span | null = null;
 let dirty = false;
 let busy = 0;
@@ -343,6 +346,7 @@ async function loadPage() {
   box.style.width = `${pageW * scale}px`; box.style.height = `${pageH * scale}px`;
   const raw = blockMode() ? await engine.getBlocks(pageIndex) : lineMode ? await engine.getLines(pageIndex) : await engine.getSpans(pageIndex);
   spans = await scanAware(raw);
+  pageHan = hanRegionOf(spans.map(s => s.text), spans.flatMap(s => [s.baseFont, s.realName ?? ""]));
   if (selected) selected = spans.find(s => s.id === selected!.id && s.text === selected!.text) ?? null;
   $<HTMLSelectElement>("#page").value = String(pageIndex);
   $("#zoomLabel").textContent = `${Math.round(zoom * 100)}%`;
@@ -1456,7 +1460,7 @@ function fallbackDisplayName(name: string): string {
 function fallbackFor(text: string): FallbackKey {
   if (/[ᄀ-ᇿ㄰-㆏가-힣]/.test(text)) return "KR";
   if (/[぀-ヿㇰ-ㇿ]/.test(text)) return "JP";
-  if (/[㐀-鿿豈-﫿　-〿＀-￯]/.test(text)) return HAN_FALLBACK[locale];
+  if (/[㐀-鿿豈-﫿　-〿＀-￯]/.test(text)) return pageHan ?? HAN_FALLBACK[locale];
   return "LATIN";
 }
 /**
@@ -1474,6 +1478,8 @@ export interface FallbackWant { bold: boolean; kind?: FontKind; weight?: number 
 /** 這段文字、這種風格該用哪一個備援字型檔 */
 function fallbackSpec(text: string, want: FallbackWant) {
   const key = fallbackFor(text);
+  // 漢字地區：引擎有好幾套都寫得出來時（例如先預載了繁中、又為假名下載了日文），用它挑對的那套
+  const region = key === "LATIN" ? undefined : key;
   const weight = want.weight ?? (want.bold ? 700 : 400);
   const nearest = (weights: Record<number, string>) =>
     Object.keys(weights).map(Number).sort((a, b) => Math.abs(a - weight) - Math.abs(b - weight) || b - a)[0];
@@ -1483,12 +1489,12 @@ function fallbackSpec(text: string, want: FallbackWant) {
     const w = nearest(st.weights);
     const style = st.weights[w];
     return { file: `${st.file}-${style}.ttf`, name: style === "Regular" ? st.family : `${st.family} ${style}`,
-      aliases: style === "Regular" ? st.aliases : [], meta: { kind: key === "TC" ? (want.kind ?? "sans") : "serif" as FontKind, weight: w } };
+      aliases: style === "Regular" ? st.aliases : [], meta: { kind: key === "TC" ? (want.kind ?? "sans") : "serif" as FontKind, weight: w, region } };
   }
   const fb = FALLBACKS[key];
   const bold = weight >= 600;
   return { file: `${fb.file}-${bold ? "Bold" : "Regular"}.ttf`, name: `${fb.family}${bold ? " Bold" : ""}`,
-    aliases: bold ? [] : [...fb.aliases], meta: { kind: "sans" as FontKind, weight: bold ? 700 : 400 } };
+    aliases: bold ? [] : [...fb.aliases], meta: { kind: "sans" as FontKind, weight: bold ? 700 : 400, region } };
 }
 /** 備援字型下載工作（同一個檔只下載一次；背景預載與使用者觸發共用） */
 const fallbackJobs = new Map<string, Promise<void>>();

@@ -3,6 +3,7 @@
 // 協定：{ id, method, args } → { id, ok: true, result } | { id, ok: false, code, message }
 import { PdfEditorEngine, EngineError, type NewObject, type PageOp, type ScanEditRequest } from "./engine";
 import type { FontKind } from "./fontname";
+import type { HanRegion } from "./script-hint";
 import { isOutOfMemory } from "./mupdf-patch";
 
 const engine = new PdfEditorEngine();
@@ -28,7 +29,7 @@ const methods = {
   registerFont: (name: string, bytes: Uint8Array, opts: { trustName?: boolean; matchName?: string }) => engine.registerFont(name, bytes, opts),
   hasExactFontFor: (name: string) => engine.hasExactFontFor(name),
   setFallbackFont: (bytes: Uint8Array) => engine.setFallbackFont(bytes),
-  addFallbackFont: (name: string, bytes: Uint8Array, aliases: string[], meta?: { kind?: FontKind; weight?: number }) => engine.addFallbackFont(name, bytes, aliases, meta),
+  addFallbackFont: (name: string, bytes: Uint8Array, aliases: string[], meta?: { kind?: FontKind; weight?: number; region?: HanRegion }) => engine.addFallbackFont(name, bytes, aliases, meta),
   addOrderingMap: (name: string, flat: number[]) => engine.addOrderingMap(name, flat),
   addObject: (i: number, obj: NewObject) => engine.addObject(i, obj),
   listObjects: (i: number) => engine.listObjects(i),
