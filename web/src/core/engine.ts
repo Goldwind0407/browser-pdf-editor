@@ -88,7 +88,7 @@ export interface Span {
   weight?: number;
 }
 
-/** 整行：同一行裡相鄰的區塊合併（欄位與 Span 相同，樣式取第一段） */
+/** 整行：同一行裡相鄰的區塊合併（欄位與 Span 相同，位置取第一段、字型樣式取字最多的那段） */
 export interface TextLine extends Span {
   /** 組成這一行的區塊 id（依順序） */
   spanIds: number[];
@@ -414,11 +414,17 @@ interface Run {
 }
 /** 一段文字的顯示指令 */
 const showOp = (r: Run) => (r.tj ? `[${r.tj}] TJ` : `<${r.hex}> Tj`);
-/** 一段文字由好幾段（各自的字型邏輯）組成時，合成一個給介面看的結果：以最不一致的那段為主 */
-function mergePlans(plans: EditPlan[]): EditPlan {
+/**
+ * 一段文字由好幾段（各自的字型邏輯）組成時，合成一個給介面看的結果：以最不一致的那段為主；
+ * 一樣一致時以字最多的那段為主（weights：每段的字母、數字數），否則一行「• 內文」會拿項目符號的 Symbol 字型當整行的字型，
+ * 頁面上的即時編輯框用 Symbol 顯示英文就變成希臘字母
+ */
+const letterCount = (t: string) => t.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
+function mergePlans(plans: EditPlan[], weights?: number[]): EditPlan {
   if (!plans.length) return { source: "original", exact: true, missing: [] };
   const rank = (p: EditPlan) => (p.source === null ? 4 : p.source === "fallback" ? 3 : p.source === "registered" ? (p.exact ? 1 : 2) : 0);
-  const worst = plans.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+  const w = (k: number) => weights?.[k] ?? 0;
+  const worst = plans[plans.reduce((a, b, k) => (rank(b) > rank(plans[a]) || (rank(b) === rank(plans[a]) && w(k) > w(a)) ? k : a), 0)];
   return {
     ...worst,
     exact: plans.every(p => p.exact),
@@ -2217,7 +2223,10 @@ export class PdfEditorEngine {
         Math.min(...members.map(m => m.bbox[0])), Math.min(...members.map(m => m.bbox[1])),
         Math.max(...members.map(m => m.bbox[2])), Math.max(...members.map(m => m.bbox[3])),
       ];
-      return { ...first, id, text: chars.map(c => c.ch).join(""), bbox, spanIds: members.map(m => m.id), chars, symbol: members.every(m => m.symbol) ? true : undefined };
+      // 字型、粗細等樣式取字最多的那段：「• 內文」這種行，第一段是項目符號（Symbol 字型），介面用它顯示編輯框英文會變希臘字母
+      const main = members.reduce((b, m) => (letterCount(m.text) > letterCount(b.text) ? m : b), first);
+      const look = { fontName: main.fontName, baseFont: main.baseFont, realName: main.realName, bold: main.bold, italic: main.italic, kind: main.kind, weight: main.weight, color: main.color };
+      return { ...first, ...look, id, text: chars.map(c => c.ch).join(""), bbox, spanIds: members.map(m => m.id), chars, symbol: members.every(m => m.symbol) ? true : undefined };
     });
     this.lineCache.set(i, lines);
     return lines;
@@ -2292,6 +2301,7 @@ export class PdfEditorEngine {
     const chars = [...text];
     const visual: StyledRun[][] = [[]];
     const plans: EditPlan[] = [];
+    const weights: number[] = [];
     let k = 0;
     while (k < chars.length) {
       if (chars[k] === "\n" || chars[k] === "\r") { if (chars[k] === "\n") visual.push([]); k++; continue; }
@@ -2299,12 +2309,14 @@ export class PdfEditorEngine {
       while (e < chars.length && style[e] === style[k] && chars[e] !== "\n" && chars[e] !== "\r") e++;
       const s = spans[style[k]];
       const size = override.size ?? s.size, color = override.color ?? s.color;
-      const r = this.resolveLine(i, s.id, chars.slice(k, e).join(""), size);
+      const seg = chars.slice(k, e).join("");
+      const r = this.resolveLine(i, s.id, seg, size);
       plans.push(r.plan);
+      weights.push(letterCount(seg));
       visual.at(-1)!.push(...r.runs.map(run => ({ ...run, size: size * (run.scale ?? 1), color })));
       k = e;
     }
-    return { line, plan: mergePlans(plans), visual };
+    return { line, plan: mergePlans(plans, weights), visual };
   }
 
   /**
@@ -2737,6 +2749,7 @@ export class PdfEditorEngine {
 
     // 組出每一行要寫的各段；左右對齊的段落，排滿的行用字距（中文）或詞距（英文）撐到右邊界
     const plans: EditPlan[] = [];
+    const weights: number[] = [];
     let maxSize = 0;
     const lines: StyledRun[][] = [], tc: number[] = [];
     out.forEach((l, m) => {
@@ -2759,6 +2772,7 @@ export class PdfEditorEngine {
         const sz = sizeOf(p.st), color = o.color ?? spans[p.st].color;
         const r = this.resolveLine(i, p.st, p.str, sz);
         plans.push(r.plan);
+        weights.push(letterCount(p.str));
         r.runs.forEach((run, q) => runs.push({ ...run, size: sz * (run.scale ?? 1), color, ...(q === 0 && p.gap ? { pre: 0 } : {}) }));
         maxSize = Math.max(maxSize, sz);
       }
@@ -2786,7 +2800,7 @@ export class PdfEditorEngine {
     const box: Rect = [Math.min(...region.map(l => l.bbox[0])), Math.min(...region.map(l => l.bbox[1])), Math.max(...region.map(l => l.bbox[2])), Math.max(...region.map(l => l.bbox[3]))];
     const origin: [number, number] = [out[0].x, allLines[b.lineIds[fw]].origin[1]];
     return {
-      plan: mergePlans(plans), lines, tc, origin, region: box, right, lh, maxSize: maxSize || b.size,
+      plan: mergePlans(plans, weights), lines, tc, origin, region: box, right, lh, maxSize: maxSize || b.size,
       xs: out.map(l => l.x - origin[0]),
       added: out.length - region.length,
     };

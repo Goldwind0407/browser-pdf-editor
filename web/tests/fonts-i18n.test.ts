@@ -132,6 +132,26 @@ describe("Word 的項目符號（私用區 U+F0B7）", () => {
   });
 });
 
+describe("項目符號和內文是不同字型的一行", () => {
+  it("整行的字型以內文為主（不是排在前面的項目符號字型；介面拿它顯示即時編輯框）", () => {
+    const doc = new mupdf.PDFDocument();
+    const bulletFont = new mupdf.Font("B", fs.readFileSync(path.join(FONTS, "NotoSans-Regular.ttf")));
+    const textFont = new mupdf.Font("T", fs.readFileSync(path.join(FONTS, "NotoSerif-Regular.ttf")));
+    const r1 = doc.addFont(bulletFont), r2 = doc.addFont(textFont);
+    const hex = (f: mupdf.Font, s: string) => [...s].map(ch => f.encodeCharacter(ch.codePointAt(0)!).toString(16).padStart(4, "0")).join("");
+    const ops = `BT /F1 12 Tf 72 700 Td <${hex(bulletFont, "•")}> Tj ET\nBT /F2 12 Tf 90 700 Td <${hex(textFont, "Power UP / POST checking")}> Tj ET`;
+    const res = doc.newDictionary(); const fonts = doc.newDictionary(); fonts.put("F1", r1); fonts.put("F2", r2); res.put("Font", fonts);
+    doc.insertPage(-1, doc.addPage([0, 0, 595, 842], 0, res, ops));
+    doc.subsetFonts();
+    const e = new PdfEditorEngine();
+    e.open(doc.saveToBuffer("compress=yes").asUint8Array().slice());
+    const line = e.getLines(0).find(l => l.text.includes("Power"))!;
+    expect(line.text).toMatch(/^•/);
+    expect(line.baseFont).toBe(e.planLineEdit(0, line.id, line.text).font?.baseFont);
+    expect(e.planLineEdit(0, line.id, line.text).font?.baseFont).toMatch(/^([A-Z]{6}\+)?T$/);
+  });
+});
+
 describe("ToUnicode 對到相容漢字／康熙部首", () => {
   it("PDF 裡「見」記成相容漢字 U+FA0A：使用者打一般的「見」仍用原字型", () => {
     const e = new PdfEditorEngine();

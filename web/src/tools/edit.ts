@@ -860,14 +860,17 @@ async function activate(s: Span, clientX?: number, scroll = false, clientY?: num
 
 /** PDF 字型名稱 → CSS 字型清單（電腦上有同名字型就會用它，外觀最接近） */
 const catalogFaces = new Map<string, string>();
+const SYMBOL_FAMILY = /^(Symbol|Wingdings[ -]?\d?|Webdings|ZapfDingbats|ZapfDingbatsITC|Marlett|MT ?Extra)$/i;
 function cssFamilies(s: Span): string {
   if (isScan(s)) return SCAN_CSS[s.scan.kind ?? "sans"];
   const names = new Set<string>();
   for (const raw of [s.realName, s.baseFont]) {
     if (!raw) continue;
+    // 「Times New Roman」的 Roman 是名稱的一部分，不是字重（Times-Roman 才是）
     const n = raw.replace(/^[A-Z]{6}\+/, "").replace(/,.*$/, "")
-      .replace(/[-_ ](Regular|Bold|Italic|Oblique|BoldItalic|BoldOblique|Roman|Medium|Light)$/i, "").replace(/(PS)?MT$/, "").trim();
-    if (n) { names.add(n); names.add(n.replace(/([a-z])([A-Z])/g, "$1 $2")); }
+      .replace(/[-_ ](Regular|Bold|Italic|Oblique|BoldItalic|BoldOblique|Medium|Light)$/i, "").replace(/(?<!New)[-_ ]Roman$/i, "").replace(/(PS)?MT$/, "").trim();
+    // 符號字型（Symbol、Wingdings…）不拿來顯示：英文字母會畫成希臘字母或圖示
+    if (n && !SYMBOL_FAMILY.test(n)) { names.add(n); names.add(n.replace(/([a-z])([A-Z])/g, "$1 $2")); }
   }
   const cat = catalogFaces.get(s.realName ?? s.baseFont);
   const list = [...(cat ? [cat] : []), ...names].map(n => `"${n.replace(/"/g, "")}"`);
