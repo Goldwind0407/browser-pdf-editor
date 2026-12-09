@@ -1,4 +1,4 @@
-// 轉換工具：圖片轉 PDF、PDF 轉 JPG／PNG。
+// 轉換工具：圖片轉 PDF、PDF 轉 JPG／PNG、PDF 轉 Word、PDF 轉 Excel。
 import { jpegOrientation } from "../core/exif";
 import { nativeFormat, toPng } from "./img-util";
 import { EngineCallError } from "../core/client";
@@ -148,3 +148,31 @@ export function pdfToWord() {
   });
 }
 
+
+// ---------- PDF 轉 Excel ----------
+export function pdfToExcel() {
+  singleFile((file, restart) => {
+    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
+    ops.thumbnails(file.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
+    const radio = (v: string, label: string, checked = false) => {
+      const input = h("input", { type: "radio", name: "sheetMode", value: v }) as HTMLInputElement;
+      input.checked = checked;
+      return h("label", { class: "choice" }, input, label);
+    };
+    const modes = h("div", { class: "choices", role: "radiogroup", "aria-label": c.sheetMode },
+      radio("single", c.sheetSingle, true), radio("perPage", c.sheetPerPage));
+    const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, c.runToExcel) as HTMLButtonElement;
+    runBtn.addEventListener("click", () => run(runBtn, async () => {
+      const base = file.name.replace(/\.pdf$/i, "");
+      const mode = (modes.querySelector("input:checked") as HTMLInputElement).value as "single" | "perPage";
+      const r = await ops.pdfToXlsx(file.key, { mode, pageName: c.pageSheet, sheetName: base });
+      showResult([{ name: `${base}.xlsx`, bytes: r.bytes, type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }],
+        r.chars ? c.resultExcel(r.pages, r.rows) : c.warnNoTextExcel, restart);
+    }));
+    return {
+      main: h("div", { class: "preview-box" }, first),
+      side: [h("h2", {}, c.runToExcel), h("div", { class: "lbl" }, c.sheetMode, modes),
+        h("p", { class: "callout", id: "excelNote", role: "note" }, c.excelNote), runBtn],
+    };
+  });
+}

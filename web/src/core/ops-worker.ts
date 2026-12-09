@@ -6,6 +6,7 @@ import * as ops from "./ops";
 import { isOutOfMemory } from "./mupdf-patch";
 import * as proc from "./process";
 import { pdfToDocx } from "./to-word";
+import { pdfToXlsx, type ExcelOptions } from "./to-excel";
 import * as box from "./pagebox";
 import * as docinfo from "./docinfo";
 import * as forms from "./forms";
@@ -56,6 +57,7 @@ const methods = {
   encryption: proc.encryption,
   unlock: proc.unlock,
   pdfToDocx: (key: number, title: string) => pdfToDocx(bytesOf(key), title),
+  pdfToXlsx: (key: number, opt: ExcelOptions) => pdfToXlsx(bytesOf(key), opt),
   crop: (key: number, opt: box.CropOptions) => box.crop(bytesOf(key), opt),
   detectMargins(key: number, page: number) {
     let doc = opened.get(key);

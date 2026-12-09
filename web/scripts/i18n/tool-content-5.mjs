@@ -1,6 +1,29 @@
-// 第三批工具頁的 SEO 內容（9 種語言）。格式同 tool-content.mjs 的 tools[slug]。
+// 第三批工具頁（以及之後新增的工具，例如 PDF 轉 Excel）的 SEO 內容（9 種語言）。格式同 tool-content.mjs 的 tools[slug]。
 export const TOOL_CONTENT_5 = {
   en: {
+    "pdf-to-excel": {
+          "title": "PDF to Excel – convert PDF tables to XLSX free",
+          "desc": "Convert tables, reports and statements in a PDF to an Excel spreadsheet (.xlsx). Amounts become numbers you can add up. Free and private — no upload.",
+          "steps": [
+                "Choose your PDF.",
+                "Pick one sheet for all pages or one sheet per page.",
+                "Click “Convert to Excel” and download the .xlsx."
+          ],
+          "faq": [
+                [
+                      "Does it work with tables that have no borders?",
+                      "Yes. Columns are found from how the text lines up, so reports printed by accounting software usually land in the right columns."
+                ],
+                [
+                      "Can it convert scanned PDFs?",
+                      "Scanned pages are images with no text. Run OCR PDF first, then convert the result to Excel."
+                ],
+                [
+                      "Are amounts real numbers?",
+                      "Yes. Values like 1,234.50 or (3,500) become numbers you can add up; codes with leading zeros such as 0001 stay as text."
+                ]
+          ]
+    },
     "fill-pdf-form": {
           "title": "Fill PDF forms online – free, no upload",
           "desc": "Fill in PDF forms right on the page: type in fields, tick checkboxes, pick options, then save. Optionally flatten the form. Free and private, no sign-up.",
@@ -108,6 +131,29 @@ export const TOOL_CONTENT_5 = {
     },
   },
   "zh-TW": {
+    "pdf-to-excel": {
+          "title": "PDF 轉 Excel 線上免費｜表格、報表轉 XLSX",
+          "desc": "把 PDF 裡的表格、報表、對帳單轉成 Excel 試算表（.xlsx），金額會轉成數字，可以直接加總。免費、檔案不上傳。",
+          "steps": [
+                "選擇 PDF。",
+                "選擇全部頁面放同一個工作表，或每頁一個工作表。",
+                "按「轉成 Excel」並下載 .xlsx。"
+          ],
+          "faq": [
+                [
+                      "沒有框線的表格也能轉嗎？",
+                      "可以。欄位會依文字的對齊方式判斷，會計軟體印出的日記帳、分類帳通常都能分到正確的欄。"
+                ],
+                [
+                      "掃描檔可以轉嗎？",
+                      "掃描檔的頁面是圖片，沒有文字。請先用「OCR 文字辨識」，再把結果轉成 Excel。"
+                ],
+                [
+                      "金額是數字還是文字？",
+                      "是數字。1,234.50、(3,500) 這類金額會變成可以加總的數字；0001 這種有前導零的編號會保留成文字。"
+                ]
+          ]
+    },
     "fill-pdf-form": {
           "title": "線上填寫 PDF 表單：免費、不上傳",
           "desc": "直接在頁面上填寫 PDF 表單：在欄位打字、勾選、選擇選項後存檔，也可以平面化表單。免費、隱私、免註冊。",
@@ -215,6 +261,29 @@ export const TOOL_CONTENT_5 = {
     },
   },
   "zh-CN": {
+    "pdf-to-excel": {
+          "title": "PDF 转 Excel 在线免费｜表格、报表转 XLSX",
+          "desc": "把 PDF 里的表格、报表、对账单转换为 Excel 电子表格（.xlsx），金额会转成数字，可以直接求和。免费、文件不上传。",
+          "steps": [
+                "选择 PDF。",
+                "选择所有页面放在同一个工作表，或每页一个工作表。",
+                "点击“转换为 Excel”并下载 .xlsx。"
+          ],
+          "faq": [
+                [
+                      "没有框线的表格也能转吗？",
+                      "可以。栏位会根据文字的对齐方式判断，会计软件打印的日记账、分类账通常都能分到正确的栏。"
+                ],
+                [
+                      "扫描件可以转吗？",
+                      "扫描件的页面是图片，没有文字。请先用“OCR 文字识别”，再把结果转换为 Excel。"
+                ],
+                [
+                      "金额是数字还是文本？",
+                      "是数字。1,234.50、(3,500) 这类金额会变成可以求和的数字；0001 这种有前导零的编号会保留为文本。"
+                ]
+          ]
+    },
     "fill-pdf-form": {
           "title": "在线填写 PDF 表单：免费、不上传",
           "desc": "直接在页面上填写 PDF 表单：在字段输入、勾选、选择选项后保存，也可以扁平化表单。免费、隐私、免注册。",
@@ -322,6 +391,29 @@ export const TOOL_CONTENT_5 = {
     },
   },
   ja: {
+    "pdf-to-excel": {
+          "title": "PDF を Excel に変換｜表・帳票を XLSX に無料で",
+          "desc": "PDF の表、帳票、明細書を Excel（.xlsx）に変換。金額は数値になるのでそのまま合計できます。無料で、ファイルはアップロードされません。",
+          "steps": [
+                "PDF を選びます。",
+                "全ページを 1 つのシートにするか、1 ページごとに 1 シートにするかを選びます。",
+                "「Excel に変換」を押して .xlsx をダウンロードします。"
+          ],
+          "faq": [
+                [
+                      "罫線のない表も変換できますか？",
+                      "はい。文字の並びから列を判断するので、会計ソフトで印刷した仕訳帳や元帳も多くの場合正しい列に分かれます。"
+                ],
+                [
+                      "スキャンした PDF は変換できますか？",
+                      "スキャンしたページは画像で、文字がありません。先に「PDF の OCR」で文字を認識してから Excel に変換してください。"
+                ],
+                [
+                      "金額は数値になりますか？",
+                      "はい。1,234.50 や (3,500) のような金額は合計できる数値になります。0001 のように 0 で始まるコードは文字のまま残ります。"
+                ]
+          ]
+    },
     "fill-pdf-form": {
           "title": "PDF フォームをオンラインで入力｜無料・アップロード不要",
           "desc": "ページ上で PDF フォームに入力：項目に文字を入力、チェック、選択して保存。フォームの平坦化もできます。無料・プライベート・登録不要。",
@@ -429,6 +521,29 @@ export const TOOL_CONTENT_5 = {
     },
   },
   ko: {
+    "pdf-to-excel": {
+          "title": "PDF를 Excel로 변환 | 표·보고서를 XLSX로 무료",
+          "desc": "PDF의 표, 보고서, 명세서를 Excel(.xlsx)로 변환합니다. 금액은 숫자로 바뀌어 바로 합계를 낼 수 있습니다. 무료이며 파일을 업로드하지 않습니다.",
+          "steps": [
+                "PDF를 선택합니다.",
+                "모든 페이지를 한 시트에 넣을지, 페이지마다 한 시트로 할지 고릅니다.",
+                "‘Excel로 변환’을 누르고 .xlsx를 내려받습니다."
+          ],
+          "faq": [
+                [
+                      "테두리가 없는 표도 변환되나요?",
+                      "네. 글자 정렬로 열을 판단하므로 회계 프로그램에서 출력한 분개장, 원장도 대부분 올바른 열로 나뉩니다."
+                ],
+                [
+                      "스캔한 PDF도 변환되나요?",
+                      "스캔한 페이지는 글자가 없는 이미지입니다. 먼저 ‘PDF OCR’로 글자를 인식한 뒤 Excel로 변환하세요."
+                ],
+                [
+                      "금액이 숫자로 들어가나요?",
+                      "네. 1,234.50이나 (3,500) 같은 금액은 합계를 낼 수 있는 숫자가 됩니다. 0001처럼 0으로 시작하는 코드는 텍스트로 남습니다."
+                ]
+          ]
+    },
     "fill-pdf-form": {
           "title": "PDF 양식 온라인 작성 – 무료, 업로드 없음",
           "desc": "페이지에서 바로 PDF 양식을 작성하세요. 항목에 입력하고 체크하거나 옵션을 고른 뒤 저장합니다. 양식 병합도 가능. 무료, 개인정보 보호, 가입 없음.",
@@ -536,6 +651,29 @@ export const TOOL_CONTENT_5 = {
     },
   },
   es: {
+    "pdf-to-excel": {
+          "title": "PDF a Excel – convierte tablas de PDF a XLSX gratis",
+          "desc": "Convierte tablas, informes y extractos de un PDF en una hoja de Excel (.xlsx). Los importes pasan a ser números que puedes sumar. Gratis y sin subir archivos.",
+          "steps": [
+                "Elige tu PDF.",
+                "Elige una hoja para todas las páginas o una hoja por página.",
+                "Haz clic en “Convertir a Excel” y descarga el .xlsx."
+          ],
+          "faq": [
+                [
+                      "¿Funciona con tablas sin bordes?",
+                      "Sí. Las columnas se detectan por la alineación del texto, así que los informes de programas contables suelen quedar en las columnas correctas."
+                ],
+                [
+                      "¿Puede convertir PDF escaneados?",
+                      "Las páginas escaneadas son imágenes sin texto. Aplica primero OCR de PDF y luego convierte el resultado a Excel."
+                ],
+                [
+                      "¿Los importes quedan como números?",
+                      "Sí. Valores como 1,234.50 o (3,500) pasan a ser números que puedes sumar; los códigos con ceros a la izquierda, como 0001, se mantienen como texto."
+                ]
+          ]
+    },
     "fill-pdf-form": {
           "title": "Rellenar formularios PDF online – gratis",
           "desc": "Rellena formularios PDF en la propia página: escribe en los campos, marca casillas, elige opciones y guarda. Puedes aplanar el formulario. Gratis y privado.",
@@ -643,6 +781,29 @@ export const TOOL_CONTENT_5 = {
     },
   },
   "pt-BR": {
+    "pdf-to-excel": {
+          "title": "PDF para Excel – converta tabelas de PDF em XLSX grátis",
+          "desc": "Converta tabelas, relatórios e extratos de um PDF em uma planilha do Excel (.xlsx). Os valores viram números que você pode somar. Grátis e sem upload.",
+          "steps": [
+                "Escolha o PDF.",
+                "Escolha uma planilha para todas as páginas ou uma por página.",
+                "Clique em “Converter para Excel” e baixe o .xlsx."
+          ],
+          "faq": [
+                [
+                      "Funciona com tabelas sem bordas?",
+                      "Sim. As colunas são detectadas pelo alinhamento do texto, então relatórios de programas de contabilidade costumam sair nas colunas certas."
+                ],
+                [
+                      "Converte PDFs digitalizados?",
+                      "Páginas digitalizadas são imagens sem texto. Use antes o OCR de PDF e depois converta o resultado para Excel."
+                ],
+                [
+                      "Os valores ficam como números?",
+                      "Sim. Valores como 1,234.50 ou (3,500) viram números que você pode somar; códigos com zeros à esquerda, como 0001, continuam como texto."
+                ]
+          ]
+    },
     "fill-pdf-form": {
           "title": "Preencher formulário PDF online – grátis",
           "desc": "Preencha formulários PDF na própria página: digite nos campos, marque caixas, escolha opções e salve. Também é possível achatar o formulário. Grátis e privado.",
@@ -750,6 +911,29 @@ export const TOOL_CONTENT_5 = {
     },
   },
   de: {
+    "pdf-to-excel": {
+          "title": "PDF in Excel umwandeln – PDF-Tabellen als XLSX, kostenlos",
+          "desc": "Tabellen, Berichte und Kontoauszüge aus einem PDF in eine Excel-Datei (.xlsx) umwandeln. Beträge werden zu Zahlen, die sich summieren lassen. Kostenlos, ohne Upload.",
+          "steps": [
+                "PDF auswählen.",
+                "Ein Blatt für alle Seiten oder ein Blatt pro Seite wählen.",
+                "Auf „In Excel umwandeln“ klicken und die .xlsx herunterladen."
+          ],
+          "faq": [
+                [
+                      "Klappt das auch mit Tabellen ohne Rahmenlinien?",
+                      "Ja. Spalten werden anhand der Textausrichtung erkannt, daher landen Berichte aus Buchhaltungsprogrammen meist in den richtigen Spalten."
+                ],
+                [
+                      "Lassen sich gescannte PDFs umwandeln?",
+                      "Gescannte Seiten sind Bilder ohne Text. Führe zuerst die PDF-Texterkennung (OCR) aus und wandle das Ergebnis dann in Excel um."
+                ],
+                [
+                      "Werden Beträge als Zahlen übernommen?",
+                      "Ja. Werte wie 1,234.50 oder (3,500) werden zu Zahlen, die sich summieren lassen; Codes mit führenden Nullen wie 0001 bleiben Text."
+                ]
+          ]
+    },
     "fill-pdf-form": {
           "title": "PDF-Formular online ausfüllen – kostenlos",
           "desc": "PDF-Formulare direkt auf der Seite ausfüllen: Felder beschreiben, Kästchen ankreuzen, Optionen wählen und speichern. Formular optional reduzieren. Kostenlos, privat.",
@@ -857,6 +1041,29 @@ export const TOOL_CONTENT_5 = {
     },
   },
   fr: {
+    "pdf-to-excel": {
+          "title": "PDF en Excel – convertir des tableaux PDF en XLSX gratuit",
+          "desc": "Convertissez les tableaux, rapports et relevés d’un PDF en feuille Excel (.xlsx). Les montants deviennent des nombres à additionner. Gratuit, sans envoi.",
+          "steps": [
+                "Choisissez votre PDF.",
+                "Choisissez une feuille pour toutes les pages ou une feuille par page.",
+                "Cliquez sur « Convertir en Excel » et téléchargez le .xlsx."
+          ],
+          "faq": [
+                [
+                      "Ça marche avec les tableaux sans bordures ?",
+                      "Oui. Les colonnes sont détectées d’après l’alignement du texte : les états imprimés par les logiciels de comptabilité tombent généralement dans les bonnes colonnes."
+                ],
+                [
+                      "Peut-on convertir un PDF numérisé ?",
+                      "Les pages numérisées sont des images sans texte. Passez d’abord par l’OCR de PDF, puis convertissez le résultat en Excel."
+                ],
+                [
+                      "Les montants sont-ils des nombres ?",
+                      "Oui. Des valeurs comme 1,234.50 ou (3,500) deviennent des nombres additionnables ; les codes commençant par des zéros, comme 0001, restent du texte."
+                ]
+          ]
+    },
     "fill-pdf-form": {
           "title": "Remplir un formulaire PDF en ligne – gratuit",
           "desc": "Remplissez un formulaire PDF directement sur la page : saisissez, cochez, choisissez puis enregistrez. Aplatissement possible. Gratuit, privé, sans inscription.",

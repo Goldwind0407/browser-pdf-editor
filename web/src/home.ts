@@ -11,7 +11,7 @@ if (box) {
   const list = document.getElementById("homeTools")!;
   const label = document.getElementById("homeFiles")!;
   // 依檔案類型推薦的順序（最常用的在前面）
-  const ORDER = ["edit-pdf", "sign-pdf", "fill-pdf-form", "compress-pdf", "merge-pdf", "split-pdf", "ocr-pdf", "pdf-to-word", "pdf-to-jpg",
+  const ORDER = ["edit-pdf", "sign-pdf", "fill-pdf-form", "compress-pdf", "merge-pdf", "split-pdf", "ocr-pdf", "pdf-to-word", "pdf-to-excel", "pdf-to-jpg",
     "organize-pdf", "rotate-pdf", "delete-pages", "extract-pages", "crop-pdf", "resize-pdf", "redact-pdf", "watermark-pdf", "add-page-numbers",
     "protect-pdf", "unlock-pdf", "pdf-metadata", "repair-pdf", "compare-pdf", "jpg-to-pdf"];
   const cards = new Map<string, HTMLAnchorElement>();

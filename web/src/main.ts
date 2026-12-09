@@ -14,6 +14,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
   "jpg-to-pdf": () => import("./tools/convert-tools").then(m => m.imagesToPdf()),
   "pdf-to-jpg": () => import("./tools/convert-tools").then(m => m.pdfToImages()),
   "pdf-to-word": () => import("./tools/convert-tools").then(m => m.pdfToWord()),
+  "pdf-to-excel": () => import("./tools/convert-tools").then(m => m.pdfToExcel()),
   "compress-pdf": () => import("./tools/process-tools").then(m => m.compress()),
   "watermark-pdf": () => import("./tools/process-tools").then(m => m.watermark()),
   "add-page-numbers": () => import("./tools/process-tools").then(m => m.pageNumbers()),

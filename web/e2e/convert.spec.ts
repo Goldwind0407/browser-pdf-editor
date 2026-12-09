@@ -112,3 +112,31 @@ test("PDF 轉 Word：下載 .docx，內容有原文；掃描檔顯示提示", as
   await page.click("#run");
   await expect(page.locator(".result-sub")).toContainText("掃描檔");
 });
+
+test("PDF 轉 Excel：下載 .xlsx，數字可加總；可選每頁一個工作表；掃描檔提示先 OCR", async ({ page }, info) => {
+  await page.goto("/zh-tw/pdf-to-excel/");
+  await page.setInputFiles("#file", { name: "ledger.pdf", mimeType: "application/pdf", buffer: fs.readFileSync(path.join(FIX, "ledger.pdf")) });
+  await expect(page.locator("#excelNote")).toContainText("日記帳");
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("已把 3 頁轉成 Excel");
+  const out = await download(page, info.outputDir);
+  expect(out.name).toBe("ledger.xlsx");
+  const files = unzipSync(out.bytes);
+  const sheet = new TextDecoder().decode(files["xl/worksheets/sheet1.xml"]);
+  expect(sheet).toContain("業主投資");
+  expect(sheet).toContain("<v>500000</v>");
+  expect(new TextDecoder().decode(files["xl/workbook.xml"])).toContain('name="ledger"');
+
+  await page.getByRole("button", { name: "重新開始" }).click();
+  await page.setInputFiles("#file", { name: "ledger.pdf", mimeType: "application/pdf", buffer: fs.readFileSync(path.join(FIX, "ledger.pdf")) });
+  await page.getByLabel("每頁一個工作表").check();
+  await page.click("#run");
+  const per = unzipSync((await download(page, info.outputDir)).bytes);
+  expect(Object.keys(per).filter(f => f.startsWith("xl/worksheets/"))).toHaveLength(3);
+  expect(new TextDecoder().decode(per["xl/workbook.xml"])).toContain('name="第 2 頁"');
+
+  await page.getByRole("button", { name: "重新開始" }).click();
+  await page.setInputFiles("#file", { name: "scanned.pdf", mimeType: "application/pdf", buffer: fs.readFileSync(path.join(FIX, "scanned.pdf")) });
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("OCR");
+});

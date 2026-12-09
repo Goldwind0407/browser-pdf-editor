@@ -38,6 +38,7 @@ web/
       ocr.ts           overlay Tesseract's text-only PDF onto scanned pages
       scan.ts          scanned-page editing: erase a line's letters (keep rules and paper), measure ink color and stroke widths
       to-word.ts, docx.ts, tables.ts   PDF → .docx (layout, ruled tables)
+      to-excel.ts, xlsx.ts             PDF → .xlsx (ruled tables + columns from text alignment)
       digisign.ts      PAdES digital signatures (.p12/.pfx, node-forge)
       exif.ts          JPEG orientation (main thread)
       mupdf-patch.ts   MuPDF.js fixes: PDFObject.Null.get() returns Null; destroying a document also destroys its pages; loadImage reference leak; no extra copy when opening; out-of-memory detection
