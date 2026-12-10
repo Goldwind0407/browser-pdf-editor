@@ -279,10 +279,16 @@ let sizeTouched = false, colorTouched = false;
 const PUSH_KEY = "pdfedit-push-down";
 let pushDown = (() => { try { return localStorage.getItem(PUSH_KEY) !== "0"; } catch { return true; } })();
 
-const status = (msg: string, kind: "info" | "ok" | "error" = "info") => {
+// 「完成」類提示幾秒後淡出（文字留著給螢幕閱讀器）；觸控裝置上的操作說明也淡出，不一直擋住手機下方的畫面。
+// 錯誤和進度訊息會一直顯示。
+let statusTimer: ReturnType<typeof setTimeout> | undefined;
+const TOUCH = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
+const status = (msg: string, kind: "info" | "ok" | "error" = "info", hint = false) => {
   const el = $("#status");
   el.textContent = msg;
   el.className = `status ${kind}${msg ? " show" : ""}`;
+  clearTimeout(statusTimer);
+  if (msg && (kind === "ok" || (hint && TOUCH))) statusTimer = setTimeout(() => el.classList.remove("show"), hint ? 6000 : 4000);
 };
 async function withBusy<T>(msg: string, fn: () => Promise<T>): Promise<T> {
   busy++; status(msg);
@@ -1276,7 +1282,7 @@ function openInline(s: Span, clientX?: number, clientY?: number) {
     const at = clientX === undefined ? ta.value.length : caretAt(ta, clientX, clientY);
     ta.setSelectionRange(at, at);
   }
-  status(isScan(s) ? t.scanInline : isPara(s) ? t.paraInline : t.inlineHint);
+  status(isScan(s) ? t.scanInline : isPara(s) ? t.paraInline : t.inlineHint, "info", true);
   loadCatalogCss(s);
   ta.addEventListener("input", () => {
     ta.classList.remove("error");
@@ -1305,7 +1311,7 @@ function hidePreview() {
   if (previewErr) {
     previewErr = false;
     inlineEl?.classList.remove("error");
-    status(inlineFor ? (isPara(inlineFor) ? t.paraInline : t.inlineHint) : "");
+    status(inlineFor ? (isPara(inlineFor) ? t.paraInline : t.inlineHint) : "", "info", true);
   }
   const had = !!truePreview;
   truePreview?.remove();
@@ -1475,7 +1481,7 @@ function offerFit(err: unknown) {
       el.dispatchEvent(new Event("input")); // 記成使用者改過字級、重新排版與預覽
       $("#editError").textContent = "";
       inlineEl?.classList.remove("error");
-      status(inlineFor ? (isPara(inlineFor) ? t.paraInline : t.inlineHint) : "");
+      status(inlineFor ? (isPara(inlineFor) ? t.paraInline : t.inlineHint) : "", "info", true);
       inlineEl?.focus();
     });
     return b;

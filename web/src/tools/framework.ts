@@ -53,7 +53,11 @@ export function status(msg: string, kind: "info" | "ok" | "error" = "info") {
   if (!el) { el = h("div", { id: "status", class: "status", role: "status", "aria-live": "polite" }); document.body.append(el); }
   el.textContent = msg;
   el.className = `status ${kind}${msg ? " show" : ""}`;
+  // 「完成」類的提示幾秒後淡出（文字留著給螢幕閱讀器），不一直擋住手機下方的畫面；錯誤和進度會一直顯示
+  clearTimeout(statusTimer);
+  if (kind === "ok" && msg) { const shown = el; statusTimer = setTimeout(() => shown.classList.remove("show"), 4000); }
 }
+let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
 export interface Loaded { key: number; name: string; size: number; pages: number; sizes: { width: number; height: number; rotate: number }[] }
 

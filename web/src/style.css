@@ -596,6 +596,15 @@ body.editing .workspace-wrap { padding-top: 12px; }
   .editor .ed-head { position: static; }
   .editor .toolbar { flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding: 6px 8px; }
   .editor .toolbar .btn { min-height: 36px; padding: 0 12px; white-space: nowrap; flex: none; }
+  /* 工具列放不下時「下載」固定在右邊，不會被擠到畫面外 */
+  .editor .toolbar #download { position: sticky; right: 0; box-shadow: -10px 0 10px -2px var(--surface); }
+}
+/* 手機（觸控、窄螢幕）：沒有實體鍵盤，快捷鍵說明按鈕收起來 */
+@media (max-width: 720px) and (hover: none) { .editor .toolbar #keysBtn { display: none; } }
+/* 平板橫放：語言提示放右下角會撞到換頁列，移到它上面 */
+@media (min-width: 901px) and (max-width: 1280px) {
+  body.editing .lang-suggest { bottom: 76px; }
+  body.editing #langSuggest ~ .scan-ask { bottom: 144px; }
 }
 
 /* ============ 首頁拖放區：丟檔案 → 選工具 → 帶著檔案開啟 ============ */
