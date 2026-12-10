@@ -3,6 +3,7 @@
  */
 import { wmCenters, type WmPlacement } from "./wm-layout";
 import * as mupdf from "mupdf";
+import { addImage } from "./pdf-image";
 import { OpsError, finish, openPdf, rotationOf } from "./ops";
 
 // ---------- 壓縮 ----------
@@ -176,25 +177,58 @@ export interface WatermarkOptions extends WmPlacement {
   pages?: number[];
 }
 
+/**
+ * 把圖片逆時針轉 deg 度（透明背景），回傳新圖片和它的外框大小（以原圖寬為 1）。
+ * 用 MuPDF 畫（有反鋸齒），解析度和原圖一樣。
+ */
+function rotated(img: mupdf.Image, deg: number): { image: mupdf.Image; w: number; h: number } {
+  const W = img.getWidth(), H = img.getHeight();
+  const a = (deg * Math.PI) / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  const PW = Math.ceil(W * c + H * s), PH = Math.ceil(W * s + H * c);
+  const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, PW, PH], true);
+  try {
+    pix.clear(); // 不給值：連透明度一起清成 0（給值會變成不透明）
+    // 單位方塊 → 原圖大小 → 中心移到原點 → 旋轉（y 向下，所以逆時針是負角度）→ 移到新圖中心
+    let m = mupdf.Matrix.scale(W, H);
+    m = mupdf.Matrix.concat(m, mupdf.Matrix.translate(-W / 2, -H / 2));
+    m = mupdf.Matrix.concat(m, mupdf.Matrix.rotate(-deg));
+    m = mupdf.Matrix.concat(m, mupdf.Matrix.translate(PW / 2, PH / 2));
+    const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
+    try { dev.fillImage(img, m, 1); dev.close(); } finally { dev.destroy(); }
+    return { image: new mupdf.Image(pix), w: PW / W, h: PH / W };
+  } finally { pix.destroy(); }
+}
+
 export function watermark(bytes: Uint8Array, opt: WatermarkOptions): Uint8Array {
   const doc = openPdf(bytes);
   try {
     let img: mupdf.Image;
     try { img = new mupdf.Image(opt.image); } catch { throw new OpsError("not-image", "浮水印圖片無法讀取", { name: "" }); }
-    const ref = doc.addImage(img);
     const ar = img.getHeight() / img.getWidth();
+    const a = (opt.angle * Math.PI) / 180;
+    let cos = Math.cos(a), sin = Math.sin(a);
+    // 斜的浮水印：先把圖片轉好角度再放進 PDF（正放、只縮放）。
+    // Poppler 等閱讀器畫旋轉的透明圖片時取樣很粗，字會變成鋸齒、筆畫斷斷續續
+    let box = [1, ar];
+    if (Math.abs(Math.sin(2 * a)) > 1e-6) {
+      const rot = rotated(img, opt.angle);
+      img.destroy(); img = rot.image;
+      box = [rot.w, rot.h];
+      cos = 1; sin = 0;
+    }
+    const ref = addImage(doc, img);
     img.destroy();
     const gs = opacityState(doc, opt.opacity);
-    const a = (opt.angle * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
     for (const i of pageList(doc.countPages(), opt.pages)) {
       const page = doc.loadPage(i) as mupdf.PDFPage;
       const f = viewFrame(page);
       const w = opt.width || f.width * (opt.widthRatio ?? 0.5);
       const h = w * ar;
       const imName = uniq("Wm"), gsName = uniq("Gs");
+      const bw = w * box[0], bh = w * box[1];
       const stamp = (cx: number, cy: number) =>
         // 以 (cx,cy) 為中心旋轉：平移 → 旋轉 → 把圖片中心移到原點
-        `q ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${num(cx)} ${num(cy)} cm ${num(w)} 0 0 ${num(h)} ${num(-w / 2)} ${num(-h / 2)} cm /${imName} Do Q`;
+        `q ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${num(cx)} ${num(cy)} cm ${num(bw)} 0 0 ${num(bh)} ${num(-bw / 2)} ${num(-bh / 2)} cm /${imName} Do Q`;
       // 位置的計算和預覽共用（wm-layout.ts，y 向下），這裡換成 PDF 的 y 向上
       const parts = wmCenters(f.width, f.height, w, h, opt.angle, opt).map(([x, y]) => stamp(x, f.height - y));
       const content = `q ${f.matrix.map(num).join(" ")} cm /${gsName} gs\n${parts.join("\n")}\nQ`;

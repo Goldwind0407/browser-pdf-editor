@@ -4,6 +4,7 @@
  * 盡量在原文件上重新排列頁面而不是把頁面複製到新文件，書籤、連結、表單才會保留。
  */
 import * as mupdf from "mupdf";
+import { addImage } from "./pdf-image";
 import { isOutOfMemory } from "./mupdf-patch";
 export { jpegOrientation } from "./exif";
 
@@ -197,6 +198,9 @@ export function imagesToPdf(images: ImageInput[], opt: ImagesToPdfOptions): Uint
         const dpi = res >= 50 && res <= 1200 ? res : 96;
         let w = image.getWidth() * 72 / dpi, h = image.getHeight() * 72 / dpi;
         if (swap) [w, h] = [h, w];
+        // 「依圖片大小」：照片和掃描圖常標成 72 dpi，照算會變成幾十公分寬的頁面；長邊超過 A4 時縮成 A4 長邊
+        //（圖片本身不重新壓縮，解析度不變，只是頁面變成合理的紙張大小）
+        if (opt.pageSize === "fit" && Math.max(w, h) > PAPER.a4[1]) { const k = PAPER.a4[1] / Math.max(w, h); w *= k; h *= k; }
         let pw: number, ph: number;
         if (opt.pageSize === "fit") { pw = w + 2 * opt.margin; ph = h + 2 * opt.margin; }
         else {
@@ -215,7 +219,7 @@ export function imagesToPdf(images: ImageInput[], opt: ImagesToPdfOptions): Uint
         const n = (z: number) => +z.toFixed(4);
         const res2 = doc.newDictionary();
         const xo = doc.newDictionary();
-        xo.put("Im0", doc.addImage(image));
+        xo.put("Im0", addImage(doc, image));
         res2.put("XObject", xo);
         const content = `q ${n(ua - e)} ${n(ub - f)} ${n(vc - e)} ${n(vd - f)} ${n(e)} ${n(f)} cm /Im0 Do Q`;
         doc.insertPage(-1, doc.addPage([0, 0, n(pw), n(ph)], 0, res2, content));

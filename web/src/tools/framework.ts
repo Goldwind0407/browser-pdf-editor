@@ -26,6 +26,8 @@ export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<s
   return el;
 };
 export const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
+/** 檔案大小：1 MB 以下用 KB（小檔案不會都顯示成 0.0 MB） */
+export const fileSize = (bytes: number) => { const [k, m] = locale === "fr" ? ["Ko", "Mo"] : ["KB", "MB"]; return bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} ${k}` : `${mb(bytes)} ${m}`; };
 
 /** 錯誤 → 目前語言的訊息 */
 export function errMessage(err: unknown): string {
@@ -37,7 +39,7 @@ export function errMessage(err: unknown): string {
       case "no-pages": return t.errNoPages;
       case "out-of-memory": return t.errOutOfMemory;
       case "need-files": return t.errNeedFiles;
-      case "bad-range": return t.errBadRange(String(err.detail?.part ?? ""));
+      case "bad-range": return err.detail?.pages ? t.errOutOfRange(String(err.detail.part ?? ""), Number(err.detail.pages)) : t.errBadRange(String(err.detail?.part ?? ""));
       case "not-image": return c.errNotImage(name);
       case "bad-password": return pr.errBadPassword;
       case "not-encrypted": return pr.errNotEncrypted;
@@ -202,7 +204,14 @@ export function pageGrid(file: Loaded, features: { reorder?: boolean; rotate?: b
     grid.append(card);
     updateCard(st);
   }
-  if (features.reorder) makeSortable(grid, ".page-card", onChange);
+  if (features.reorder) {
+    // 拖曳後：號碼改成新的位置，移動過的頁註明原本是第幾頁
+    const renumber = () => grid.querySelectorAll<HTMLElement>(".page-card").forEach((c, k) => {
+      const orig = Number(c.dataset.page);
+      c.querySelector(".pg-num")!.textContent = k === orig ? String(k + 1) : /^(zh|ja)/.test(locale) ? `${k + 1}（${t.wasPage(orig + 1)}）` : `${k + 1} (${t.wasPage(orig + 1)})`;
+    });
+    makeSortable(grid, ".page-card", () => { renumber(); onChange(); });
+  }
 
   // 縮圖：看得到才載入，每批最多 12 頁
   const queue = new Set<number>();
@@ -253,11 +262,17 @@ function save(name: string, bytes: Uint8Array, type: string) {
 }
 
 /** 結果區：一個檔直接下載；多個檔打包成 ZIP（也可以單獨下載每一個） */
+/** 下載按鈕寫出檔案種類（轉成 Word 的結果不寫「下載 PDF」） */
+const KINDS: Record<string, string> = { docx: "Word", xlsx: "Excel", jpg: "JPG", jpeg: "JPG", png: "PNG", txt: "TXT", zip: "ZIP" };
+function downloadLabel(name: string): string {
+  const kind = KINDS[(/\.([a-z0-9]+)$/i.exec(name)?.[1] ?? "").toLowerCase()];
+  return kind ? t.downloadAs(kind) : t.download;
+}
 export function resultPanel(outputs: Output[], summary: string, onRestart: () => void, zipName = "files.zip"): HTMLElement {
   const panel = h("section", { class: "result" });
   const check = h("div", { class: "result-check", "aria-hidden": "true" });
   check.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
-  const main = h("button", { type: "button", class: "btn primary big", id: "downloadResult" }, outputs.length === 1 ? t.download : t.downloadZip(outputs.length));
+  const main = h("button", { type: "button", class: "btn primary big", id: "downloadResult" }, outputs.length === 1 ? downloadLabel(outputs[0].name) : t.downloadZip(outputs.length));
   main.addEventListener("click", () => {
     if (outputs.length === 1) save(outputs[0].name, outputs[0].bytes, outputs[0].type ?? "application/pdf");
     else save(zipName, zipSync(Object.fromEntries(outputs.map(o => [o.name, o.bytes])), { level: 0 }), "application/zip");
@@ -284,7 +299,7 @@ export function resultPanel(outputs: Output[], summary: string, onRestart: () =>
     for (const o of outputs) {
       const b = h("button", { type: "button", class: "link" }, o.name);
       b.addEventListener("click", () => save(o.name, o.bytes, o.type ?? "application/pdf"));
-      list.append(h("li", {}, b, h("span", { class: "hint small" }, ` ${mb(o.bytes.length)} MB`)));
+      list.append(h("li", {}, b, h("span", { class: "hint small" }, ` ${fileSize(o.bytes.length)}`)));
     }
     panel.append(list);
   }
@@ -335,7 +350,7 @@ export function singleFile(setup: (file: Loaded, restart: () => void) => { main:
         current = file;
         const parts = setup(file, start);
         grid = parts.grid;
-        const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: file.name }, file.name), h("span", { class: "hint small" }, ` ${t.pages(file.pages)} · ${mb(file.size)} MB`));
+        const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: file.name }, file.name), h("span", { class: "hint small" }, ` ${t.pages(file.pages)} · ${fileSize(file.size)}`));
         app.replaceChildren(workspace(h("div", {}, head, parts.main), parts.side));
       },
     }));

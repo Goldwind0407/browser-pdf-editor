@@ -2,7 +2,7 @@
 import { jpegOrientation } from "../core/exif";
 import { nativeFormat, toPng } from "./img-util";
 import { EngineCallError } from "../core/client";
-import { app, c, drawThumb, dropZone, h, makeSortable, MAX_MB, mb, ops, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Output } from "./framework";
+import { fileSize, app, c, drawThumb, dropZone, h, makeSortable, MAX_MB, mb, ops, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Output } from "./framework";
 
 // ---------- 圖片轉 PDF ----------
 interface Picked { id: number; name: string; bytes: Uint8Array; orientation: number; url: string }
@@ -38,7 +38,7 @@ export function imagesToPdf() {
     const img = h("img", { class: "thumb", src: p.url, alt: "", loading: "lazy" });
     const card = h("div", { class: "file-card", draggable: "true", "data-id": String(p.id) },
       h("div", { class: "thumb-box" }, img),
-      h("div", { class: "file-meta" }, h("span", { class: "file-name", title: p.name }, p.name), h("span", { class: "hint small" }, `${mb(p.bytes.length)} MB`)),
+      h("div", { class: "file-meta" }, h("span", { class: "file-name", title: p.name }, p.name), h("span", { class: "hint small" }, `${fileSize(p.bytes.length)}`)),
       rm);
     img.draggable = false;
     rm.addEventListener("click", () => { card.remove(); URL.revokeObjectURL(p.url); refresh(); if (!items.length) start(); });

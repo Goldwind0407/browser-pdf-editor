@@ -1,5 +1,5 @@
 // 頁面工具：合併、分割、整理、旋轉、刪除頁面。共用 framework.ts 的選檔、縮圖格與結果下載。
-import { app, dropZone, drawThumb, h, loadFiles, makeSortable, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, t, workspace, type Grid, type Loaded, type Output } from "./framework";
+import { fileSize, app, dropZone, drawThumb, h, loadFiles, makeSortable, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, t, workspace, type Grid, type Loaded, type Output } from "./framework";
 
 // ---------- 合併 ----------
 /** 一次能合併的總大小：單檔上限的兩倍（電腦 400 MB、手機 120–200 MB） */
@@ -20,7 +20,7 @@ export function merge() {
     const total = files.reduce((n, f) => n + f.size, 0);
     const tooBig = total > MERGE_LIMIT_MB * 1048576;
     runBtn.disabled = files.length < 2 || tooBig;
-    count.textContent = files.length < 2 ? t.errNeedFiles : `${files.length} PDF · ${t.pages(pages)} · ${mb(total)} MB`;
+    count.textContent = files.length < 2 ? t.errNeedFiles : `${files.length} PDF · ${t.pages(pages)} · ${fileSize(total)}`;
     sizeNote.hidden = total <= MAX_MB * 1048576;
     sizeNote.className = tooBig ? "plan error" : "plan warn";
     sizeNote.id = "mergeSizeNote";
@@ -32,7 +32,7 @@ export function merge() {
     const rm = h("button", { type: "button", class: "pg-btn file-rm", title: t.remove, "aria-label": `${t.remove} ${f.name}` }, "×");
     const card = h("div", { class: "file-card", draggable: "true", "data-key": String(f.key) },
       h("div", { class: "thumb-box" }, canvas),
-      h("div", { class: "file-meta" }, h("span", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, `${t.pages(f.pages)} · ${mb(f.size)} MB`)),
+      h("div", { class: "file-meta" }, h("span", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, `${t.pages(f.pages)} · ${fileSize(f.size)}`)),
       rm);
     rm.addEventListener("click", () => { card.remove(); ops.drop(f.key); refresh(); if (!files.length) start(); });
     list.append(card);

@@ -11,6 +11,7 @@
  * 憑證、私鑰、密碼都只在瀏覽器（Worker）裡使用，不會上傳。
  */
 import * as mupdf from "mupdf";
+import { addImage } from "./pdf-image";
 import forge from "node-forge";
 import { openPdf } from "./ops";
 
@@ -333,7 +334,7 @@ export async function signPdf(pdf: Uint8Array, opt: SignOptions): Promise<SignRe
       const a = tp(x0, y1), b = tp(x1, y0);
       rect = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
       const w = rect[2] - rect[0], h = rect[3] - rect[1];
-      const img = doc.addImage(new mupdf.Image(opt.appearance.png));
+      const img = addImage(doc, new mupdf.Image(opt.appearance.png));
       const res = doc.newDictionary(), xo = doc.newDictionary();
       xo.put("Im0", img); res.put("XObject", xo);
       const ap = doc.addStream(`q ${w.toFixed(3)} 0 0 ${h.toFixed(3)} 0 0 cm /Im0 Do Q`, { Type: doc.newName("XObject"), Subtype: doc.newName("Form"), BBox: [0, 0, w, h], Resources: res });

@@ -9,6 +9,7 @@
  *   4. 呼叫端註冊的備援字型（思源黑體）→ 不一致，exact=false，UI 必須提示
  */
 import * as mupdf from "mupdf";
+import { addImage } from "./pdf-image";
 import { isOutOfMemory, noCopy } from "./mupdf-patch";
 
 export type Rect = [number, number, number, number];
@@ -1234,6 +1235,11 @@ export class PdfEditorEngine {
     const tmp = new mupdf.PDFDocument();
     try { return doc.graftObject(make(tmp)); } finally { tmp.destroy(); }
   }
+  /** 加入圖片（有透明遮罩時把遮罩改成 DeviceGray：MuPDF 會沿用 ICC 灰階色彩空間，
+   *  規格要求 SMask 用 DeviceGray，Poppler 等閱讀器遇到別的會整張圖不畫，底下的舊字就露出來） */
+  private imageRef(image: mupdf.Image): mupdf.PDFObject {
+    return this.safeRef(d => addImage(d, image));
+  }
   get hasFallbackFont() { return this.autoFallbacks.length > 0; }
   get fallbackNames() { return this.autoFallbacks.map(f => f.name); }
 
@@ -1816,7 +1822,7 @@ export class PdfEditorEngine {
       const xobj = dictOf("XObject");
       let key = `EdIm${imN}`;
       while (!xobj.get(key).isNull()) key = `EdIm${++imN}`;
-      xobj.put(key, this.safeRef(d => d.addImage(image)));
+      xobj.put(key, this.imageRef(image));
       // MuPDF 回報的圖片矩陣以第一列像素在 y=0；PDF 的 Do 則在 y=1，要先上下翻轉，否則圖會倒過來、位置差一個圖高
       artOps += `q ${toPdf(concat([1, 0, 0, -1, 0, 1], ctm), dx, dy)} cm /${key} Do Q\n`;
     };
@@ -3187,11 +3193,11 @@ ${shapeOps(obj, f)} Q`;
           ops = `q ${cm} cm ${alpha(obj)}${col(obj.color)} RG ${f(obj.width)} w 1 J 1 j\n${paths} S Q`;
         } else if (obj.kind === "image") {
           const [x0, y0, x1, y1] = obj.rect;
-          const key = put("XObject", "EdImg", this.safeRef(d => d.addImage(image!)));
+          const key = put("XObject", "EdImg", this.imageRef(image!));
           ops = `q ${cm} cm ${f(x1 - x0)} 0 0 ${f(-(y1 - y0))} ${f(x0)} ${f(y1)} cm /${key} Do Q`;
         } else if (obj.kind === "scan") {
           const [x0, y0, x1, y1] = obj.rect;
-          const key = put("XObject", "EdImg", this.safeRef(d => d.addImage(image!)));
+          const key = put("XObject", "EdImg", this.imageRef(image!));
           // 每個字有指定位置（xs）時 TJ 已經排好，不再加字距
           const spacing = (obj.tc && !obj.xs ? `${f(obj.tc)} Tc ` : "") + (obj.tz && obj.tz !== 1 ? `${f(obj.tz * 100)} Tz ` : "");
           const body = scanRuns.map((runs, k) => {

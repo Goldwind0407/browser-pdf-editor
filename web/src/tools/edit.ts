@@ -1,4 +1,5 @@
 import { createEngineClient, EngineCallError } from "../core/client";
+import { tessLines, tidyOcrText, type OcrBlocks } from "../core/tess-lines";
 import type { Span, Rect, RGB, NewObject, ShapeKind, TextBlock, ScanLook, ScanEditRequest, EditRequest, EditPreview } from "../core/engine";
 import { ANNOT_UI, type Mode } from "../i18n/annot-ui";
 import { readImage, trimCanvas } from "./img-util";
@@ -302,6 +303,8 @@ async function openFile(file: File) {
   await settle();
   closeInline(false);
   if (dirty && !confirm(t.unsaved)) return;
+  // 上一份檔案還沒放上去的文字框：丟掉（不能寫進新檔案）
+  if (textBox) { textBox.el.remove(); textBox = null; }
   docFontList = null; opts.textFont = ""; opts.textFontTouched = false;
   scanPages.clear(); scanAuto = false; scanAutoMixed = false; scanPending = false; scanMixed = false;
   scanAsked = false; hideScanAsk();
@@ -333,6 +336,8 @@ async function openFile(file: File) {
       await loadPage();
       status(info.hasText ? t.opened(file.name, pageCount) : t.scanned, info.hasText ? "ok" : "info");
       prefetchFallbackFont();
+      // 換了檔案：回到「改文字」，不沿用上一份的塗黑、畫筆等工具（避免一點就塗黑新檔案）
+      if (mode !== "edit") await setMode("edit");
       // 「簽署 PDF」「塗黑 PDF」頁：開檔後直接進對應的模式
       if (app.dataset.tool === "sign-pdf" && mode === "edit") await setMode("sign");
       if (app.dataset.tool === "redact-pdf" && mode === "edit") await setMode("redact");
@@ -431,7 +436,13 @@ async function scanAware(raw: Span[]): Promise<Span[]> {
     entry = { ops: st.pageOps, lines: lines.map(l => ({ bbox: l.bbox, text: l.text.trim(), current: l.text.trim() })) };
     scanPages.set(pageIndex, entry);
   }
-  if (!entry) { scanPending = true; return []; }
+  if (!entry) {
+    // 沒有文字、也沒有大張圖片（例如插入的空白頁）：不是掃描頁，不必辨識
+    const imgs = await engine.imageBoxes(pageIndex);
+    const area = imgs.reduce((a, b) => a + (b[2] - b[0]) * (b[3] - b[1]), 0);
+    if (area >= pageW * pageH * MIXED_MIN_AREA) scanPending = true;
+    return [];
+  }
   return reconcileScan(entry, edits);
 }
 /** 對回改過的行（上一步、下一步之後也對得上）；對不到的（頁面管理後重建的）當成新的一行 */
@@ -498,49 +509,13 @@ async function ensureLook(s: ScanSpan) {
     l.lookBase = l.oid === undefined;
   } catch (err) { status(errText(err), "error"); }
 }
-const CJK_CH = "\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f";
-/**
- * 整理辨識出的文字：中日韓字之間的空白拿掉（tesseract 會在每個「詞」後面加空白）；
- * 夾在中文旁邊的半形標點（「姓名 : 王」）改回全形（中文掃描檔裡幾乎都是全形）。
- */
-function tidyOcrText(s: string): string {
-  const cjk = new RegExp(`[${CJK_CH}]`);
-  const FULL: Record<string, string> = { ":": "：", ";": "；", ",": "，", "!": "！", "?": "？", "(": "（", ")": "）" };
-  let out = s.replace(new RegExp(`([${CJK_CH}])\\s+(?=[${CJK_CH}])`, "g"), "$1");
-  out = out.replace(/\s*([:;,!?()])\s*/g, (m, p: string, at: number, str: string) => {
-    const before = str.slice(0, at).trimEnd().slice(-1), after = str.slice(at + m.length).trimStart().charAt(0);
-    return cjk.test(before) || cjk.test(after) ? FULL[p] : m;
-  });
-  return out;
-}
-interface OcrWord { text: string; bbox: { x0: number; y0: number; x1: number; y1: number } }
-interface OcrLine { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number }; words?: OcrWord[] }
-interface OcrBlocks { blocks: { paragraphs: { lines: OcrLine[] }[] }[] | null }
-/**
- * tesseract 的結果 → 每一行（頁面座標）。同一行裡字與字之間空很大（表格的格子、雙欄排版）就拆開，
- * 各自是一行（改一格不會動到另一格）。
- */
+/** tesseract 的結果 → 每一行（頁面座標）；同一行裡空很大的地方拆開（core/tess-lines.ts） */
 function ocrLines(data: OcrBlocks, scale: number): ScanLine[] {
   const out: ScanLine[] = [];
-  const push = (words: OcrWord[]) => {
-    const text = tidyOcrText(words.map(w => w.text).join(" ").trim());
-    if (!text) return;
-    const bb: Rect = [Math.min(...words.map(w => w.bbox.x0)) / scale, Math.min(...words.map(w => w.bbox.y0)) / scale,
-      Math.max(...words.map(w => w.bbox.x1)) / scale, Math.max(...words.map(w => w.bbox.y1)) / scale];
-    if (bb[3] - bb[1] < 3 || bb[2] - bb[0] < 2) return;
-    out.push({ bbox: bb, text, current: text });
-  };
-  for (const b of data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) {
-    if (!l.text.trim() || l.confidence < 25) continue;
-    const words = (l.words ?? []).filter(w => w.text.trim());
-    if (!words.length) { push([{ text: l.text, bbox: l.bbox }]); continue; }
-    const gap = (l.bbox.y1 - l.bbox.y0) * 1.5;
-    let seg: OcrWord[] = [words[0]];
-    for (const w of words.slice(1)) {
-      if (w.bbox.x0 - seg[seg.length - 1].bbox.x1 > gap) { push(seg); seg = []; }
-      seg.push(w);
-    }
-    push(seg);
+  for (const l of tessLines(data)) {
+    const bb: Rect = [l.box[0] / scale, l.box[1] / scale, l.box[2] / scale, l.box[3] / scale];
+    if (bb[3] - bb[1] < 3 || bb[2] - bb[0] < 2) continue;
+    out.push({ bbox: bb, text: l.text, current: l.text });
   }
   return out;
 }
@@ -887,7 +862,20 @@ function buildThumbs() {
 let thumbDragJustEnded = false;
 function enableThumbDrag(cell: HTMLElement, handle: HTMLElement, i: number) {
   let sx = 0, sy = 0, active = false, armed = false, timer = 0, pid = -1;
-  const targetAt = (x: number, y: number) => (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>(".thumb-cell");
+  // 放在縮圖之間的空隙、第一張上方或最後一張下方也算：取最近的一格
+  const targetAt = (x: number, y: number) => {
+    const hit = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>(".thumb-cell");
+    if (hit) return hit;
+    const list = cell.parentElement?.getBoundingClientRect();
+    if (!list || x < list.left - 40 || x > list.right + 40 || y < list.top - 80 || y > list.bottom + 80) return null;
+    let best: HTMLElement | null = null, bd = Infinity;
+    for (const c of cell.parentElement!.querySelectorAll<HTMLElement>(".thumb-cell")) {
+      const r = c.getBoundingClientRect();
+      const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  };
   const clear = () => document.querySelectorAll(".thumb-cell.drop-target").forEach(e => e.classList.remove("drop-target"));
   const start = () => { active = true; cell.classList.add("dragging"); try { handle.setPointerCapture(pid); } catch { /* */ } };
   handle.addEventListener("pointerdown", (e) => {
@@ -942,6 +930,7 @@ async function doPageOp(op: Parameters<typeof engine.pageOp>[0], goTo: number) {
       await loadPage();
       await refreshState();
     });
+    status(""); // 「套用中…」做完就收起來
   } catch (err) {
     status(err instanceof EngineCallError ? errText(err) : t.errApply(errText(err)), "error");
   }
@@ -1278,7 +1267,8 @@ function openInline(s: Span, clientX?: number, clientY?: number) {
   const active = document.activeElement as HTMLElement | null;
   const userMovedOn = !!active && active !== document.body && !active.closest(".box, .span-item, #pageBox");
   if (!userMovedOn) {
-    ta.focus();
+    ta.focus({ preventScroll: true });
+    ta.scrollIntoView({ block: "nearest", inline: "nearest" }); // 留出下方浮動換頁列的空間（scroll-margin）
     const at = clientX === undefined ? ta.value.length : caretAt(ta, clientX, clientY);
     ta.setSelectionRange(at, at);
   }
@@ -1930,6 +1920,9 @@ async function apply(ev: Event): Promise<boolean> {
       const again = spans.find(s => Math.abs(s.origin[0] - keep.origin[0]) < 1 && Math.abs(s.origin[1] - keep.origin[1]) < 1);
       closeInline();
       if (again) await select(again);
+      // 重新選回的這一行已經是寫好的新字，右邊的字型說明會變成「完全一致」；
+      // 剛才有字用了替代字型時改說這件事，和下方的提示一致（再改字時會重新說明）
+      if (again && !used.exact) { const note = $("#planNote"); note.className = "plan warn"; note.textContent = "ⓘ " + t.appliedFallback; note.dataset.key = ""; }
       status(used.exact ? t.applied : t.appliedFallback, "ok");
       findDirty = true;
     });
@@ -2400,7 +2393,8 @@ function openTextBox(x: number, y: number) {
   textBox = { el, x, y };
   layer.append(el);
   styleTextBox();
-  el.focus();
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: "nearest", inline: "nearest" }); // 頁面下緣的輸入框不被浮動換頁列擋住
   el.addEventListener("input", () => { styleTextBox(); updateTextFontNote(); });
   el.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); el.remove(); textBox = null; }
@@ -2498,14 +2492,20 @@ layer.addEventListener("pointerup", async (e) => {
     const ar = img.height / img.width;
     let r: Rect;
     if (isClick) {
-      const w = Math.min(mode === "sign" ? 160 : 220, pageW * 0.6), hh = w * ar;
+      // 點一下：預設大小（簽名最高約 60 pt，不會大到蓋住半頁），以點的位置為中心
+      let w = Math.min(mode === "sign" ? 160 : 220, pageW * 0.6);
+      w = Math.min(w, (mode === "sign" ? 60 : pageH * 0.4) / ar);
+      const hh = w * ar;
       r = [d.start[0] - w / 2, d.start[1] - hh / 2, d.start[0] + w / 2, d.start[1] + hh / 2];
     } else {
-      // 拖出來的框裡等比例放入
+      // 拖出來的框裡等比例放入；框很扁（只往旁邊拖）時改照寬度放，不會小到看不見
       const bw = rect[2] - rect[0], bh = rect[3] - rect[1];
-      const w = Math.min(bw, bh / ar), hh = w * ar;
+      const w = bh < 16 ? bw : Math.min(bw, bh / ar), hh = w * ar;
       r = [rect[0], rect[1], rect[0] + w, rect[1] + hh];
     }
+    // 整個放在頁面裡（點在邊緣附近時不會有一半跑到頁面外、看起來貼在邊上）
+    const dx = Math.max(0, -r[0]) - Math.max(0, r[2] - pageW), dy = Math.max(0, -r[1]) - Math.max(0, r[3] - pageH);
+    r = [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy];
     await addObj({ kind: "image", rect: r, bytes: img.bytes });
     if (mode === "sign" && opts.sigRemember && opts.sigTab !== "saved") rememberSignature(img);
     cleanup();
@@ -2519,6 +2519,8 @@ layer.addEventListener("pointerup", async (e) => {
     return;
   }
   if (isClick) { cleanup(); return; }
+  // 螢光筆、白底、塗黑只往旁邊拖（幾乎沒有高度）：當成畫過一行字，給一行的高度
+  if (rect[3] - rect[1] < 6) { const cy = (rect[1] + rect[3]) / 2; rect[1] = Math.max(0, cy - 7); rect[3] = Math.min(pageH, cy + 7); }
   if (mode === "highlight") await addObj({ kind: "rect", rect, color: rgb(opts.hlColor), opacity: 0.45, multiply: true });
   else if (mode === "whiteout") await addObj({ kind: "rect", rect, color: [1, 1, 1] });
   else if (mode === "redact") await addObj({ kind: "redact", rects: [rect] });

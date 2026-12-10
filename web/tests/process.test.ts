@@ -59,8 +59,8 @@ describe("壓縮", () => {
     const im2 = (doc.loadPage(1) as mupdf.PDFPage).getObject().get("Resources").get("XObject").get("Im0");
     expect(im2.get("SMask").isNull()).toBe(false);
     // 頁面尺寸不變
-    const b = doc.loadPage(0).getBounds();
-    expect(Math.round(b[2] - b[0])).toBe(1350);
+    const b = doc.loadPage(0).getBounds(), sb = openPdf(src).loadPage(0).getBounds();
+    expect(Math.round(b[2] - b[0])).toBe(Math.round(sb[2] - sb[0]));
   });
 
   it("沒東西可壓 → 不會比原檔大", () => {

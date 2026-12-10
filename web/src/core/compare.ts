@@ -7,7 +7,7 @@ import * as mupdf from "mupdf";
 import { openPdf } from "./ops";
 
 export type Quad = [number, number, number, number, number, number, number, number];
-export interface Token { text: string; page: number; quads: Quad[] }
+export interface Token { text: string; page: number; quads: Quad[]; /** 第幾行（整份文件連續編號） */ ln?: number }
 interface Line { key: string; tokens: Token[] }
 
 const CJK = /[⺀-鿿가-힯豈-﫿＀-￯　-〿]/;
@@ -24,8 +24,8 @@ export function readLines(doc: mupdf.PDFDocument): Line[] {
       onChar(c, _o, _f, _s, quad) {
         const q = quad as unknown as Quad;
         if (/\s/.test(c)) { flush(); return; }
-        if (CJK.test(c)) { flush(); cur.push({ text: c, page: p, quads: [q] }); return; }
-        if (!word) word = { text: "", page: p, quads: [] };
+        if (CJK.test(c)) { flush(); cur.push({ text: c, page: p, quads: [q], ln: lines.length }); return; }
+        if (!word) word = { text: "", page: p, quads: [], ln: lines.length };
         word.text += c; word.quads.push(q);
       },
       endLine() { flush(); if (cur.length) lines.push({ key: cur.map(t => t.text).join(" "), tokens: cur }); },
@@ -92,6 +92,14 @@ export interface CompareResult { changes: Change[]; aPages: number; bPages: numb
 
 const norm = (s: string) => s.normalize("NFKC");
 
+/** 詞接回文字：中日韓字之間不加空白；換行的地方保留換行 */
+const join = (ts: Token[]) => ts.map((t, n) => (!n ? "" : t.ln !== ts[n - 1].ln ? "\n" : CJK.test(t.text) && CJK.test(ts[n - 1].text) ? "" : " ") + t.text).join("");
+/** 依原本的行分組 */
+function byLine(ts: Token[]): Token[][] {
+  const out: Token[][] = [];
+  for (const t of ts) { const last = out[out.length - 1]; if (last && last[0].ln === t.ln) last.push(t); else out.push([t]); }
+  return out;
+}
 /** 把一串詞依頁面分組成標記 */
 function marks(tokens: Token[]) {
   const by = new Map<number, Quad[]>();
@@ -122,11 +130,16 @@ export function compareDocs(a: mupdf.PDFDocument, b: mupdf.PDFDocument): Compare
         if (wordOps[w] === "-") da.push(ta[x++]); else db.push(tb[y++]);
         w++;
       }
-      const join = (ts: Token[]) => ts.map((t, n) => (n && !(CJK.test(t.text) && CJK.test(ts[n - 1].text)) ? " " : "") + t.text).join("");
-      changes.push({
-        type: da.length && db.length ? "changed" : da.length ? "removed" : "added",
-        a: join(da), b: join(db), aMarks: marks(da), bMarks: marks(db),
-      });
+      // 兩邊都跨好幾行（例如整段改寫）：一行對一行分開列，不擠成一大段
+      const ga = byLine(da), gb = byLine(db);
+      const pairs = ga.length > 1 && gb.length > 1 ? Math.max(ga.length, gb.length) : 1;
+      for (let n = 0; n < pairs; n++) {
+        const pa = pairs > 1 ? ga[n] ?? [] : da, pb = pairs > 1 ? gb[n] ?? [] : db;
+        changes.push({
+          type: pa.length && pb.length ? "changed" : pa.length ? "removed" : "added",
+          a: join(pa), b: join(pb), aMarks: marks(pa), bMarks: marks(pb),
+        });
+      }
     }
   }
   const count = (ls: Line[]) => ls.reduce((n, l) => n + l.tokens.length, 0);

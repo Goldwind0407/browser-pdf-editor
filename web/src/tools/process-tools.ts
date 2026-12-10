@@ -1,5 +1,5 @@
 // 處理工具：壓縮、浮水印、頁碼、加密、解除密碼。
-import { app, c, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pr, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
+import { fileSize, app, c, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pr, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { nativeFormat, toPng } from "./img-util";
 import { MORE_UI } from "../i18n/more-ui";
 import { rotatedBox, wmCenters, type WmPlacement, type WmPosition } from "../core/wm-layout";
@@ -67,7 +67,7 @@ export function compress() {
       const f = files[0];
       const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
       ops.thumbnails(f.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
-      const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${t.pages(f.pages)} · ${mb(f.size)} MB`));
+      const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${t.pages(f.pages)} · ${fileSize(f.size)}`));
       main = h("div", {}, head, h("div", { class: "preview-box" }, first), more);
       runBtn.textContent = pr.runCompress;
     } else {
@@ -77,7 +77,7 @@ export function compress() {
         const rm = h("button", { type: "button", class: "pg-btn file-rm", title: t.remove, "aria-label": `${t.remove} ${f.name}` }, "×");
         rm.addEventListener("click", () => { ops.drop(f.key); files = files.filter(x => x !== f); render(); });
         list.append(h("div", { class: "file-card", "data-key": String(f.key) }, h("div", { class: "thumb-box" }, canvas),
-          h("div", { class: "file-meta" }, h("span", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, `${t.pages(f.pages)} · ${mb(f.size)} MB`)), rm));
+          h("div", { class: "file-meta" }, h("span", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, `${t.pages(f.pages)} · ${fileSize(f.size)}`)), rm));
         ops.thumbnails(f.key, 160, [0]).then(([th]) => drawThumb(canvas, th)).catch(() => {});
       }
       main = h("div", {}, list, more);
@@ -94,8 +94,8 @@ export function compress() {
       outputs.push({ name: outName(f.name, "_compressed"), bytes: r.bytes });
     }
     const pct = Math.round((1 - after / before) * 100);
-    const summary = files.length > 1 ? m.resultBatch(files.length, mb(before), mb(after), Math.max(0, pct))
-      : after < before ? pr.resultCompressed(mb(before), mb(after), pct) : pr.resultNoGain;
+    const summary = files.length > 1 ? m.resultBatch(files.length, fileSize(before), fileSize(after), Math.max(0, pct))
+      : after < before ? pr.resultCompressed(fileSize(before), fileSize(after), pct) : pr.resultNoGain;
     showResult(outputs, summary, start, "compressed.zip");
   }).then(() => { if (files.length > 1) runBtn.textContent = m.runCompressAll(files.length); }));
   start();
@@ -385,11 +385,14 @@ export function unlock() {
         const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, pr.runUnlock) as HTMLButtonElement;
         const go = () => run(runBtn, async () => {
           const out = await ops.unlock(bytes, pw.value);
-          showResult([{ name: outName(f.name, "_unlocked"), bytes: out }], t.done, start);
+          // 完成頁寫出頁數（標題已經是「完成！」，副標不再重複）
+          let summary = "";
+          try { const r = await ops.put(out.slice(), f.name); summary = t.resultPages(r.pages); ops.drop(r.key); } catch { /* 讀不到頁數就不寫 */ }
+          showResult([{ name: outName(f.name, "_unlocked"), bytes: out }], summary, start);
         });
         runBtn.addEventListener("click", go);
         pw.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
-        const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${mb(f.size)} MB`));
+        const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${fileSize(f.size)}`));
         const lock = h("div", { class: "lock-art", "aria-hidden": "true" });
         lock.innerHTML = '<svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
         app.replaceChildren(workspace(h("div", {}, head, lock), [h("h2", {}, pr.runUnlock),

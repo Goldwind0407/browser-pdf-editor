@@ -1,5 +1,6 @@
 // 第三批工具：裁切、調整頁面尺寸、擷取頁面、文件資訊與隱藏資訊、修復。
-import { app, c as convertText, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
+import { tessLines, type OcrBlocks } from "../core/tess-lines";
+import { fileSize, app, c as convertText, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { MORE_UI } from "../i18n/more-ui";
 import { EngineCallError } from "../core/client";
 import { startPaddle } from "../core/paddle-client";
@@ -272,14 +273,17 @@ export function repairTool() {
           catch (e) {
             const code = e instanceof EngineCallError ? e.code : "";
             status(code === "encrypted" ? errMessage(e) : m.errRepair, "error");
+            again.hidden = false; // 修不好：可以換一個檔案
             return;
           }
           let summary = r.repaired ? m.resultRepaired(r.pages) : m.resultHealthy(r.pages);
           if (r.badPages.length) summary += " " + m.badPages(r.badPages.map(p => p + 1).join(", "));
           showResult([{ name: outName(f.name, "_repaired"), bytes: r.bytes }], summary, start);
         }));
-        const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${mb(f.size)} MB`));
-        app.replaceChildren(workspace(h("div", {}, head, h("p", { class: "hint" }, m.repairIntro)), [h("h2", {}, m.runRepair), runBtn]));
+        const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${fileSize(f.size)}`));
+        const again = h("button", { type: "button", class: "btn wide", id: "startOver", hidden: "" }, t.startOver);
+        again.addEventListener("click", () => { status(""); start(); });
+        app.replaceChildren(workspace(h("div", {}, head, h("p", { class: "hint" }, m.repairIntro)), [h("h2", {}, m.runRepair), runBtn, again]));
       },
     }));
   };
@@ -297,6 +301,8 @@ export function fillFormTool() {
     const flat = check("flatten", m.flatten, false);
     const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.runFill) as HTMLButtonElement;
     const side = [h("h2", {}, m.runFill), count, flat.el, runBtn];
+    // 沒有欄位時可以直接換一個檔案（不必重新整理頁面）
+    const restartBtn = () => { const b = h("button", { type: "button", class: "btn", id: "startOver" }, t.startOver); b.addEventListener("click", restart); return b; };
     const inputs = new Map<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>();
 
     ops.listFields(file.key).then((fields: Field[]) => {
@@ -304,7 +310,7 @@ export function fillFormTool() {
       if (!usable.length) {
         const edit = location.pathname.replace(/[^/]+\/?$/, "edit-pdf/");
         pagesBox.replaceChildren(h("div", { class: "panel empty-form" }, h("p", {}, h("strong", {}, m.noFields)), h("p", { class: "hint" }, m.noFieldsHint),
-          h("a", { class: "btn", href: edit }, m.noFieldsLink)));
+          h("div", { class: "result-actions" }, h("a", { class: "btn", href: edit }, m.noFieldsLink), restartBtn())));
         runBtn.disabled = true;
         count.textContent = "";
         return;
@@ -419,7 +425,7 @@ export function compareTool() {
       const [f] = await loadFiles(picked);
       if (!f) return;
       set(f);
-      zone.replaceWith(h("div", { class: "file-head cmp-picked" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${t.pages(f.pages)} · ${mb(f.size)} MB`)));
+      zone.replaceWith(h("div", { class: "file-head cmp-picked" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${t.pages(f.pages)} · ${fileSize(f.size)}`)));
       if (a && b) go();
     } });
     zone.querySelector("input")!.id = title === m.cmpOld ? "fileA" : "fileB";
@@ -628,9 +634,16 @@ export function ocrTool() {
             // 畫圖時按了取消：引擎已經停了，不能再送工作給它（tesseract.js 會對 null 送訊息而丟出未處理的錯誤）
             if (cancelled) break;
             if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(dpi) });
-            const r = await Promise.race([worker.recognize(new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: "image/png" }), { pdfTitle: "", pdfTextOnly: true }, { pdf: true, text: true }), cancelP]);
+            const r = await Promise.race([worker.recognize(new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: "image/png" }), {}, { blocks: true, text: true }), cancelP]);
             if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(baseDpi) });
-            if (r.data.text.trim()) { layers.push({ page: p, pdf: new Uint8Array(r.data.pdf!) }); texts.push(r.data.text.trim()); }
+            // 文字層一行寫成一段（和精準模式一樣）：Tesseract 自己的 PDF 每個詞各放一處，
+            // 別的閱讀器抽文字時中文字之間會多出空白、順序亂掉，整句搜尋不到
+            const lines = tessLines(r.data as unknown as OcrBlocks);
+            if (r.data.text.trim() && lines.length) {
+              const dv = new DataView(img.bytes.buffer, img.bytes.byteOffset); // PNG 的 IHDR：寬、高
+              layers.push({ page: p, lines: { width: dv.getUint32(16), height: dv.getUint32(20), lines } });
+              texts.push(r.data.text.trim());
+            }
           }
         } catch (e) {
           // 按了取消：引擎被停掉，辨識中的那一頁會失敗
