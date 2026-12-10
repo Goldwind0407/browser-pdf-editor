@@ -327,7 +327,9 @@ textarea.field { resize: vertical; }
 .drop.compact .drop-note { display: none; }
 .tool-work { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; margin-bottom: 24px; }
 .tool-main { background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; min-height: 320px; }
-.tool-side { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 12px; }
+.tool-side { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 100px); overflow: auto; }
+/* 設定很多（例如 OCR）時，執行按鈕固定在側欄下緣，不用捲動才看得到 */
+.tool-side > #run { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 -10px 12px -2px var(--surface); }
 .tool-side h2 { margin: 0; }
 .tool-side .row .btn { flex: 1; }
 .tool-side .lbl { margin: 0; }
@@ -376,7 +378,8 @@ textarea.field { resize: vertical; }
 .result-files .link { font-size: 14px; }
 @media (max-width: 860px) {
   .tool-work { grid-template-columns: 1fr; }
-  .tool-side { position: static; order: -1; }
+  .tool-side { position: static; order: -1; max-height: none; overflow: visible; }
+  .tool-side > #run { position: static; box-shadow: none; }
   .page-grid, .file-list { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
   .thumb-box { width: 96px; height: 120px; }
 }
@@ -760,3 +763,6 @@ body.moving-text, body.moving-text * { cursor: move !important; user-select: non
 .pos-cell[aria-pressed="true"]::after { background: var(--primary); opacity: 1; }
 .wm-canvas { cursor: move; touch-action: none; }
 .wm-canvas:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+/* 韓文：照詞斷行，不在一個詞中間斷開（標題「고칩／니다」） */
+html:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }

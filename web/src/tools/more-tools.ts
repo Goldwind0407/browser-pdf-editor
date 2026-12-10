@@ -3,6 +3,9 @@ import { tessLines, type OcrBlocks } from "../core/tess-lines";
 import { fileSize, app, c as convertText, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { MORE_UI } from "../i18n/more-ui";
 import { EngineCallError } from "../core/client";
+import { needsFormFont } from "../core/form-text";
+import { hanRegionOf } from "../core/script-hint";
+import { HAN_FALLBACK } from "../i18n/ui";
 import { startPaddle } from "../core/paddle-client";
 import { linesToText } from "../core/paddle-text";
 import type { OcrLayer } from "../core/ocr";
@@ -260,12 +263,23 @@ export function metadataTool() {
 
 // ---------- 修復 ----------
 /** 損壞的檔可能過不了一般開檔檢查，所以自己讀檔、直接交給修復 */
+/** 明顯是別的格式（JPEG、PNG、GIF、WebP、ZIP／Office、BMP、TIFF），而且前 1 KB 沒有 %PDF */
+function otherFormat(b: Uint8Array): boolean {
+  const head = String.fromCharCode(...b.subarray(0, 1024));
+  if (head.includes("%PDF")) return false;
+  const sig = (...xs: number[]) => xs.every((x, i) => b[i] === x);
+  return sig(0xff, 0xd8, 0xff) || sig(0x89, 0x50, 0x4e, 0x47) || head.startsWith("GIF8") || (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP")
+    || sig(0x50, 0x4b, 0x03, 0x04) || head.startsWith("BM") || sig(0x49, 0x49, 0x2a, 0x00) || sig(0x4d, 0x4d, 0x00, 0x2a) || sig(0xd0, 0xcf, 0x11, 0xe0);
+}
+
 export function repairTool() {
   const start = () => {
     app.replaceChildren(dropZone({
       multiple: false, note: m.repairIntro, onFiles: async ([f]) => {
         if (f.size > MAX_MB * 1048576) { status(ui.tooLarge(mb(f.size), MAX_MB), "error"); return; }
         const bytes = new Uint8Array(await f.arrayBuffer());
+        // 一看就知道是圖片、Office 檔等其他格式（開頭沒有 %PDF）：選檔時就說，不用按了「修復」才知道
+        if (otherFormat(bytes)) { status(t.errNotPdf(f.name), "error"); return; }
         const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.runRepair) as HTMLButtonElement;
         runBtn.addEventListener("click", () => run(runBtn, async () => {
           let r;
@@ -376,11 +390,33 @@ export function fillFormTool() {
         if (el.hasAttribute("disabled")) continue;
         values[id] = el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio") ? el.checked : el.value;
       }
-      const bytes = await ops.fillForm(file.key, { values, flatten: flat.input.checked });
+      const fonts = await formFonts(Object.values(values).filter((v): v is string => typeof v === "string"));
+      const bytes = await ops.fillForm(file.key, { values, flatten: flat.input.checked, fonts });
       showResult([{ name: outName(file.name, "_filled"), bytes }], m.resultFilled, restart);
     }));
     return { main: pagesBox, side };
   });
+}
+
+/**
+ * 填入中日韓等文字時要嵌入的字型（本站提供的思源黑體／Noto Sans）：沒有這種字就不下載。
+ * 不嵌入的話，外觀用的是沒嵌入的 Mincho，很多閱讀器（Chrome 以外）顯示空白。
+ */
+async function formFonts(texts: string[]): Promise<Uint8Array[]> {
+  const odd = texts.filter(needsFormFont);
+  if (!odd.length) return [];
+  const all = odd.join("");
+  const files: string[] = [];
+  if (/[぀-ヿ㐀-鿿가-힯ᄀ-ᇿ㄰-㆏豈-﫿　-〿＀-￯]/.test(all)) {
+    const region = hanRegionOf(odd, []) ?? HAN_FALLBACK[locale];
+    files.push(`NotoSans${region}-Regular.ttf`);
+  }
+  files.push("NotoSans-Regular.ttf");
+  const out: Uint8Array[] = [];
+  for (const f of files) {
+    try { const r = await fetch(`/fonts/${f}`); if (r.ok) out.push(new Uint8Array(await r.arrayBuffer())); } catch { /* 下載不到就照 MuPDF 原本的做法 */ }
+  }
+  return out;
 }
 
 // ---------- 比較 PDF ----------
@@ -622,6 +658,8 @@ export function ocrTool() {
         stop = () => { abort(); void end(); };
         try {
           const baseDpi = OCR_DPI[quality.value === "best" ? "best" : "fast"];
+          // 每次送工作給引擎前都先看有沒有按取消：停掉的引擎再收到工作會對 null 送訊息、丟出未處理的錯誤
+          if (cancelled) throw new Error("cancelled");
           await worker.setParameters({ user_defined_dpi: String(baseDpi), preserve_interword_spaces: langs.some(l => OCR_NO_SPACE.includes(l)) ? "1" : "0" });
           for (const [k, p] of pages.entries()) {
             if (cancelled) break;
@@ -634,7 +672,11 @@ export function ocrTool() {
             // 畫圖時按了取消：引擎已經停了，不能再送工作給它（tesseract.js 會對 null 送訊息而丟出未處理的錯誤）
             if (cancelled) break;
             if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(dpi) });
-            const r = await Promise.race([worker.recognize(new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: "image/png" }), {}, { blocks: true, text: true }), cancelP]);
+            if (cancelled) break;
+            const job = worker.recognize(new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: "image/png" }), {}, { blocks: true, text: true });
+            job.catch(() => {}); // 取消時輸給 cancelP、之後才失敗的那一頁：不要變成未處理的錯誤
+            const r = await Promise.race([job, cancelP]);
+            if (cancelled) break;
             if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(baseDpi) });
             // 文字層一行寫成一段（和精準模式一樣）：Tesseract 自己的 PDF 每個詞各放一處，
             // 別的閱讀器抽文字時中文字之間會多出空白、順序亂掉，整句搜尋不到

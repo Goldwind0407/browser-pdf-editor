@@ -327,7 +327,10 @@ export function watermark() {
 // ---------- 頁碼 ----------
 export function pageNumbers() {
   singleFile((file, restart) => {
-    const fmt = select("pnFormat", [["{n}", "1"], ["{n} / {total}", "1 / N"], ["- {n} -", "- 1 -"], ["Page {n} of {total}", "Page 1 of N"], ["{n} of {total}", "1 of N"]], "{n}");
+    // 拉丁字母的語言用自己的寫法（頁碼用內建 Helvetica，只能寫 Latin-1，中日韓仍用英文）
+    const word: Partial<Record<string, [string, string]>> = { de: ["Seite", "von"], es: ["Página", "de"], fr: ["Page", "sur"], "pt-BR": ["Página", "de"] };
+    const [pg, of] = word[locale] ?? ["Page", "of"];
+    const fmt = select("pnFormat", [["{n}", "1"], ["{n} / {total}", "1 / N"], ["- {n} -", "- 1 -"], [`${pg} {n} ${of} {total}`, `${pg} 1 ${of} N`], [`{n} ${of} {total}`, `1 ${of} N`]], "{n}");
     const pos = select("pnPos", [["bottom-center", pr.posBottomCenter], ["bottom-right", pr.posBottomRight], ["bottom-left", pr.posBottomLeft],
       ["top-center", pr.posTopCenter], ["top-right", pr.posTopRight], ["top-left", pr.posTopLeft]], "bottom-center");
     const start = h("input", { type: "number", class: "field", id: "pnStart", value: "1", min: "0", step: "1" }) as HTMLInputElement;

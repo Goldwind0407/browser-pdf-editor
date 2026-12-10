@@ -234,6 +234,14 @@ test("填寫表單：在頁面上的欄位輸入、勾選、選擇，存檔後�
     v[w.getName() + (w.getFieldType() === "radiobutton" ? `#${Object.keys(v).filter(k => k.startsWith("plan")).length}` : "")] = w.getFieldType() === "text" || w.getFieldType() === "combobox" ? w.getValue() : (on.isNull() ? "Off" : on.asName());
   }
   expect(v).toMatchObject({ name: "王小明", address: "台北市\n信義路 1 號", agree: "Yes", "plan#0": "Off", "plan#1": "Yes", country: "Japan", id: "A-001", notes: "page two" });
+  // 中文欄位的外觀用嵌入的字型（不是沒嵌入的 Mincho，其他閱讀器才看得到）
+  const apFonts: string[] = [];
+  for (const w of (d.loadPage(0) as mupdf.PDFPage).getWidgets()) {
+    if (w.getFieldType() !== "text") continue;
+    w.getObject().get("AP").get("N").get("Resources").get("Font").forEach(f => apFonts.push(f.resolve().get("BaseFont").asName()));
+  }
+  expect(apFonts.join(",")).toMatch(/[A-Z]{6}[+]FormFont0/);
+  expect(apFonts).not.toContain("Mincho");
   done();
 });
 
@@ -935,6 +943,8 @@ test("尋找與取代：Ctrl+F 搜尋整份文件、跳到結果所在頁；取�
   await page.fill("#replaceInput", "Page 15 title");
   await page.click("#replaceOne");
   await expect(page.locator("#findCount")).toHaveText("找不到", { timeout: 60_000 });
+  // 取代完就是改好了：不留著選取，側邊不會再出現「套用修改」
+  await expect(page.locator("#apply")).toBeHidden();
   // 全部取代：每頁的 heading（剩 19 個）
   await page.fill("#findInput", "heading");
   await expect(page.locator("#findCount")).toHaveText(/\/ 19$/);
@@ -942,6 +952,7 @@ test("尋找與取代：Ctrl+F 搜尋整份文件、跳到結果所在頁；取�
   await page.click("#replaceAll");
   await expect(page.locator("#status")).toContainText("已取代 19 處", { timeout: 150_000 });
   await expect(page.locator("#findCount")).toHaveText("找不到");
+  await expect(page.locator("#apply")).toBeHidden();
   const out = await download(page, info.outputDir, "#download");
   const text = textOf(out.bytes);
   expect(text).not.toContain("heading");

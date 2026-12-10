@@ -3,7 +3,7 @@ import { tessLines, tidyOcrText, type OcrBlocks } from "../core/tess-lines";
 import type { Span, Rect, RGB, NewObject, ShapeKind, TextBlock, ScanLook, ScanEditRequest, EditRequest, EditPreview } from "../core/engine";
 import { ANNOT_UI, type Mode } from "../i18n/annot-ui";
 import { readImage, trimCanvas } from "./img-util";
-import { arrivedWithHandoff, goWithFiles, takeHandoff } from "../handoff";
+import { arrivedWithHandoff, carryOnLanguageSwitch, goWithFiles, takeHandoff } from "../handoff";
 
 /** 多行文字行距倍數（與引擎一致） */
 const LINE_HEIGHT = 1.2;
@@ -299,10 +299,18 @@ async function withBusy<T>(msg: string, fn: () => Promise<T>): Promise<T> {
 }
 
 // ---------------- 開檔 ----------------
+let unsavedDeclined = 0;
 async function openFile(file: File) {
   await settle();
   closeInline(false);
-  if (dirty && !confirm(t.unsaved)) return;
+  // 有些環境（App 內建瀏覽器、自動化工具）會擋掉確認對話框、直接當成「取消」：
+  // 取消後在頁面上說明，一分鐘內再選一次檔案就直接開（使用者已經看過說明）
+  if (dirty && Date.now() - unsavedDeclined > 60_000 && !confirm(t.unsaved)) {
+    unsavedDeclined = Date.now();
+    status(t.unsavedKept, "info");
+    return;
+  }
+  unsavedDeclined = 0;
   // 上一份檔案還沒放上去的文字框：丟掉（不能寫進新檔案）
   if (textBox) { textBox.el.remove(); textBox = null; }
   docFontList = null; opts.textFont = ""; opts.textFontTouched = false;
@@ -344,6 +352,10 @@ async function openFile(file: File) {
     });
   } catch (err) {
     status(err instanceof EngineCallError ? errText(err) : t.errOpen(errText(err)), "error");
+    // 打不開的 PDF（損壞）：指引到「修復 PDF」
+    if (err instanceof EngineCallError && (err.code === "not-pdf" || err.code === "no-pages") && /\.pdf$/i.test(file.name)) {
+      $("#status").append(" ", h("a", { href: location.pathname.replace(/[^/]+\/?$/, "repair-pdf/"), id: "tryRepair" }, t.tryRepair));
+    }
   }
 }
 
@@ -837,7 +849,7 @@ function buildThumbs() {
     const cell = h("div", { class: "thumb-cell", "data-cell": String(i) });
     const acts = h("div", { class: "thumb-actions" });
     const act = (label: string, icon: string, op: () => Promise<void>, cls = "") => {
-      const a = h("button", { type: "button", class: `thumb-act ${cls}`, title: label, "aria-label": `${label}（${t.pageLabel} ${i + 1}）` }, icon);
+      const a = h("button", { type: "button", class: `thumb-act ${cls}`, title: label, "aria-label": paren(label, `${t.pageLabel} ${i + 1}`) }, icon);
       a.addEventListener("click", (e) => { e.stopPropagation(); op(); });
       acts.append(a);
     };
@@ -1498,6 +1510,8 @@ function setColor(id: string, c: RGB) {
 function showEditor(s: Span | null) {
   $("#editForm").hidden = !s;
   $("#editHint").hidden = !!s || mode !== "edit";
+  // 空白頁（例如剛插入的）：沒有虛線框可以點，改說要用「加文字」
+  $("#editHint").textContent = spans.some(sp => sp.text.trim()) ? t.editHint : t.noTextHint;
   $("#editError").textContent = "";
   if (!s) { renderOverlay(); renderList(); updateScanBox(); return; }
   $<HTMLTextAreaElement>("#eText").value = s.text;
@@ -1549,6 +1563,12 @@ async function updatePlan() {
   const needBetter = p.source === "fallback" && !fallbackDone.has(fallbackSpec(text, want).file);
   if (((!p.source && p.needFontFor) || needBetter) && (await ensureFallbackFont(text, want))) {
     // 原字型缺字 → 依文字的書寫系統下載對應的備援字型（第一次較久）
+    p = await plan(text);
+    loaded = true;
+  }
+  // 依文件挑的是繁中字型、打的卻是簡體字（例如簡體文件用了繁中字型名稱），或反過來：改用另一套再試
+  const alt = otherHan(want, text);
+  if (!p.source && p.needFontFor && alt && (await ensureFallbackFont(text, alt))) {
     p = await plan(text);
     loaded = true;
   }
@@ -1713,6 +1733,12 @@ function fallbackSpec(text: string, want: FallbackWant) {
   return { file: `${fb.file}-${bold ? "Bold" : "Regular"}.ttf`, name: `${fb.family}${bold ? " Bold" : ""}`,
     aliases: bold ? [] : [...fb.aliases], meta: { kind: "sans" as FontKind, weight: bold ? 700 : 400, region } };
 }
+/** 備援字型是繁中（或簡中）時，換成另一套的要求；不是繁簡中文就回傳 null */
+function otherHan(want: FallbackWant, text: string): FallbackWant | null {
+  if (!/[㐀-鿿]/.test(text)) return null;
+  const region = fallbackSpec(text, want).meta.region;
+  return region === "TC" ? { ...want, region: "SC" } : region === "SC" ? { ...want, region: "TC" } : null;
+}
 /** 備援字型下載工作（同一個檔只下載一次；背景預載與使用者觸發共用） */
 const fallbackJobs = new Map<string, Promise<void>>();
 const fallbackDone = new Set<string>();
@@ -1777,6 +1803,13 @@ const FREE_ALTERNATIVES: Record<FontKind, [string, string, string][]> = {
   kai: [["全字庫正楷體", "TW-Kai", "https://www.cns11643.gov.tw/"], ["霞鶩文楷 TC", "LXGW WenKai TC", "https://github.com/lxgw/LxgwWenkaiTC"]],
   rounded: [["jf open 粉圓", "jf open huninn", "https://github.com/justfont/open-huninn-font"], ["源泉圓體", "GenSen Rounded", "https://github.com/ButTaiwan/gensen-font"]],
 };
+/** 簡中介面：簡體字型與簡體名稱 */
+const FREE_ALTERNATIVES_SC: Record<FontKind, [string, string, string][]> = {
+  sans: [["思源黑体", "Noto Sans SC", "https://fonts.google.com/noto/specimen/Noto+Sans+SC"]],
+  serif: [["思源宋体", "Noto Serif SC", "https://fonts.google.com/noto/specimen/Noto+Serif+SC"]],
+  kai: [["霞鹜文楷", "LXGW WenKai", "https://github.com/lxgw/LxgwWenKai"]],
+  rounded: [["思源黑体", "Noto Sans SC", "https://fonts.google.com/noto/specimen/Noto+Sans+SC"]],
+};
 function offerFontOptions(note: HTMLElement, baseFont: string, label: string, kind?: FontKind, han = false) {
   const tried = localFontTried.get(baseFont);
   const extra = h("div", { class: "plan-extra" });
@@ -1808,7 +1841,7 @@ function offerFontOptions(note: HTMLElement, baseFont: string, label: string, ki
   // 免費字型建議（中文字）：依原字型的風格
   if (han) {
     const list = h("span", { class: "hint small alt-fonts" }, t.altFontsIntro + " ");
-    FREE_ALTERNATIVES[kind ?? "sans"].forEach(([zh, en, url], k) => {
+    (locale === "zh-CN" ? FREE_ALTERNATIVES_SC : FREE_ALTERNATIVES)[kind ?? "sans"].forEach(([zh, en, url], k) => {
       if (k) list.append("、");
       list.append(h("a", { href: url, target: "_blank", rel: "noopener" }, /^zh/.test(locale) ? zh : en));
     });
@@ -2417,6 +2450,8 @@ function commitText(): Promise<void> {
     if (p.missing || (p.substitute && !fallbackDone.has(fallbackSpec(text, want).file))) {
       await ensureFallbackFont(text, want);
       p = await engine.planTextBox(text, opts.textBold, f?.name, pageIndex);
+      const alt = p.missing ? otherHan(want, text) : null;
+      if (alt && (await ensureFallbackFont(text, alt))) p = await engine.planTextBox(text, opts.textBold, f?.name, pageIndex);
     }
     const ok = await addObj({ kind: "text", x, y, text, size: opts.textSize, color: rgb(opts.textColor), bold: f ? false : opts.textBold, ...(f ? { font: f.name } : {}) });
     if (ok) {
@@ -2492,9 +2527,9 @@ layer.addEventListener("pointerup", async (e) => {
     const ar = img.height / img.width;
     let r: Rect;
     if (isClick) {
-      // 點一下：預設大小（簽名最高約 60 pt，不會大到蓋住半頁），以點的位置為中心
-      let w = Math.min(mode === "sign" ? 160 : 220, pageW * 0.6);
-      w = Math.min(w, (mode === "sign" ? 60 : pageH * 0.4) / ar);
+      // 點一下：預設大小（簽名寬約 120 pt、最高 45 pt，約一般表格簽名欄的大小），以點的位置為中心
+      let w = Math.min(mode === "sign" ? 120 : 220, pageW * 0.6);
+      w = Math.min(w, (mode === "sign" ? 45 : pageH * 0.4) / ar);
       const hh = w * ar;
       r = [d.start[0] - w / 2, d.start[1] - hh / 2, d.start[0] + w / 2, d.start[1] + hh / 2];
     } else {
@@ -2652,7 +2687,27 @@ const pick = (input: HTMLInputElement) => input.addEventListener("change", () =>
 pick($<HTMLInputElement>("#file"));
 pick($<HTMLInputElement>("#file2"));
 // 從首頁或上一個工具帶檔案過來：直接開啟
-if (arrivedWithHandoff()) takeHandoff().then(files => { const f = files?.find(x => /\.pdf$/i.test(x.name) || x.type === "application/pdf"); if (f) openFile(f); });
+const CARRY_DIRTY = "sfp-carry-dirty";
+if (arrivedWithHandoff()) takeHandoff().then(async files => {
+  const f = files?.find(x => /\.pdf$/i.test(x.name) || x.type === "application/pdf");
+  let wasDirty = false;
+  try { wasDirty = sessionStorage.getItem(CARRY_DIRTY) === "1"; sessionStorage.removeItem(CARRY_DIRTY); } catch { /* 無痕模式等 */ }
+  if (!f) return;
+  await openFile(f);
+  // 換語言帶過來、還沒下載的修改：離開前照樣提醒
+  if (wasDirty && fileName === f.name) dirty = true;
+});
+window.addEventListener("sfp-carried", () => { dirty = false; }); // 檔案帶走了，離開時不再提醒
+// 換語言：把目前的 PDF（含還沒下載的修改）帶到新語言的編輯器，檔名不變
+carryOnLanguageSwitch(() => {
+  if ($("#editor").hidden) return null;
+  return (async () => {
+    await settle();
+    const bytes = await withBusy(t.generating, saveAll);
+    try { sessionStorage.setItem(CARRY_DIRTY, dirty ? "1" : "0"); } catch { /* 無痕模式等 */ }
+    return [new File([bytes as Uint8Array<ArrayBuffer>], fileName, { type: "application/pdf" })];
+  })();
+});
 for (const ev of ["dragover", "drop"]) window.addEventListener(ev, (e) => e.preventDefault());
 // 拖進來的檔案：PDF → 開啟；圖片 → 放到頁面上（滑鼠放開的位置）；其他 → 提示
 window.addEventListener("drop", async (e) => {
@@ -2958,6 +3013,13 @@ async function replaceHit(hh: FindHit, from: string, to: string): Promise<boolea
   return true;
 }
 
+/** 取代完成：已經套用了，不要留著選取（側邊的「套用修改」會讓人以為還沒完成） */
+function deselectAfterReplace() {
+  selected = null;
+  showEditor(null);
+  renderOverlay();
+}
+
 findInput.addEventListener("input", () => { findDirty = true; clearTimeout(findTimer); findTimer = window.setTimeout(() => runSearch(), 250); });
 let findTimer = 0;
 findInput.addEventListener("keydown", (e) => {
@@ -2974,6 +3036,7 @@ $("#replaceOne").addEventListener("click", async () => {
   const hh = hits[hitIndex];
   if (!hh) return;
   const ok = await replaceHit(hh, findQuery, replaceInput.value);
+  if (ok) deselectAfterReplace();
   await runSearch();
   if (!ok) status(t.replacedAll(0, 1), "error");
 });
@@ -2988,6 +3051,7 @@ $("#replaceAll").addEventListener("click", async () => {
     status(t.replacing(todo.length - k, todo.length));
     if (await replaceHit(todo[k], from, to)) ok++; else failed++;
   }
+  if (ok) deselectAfterReplace();
   await runSearch();
   status(t.replacedAll(ok, failed), failed ? "error" : "ok");
 });

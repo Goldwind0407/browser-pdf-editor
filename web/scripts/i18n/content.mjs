@@ -238,7 +238,7 @@ export const CONTENT = {
     ],
     noticeTitle: "Uso aceitável",
     notice: "Edite apenas documentos que você tem o direito de editar. Não use esta ferramenta para alterar certificados, contratos ou documentos oficiais, nem para criar documentos falsos. Veja os <a href=\"{terms}\">Termos de uso</a>.",
-    privacy: "Política de privacidade", terms: "Termos de uso", source: "Código-fonte (AGPL-3.0)", feedback: "Feedback",
+    privacy: "Política de privacidade", terms: "Termos de uso", source: "Código-fonte (AGPL-3.0)", feedback: "Enviar feedback",
     credits: "Motor de PDF: MuPDF (AGPL-3.0). OCR: Tesseract, PaddleOCR, OpenCC (Apache-2.0), ONNX Runtime (MIT). Fontes: Noto e outras fontes livres (SIL OFL 1.1). TW-Kai: Conselho Nacional de Desenvolvimento de Taiwan (CNS11643), Licença de Dados Abertos do Governo v1.0.",
     langLabel: "Idioma", back: "← Voltar para Editar texto de PDF", updated: "Última atualização: 8 de dezembro de 2026",
     privacyBody: `<h2>Em uma frase</h2><p>Seu PDF é processado só no seu navegador e nunca é enviado para nós nem para terceiros.</p><p>Ao continuar com outra ferramenta, ou ao escolher uma ferramenta depois de soltar um arquivo na página inicial, o arquivo fica um instante no armazenamento do seu navegador neste dispositivo para a próxima página abri-lo, e é apagado assim que ela abre. Ele nunca é enviado a lugar nenhum.</p><p>Se você nos enviar feedback por e-mail, recebemos apenas o que escrever (e o arquivo que decidir anexar). Usamos isso só para responder e melhorar o site, e não compartilhamos.</p>
@@ -306,7 +306,7 @@ export const CONTENT = {
     ],
     noticeTitle: "Utilisation autorisée",
     notice: "Ne modifiez que des documents que vous avez le droit de modifier. N’utilisez pas cet outil pour altérer des certificats, des contrats ou des documents officiels, ni pour créer de faux documents. Voir les <a href=\"{terms}\">Conditions d’utilisation</a>.",
-    privacy: "Politique de confidentialité", terms: "Conditions d’utilisation", source: "Code source (AGPL-3.0)", feedback: "Avis",
+    privacy: "Politique de confidentialité", terms: "Conditions d’utilisation", source: "Code source (AGPL-3.0)", feedback: "Donner votre avis",
     credits: "Moteur PDF : MuPDF (AGPL-3.0). OCR : Tesseract, PaddleOCR, OpenCC (Apache-2.0), ONNX Runtime (MIT). Polices : Noto et autres polices libres (SIL OFL 1.1). TW-Kai : Conseil national du développement de Taïwan (CNS11643), licence Open Government Data v1.0.",
     langLabel: "Langue", back: "← Retour à Modifier le texte d’un PDF", updated: "Dernière mise à jour : 8 décembre 2026",
     privacyBody: `<h2>En une phrase</h2><p>Votre PDF est traité uniquement dans votre navigateur et n’est jamais envoyé chez nous ni chez un tiers.</p><p>Quand vous continuez avec un autre outil, ou choisissez un outil après avoir déposé un fichier sur l’accueil, le fichier est gardé un instant dans le stockage de votre navigateur sur cet appareil pour que la page suivante l’ouvre, puis supprimé aussitôt. Il n’est jamais envoyé nulle part.</p><p>Si vous nous envoyez un avis par e-mail, nous recevons uniquement ce que vous écrivez (et le fichier que vous choisissez de joindre). Nous l’utilisons seulement pour répondre et améliorer le site, sans le partager.</p>

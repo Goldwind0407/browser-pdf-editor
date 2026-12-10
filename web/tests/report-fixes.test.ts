@@ -162,3 +162,19 @@ describe("圖片轉 PDF「依圖片大小」", () => {
     doc.destroy();
   });
 });
+
+describe("韓文 OCR：Tesseract 拆成一個個音節的詞接回去", () => {
+  // 2026-12-10 實際用 kor 模型辨識「오늘은 날씨가 좋습니다」得到的詞與位置（200 dpi）
+  const w = (text: string, x0: number, y0: number, x1: number, y1: number) => ({ text, bbox: { x0, y0, x1, y1 } });
+  it("오 늘 은 날 씨 가 좋습니다 → 오늘은 날씨가 좋습니다；本來就分好的詞不動", () => {
+    const lines = tessLines({ blocks: [{ paragraphs: [{ lines: [
+      { text: "한국어 스캔 문서", confidence: 90, bbox: { x0: 203, y0: 177, x1: 614, y1: 233 },
+        words: [w("한국어", 203, 177, 361, 233), w("스캔", 385, 177, 490, 232), w("문서", 511, 177, 614, 233)] },
+      { text: "오 늘 은 날 씨 가 좋습니다", confidence: 90, bbox: { x0: 202, y0: 283, x1: 628, y1: 367 },
+        words: [w("오", 202, 303, 321, 342), w("늘", 245, 283, 282, 367), w("은", 282, 283, 314, 367), w("날", 336, 302, 372, 342),
+          w("씨", 376, 302, 409, 343), w("가", 417, 306, 437, 335), w("좋습니다", 444, 302, 628, 343)] },
+      { text: "Hello World", confidence: 90, bbox: { x0: 0, y0: 400, x1: 300, y1: 440 }, words: [w("Hello", 0, 400, 120, 440), w("World", 130, 400, 300, 440)] },
+    ] }] }] });
+    expect(lines.map(l => l.text)).toEqual(["한국어 스캔 문서", "오늘은 날씨가 좋습니다", "Hello World"]);
+  });
+});

@@ -56,6 +56,14 @@ export function arrivedWithHandoff(): boolean {
   return true;
 }
 
+/**
+ * 切換語言時要帶過去的檔案（編輯器：目前編輯中的 PDF，含修改）。
+ * 工具頁登記一個函式：沒有開啟的檔案回傳 null（照常換頁），有的話回傳要帶過去的檔案。
+ */
+let carry: (() => Promise<File[]> | null) | null = null;
+export function carryOnLanguageSwitch(fn: () => Promise<File[]> | null) { carry = fn; }
+export function languageCarry(): Promise<File[]> | null { return carry ? carry() : null; }
+
 /** 帶著檔案前往另一個工具頁；無法暫存時照常開啟該頁 */
 export async function goWithFiles(href: string, files: File[]) {
   const ok = files.length ? await putHandoff(files) : false;

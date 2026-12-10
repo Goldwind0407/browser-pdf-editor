@@ -57,3 +57,36 @@ describe("表單", () => {
     expect(listFields(new Uint8Array(fs.readFileSync(path.join(__dirname, "fixtures", "basic.pdf"))))).toEqual([]);
   });
 });
+
+describe("中文填入表單：外觀用嵌入的字型（其他閱讀器才看得到）", () => {
+  const TC = new Uint8Array(fs.readFileSync(path.join(__dirname, "../public/fonts/NotoSansTC-Regular.ttf")));
+  const nameField = () => listFields(FORM).find(f => f.type === "text")!;
+  const appearanceFonts = (b: Uint8Array) => {
+    const doc = open(b);
+    const page = doc.loadPage(0) as mupdf.PDFPage;
+    const w = page.getWidgets().find(x => x.getFieldType() === "text")!;
+    const out: { name: string; embedded: boolean }[] = [];
+    w.getObject().get("AP").get("N").get("Resources").get("Font").forEach((v) => {
+      const f = v.resolve();
+      const d = (f.get("Subtype").asName() === "Type0" ? f.get("DescendantFonts").get(0) : f).get("FontDescriptor");
+      out.push({ name: f.get("BaseFont").asName(), embedded: !d.isNull() && (!d.get("FontFile2").isNull() || !d.get("FontFile3").isNull() || !d.get("FontFile").isNull()) });
+    });
+    return out;
+  };
+  it("沒給字型：維持 MuPDF 原本的做法（沒嵌入的 Mincho）", () => {
+    const out = fill(FORM, { values: { [nameField().id]: "王小明" } });
+    expect(appearanceFonts(out).some(f => f.name === "Mincho" && !f.embedded)).toBe(true);
+  });
+  it("給了思源黑體：換成嵌入（子集）的字型，文字照樣抽得出來，檔案不會大好幾 MB", () => {
+    const out = fill(FORM, { values: { [nameField().id]: "王小明 Ünï" }, fonts: [TC] });
+    const fonts = appearanceFonts(out);
+    expect(fonts.some(f => f.name === "Mincho")).toBe(false);
+    expect(fonts.every(f => f.embedded || f.name === "Helvetica")).toBe(true);
+    expect(out.length).toBeLessThan(FORM.length + 200_000);
+    expect(values(out)[nameField().id]).toBe("王小明 Ünï");
+    // 平面化後頁面文字抽得出來
+    const flat = fill(FORM, { values: { [nameField().id]: "王小明" }, fonts: [TC], flatten: true });
+    const text = (open(flat).loadPage(0) as mupdf.PDFPage).toStructuredText().asText();
+    expect(text).toContain("王小明");
+  });
+});

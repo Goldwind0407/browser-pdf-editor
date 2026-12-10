@@ -315,7 +315,7 @@ const T = {
     ["Seiten extrahieren", "Seiten auswählen und als neues PDF speichern."],
     ["PDF schwärzen", "Text und Bilder dauerhaft entfernen – nicht nur abdecken."],
     ["PDF-Metadaten", "Titel, Autor und versteckte Daten ansehen, ändern, löschen."],
-    ["PDF reparieren", "Beschädigte PDFs reparieren, die nicht öffnen oder Fehler zeigen."],
+    ["PDF reparieren", "Beschädigte PDFs reparieren, die sich nicht öffnen lassen oder Fehler zeigen."],
     ["PDF-Formular ausfüllen", "Felder ausfüllen, Kästchen ankreuzen und speichern."],
     ["PDF vergleichen", "Unterschiede zwischen zwei Versionen eines Dokuments finden."],
     ["PDF-Texterkennung (OCR)", "Gescannte PDFs durchsuchbar und kopierbar machen."],

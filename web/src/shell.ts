@@ -1,5 +1,6 @@
 // 每一頁都會載入的共用行為：頂部下拉選單、語言建議提示條。
 import { UI, type LocaleCode } from "./i18n/ui";
+import { HANDOFF_PARAM, languageCarry, putHandoff } from "./handoff";
 
 const locale = ((document.documentElement.dataset.locale as LocaleCode) in UI ? document.documentElement.dataset.locale : "en") as LocaleCode;
 const t = UI[locale];
@@ -46,19 +47,33 @@ function suggestLanguage() {
     yes.href = link.getAttribute("href")!;
     yes.className = "btn small primary";
     yes.lang = want;
+    yes.hreflang = want;
     yes.textContent = t.suggestYes;
     const no = document.createElement("button");
     no.type = "button";
     no.className = "btn small";
     no.textContent = t.suggestNo;
-    yes.addEventListener("click", () => store.set(want));
+    yes.addEventListener("click", (e) => { store.set(want); keepWork(e, yes); });
     no.addEventListener("click", () => { store.set(current); bar.remove(); });
     bar.append(msg, yes, no);
     document.body.append(bar);
     return;
   }
 }
-document.querySelectorAll<HTMLAnchorElement>(".langs a[hreflang], .footer-langs a[hreflang]").forEach(a => a.addEventListener("click", () => store.set(a.hreflang)));
+/** 換語言時，編輯中的檔案（含還沒下載的修改）一起帶到新語言的同一頁，不會不見 */
+function keepWork(e: MouseEvent, a: HTMLAnchorElement) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+  const files = languageCarry();
+  if (!files) return;
+  e.preventDefault();
+  files.then(putHandoff, () => false).then(ok => {
+    const u = new URL(a.href, location.href);
+    // 存不了（例如部分私密模式）就照常換頁：編輯器離開前的提醒仍然有效
+    if (ok) { u.searchParams.set(HANDOFF_PARAM, "1"); window.dispatchEvent(new Event("sfp-carried")); }
+    location.href = u.pathname + u.search + u.hash;
+  });
+}
+document.querySelectorAll<HTMLAnchorElement>(".langs a[hreflang], .footer-langs a[hreflang]").forEach(a => a.addEventListener("click", (e) => { store.set(a.hreflang); keepWork(e, a); }));
 suggestLanguage();
 
 // ---------- 意見回饋：網站沒有後端，用 email（＋GitHub）收意見 ----------

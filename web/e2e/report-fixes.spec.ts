@@ -19,6 +19,8 @@ test("編輯器：插入的空白頁不當成掃描頁（不問要不要辨識�
   await page.waitForTimeout(800);
   await expect(page.locator("#scanBox")).toBeHidden();
   await expect(page.locator("#scanAsk")).toHaveCount(0);
+  // 空白頁沒有虛線框可以點：提示改說用「加文字」
+  await expect(page.locator("#editHint")).toContainText("加文字");
   await expect(page.locator("#status")).not.toContainText("套用中");
 });
 
@@ -40,9 +42,12 @@ test("轉檔結果的下載按鈕寫出檔案種類（Word 不寫「下載 PDF�
   await expect(page.locator("#downloadResult")).toHaveText("下載 Word");
 });
 
-test("修復：不是 PDF 修不好時可以重新選檔，不必重新整理頁面", async ({ page }) => {
+test("修復：選了圖片當下就說不是 PDF；修不好時可以重新選檔，不必重新整理頁面", async ({ page }) => {
   await page.goto("/zh-tw/repair-pdf/");
   await page.setInputFiles("#file", { name: "photo.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]) });
+  await expect(page.locator("#status.error")).toContainText("不是有效的 PDF");
+  await expect(page.locator("#run")).toHaveCount(0);
+  await page.setInputFiles("#file", { name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("hello, not really a pdf") });
   await page.click("#run");
   await expect(page.locator("#status.error")).toBeVisible();
   await page.click("#startOver");
