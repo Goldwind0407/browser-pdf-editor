@@ -175,7 +175,9 @@ test("簽名庫：放過的簽名記在這個瀏覽器，重新開檔後從「�
   await page.mouse.down();
   for (let k = 1; k <= 12; k++) await page.mouse.move(pad.x + 20 + k * 20, pad.y + pad.height * (0.6 + 0.2 * Math.sin(k)));
   await page.mouse.up();
-  await expect(page.locator("#sigRemember")).toBeChecked();
+  // 預設不記住（共用電腦上別人看得到），要自己勾
+  await expect(page.locator("#sigRemember")).not.toBeChecked();
+  await page.check("#sigRemember");
   const s = await at(page, 400, 750);
   await page.mouse.click(s.x, s.y);
   await added(page);

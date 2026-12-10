@@ -50,6 +50,10 @@ const methods = {
   parseRanges: ops.parseRanges,
   imagesToPdf: ops.imagesToPdf,
   compress: (key: number, level: proc.CompressLevel) => proc.compress(bytesOf(key), level),
+  /** 取回放進來的檔案（複本；壓縮改在另一個可以取消的 Worker 執行時用） */
+  bytes: (key: number) => bytesOf(key).slice(),
+  /** 壓縮直接傳內容進來，邊做邊回報進度 */
+  compressBytes: (bytes: Uint8Array, level: proc.CompressLevel) => proc.compress(bytes, level, p => progress(p)),
   watermark: (key: number, opt: proc.WatermarkOptions) => proc.watermark(bytesOf(key), opt),
   addPageNumbers: (key: number, opt: proc.PageNumberOptions) => proc.addPageNumbers(bytesOf(key), opt),
   protect: (key: number, opt: proc.ProtectOptions) => proc.protect(bytesOf(key), opt),
@@ -107,8 +111,12 @@ function transferables(v: unknown, out: Transferable[] = [], depth = 0): Transfe
   return out;
 }
 
+/** 目前這個呼叫的進度回報（0–1） */
+let progress: (p: number) => void = () => {};
+
 self.onmessage = async (ev: MessageEvent<{ id: number; method: keyof OpsMethods; args: unknown[] }>) => {
   const { id, method, args } = ev.data;
+  progress = (p: number) => self.postMessage({ id, progress: p });
   try {
     // 方法可以是非同步的（例如要先載入數位簽章的函式庫）
     const result = await (methods[method] as (...a: unknown[]) => unknown)(...args);

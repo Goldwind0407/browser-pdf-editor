@@ -56,3 +56,21 @@ test("頁碼範圍超出頁數：說超出頁數，不說看不懂", async ({ pa
   await page.click("#run");
   await expect(page.locator("#status")).toContainText("超出頁數");
 });
+
+test("壓縮：顯示進度、可以取消（不產生檔案），取消後可以再壓一次", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/zh-tw/compress-pdf/");
+  await page.setInputFiles("#file", pdf("big.pdf"));
+  await expect(page.locator("#run")).toHaveText("壓縮 PDF");
+  await page.click("#run");
+  await expect(page.locator("#compressCancel")).toBeVisible();
+  await expect(page.locator("#status")).toContainText(/壓縮中… \d+%/, { timeout: 60_000 });
+  await page.click("#compressCancel");
+  await expect(page.locator("#status")).toContainText("已取消壓縮", { timeout: 30_000 });
+  await expect(page.locator("#compressCancel")).toBeHidden();
+  await expect(page.locator(".result")).toHaveCount(0);
+  await expect(page.locator("#run")).toBeEnabled();
+  await page.click("#run");
+  await expect(page.locator(".result")).toBeVisible({ timeout: 150_000 });
+  await expect(page.locator(".result-sub")).toContainText(/縮小到|已經壓縮得很好/);
+});

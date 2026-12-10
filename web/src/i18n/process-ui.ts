@@ -3,7 +3,7 @@ import type { LocaleCode } from "./ui";
 
 export interface ProcessStrings {
   level: string; levelLow: string; levelMedium: string; levelHigh: string; runCompress: string;
-  resultCompressed: (before: string, after: string, pct: number) => string; resultNoGain: string;
+  resultCompressed: (before: string, after: string, pct: number) => string; compressProgress: (pct: number, i: number, n: number) => string; compressCancel: string; compressCancelled: string; resultNoGain: string;
   wmText: string; wmDefault: string; wmUseImage: string; wmImage: string; wmSize: string; wmOpacity: string; wmAngle: string; wmColor: string;
   position: string; posCenter: string; posTile: string; posTopLeft: string; posTopCenter: string; posTopRight: string;
   posBottomLeft: string; posBottomCenter: string; posBottomRight: string; runWatermark: string; errNoWatermark: string;
@@ -18,7 +18,7 @@ export interface ProcessStrings {
 export const PROCESS_UI: Record<LocaleCode, ProcessStrings> = {
   en: {
     level: "Compression level", levelLow: "Light — best quality", levelMedium: "Recommended — good quality, much smaller", levelHigh: "Strong — smallest file", runCompress: "Compress PDF",
-    resultCompressed: (b, a, p) => `Reduced from ${b} to ${a} (−${p}%).`, resultNoGain: "This PDF is already well compressed, so the file wasn’t made smaller.",
+    compressProgress: (p, i, n) => n > 1 ? `Compressing file ${i} of ${n}… ${p}%` : `Compressing… ${p}%`, compressCancel: "Cancel", compressCancelled: "Compression cancelled. No file was created.", resultCompressed: (b, a, p) => `Reduced from ${b} to ${a} (−${p}%).`, resultNoGain: "This PDF is already well compressed, so the file wasn’t made smaller.",
     wmText: "Watermark text", wmDefault: "CONFIDENTIAL", wmUseImage: "Use an image instead", wmImage: "Image", wmSize: "Size", wmOpacity: "Opacity", wmAngle: "Angle", wmColor: "Color",
     position: "Position", posCenter: "Center", posTile: "Repeat across page", posTopLeft: "Top left", posTopCenter: "Top center", posTopRight: "Top right",
     posBottomLeft: "Bottom left", posBottomCenter: "Bottom center", posBottomRight: "Bottom right", runWatermark: "Add watermark", errNoWatermark: "Enter text or choose an image.",
@@ -30,7 +30,7 @@ export const PROCESS_UI: Record<LocaleCode, ProcessStrings> = {
   },
   "zh-TW": {
     level: "壓縮程度", levelLow: "輕度：畫質最好", levelMedium: "建議：畫質佳、檔案小很多", levelHigh: "強力：檔案最小", runCompress: "壓縮 PDF",
-    resultCompressed: (b, a, p) => `從 ${b} 縮小到 ${a}（−${p}%）。`, resultNoGain: "這份 PDF 已經壓縮得很好，檔案沒有再變小。",
+    compressProgress: (p, i, n) => n > 1 ? `壓縮第 ${i}／${n} 個檔案… ${p}%` : `壓縮中… ${p}%`, compressCancel: "取消", compressCancelled: "已取消壓縮，沒有產生檔案。", resultCompressed: (b, a, p) => `從 ${b} 縮小到 ${a}（−${p}%）。`, resultNoGain: "這份 PDF 已經壓縮得很好，檔案沒有再變小。",
     wmText: "浮水印文字", wmDefault: "機密", wmUseImage: "改用圖片", wmImage: "圖片", wmSize: "大小", wmOpacity: "透明度", wmAngle: "角度", wmColor: "顏色",
     position: "位置", posCenter: "中間", posTile: "整頁重複", posTopLeft: "左上", posTopCenter: "上方中間", posTopRight: "右上",
     posBottomLeft: "左下", posBottomCenter: "下方中間", posBottomRight: "右下", runWatermark: "加上浮水印", errNoWatermark: "請輸入文字或選擇圖片。",
@@ -42,7 +42,7 @@ export const PROCESS_UI: Record<LocaleCode, ProcessStrings> = {
   },
   "zh-CN": {
     level: "压缩程度", levelLow: "轻度：画质最好", levelMedium: "推荐：画质佳、文件小很多", levelHigh: "强力：文件最小", runCompress: "压缩 PDF",
-    resultCompressed: (b, a, p) => `从 ${b} 缩小到 ${a}（−${p}%）。`, resultNoGain: "这份 PDF 已经压缩得很好，文件没有再变小。",
+    compressProgress: (p, i, n) => n > 1 ? `压缩第 ${i}／${n} 个文件… ${p}%` : `压缩中… ${p}%`, compressCancel: "取消", compressCancelled: "已取消压缩，没有生成文件。", resultCompressed: (b, a, p) => `从 ${b} 缩小到 ${a}（−${p}%）。`, resultNoGain: "这份 PDF 已经压缩得很好，文件没有再变小。",
     wmText: "水印文字", wmDefault: "机密", wmUseImage: "改用图片", wmImage: "图片", wmSize: "大小", wmOpacity: "透明度", wmAngle: "角度", wmColor: "颜色",
     position: "位置", posCenter: "居中", posTile: "整页重复", posTopLeft: "左上", posTopCenter: "顶部居中", posTopRight: "右上",
     posBottomLeft: "左下", posBottomCenter: "底部居中", posBottomRight: "右下", runWatermark: "添加水印", errNoWatermark: "请输入文字或选择图片。",
@@ -54,7 +54,7 @@ export const PROCESS_UI: Record<LocaleCode, ProcessStrings> = {
   },
   ja: {
     level: "圧縮レベル", levelLow: "弱：画質優先", levelMedium: "推奨：画質を保ちつつ大幅に縮小", levelHigh: "強：ファイルサイズ最小", runCompress: "PDF を圧縮",
-    resultCompressed: (b, a, p) => `${b} から ${a} に縮小しました（−${p}%）。`, resultNoGain: "この PDF はすでに十分圧縮されているため、小さくなりませんでした。",
+    compressProgress: (p, i, n) => n > 1 ? `${n} 個中 ${i} 個目を圧縮中… ${p}%` : `圧縮中… ${p}%`, compressCancel: "キャンセル", compressCancelled: "圧縮をキャンセルしました。ファイルは作成されていません。", resultCompressed: (b, a, p) => `${b} から ${a} に縮小しました（−${p}%）。`, resultNoGain: "この PDF はすでに十分圧縮されているため、小さくなりませんでした。",
     wmText: "透かしの文字", wmDefault: "社外秘", wmUseImage: "画像を使う", wmImage: "画像", wmSize: "サイズ", wmOpacity: "不透明度", wmAngle: "角度", wmColor: "色",
     position: "位置", posCenter: "中央", posTile: "ページ全体に繰り返す", posTopLeft: "左上", posTopCenter: "上中央", posTopRight: "右上",
     posBottomLeft: "左下", posBottomCenter: "下中央", posBottomRight: "右下", runWatermark: "透かしを追加", errNoWatermark: "文字を入力するか画像を選んでください。",
@@ -66,7 +66,7 @@ export const PROCESS_UI: Record<LocaleCode, ProcessStrings> = {
   },
   ko: {
     level: "압축 수준", levelLow: "약하게: 화질 우선", levelMedium: "권장: 좋은 화질, 훨씬 작은 파일", levelHigh: "강하게: 가장 작은 파일", runCompress: "PDF 압축",
-    resultCompressed: (b, a, p) => `${b}에서 ${a}로 줄였습니다(−${p}%).`, resultNoGain: "이 PDF는 이미 충분히 압축되어 더 작아지지 않았습니다.",
+    compressProgress: (p, i, n) => n > 1 ? `파일 ${i}/${n} 압축 중… ${p}%` : `압축 중… ${p}%`, compressCancel: "취소", compressCancelled: "압축을 취소했습니다. 파일은 만들어지지 않았습니다.", resultCompressed: (b, a, p) => `${b}에서 ${a}로 줄였습니다(−${p}%).`, resultNoGain: "이 PDF는 이미 충분히 압축되어 더 작아지지 않았습니다.",
     wmText: "워터마크 문구", wmDefault: "대외비", wmUseImage: "이미지 사용", wmImage: "이미지", wmSize: "크기", wmOpacity: "불투명도", wmAngle: "각도", wmColor: "색상",
     position: "위치", posCenter: "가운데", posTile: "페이지 전체에 반복", posTopLeft: "왼쪽 위", posTopCenter: "위쪽 가운데", posTopRight: "오른쪽 위",
     posBottomLeft: "왼쪽 아래", posBottomCenter: "아래쪽 가운데", posBottomRight: "오른쪽 아래", runWatermark: "워터마크 추가", errNoWatermark: "문구를 입력하거나 이미지를 선택하세요.",
@@ -78,7 +78,7 @@ export const PROCESS_UI: Record<LocaleCode, ProcessStrings> = {
   },
   es: {
     level: "Nivel de compresión", levelLow: "Bajo: máxima calidad", levelMedium: "Recomendado: buena calidad, mucho más pequeño", levelHigh: "Alto: archivo más pequeño", runCompress: "Comprimir PDF",
-    resultCompressed: (b, a, p) => `Reducido de ${b} a ${a} (−${p} %).`, resultNoGain: "Este PDF ya está bien comprimido, así que no se redujo.",
+    compressProgress: (p, i, n) => n > 1 ? `Comprimiendo archivo ${i} de ${n}… ${p} %` : `Comprimiendo… ${p} %`, compressCancel: "Cancelar", compressCancelled: "Compresión cancelada. No se creó ningún archivo.", resultCompressed: (b, a, p) => `Reducido de ${b} a ${a} (−${p} %).`, resultNoGain: "Este PDF ya está bien comprimido, así que no se redujo.",
     wmText: "Texto de la marca de agua", wmDefault: "CONFIDENCIAL", wmUseImage: "Usar una imagen", wmImage: "Imagen", wmSize: "Tamaño", wmOpacity: "Opacidad", wmAngle: "Ángulo", wmColor: "Color",
     position: "Posición", posCenter: "Centro", posTile: "Repetir en toda la página", posTopLeft: "Arriba a la izquierda", posTopCenter: "Arriba al centro", posTopRight: "Arriba a la derecha",
     posBottomLeft: "Abajo a la izquierda", posBottomCenter: "Abajo al centro", posBottomRight: "Abajo a la derecha", runWatermark: "Añadir marca de agua", errNoWatermark: "Escribe un texto o elige una imagen.",
@@ -90,7 +90,7 @@ export const PROCESS_UI: Record<LocaleCode, ProcessStrings> = {
   },
   "pt-BR": {
     level: "Nível de compressão", levelLow: "Leve: melhor qualidade", levelMedium: "Recomendado: boa qualidade, bem menor", levelHigh: "Forte: menor arquivo", runCompress: "Comprimir PDF",
-    resultCompressed: (b, a, p) => `Reduzido de ${b} para ${a} (−${p}%).`, resultNoGain: "Este PDF já está bem comprimido, então não ficou menor.",
+    compressProgress: (p, i, n) => n > 1 ? `Comprimindo arquivo ${i} de ${n}… ${p}%` : `Comprimindo… ${p}%`, compressCancel: "Cancelar", compressCancelled: "Compressão cancelada. Nenhum arquivo foi criado.", resultCompressed: (b, a, p) => `Reduzido de ${b} para ${a} (−${p}%).`, resultNoGain: "Este PDF já está bem comprimido, então não ficou menor.",
     wmText: "Texto da marca d’água", wmDefault: "CONFIDENCIAL", wmUseImage: "Usar uma imagem", wmImage: "Imagem", wmSize: "Tamanho", wmOpacity: "Opacidade", wmAngle: "Ângulo", wmColor: "Cor",
     position: "Posição", posCenter: "Centro", posTile: "Repetir na página toda", posTopLeft: "Superior esquerdo", posTopCenter: "Superior central", posTopRight: "Superior direito",
     posBottomLeft: "Inferior esquerdo", posBottomCenter: "Inferior central", posBottomRight: "Inferior direito", runWatermark: "Adicionar marca d’água", errNoWatermark: "Digite um texto ou escolha uma imagem.",
@@ -102,19 +102,19 @@ export const PROCESS_UI: Record<LocaleCode, ProcessStrings> = {
   },
   de: {
     level: "Komprimierungsstufe", levelLow: "Leicht – beste Qualität", levelMedium: "Empfohlen – gute Qualität, viel kleiner", levelHigh: "Stark – kleinste Datei", runCompress: "PDF komprimieren",
-    resultCompressed: (b, a, p) => `Von ${b} auf ${a} verkleinert (−${p} %).`, resultNoGain: "Dieses PDF ist bereits gut komprimiert und wurde nicht kleiner.",
+    compressProgress: (p, i, n) => n > 1 ? `Datei ${i} von ${n} wird komprimiert… ${p} %` : `Wird komprimiert… ${p} %`, compressCancel: "Abbrechen", compressCancelled: "Komprimierung abgebrochen. Es wurde keine Datei erstellt.", resultCompressed: (b, a, p) => `Von ${b} auf ${a} verkleinert (−${p} %).`, resultNoGain: "Dieses PDF ist bereits gut komprimiert und wurde nicht kleiner.",
     wmText: "Wasserzeichen-Text", wmDefault: "VERTRAULICH", wmUseImage: "Stattdessen ein Bild verwenden", wmImage: "Bild", wmSize: "Größe", wmOpacity: "Deckkraft", wmAngle: "Winkel", wmColor: "Farbe",
     position: "Position", posCenter: "Mitte", posTile: "Über die ganze Seite wiederholen", posTopLeft: "Oben links", posTopCenter: "Oben Mitte", posTopRight: "Oben rechts",
     posBottomLeft: "Unten links", posBottomCenter: "Unten Mitte", posBottomRight: "Unten rechts", runWatermark: "Wasserzeichen hinzufügen", errNoWatermark: "Text eingeben oder ein Bild wählen.",
     wmFont: "Schrift", fontSans: "Serifenlos", fontSerif: "Serifen", fontKai: "Pinsel (Kai)", fontMono: "Festbreite", wmBold: "Fett", wmItalic: "Kursiv", wmFontSize: "Schriftgröße", posLeft: "Mitte links", posRight: "Mitte rechts", wmGapX: "Horizontaler Abstand", wmGapY: "Vertikaler Abstand", wmStagger: "Jede zweite Reihe versetzen", wmDragHint: "Du kannst das Wasserzeichen auch in der Vorschau an jede beliebige Stelle ziehen.",
     pnFormat: "Format", pnStart: "Erste Nummer", pnSize: "Schriftgröße", pnSkipFirst: "Erste Seite (Deckblatt) auslassen", runNumbers: "Seitenzahlen hinzufügen",
     password: "Passwort", confirm: "Passwort wiederholen", mismatch: "Die Passwörter stimmen nicht überein.", badChars: "Das Passwort darf keine Kommas enthalten.", allowPrint: "Drucken erlauben", allowCopy: "Kopieren von Text erlauben", allowEdit: "Bearbeiten erlauben",
-    runProtect: "PDF schützen", protectNote: "Bewahren Sie das Passwort gut auf – es kann nicht wiederhergestellt werden.",
+    runProtect: "PDF schützen", protectNote: "Bewahre das Passwort gut auf – es kann nicht wiederhergestellt werden.",
     unlockPassword: "Passwort", runUnlock: "PDF entsperren", errBadPassword: "Falsches Passwort.", errNotEncrypted: "Dieses PDF ist nicht passwortgeschützt.", noPasswordNeeded: "Diese Datei öffnet ohne Passwort; ihre Einschränkungen werden entfernt.",
   },
   fr: {
     level: "Niveau de compression", levelLow: "Léger : qualité maximale", levelMedium: "Recommandé : bonne qualité, bien plus léger", levelHigh: "Fort : fichier le plus petit", runCompress: "Compresser le PDF",
-    resultCompressed: (b, a, p) => `Réduit de ${b} à ${a} (−${p} %).`, resultNoGain: "Ce PDF est déjà bien compressé ; il n’a pas été réduit.",
+    compressProgress: (p, i, n) => n > 1 ? `Compression du fichier ${i} sur ${n}… ${p} %` : `Compression… ${p} %`, compressCancel: "Annuler", compressCancelled: "Compression annulée. Aucun fichier n’a été créé.", resultCompressed: (b, a, p) => `Réduit de ${b} à ${a} (−${p} %).`, resultNoGain: "Ce PDF est déjà bien compressé ; il n’a pas été réduit.",
     wmText: "Texte du filigrane", wmDefault: "CONFIDENTIEL", wmUseImage: "Utiliser une image", wmImage: "Image", wmSize: "Taille", wmOpacity: "Opacité", wmAngle: "Angle", wmColor: "Couleur",
     position: "Position", posCenter: "Centre", posTile: "Répéter sur toute la page", posTopLeft: "En haut à gauche", posTopCenter: "En haut au centre", posTopRight: "En haut à droite",
     posBottomLeft: "En bas à gauche", posBottomCenter: "En bas au centre", posBottomRight: "En bas à droite", runWatermark: "Ajouter le filigrane", errNoWatermark: "Saisissez un texte ou choisissez une image.",

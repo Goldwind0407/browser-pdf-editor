@@ -21,7 +21,7 @@ export interface CompressResult { bytes: Uint8Array; before: number; after: numb
  * 壓縮：把大圖縮小並重新存成 JPEG（只在變小時才換），內嵌字型只留用到的字，再清掉沒用到的物件、壓縮所有資料流。
  * 跳過：黑白（1 bit）掃描圖、遮罩、透明度遮罩（SMask）本身、很小的圖。
  */
-export function compress(bytes: Uint8Array, level: CompressLevel): CompressResult {
+export function compress(bytes: Uint8Array, level: CompressLevel, onProgress?: (p: number) => void): CompressResult {
   const doc = openPdf(bytes);
   const { maxSide, quality } = LEVELS[level];
   let images = 0;
@@ -37,7 +37,10 @@ export function compress(bytes: Uint8Array, level: CompressLevel): CompressResul
       const m = obj.get("Mask");
       if (m.isIndirect()) masks.add(m.asIndirect());
     }
+    let reported = 0;
     for (let i = 1; i < n; i++) {
+      // 進度：依處理到第幾個物件（圖片多半平均分布在檔案裡），每 1% 回報一次
+      if (onProgress && i / n - reported >= 0.01) { reported = i / n; onProgress(reported); }
       if (masks.has(i)) continue;
       const obj = doc.newIndirect(i);
       if (!obj.isStream()) continue;

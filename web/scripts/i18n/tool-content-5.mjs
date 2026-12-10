@@ -1019,7 +1019,7 @@ export const TOOL_CONTENT_5 = {
                 ],
                 [
                       "Der Scan ist unscharf und es gibt viele Fehler. Was tun?",
-                      "Wählen Sie die Qualität „Genau“. Sie nutzt PaddleOCR und macht bei Chinesisch, Japanisch, Formularen und schlechten Scans deutlich weniger Fehler. Beim ersten Mal werden etwa 30 MB geladen."
+                      "Wähle die Qualität „Genau“. Sie nutzt PaddleOCR und macht bei Chinesisch, Japanisch, Formularen und schlechten Scans deutlich weniger Fehler. Beim ersten Mal werden etwa 30 MB geladen."
                 ]
           ]
     },
@@ -1067,9 +1067,9 @@ export const TOOL_CONTENT_5 = {
     },
     "digital-sign-pdf": {
       title: "PDF digital signieren mit Zertifikat – kostenlos, ohne Upload",
-      desc: "Signieren Sie ein PDF mit Ihrem eigenen .p12- / .pfx-Zertifikat. Jeder kann prüfen, wer signiert hat und dass sich seitdem nichts geändert hat. Alles läuft im Browser.",
+      desc: "Signiere ein PDF mit deinem eigenen .p12- / .pfx-Zertifikat. Jeder kann prüfen, wer signiert hat und dass sich seitdem nichts geändert hat. Alles läuft im Browser.",
       steps: ["PDF auswählen.", ".p12- / .pfx-Zertifikatsdatei wählen und Passwort eingeben.", "Auf „Digital signieren“ klicken und das signierte PDF herunterladen."],
-      faq: [["Was ist der Unterschied zu „PDF unterschreiben“?", "„PDF unterschreiben“ setzt ein Bild Ihrer Unterschrift ein. Eine digitale Signatur versiegelt die Datei mit Ihrem Zertifikat: PDF-Reader zeigen den Unterzeichner und warnen bei späteren Änderungen."], ["Kann ich ein Chipkarten-Zertifikat verwenden?", "Nicht direkt: Webseiten können keine Chipkarten oder USB-Token lesen. Verwenden Sie ein als .p12 / .pfx exportierbares Zertifikat. Zertifikat und Passwort werden nie hochgeladen."]],
+      faq: [["Was ist der Unterschied zu „PDF unterschreiben“?", "„PDF unterschreiben“ setzt ein Bild deiner Unterschrift ein. Eine digitale Signatur versiegelt die Datei mit deinem Zertifikat: PDF-Reader zeigen den Unterzeichner und warnen bei späteren Änderungen."], ["Kann ich ein Chipkarten-Zertifikat verwenden?", "Nicht direkt: Webseiten können keine Chipkarten oder USB-Token lesen. Verwende ein als .p12 / .pfx exportierbares Zertifikat. Zertifikat und Passwort werden nie hochgeladen."]],
     },
   },
   fr: {

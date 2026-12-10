@@ -2046,7 +2046,7 @@ const opts = {
   hlColor: "#ffe14d", penColor: "#d32f2f", penWidth: 2, sigColor: "#1a237e",
   textFont: "", textFontTouched: false,
   shapeKind: "rect" as ShapeKind, shapeColor: "#d32f2f", shapeWidth: 2,
-  sigTab: "draw" as "draw" | "type" | "upload" | "saved", sigName: "", sigRemember: true, sigSavedPick: -1,
+  sigTab: "draw" as "draw" | "type" | "upload" | "saved", sigName: "", sigRemember: false, /* 簽名預設不記住：共用電腦上別人看得到 */ sigSavedPick: -1,
 };
 let image: { bytes: Uint8Array; width: number; height: number; url: string } | null = null;
 let upload: { bytes: Uint8Array; width: number; height: number; url: string } | null = null;

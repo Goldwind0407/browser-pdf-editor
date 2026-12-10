@@ -1,4 +1,5 @@
 // 處理工具：壓縮、浮水印、頁碼、加密、解除密碼。
+import { createOpsClient } from "../core/client";
 import { fileSize, app, c, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pr, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { nativeFormat, toPng } from "./img-util";
 import { MORE_UI } from "../i18n/more-ui";
@@ -46,6 +47,10 @@ export function compress() {
   let files: Loaded[] = [];
   const level = radios("level", [["low", pr.levelLow], ["medium", pr.levelMedium], ["high", pr.levelHigh]], "medium");
   const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, pr.runCompress) as HTMLButtonElement;
+  // 大檔要壓一陣子：顯示進度，可以取消（壓縮在另一個 Worker 執行，取消就直接停掉它）
+  const cancelBtn = h("button", { type: "button", class: "btn wide", id: "compressCancel", hidden: "" }, pr.compressCancel) as HTMLButtonElement;
+  let worker: ReturnType<typeof createOpsClient> | null = null, cancelled = false;
+  cancelBtn.addEventListener("click", () => { cancelled = true; cancelBtn.disabled = true; worker?.terminate(); });
   const start = () => {
     files.forEach(f => ops.drop(f.key));
     files = [];
@@ -83,16 +88,27 @@ export function compress() {
       main = h("div", {}, list, more);
       runBtn.textContent = m.runCompressAll(files.length);
     }
-    app.replaceChildren(workspace(main, [h("h2", {}, pr.runCompress), group(pr.level, level.el), runBtn]));
+    app.replaceChildren(workspace(main, [h("h2", {}, pr.runCompress), group(pr.level, level.el), runBtn, cancelBtn]));
   };
   runBtn.addEventListener("click", () => run(runBtn, async () => {
     const outputs: Output[] = [];
     let before = 0, after = 0;
-    for (const f of files) {
-      const r = await ops.compress(f.key, level.value as "medium");
-      before += r.before; after += r.after;
-      outputs.push({ name: outName(f.name, "_compressed"), bytes: r.bytes });
-    }
+    cancelled = false; cancelBtn.disabled = false; cancelBtn.hidden = false;
+    worker = createOpsClient();
+    try {
+      for (const [k, f] of files.entries()) {
+        if (cancelled) break;
+        status(pr.compressProgress(0, k + 1, files.length));
+        const bytes = await ops.bytes(f.key);
+        const r = await worker.withProgress(p => { if (!cancelled) status(pr.compressProgress(Math.round(p * 100), k + 1, files.length)); })
+          .compressBytes(bytes, level.value as "medium");
+        before += r.before; after += r.after;
+        outputs.push({ name: outName(f.name, "_compressed"), bytes: r.bytes });
+      }
+    } catch (e) {
+      if (!cancelled) throw e;
+    } finally { worker.terminate(); worker = null; cancelBtn.hidden = true; }
+    if (cancelled) { status(pr.compressCancelled); return; }
     const pct = Math.round((1 - after / before) * 100);
     const summary = files.length > 1 ? m.resultBatch(files.length, fileSize(before), fileSize(after), Math.max(0, pct))
       : after < before ? pr.resultCompressed(fileSize(before), fileSize(after), pct) : pr.resultNoGain;
