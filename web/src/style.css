@@ -329,7 +329,9 @@ textarea.field { resize: vertical; }
 .tool-main { background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; min-height: 320px; }
 .tool-side { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 100px); overflow: auto; }
 /* 設定很多（例如 OCR）時，執行按鈕固定在側欄下緣，不用捲動才看得到 */
-.tool-side > #run { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 -10px 12px -2px var(--surface); }
+.tool-side > #run { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 -10px 12px -2px var(--surface), 0 14px 0 0 var(--surface); }
+/* 執行中的取消鈕也固定在下緣（蓋在停用的執行鈕上） */
+.tool-side > #ocrCancel:not([hidden]), .tool-side > #compressCancel:not([hidden]) { position: sticky; bottom: 0; z-index: 2; flex: none; background: var(--surface); box-shadow: 0 14px 0 0 var(--surface); }
 .tool-side h2 { margin: 0; }
 .tool-side .row .btn { flex: 1; }
 .tool-side .lbl { margin: 0; }
@@ -379,7 +381,7 @@ textarea.field { resize: vertical; }
 @media (max-width: 860px) {
   .tool-work { grid-template-columns: 1fr; }
   .tool-side { position: static; order: -1; max-height: none; overflow: visible; }
-  .tool-side > #run { position: static; box-shadow: none; }
+  .tool-side > #run, .tool-side > #ocrCancel:not([hidden]), .tool-side > #compressCancel:not([hidden]) { position: static; box-shadow: none; }
   .page-grid, .file-list { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
   .thumb-box { width: 96px; height: 120px; }
 }
@@ -437,6 +439,7 @@ textarea.field { resize: vertical; }
 .seg-btn[aria-selected="true"] { background: var(--primary); color: var(--primary-ink); }
 .sig-pad { width: 100%; aspect-ratio: 72 / 26; background: #fff; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); touch-action: none; cursor: crosshair; }
 .sig-typed { font: 34px "Segoe Script", "Brush Script MT", "Snell Roundhand", "Apple Chancery", "Lucida Handwriting", cursive; background: #fff; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: 8px 12px; min-height: 64px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sig-typed.empty { font-family: inherit; font-size: 18px; line-height: 46px; color: #5d6475 !important; } /* 預覽底色固定是白的：深色模式也用深灰 */
 .next-tools { margin-top: 28px; text-align: left; }
 .next-tools h3 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-align: center; }
 .next-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }

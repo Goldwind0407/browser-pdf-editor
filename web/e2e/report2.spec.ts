@@ -26,7 +26,7 @@ test("整段自動重排開著：文字太長，按「縮小到 X pt 放得下�
   await expect(page.locator("#paraMode")).toBeChecked();
   await page.locator(".span-item", { hasText: "交貨" }).click();
   const size0 = parseFloat(await page.locator("#eSize").inputValue());
-  await page.fill("#eText", "交貨日期：十二月一日前專人簽收");
+  await page.fill("#eText", "交貨日期：十二月一日前由倉庫管理員專人親自簽收並回傳簽收單，逾期未送達者依合約規定計算違約金");
   await page.click("#apply");
   const fit = page.locator("#editError .fit-size");
   await expect(fit).toBeVisible({ timeout: 15_000 });
@@ -36,7 +36,7 @@ test("整段自動重排開著：文字太長，按「縮小到 X pt 放得下�
   await page.waitForTimeout(600);
   expect(parseFloat(await page.locator("#eSize").inputValue())).toBe(size1);
   await page.click("#apply");
-  await expect(page.locator(".span-item", { hasText: "專人簽收" })).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator(".span-item", { hasText: "親自簽收" })).toHaveCount(1, { timeout: 15_000 });
   await expect(page.locator("#editError")).toBeEmpty();
 });
 

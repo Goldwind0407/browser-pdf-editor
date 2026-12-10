@@ -26,8 +26,18 @@ export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<s
   return el;
 };
 export const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
-/** 檔案大小：1 MB 以下用 KB（小檔案不會都顯示成 0.0 MB） */
-export const fileSize = (bytes: number) => { const [k, m] = locale === "fr" ? ["Ko", "Mo"] : ["KB", "MB"]; return bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} ${k}` : `${mb(bytes)} ${m}`; };
+/**
+ * 檔案大小：1 MB 以下用 KB（小檔案不會都顯示成 0.0 MB）；10 KB 以下帶一位小數
+ * （壓縮前後「5 KB → 4 KB（−4%）」看起來對不上：實際是 4.8 → 4.6）。小數點照各語言的寫法（法文、德文是逗號）
+ */
+const oneDecimal = (() => { try { return new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }); } catch { return null; } })();
+const dec1 = (v: number) => oneDecimal ? oneDecimal.format(v) : v.toFixed(1);
+export const fileSize = (bytes: number) => {
+  const [k, m] = locale === "fr" ? ["Ko", "Mo"] : ["KB", "MB"];
+  if (bytes >= 1048576) return `${dec1(bytes / 1048576)} ${m}`;
+  const kb = bytes / 1024;
+  return kb < 9.95 ? `${dec1(Math.max(0.1, kb))} ${k}` : `${Math.round(kb)} ${k}`;
+};
 
 /** 錯誤 → 目前語言的訊息 */
 export function errMessage(err: unknown): string {
@@ -320,12 +330,43 @@ export async function run<T>(button: HTMLButtonElement, fn: () => Promise<T>): P
   finally { button.disabled = false; button.textContent = label; document.body.classList.remove("busy"); }
 }
 
+// 處理中（壓縮、OCR、合併…）重新整理或離開：結果會不見，先提醒
+window.addEventListener("beforeunload", (e) => { if (document.body.classList.contains("busy")) { e.preventDefault(); e.returnValue = ""; } });
+
 // ---------- 版面 ----------
 export const app = document.getElementById("app") as HTMLDivElement;
 
 /** 工作區：左邊主要內容、右邊選項與執行按鈕 */
 export function workspace(main: HTMLElement, side: HTMLElement[]) {
-  return h("div", { class: "tool-work" }, h("div", { class: "tool-main" }, main), h("aside", { class: "tool-side panel" }, ...side));
+  const aside = h("aside", { class: "tool-side panel" }, ...side) as HTMLElement;
+  fitSide(aside);
+  return h("div", { class: "tool-work" }, h("div", { class: "tool-main" }, main), aside);
+}
+
+/**
+ * 右邊選項很長時（OCR）：整個側欄留在畫面內、裡面自己捲動，執行／取消按鈕固定在側欄最下方。
+ * 只靠 CSS 的 max-height 不夠：頁面還沒往下捲時側欄的頂端在標題下面，側欄下半段（連同按鈕）會在畫面外。
+ * 依側欄目前的頂端位置算出最多能多高（捲動、改視窗大小時重算；側欄移除後自己停掉）。
+ */
+function fitSide(aside: HTMLElement) {
+  let raf = 0;
+  const update = () => {
+    raf = 0;
+    if (!aside.isConnected) { if (aside.dataset.fit) for (const ev of ["scroll", "resize", "sfp-layout"]) removeEventListener(ev, schedule); return; }
+    aside.dataset.fit = "1";
+    // 手機版側欄排在上面、不捲動（CSS 的 max-height: none）：不設
+    if (getComputedStyle(aside).position !== "sticky") { aside.style.maxHeight = ""; return; }
+    const box = aside.getBoundingClientRect();
+    // 右下角的「切換語言」提示蓋在側欄上時，側欄停在提示上方（按鈕不會被擋住）
+    const bar = document.getElementById("langSuggest")?.getBoundingClientRect();
+    const bottom = bar && bar.width && bar.left < box.right && bar.right > box.left ? bar.top - 8 : window.innerHeight - 16;
+    aside.style.maxHeight = `${Math.max(240, bottom - Math.max(box.top, 0))}px`;
+  };
+  const schedule = () => { if (!raf) raf = requestAnimationFrame(update); };
+  addEventListener("scroll", schedule, { passive: true });
+  addEventListener("resize", schedule);
+  addEventListener("sfp-layout", schedule); // 切換語言提示出現／關掉
+  requestAnimationFrame(update);
 }
 
 export function showResult(outputs: Output[], summary: string, restart: () => void, zipName?: string) {

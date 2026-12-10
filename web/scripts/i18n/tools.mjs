@@ -100,7 +100,7 @@ const T = {
   en: [
     ["Edit PDF", "Change existing text on the page, reusing its original font whenever possible."],
     ["Sign PDF", "Draw, type or upload your signature and place it on the page."],
-    ["Add watermark", "Stamp text over your pages with any angle and opacity."],
+    ["Add watermark", "Stamp text or an image (like a logo) over your pages, at any angle and opacity."],
     ["Add page numbers", "Number your pages, with position and format you choose."],
     ["Merge PDF", "Combine several PDFs into one, in the order you want."],
     ["Split PDF", "Extract page ranges or save every page as its own file."],
@@ -128,7 +128,7 @@ const T = {
   "zh-TW": [
     ["編輯 PDF", "直接在頁面上修改原有文字，盡量沿用原字型。"],
     ["簽署 PDF", "手寫、打字或上傳簽名，放到頁面上。"],
-    ["加浮水印", "在頁面上蓋文字浮水印，角度、透明度可調。"],
+    ["加浮水印", "在頁面上蓋文字或圖片（例如 Logo）浮水印，角度、透明度可調。"],
     ["加頁碼", "幫 PDF 加上頁碼，位置與格式可選。"],
     ["合併 PDF", "把多個 PDF 依你要的順序合成一個。"],
     ["分割 PDF", "取出指定頁面範圍，或每頁各存一個檔。"],
@@ -156,7 +156,7 @@ const T = {
   "zh-CN": [
     ["编辑 PDF", "直接在页面上修改原有文字，尽量沿用原字体。"],
     ["签署 PDF", "手写、打字或上传签名，放到页面上。"],
-    ["添加水印", "在页面上加文字水印，角度、透明度可调。"],
+    ["添加水印", "在页面上加文字或图片（例如 Logo）水印，角度、透明度可调。"],
     ["添加页码", "给 PDF 加上页码，位置与格式可选。"],
     ["合并 PDF", "把多个 PDF 按你要的顺序合成一个。"],
     ["拆分 PDF", "取出指定页面范围，或每页各存一个文件。"],
@@ -184,7 +184,7 @@ const T = {
   ja: [
     ["PDF 編集", "ページ上で既存の文字を修正。できる限り元のフォントのまま。"],
     ["PDF に署名", "手書き・入力・画像で署名してページに配置。"],
-    ["透かしを追加", "角度と透明度を選んで文字の透かしを入れる。"],
+    ["透かしを追加", "角度と透明度を選んで、文字や画像（ロゴなど）の透かしを入れる。"],
     ["ページ番号を追加", "位置と形式を選んでページ番号を付ける。"],
     ["PDF 結合", "複数の PDF を好きな順番で 1 つにまとめる。"],
     ["PDF 分割", "ページ範囲を取り出す、または 1 ページずつ保存。"],
@@ -212,7 +212,7 @@ const T = {
   ko: [
     ["PDF 편집", "페이지에서 기존 텍스트를 수정하고 원래 글꼴을 최대한 유지."],
     ["PDF 서명", "손글씨·입력·이미지로 서명하고 페이지에 배치."],
-    ["워터마크 추가", "각도와 투명도를 정해 텍스트 워터마크 넣기."],
+    ["워터마크 추가", "각도와 투명도를 정해 텍스트나 이미지(로고 등) 워터마크 넣기."],
     ["페이지 번호 추가", "위치와 형식을 골라 페이지 번호 넣기."],
     ["PDF 병합", "여러 PDF를 원하는 순서로 하나로 합치기."],
     ["PDF 분할", "페이지 범위를 추출하거나 페이지마다 저장."],
@@ -240,7 +240,7 @@ const T = {
   es: [
     ["Editar PDF", "Cambia el texto existente en la página, con su fuente original siempre que sea posible."],
     ["Firmar PDF", "Dibuja, escribe o sube tu firma y colócala en la página."],
-    ["Añadir marca de agua", "Estampa texto con el ángulo y la opacidad que quieras."],
+    ["Añadir marca de agua", "Estampa texto o una imagen (como un logotipo) con el ángulo y la opacidad que quieras."],
     ["Añadir números de página", "Numera las páginas con la posición y el formato que elijas."],
     ["Unir PDF", "Combina varios PDF en uno, en el orden que quieras."],
     ["Dividir PDF", "Extrae rangos de páginas o guarda cada página por separado."],
@@ -268,7 +268,7 @@ const T = {
   "pt-BR": [
     ["Editar PDF", "Altere o texto existente na página, com a fonte original sempre que possível."],
     ["Assinar PDF", "Desenhe, digite ou envie sua assinatura e posicione na página."],
-    ["Adicionar marca d’água", "Carimbe texto com o ângulo e a opacidade que quiser."],
+    ["Adicionar marca d’água", "Carimbe texto ou uma imagem (como um logotipo) com o ângulo e a opacidade que quiser."],
     ["Numerar páginas", "Numere as páginas com posição e formato à sua escolha."],
     ["Juntar PDF", "Combine vários PDFs em um, na ordem que quiser."],
     ["Dividir PDF", "Extraia intervalos de páginas ou salve cada página separada."],
@@ -296,7 +296,7 @@ const T = {
   de: [
     ["PDF bearbeiten", "Vorhandenen Text direkt auf der Seite ändern – wo möglich in der Originalschrift."],
     ["PDF unterschreiben", "Unterschrift zeichnen, tippen oder hochladen und platzieren."],
-    ["Wasserzeichen hinzufügen", "Text mit beliebigem Winkel und Deckkraft aufbringen."],
+    ["Wasserzeichen hinzufügen", "Text oder ein Bild (z. B. ein Logo) mit beliebigem Winkel und Deckkraft aufbringen."],
     ["Seitenzahlen hinzufügen", "Seiten nummerieren, Position und Format wählbar."],
     ["PDF zusammenfügen", "Mehrere PDFs in gewünschter Reihenfolge zu einer verbinden."],
     ["PDF teilen", "Seitenbereiche extrahieren oder jede Seite einzeln speichern."],
@@ -324,7 +324,7 @@ const T = {
   fr: [
     ["Modifier un PDF", "Changez le texte existant sur la page, dans sa police d’origine dès que possible."],
     ["Signer un PDF", "Dessinez, tapez ou importez votre signature et placez-la."],
-    ["Ajouter un filigrane", "Apposez un texte avec l’angle et l’opacité voulus."],
+    ["Ajouter un filigrane", "Apposez un texte ou une image (comme un logo) avec l’angle et l’opacité voulus."],
     ["Numéroter les pages", "Numérotez les pages, position et format au choix."],
     ["Fusionner des PDF", "Combinez plusieurs PDF en un, dans l’ordre voulu."],
     ["Diviser un PDF", "Extrayez des plages de pages ou enregistrez chaque page à part."],

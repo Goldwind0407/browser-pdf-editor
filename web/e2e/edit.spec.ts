@@ -54,9 +54,9 @@ test("開檔 → 改字（原字型 + 缺字備援）→ 下載，全程沒有�
 
   // 3. 太長 → 錯誤訊息
   await page.locator(".span-item", { hasText: "Total" }).click();
-  await page.fill("#eText", "Total: 1,200,000,000,000,000,000 USD");
+  await page.fill("#eText", "Total: 1,200,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000 USD");
   await page.click("#apply");
-  await expect(page.locator("#editError")).toContainText("超過範圍");
+  await expect(page.locator("#editError")).toContainText(/比範圍長了約|這一行放不下/);
 
   // 4. 復原 / 重做
   await page.click("#undo");

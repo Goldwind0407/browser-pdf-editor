@@ -138,7 +138,7 @@ export const TOOL_CONTENT_4 = {
       "merge-pdf": {
         title: "Fusionner des PDF gratuit – combiner sans envoi",
         desc: "Fusionnez plusieurs PDF en un seul en quelques secondes. Glissez pour trier, signets conservés, nombre de fichiers illimité. Gratuit et privé.",
-        steps: ["Choisissez deux fichiers PDF ou plus.", "Faites-les glisser dans l’ordre voulu.", "Cliquez sur « Fusionner le PDF » et téléchargez le fichier combiné."],
+        steps: ["Choisissez deux fichiers PDF ou plus.", "Faites-les glisser dans l’ordre voulu.", "Cliquez sur « Fusionner les PDF » et téléchargez le fichier combiné."],
         faq: [["Le nombre de fichiers est-il limité ?", "Pas de limite fixe : seule la mémoire de l’appareil compte. Jusqu’à 200 Mo par fichier sur ordinateur."],
           ["Les signets et liens sont-ils conservés ?", "Les signets du premier fichier sont conservés et les liens internes de chaque document fonctionnent toujours."]],
       },

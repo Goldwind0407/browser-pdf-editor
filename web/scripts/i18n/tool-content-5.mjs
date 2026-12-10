@@ -562,7 +562,7 @@ export const TOOL_CONTENT_5 = {
     },
     "fill-pdf-form": {
           "title": "PDF 양식 온라인 작성 – 무료, 업로드 없음",
-          "desc": "페이지에서 바로 PDF 양식을 작성하세요. 항목에 입력하고 체크하거나 옵션을 고른 뒤 저장합니다. 양식 병합도 가능. 무료, 개인정보 보호, 가입 없음.",
+          "desc": "페이지에서 바로 PDF 양식을 작성하세요. 항목에 입력하고 체크하거나 옵션을 고른 뒤 저장합니다. 양식 평탄화(고정)도 가능. 무료, 개인정보 보호, 가입 없음.",
           "steps": [
                 "PDF 양식을 선택합니다.",
                 "각 항목을 클릭해 입력·체크·선택합니다.",
@@ -574,7 +574,7 @@ export const TOOL_CONTENT_5 = {
                       "대화형 양식이 아닙니다. ‘PDF 편집’의 ‘텍스트 추가’로 페이지 어디에나 입력하세요."
                 ],
                 [
-                      "‘양식 병합’은 무엇인가요?",
+                      "‘양식 평탄화’는 무엇인가요?",
                       "입력한 내용을 페이지의 일부로 만듭니다. 어느 앱에서나 똑같이 보이고 나중에 바꿀 수 없습니다."
                 ]
           ]
@@ -677,7 +677,7 @@ export const TOOL_CONTENT_5 = {
           "steps": [
                 "Elige tu PDF.",
                 "Elige una hoja para todas las páginas o una hoja por página.",
-                "Haz clic en “Convertir a Excel” y descarga el .xlsx."
+                "Haz clic en «Convertir a Excel» y descarga el .xlsx."
           ],
           "faq": [
                 [

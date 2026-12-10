@@ -72,7 +72,7 @@ export const ANNOT_UI: Record<LocaleCode, AnnotStrings> = {
       whiteout: "白で隠したい範囲をドラッグします。", redact: "墨消ししたい範囲をドラッグします。",
     },
     tools: "ツール", color: "色", size: "文字サイズ", width: "太さ", bold: "太字",
-    pickImage: "画像を選択", changeImage: "画像を変更", sigDraw: "手書き", sigType: "入力", sigUpload: "アップロード", sigClear: "クリア", sigSaved: "保存済み", sigRemember: "この署名を記憶する（このブラウザだけに保存）", sigNoneSaved: "保存された署名はまだありません。「記憶する」をオンにすると、配置した署名がここに保存されます。", sigUse: "この署名を使う", sigForget: "保存した署名を削除",
+    pickImage: "画像を選択", changeImage: "画像を変更", sigDraw: "手書き", sigType: "入力", sigUpload: "画像", sigClear: "クリア", sigSaved: "保存済み", sigRemember: "この署名を記憶する（このブラウザだけに保存）", sigNoneSaved: "保存された署名はまだありません。「記憶する」をオンにすると、配置した署名がここに保存されます。", sigUse: "この署名を使う", sigForget: "保存した署名を削除",
     shapes: { line: "直線", arrow: "矢印", rect: "四角", ellipse: "円" }, shapeTip: "Shift キーを押しながらで水平・垂直・45° の線、正方形・正円になります。",
     font: "フォント", fontAuto: "標準（Helvetica／Noto Sans）", fontDoc: "この PDF のフォント", fontExact: "✓ この PDF の「{font}」を使用（元の文字と同じ）。", fontSubst: "この PDF の「{font}」にない文字：{missing}。これらは雰囲気が最も近い「{sub}」で書きます。",
     sigName: "名前を入力", sigReady: "ページをクリックまたはドラッグして配置してください。", needImage: "先に画像を選んでください。", needSignature: "先に署名を作成してください。",

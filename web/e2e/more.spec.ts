@@ -613,6 +613,45 @@ test("編輯器：加入的圖片可以拖曳移動、拉角落縮放、刪除�
   done();
 });
 
+test("編輯器：選取的物件可以用方向鍵微調（1 pt，Shift 10 pt），快捷鍵清單有列出", async ({ page }) => {
+  const done = watch(page);
+  await page.setViewportSize({ width: 1400, height: 1800 });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", pdf("basic.pdf"));
+  await expect(page.locator(".box").first()).toBeVisible();
+  await page.click('#modebar [data-mode="image"]');
+  const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 40, 40], false); pix.clear(30);
+  await page.setInputFiles("#annotImage", { name: "a.png", mimeType: "image/png", buffer: Buffer.from(pix.asPNG()) });
+  const pb = (await page.locator("#pageBox").boundingBox())!;
+  await page.mouse.click(pb.x + pb.width * 0.3, pb.y + pb.height * 0.6);
+  await expect(page.locator("#status")).toContainText("已加入");
+  const b0 = (await page.locator(".obj-box.selected").boundingBox())!;
+  const scale = pb.width / 612; // basic.pdf 是 Letter 寬 612 pt
+  // 右 3 次（1 pt）＋ Shift+下 2 次（10 pt）
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect.poll(async () => {
+    const b = await page.locator(".obj-box.selected").boundingBox();
+    // 框線與頁面邊框讓換算有一點誤差：容許 ±1.5 pt
+    return b ? Math.abs((b.x - b0.x) / scale - 3) < 1.5 && Math.abs((b.y - b0.y) / scale - 20) < 1.5 : null;
+  }, { timeout: 10_000 }).toBe(true);
+  // 寫進 PDF 之後還是選取著，可以繼續按
+  await expect(page.locator("#status")).not.toContainText("套用中");
+  const b1 = (await page.locator(".obj-box.selected").boundingBox())!;
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(async () => {
+    const b = await page.locator(".obj-box.selected").boundingBox();
+    return b ? Math.abs((b.x - b1.x) / scale + 1) < 0.4 : null;
+  }, { timeout: 10_000 }).toBe(true);
+  // 頁面沒有跟著捲動
+  expect(await page.locator("#canvasWrap").evaluate(el => el.scrollTop)).toBe(0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("?");
+  await expect(page.locator("#keysDialog")).toContainText("移動選取的物件");
+  done();
+});
+
 test("OCR：橫躺的掃描先轉正再辨識，存出的檔是正的", async ({ page }, info) => {
   test.setTimeout(180_000);
   const done = watch(page);

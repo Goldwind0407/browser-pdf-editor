@@ -54,9 +54,10 @@ function suggestLanguage() {
     no.className = "btn small";
     no.textContent = t.suggestNo;
     yes.addEventListener("click", (e) => { store.set(want); keepWork(e, yes); });
-    no.addEventListener("click", () => { store.set(current); bar.remove(); });
+    no.addEventListener("click", () => { store.set(current); bar.remove(); window.dispatchEvent(new Event("sfp-layout")); });
     bar.append(msg, yes, no);
     document.body.append(bar);
+    window.dispatchEvent(new Event("sfp-layout")); // 工具頁的側欄讓出位置給提示
     return;
   }
 }

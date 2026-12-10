@@ -83,7 +83,7 @@ test("預覽看得到後面的字被往右推；推到碰到右邊的欄位時�
   // 一直加：碰到右邊的 Note → 預覽時就標紅並說明
   await ed.pressSequentially("0".repeat(40));
   await expect(ed).toHaveClass(/error/, { timeout: 10_000 });
-  await expect(page.locator("#status")).toContainText("最多只能讓出");
+  await expect(page.locator("#status")).toContainText("這一行放不下");
   await expect(pv).toHaveCount(0);
   for (let k = 0; k < 40; k++) await ed.press("Backspace");
   await expect(ed).not.toHaveClass(/error/);
@@ -150,13 +150,13 @@ test("側邊面板套用時放不下：錯誤訊息後面也有縮小按鈕", as
   await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", pdf("basic.pdf"));
   await page.locator(".span-item", { hasText: "Total" }).click();
-  await page.fill("#eText", "Total: 1,200,000,000 USD");
+  await page.fill("#eText", "Total: 1,200,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000 USD");
   await page.click("#apply");
-  await expect(page.locator("#editError")).toContainText("超過範圍");
+  await expect(page.locator("#editError")).toContainText(/比範圍長了約|這一行放不下/);
   await page.locator("#editError .fit-size").click();
   await expect(page.locator("#editError")).toBeEmpty();
   await page.click("#apply");
-  await expect(page.locator(".span-item", { hasText: "1,200,000,000 USD" })).toHaveCount(1);
+  await expect(page.locator(".span-item", { hasText: "000,000 USD" })).toHaveCount(1);
 });
 
 test("整段編輯：預覽後編輯框的行數和實際寫出的一樣（字距照實際寬度校正）", async ({ page }) => {

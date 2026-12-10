@@ -78,9 +78,9 @@ test("英文版完整流程：繁中文件缺字時用繁中備援字型（跟�
   await expect(page.locator(".span-item", { hasText: "十二月八日" })).toHaveCount(1);
   // 錯誤訊息也是英文
   await page.locator(".span-item", { hasText: "Total" }).click();
-  await page.fill("#eText", "Total: 1,200,000,000,000,000,000 USD");
+  await page.fill("#eText", "Total: 1,200,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000 USD");
   await page.click("#apply");
-  await expect(page.locator("#editError")).toContainText("Widen the area");
+  await expect(page.locator("#editError")).toContainText(/too long/);
   const leaks = requests.filter(r => !isAnalytics(r, SITE) && (r.method() !== "GET" || !r.url().startsWith(SITE)));
   expect(leaks.map(r => `${r.method()} ${r.url()}`)).toEqual([]);
 });

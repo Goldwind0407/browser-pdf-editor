@@ -742,7 +742,8 @@ async function applyScanEdit(s: ScanSpan): Promise<boolean> {
     return true;
   } catch (err) {
     errEl.textContent = err instanceof EngineCallError ? errText(err) : t.errApply(errText(err));
-    status(errEl.textContent, "error");
+    // 同一句話不要同時出現在側邊和頁面下方：在頁面上直接改、或側邊面板不在畫面上（手機）時才用下方提示
+    if (!panelInUse()) { status(errEl.textContent, "error"); errEl.textContent = ""; } else { status(""); errEl.scrollIntoView({ block: "nearest" }); }
     offerFit(err);
     return false;
   }
@@ -1060,6 +1061,8 @@ async function select(s: Span, scroll = false) {
 let inlineEl: HTMLTextAreaElement | null = null;
 let inlineFor: Span | null = null;
 let inlineOriginal = "";
+/** 側邊面板選到這一段時的文字（Esc 回到這裡；頁面上的編輯框要等背景色量好才開，這之前就可能已經在面板打字） */
+let panelOriginal = "";
 let committing: Promise<void> | null = null;
 /** 有直接編輯還在套用中時，先等它做完（換頁、下載、復原前呼叫） */
 const settle = () => committing ?? Promise.resolve();
@@ -1374,7 +1377,9 @@ async function runPreview() {
     // 放不下之類：先標出來（套用時會說明原因）；缺字型等由字型提示處理
     if (seq === previewSeq && selected === sel && err instanceof EngineCallError && /^(overflow|overflow-height|push-overflow|push-unsupported)$/.test(err.code)) {
       inlineEl?.classList.add("error");
-      status(errText(err), "error");
+      // 側邊面板看得到時只寫在面板上，不在頁面下方重複一次
+      const errEl = $("#editError");
+      if (panelInUse()) { errEl.textContent = errText(err); status(""); } else status(errText(err), "error");
       offerFit(err);
       previewErr = true;
     }
@@ -1490,7 +1495,27 @@ function offerFit(err: unknown) {
   };
   const errEl = $("#editError");
   if (errEl.textContent) errEl.append(" ", make());
-  $("#status").append(make());
+  if ($("#status").textContent) $("#status").append(make());
+}
+/** 元素有顯示、而且在畫面範圍內 */
+function onScreen(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.bottom > 0 && r.top < window.innerHeight;
+}
+/**
+ * 使用者正在用側邊面板（最後是在面板裡點或打字、或沒在頁面上直接改），而且面板在畫面上：
+ * 錯誤只寫在面板上；在頁面上直接改、或面板不在畫面上（手機）時只用頁面下方的提示。
+ * 不能只看焦點：Safari 點按鈕不會把焦點移到按鈕上
+ */
+let lastInPanel = false;
+for (const ev of ["pointerdown", "keydown", "focusin"]) document.addEventListener(ev, (e) => {
+  const el = e.target as Element | null;
+  if (el?.closest?.("#editForm")) lastInPanel = true;
+  else if (inlineEl && el === inlineEl) lastInPanel = false;
+}, true);
+function panelInUse(): boolean {
+  const form = $("#editForm");
+  return (lastInPanel || !inlineEl) && onScreen(form);
 }
 
 // 點編輯框以外的地方（側邊面板、其他文字框除外）= 套用
@@ -1514,7 +1539,7 @@ function showEditor(s: Span | null) {
   $("#editHint").textContent = spans.some(sp => sp.text.trim()) ? t.editHint : t.noTextHint;
   $("#editError").textContent = "";
   if (!s) { renderOverlay(); renderList(); updateScanBox(); return; }
-  $<HTMLTextAreaElement>("#eText").value = s.text;
+  $<HTMLTextAreaElement>("#eText").value = panelOriginal = s.text;
   $<HTMLInputElement>("#eSize").value = String(round1(s.size));
   setColor("eColor", s.color);
   setRange(s.bbox);
@@ -1962,7 +1987,8 @@ async function apply(ev: Event): Promise<boolean> {
     return true;
   } catch (err) {
     errEl.textContent = err instanceof EngineCallError ? errText(err) : t.errApply(errText(err));
-    status(errEl.textContent, "error");
+    // 同一句話不要同時出現在側邊和頁面下方：在頁面上直接改、或側邊面板不在畫面上（手機）時才用下方提示
+    if (!panelInUse()) { status(errEl.textContent, "error"); errEl.textContent = ""; } else { status(""); errEl.scrollIntoView({ block: "nearest" }); }
     offerFit(err);
     return false;
   }
@@ -2272,9 +2298,20 @@ function renderSignPanel() {
     modePanel.append(sigPad, h("div", { class: "row" }), colorField(a.color, opts.sigColor, v => (opts.sigColor = v), "sigColor"), clear);
   } else if (opts.sigTab === "type") {
     const name = h("input", { type: "text", class: "field", id: "sigName", value: opts.sigName, placeholder: a.sigName }) as HTMLInputElement;
-    const preview = h("div", { class: "sig-typed" }, opts.sigName || a.sigName);
+    const preview = h("div", { class: "sig-typed" });
     preview.style.color = opts.sigColor;
-    name.addEventListener("input", () => { opts.sigName = name.value; preview.textContent = name.value || a.sigName; });
+    // 還沒輸入：小一點的灰色提示（34 px 的手寫字體放不下「Type your name」，會被截成「Type your n…」）；
+    // 名字太長：字級縮小到放得下為止
+    const show = () => {
+      preview.textContent = opts.sigName || a.sigName;
+      preview.classList.toggle("empty", !opts.sigName);
+      preview.style.fontSize = "";
+      if (!opts.sigName || !preview.clientWidth) return;
+      for (let size = 32; preview.scrollWidth > preview.clientWidth && size >= 16; size -= 2) preview.style.fontSize = `${size}px`;
+    };
+    show();
+    requestAnimationFrame(show); // 面板顯示出來之後才量得到寬度
+    name.addEventListener("input", () => { opts.sigName = name.value; show(); });
     modePanel.append(name, preview, colorField(a.color, opts.sigColor, v => { opts.sigColor = v; preview.style.color = v; }, "sigColor"));
   } else if (opts.sigTab === "saved") {
     // 已儲存的簽名：點一下選用，× 刪除
@@ -2668,6 +2705,32 @@ function startObjDrag(e: PointerEvent, o: ObjInfo, el: HTMLElement) {
   target.addEventListener("pointerup", up);
   target.addEventListener("pointercancel", up);
 }
+/**
+ * 方向鍵移動選取的物件：畫面上的框立刻跟著動，連按時停下來一會兒才真的寫進 PDF
+ * （每按一下就重畫整頁太慢）
+ */
+let nudge: { oid: number; dx: number; dy: number; timer: number } | null = null;
+function nudgeSelected(dx: number, dy: number) {
+  const o = objects.find(x => x.oid === selectedObj);
+  if (!o) return;
+  if (!nudge || nudge.oid !== o.oid) nudge = { oid: o.oid, dx: 0, dy: 0, timer: 0 };
+  nudge.dx += dx; nudge.dy += dy;
+  const n = nudge, s = displayScale();
+  const el = $("#objLayer").querySelector<HTMLElement>(`.obj-box[data-oid="${o.oid}"]`);
+  if (el) Object.assign(el.style, { left: `${(o.rect[0] + n.dx) * s}px`, top: `${(o.rect[1] + n.dy) * s}px` });
+  clearTimeout(n.timer);
+  n.timer = window.setTimeout(async () => {
+    if (nudge === n) nudge = null;
+    const next: Rect = [o.rect[0] + n.dx, o.rect[1] + n.dy, o.rect[2] + n.dx, o.rect[3] + n.dy];
+    await settle();
+    try {
+      await withBusy(t.applying, async () => { await engine.moveObject(o.oid, next); await loadPage(); });
+      status("");
+    } catch (err) { status(errText(err), "error"); await loadPage(); }
+    // 重畫後框是新的元素：焦點放回去，可以繼續按方向鍵
+    if (selectedObj === o.oid) $("#objLayer").querySelector<HTMLElement>(`.obj-box[data-oid="${o.oid}"]`)?.focus();
+  }, 350);
+}
 // 點頁面其他地方：取消選取
 document.addEventListener("pointerdown", (e) => {
   if (selectedObj === null || (e.target as HTMLElement).closest(".obj-box")) return;
@@ -2756,6 +2819,18 @@ $("#editForm").addEventListener("submit", apply);
 $("#resetRange").addEventListener("click", () => { if (selected) { setRange(selected.bbox); fitLines(); renderOverlay(); } });
 
 let planTimer = 0;
+// 側邊文字框按 Esc：放棄還沒套用的修改（文字、字級回到原本的樣子）
+$("#eText").addEventListener("keydown", (e) => {
+  if ((e as KeyboardEvent).key !== "Escape" || !selected) return;
+  e.preventDefault();
+  if (sizeTouched) { $<HTMLInputElement>("#eSize").value = String(round1(selected.size)); sizeTouched = false; }
+  $("#editError").textContent = "";
+  const panel = $<HTMLTextAreaElement>("#eText");
+  panel.value = panelOriginal;
+  panel.dispatchEvent(new Event("input")); // 頁面上的編輯框也跟著回去
+  closeInline();
+  status("");
+});
 $("#eText").addEventListener("input", () => { hidePreview(); if (inlineEl && inlineEl.value !== $<HTMLTextAreaElement>("#eText").value) { inlineEl.value = $<HTMLTextAreaElement>("#eText").value; autosizeInline(); } fitLines(); renderOverlay(); clearTimeout(planTimer); planTimer = window.setTimeout(updatePlan, 250); schedulePreview(); });
 for (const id of ["eSize", "eColor", "eColorPick", "eBg", "eBgPick"]) $(`#${id}`).addEventListener("input", () => { styleInline(); schedulePreview(); });
 for (const id of ["eSize", "eX0", "eY0", "eX1", "eY1"]) $(`#${id}`).addEventListener("input", () => { if (id === "eSize") fitLines(); else checkOverlap(); renderOverlay(); });
@@ -2839,7 +2914,19 @@ for (const id of ["eColor", "eBg"]) {
   $(`#${id}`).addEventListener("input", () => { const c = fromHex($<HTMLInputElement>(`#${id}`).value); if (c) $<HTMLInputElement>(`#${id}Pick`).value = toHex(c); renderOverlay(); });
   $(`#${id}Pick`).addEventListener("input", () => { $<HTMLInputElement>(`#${id}`).value = $<HTMLInputElement>(`#${id}Pick`).value; renderOverlay(); });
 }
-window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+// 點站內的連結離開（站名、其他工具）：先在頁面上問一次。
+// 瀏覽器自己的離開提醒（beforeunload）要使用者在這一頁操作過才會出現：換語言帶過來、還沒點過頁面時不會跳出來
+let leaving = 0;
+document.addEventListener("click", (e) => {
+  if (!dirty || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+  if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+  const u = new URL(a.href, location.href);
+  if (u.origin !== location.origin || (u.pathname === location.pathname && u.search === location.search)) return;
+  if (!confirm(t.leaveUnsaved)) { e.preventDefault(); return; }
+  leaving = Date.now(); // 問過了：瀏覽器的提醒不要再跳一次
+});
+window.addEventListener("beforeunload", (e) => { if (dirty && Date.now() - leaving > 3000) { e.preventDefault(); e.returnValue = ""; } });
 let resizeTimer = 0;
 window.addEventListener("resize", () => { if (!pageCount) return; clearTimeout(resizeTimer); resizeTimer = window.setTimeout(() => loadPage(), 300); });
 // ---------------- 快捷鍵 ----------------
@@ -2857,6 +2944,9 @@ window.addEventListener("keydown", (e) => {
   if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); undoRedo(e.shiftKey ? "redo" : "undo"); return; }
   if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); undoRedo("redo"); return; }
   if (mod || e.altKey) return;
+  // 方向鍵微調選取的物件（簽名、圖片…）：一次 1 pt，按住 Shift 一次 10 pt
+  const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
+  if (arrow && selectedObj !== null) { e.preventDefault(); nudgeSelected(arrow[0] * (e.shiftKey ? 10 : 1), arrow[1] * (e.shiftKey ? 10 : 1)); return; }
   if (e.key === "PageDown") { e.preventDefault(); goPage(pageIndex + 1); }
   else if (e.key === "PageUp") { e.preventDefault(); goPage(pageIndex - 1); }
   else if (e.key === "Home") { e.preventDefault(); goPage(0); }
@@ -2875,7 +2965,7 @@ function showKeys() {
     const rows: [string, keyof typeof t.keyDesc][] = [
       [`${c}+Z`, "undo"], [`${c}+Y · ${c}+Shift+Z`, "redo"], [`${c}+F`, "find"], [`${c}+H`, "replace"],
       [`${c}+＋ · ${c}+−`, "zoom"], [`${c}+0`, "fit"], ["PageUp · PageDown", "page"], ["Home · End", "pageEnds"],
-      ["1 – 9", "tools"], ["Delete", "delete"], ["Esc", "escape"], ["?", "help"],
+      ["1 – 9", "tools"], ["Delete", "delete"], ["← ↑ → ↓", "nudge"], ["Esc", "escape"], ["?", "help"],
     ];
     keysDlg = h("dialog", { class: "fb-dialog keys-dialog", id: "keysDialog", "aria-labelledby": "keysTitle" }) as HTMLDialogElement;
     const body = h("div", { class: "fb-body" });

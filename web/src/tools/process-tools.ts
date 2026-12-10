@@ -327,10 +327,18 @@ export function watermark() {
 // ---------- 頁碼 ----------
 export function pageNumbers() {
   singleFile((file, restart) => {
-    // 拉丁字母的語言用自己的寫法（頁碼用內建 Helvetica，只能寫 Latin-1，中日韓仍用英文）
+    // 各語言自己的寫法。拉丁字母用內建 Helvetica；中日韓（「第 1 頁」）執行時下載本站的思源黑體、只嵌入用到的字
     const word: Partial<Record<string, [string, string]>> = { de: ["Seite", "von"], es: ["Página", "de"], fr: ["Page", "sur"], "pt-BR": ["Página", "de"] };
     const [pg, of] = word[locale] ?? ["Page", "of"];
-    const fmt = select("pnFormat", [["{n}", "1"], ["{n} / {total}", "1 / N"], ["- {n} -", "- 1 -"], [`${pg} {n} ${of} {total}`, `${pg} 1 ${of} N`], [`{n} ${of} {total}`, `1 ${of} N`]], "{n}");
+    const cjk: Partial<Record<string, [string, string][]>> = {
+      "zh-TW": [["第 {n} 頁", "第 1 頁"], ["第 {n} 頁，共 {total} 頁", "第 1 頁，共 N 頁"]],
+      "zh-CN": [["第 {n} 页", "第 1 页"], ["第 {n} 页，共 {total} 页", "第 1 页，共 N 页"]],
+      ja: [["{n} ページ", "1 ページ"], ["{n} / {total} ページ", "1 / N ページ"]],
+      ko: [["{n}쪽", "1쪽"], ["{n} / {total}쪽", "1 / N쪽"]],
+    };
+    const fmt = select("pnFormat", [["{n}", "1"], ["{n} / {total}", "1 / N"], ["- {n} -", "- 1 -"], ...(cjk[locale] ?? []),
+      [`${pg} {n} ${of} {total}`, `${pg} 1 ${of} N`], [`{n} ${of} {total}`, `1 ${of} N`]], "{n}");
+    const fontFor: Partial<Record<string, string>> = { "zh-TW": "TC", "zh-CN": "SC", ja: "JP", ko: "KR" };
     const pos = select("pnPos", [["bottom-center", pr.posBottomCenter], ["bottom-right", pr.posBottomRight], ["bottom-left", pr.posBottomLeft],
       ["top-center", pr.posTopCenter], ["top-right", pr.posTopRight], ["top-left", pr.posTopLeft]], "bottom-center");
     const start = h("input", { type: "number", class: "field", id: "pnStart", value: "1", min: "0", step: "1" }) as HTMLInputElement;
@@ -341,9 +349,15 @@ export function pageNumbers() {
     runBtn.addEventListener("click", () => run(runBtn, async () => {
       let pages = await pagesFrom(pagesIn.value, file) ?? Array.from({ length: file.pages }, (_, i) => i);
       if (skip.input.checked) pages = pages.filter(p => p !== 0);
+      let font: Uint8Array | undefined;
+      if (/[^\x00-\xff]/.test(fmt.value) && fontFor[locale]) {
+        const r = await fetch(`/fonts/NotoSans${fontFor[locale]}-Regular.ttf`);
+        if (!r.ok) throw new Error(`font ${r.status}`);
+        font = new Uint8Array(await r.arrayBuffer());
+      }
       const bytes = await ops.addPageNumbers(file.key, {
         format: fmt.value, position: pos.value as "bottom-center", size: Math.min(48, Math.max(6, Number(size.value) || 11)),
-        margin: 28, start: Math.max(0, Math.round(Number(start.value) || 1)), pages,
+        margin: 28, start: Math.max(0, Math.round(Number(start.value) || 1)), pages, font,
       });
       showResult([{ name: outName(file.name, "_numbered"), bytes }], t.resultPages(file.pages), restart);
     }));

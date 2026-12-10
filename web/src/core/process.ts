@@ -243,8 +243,10 @@ export function watermark(bytes: Uint8Array, opt: WatermarkOptions): Uint8Array 
 
 // ---------- 頁碼 ----------
 export interface PageNumberOptions {
-  /** {n} 目前頁碼、{total} 總頁數；只能用拉丁字元（內建 Helvetica） */
+  /** {n} 目前頁碼、{total} 總頁數。拉丁字元用內建 Helvetica；其他字（「第 1 頁」）要給 font */
   format: string;
+  /** 格式裡有 Latin-1 以外的字時用的字型檔（例如思源黑體）：只嵌入用到的字 */
+  font?: Uint8Array;
   position: "bottom-center" | "bottom-left" | "bottom-right" | "top-center" | "top-left" | "top-right";
   size: number;
   /** 邊距（pt） */
@@ -268,27 +270,48 @@ export function addPageNumbers(bytes: Uint8Array, opt: PageNumberOptions): Uint8
   if (!/\{n\}/.test(opt.format)) throw new OpsError("bad-input", "格式裡要有 {n}", { field: "format" });
   const doc = openPdf(bytes);
   try {
-    const font = new mupdf.Font("Helvetica");
-    const fref = doc.addSimpleFont(font, "Latin");
-    const widthOf = (s: string) => [...s].reduce((sum, ch) => sum + font.advanceGlyph(Math.max(0, font.encodeCharacter(ch))), 0) * opt.size;
     const list = pageList(doc.countPages(), opt.pages);
     const total = opt.start + list.length - 1;
+    const texts = list.map((_i, k) => opt.format.replace(/\{n\}/g, String(opt.start + k)).replace(/\{total\}/g, String(total)));
+    // 「第 1 頁」這種：Helvetica 寫不出來，改用給的字型（Identity-H，字串是字形編號）
+    const wide = !!opt.font && texts.some(tx => /[^\x00-\xff]/.test(tx));
+    const font = wide ? new mupdf.Font("PageNumber", opt.font!) : new mupdf.Font("Helvetica");
+    const fref = wide ? subsetFontRef(doc, font, texts.join("")) : doc.addSimpleFont(font, "Latin");
+    const gid = (ch: string) => Math.max(0, font.encodeCharacter(ch.codePointAt(0)!));
+    const widthOf = (s: string) => [...s].reduce((sum, ch) => sum + font.advanceGlyph(gid(ch)), 0) * opt.size;
+    const show = (s: string) => wide ? "<" + [...s].map(ch => gid(ch).toString(16).padStart(4, "0")).join("") + ">" : pdfString(s);
     const [r, g, b] = opt.color ?? [0, 0, 0];
     list.forEach((i, k) => {
       const page = doc.loadPage(i) as mupdf.PDFPage;
       const f = viewFrame(page);
-      const text = opt.format.replace(/\{n\}/g, String(opt.start + k)).replace(/\{total\}/g, String(total));
+      const text = texts[k];
       const tw = widthOf(text);
       const [v, hpos] = opt.position.split("-");
       const x = hpos === "left" ? opt.margin : hpos === "right" ? f.width - opt.margin - tw : (f.width - tw) / 2;
       const y = v === "top" ? f.height - opt.margin - opt.size * 0.75 : opt.margin;
       const name = uniq("Pn");
-      const content = `q ${f.matrix.map(num).join(" ")} cm BT /${name} ${num(opt.size)} Tf ${num(r)} ${num(g)} ${num(b)} rg ${num(x)} ${num(y)} Td ${pdfString(text)} Tj ET Q`;
+      const content = `q ${f.matrix.map(num).join(" ")} cm BT /${name} ${num(opt.size)} Tf ${num(r)} ${num(g)} ${num(b)} rg ${num(x)} ${num(y)} Td ${show(text)} Tj ET Q`;
       overlay(doc, page, content, { Font: { [name]: fref } });
     });
     font.destroy();
   } catch (e) { doc.destroy(); throw e; }
   return finish(doc);
+}
+
+/**
+ * 只含用到的字的字型，放進 doc：在另一份暫時的文件裡加字型、寫一次這些字、做子集，再整個搬過來
+ * （直接 subsetFonts 整份文件會連原本的字型也重做，表單欄位用的完整字型可能少字）。字形編號不變。
+ */
+function subsetFontRef(doc: mupdf.PDFDocument, font: mupdf.Font, chars: string): mupdf.PDFObject {
+  const tmp = new mupdf.PDFDocument();
+  try {
+    const ref = tmp.addFont(font);
+    const hex = [...new Set(chars)].map(ch => Math.max(0, font.encodeCharacter(ch.codePointAt(0)!)).toString(16).padStart(4, "0")).join("");
+    const res = tmp.newDictionary(); const fonts = tmp.newDictionary(); fonts.put("F", ref); res.put("Font", fonts);
+    tmp.insertPage(-1, tmp.addPage([0, 0, 100, 100], 0, res, `BT /F 10 Tf 0 0 Td <${hex}> Tj ET`));
+    tmp.subsetFonts();
+    return doc.graftObject(ref);
+  } finally { tmp.destroy(); }
 }
 
 // ---------- 加密、解除密碼 ----------

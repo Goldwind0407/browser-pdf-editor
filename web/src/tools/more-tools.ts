@@ -1,5 +1,5 @@
 // 第三批工具：裁切、調整頁面尺寸、擷取頁面、文件資訊與隱藏資訊、修復。
-import { tessLines, type OcrBlocks } from "../core/tess-lines";
+import { tessLines, tessText, type OcrBlocks, type OcrImage } from "../core/tess-lines";
 import { fileSize, app, c as convertText, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { MORE_UI } from "../i18n/more-ui";
 import { EngineCallError } from "../core/client";
@@ -550,6 +550,25 @@ const OCR_DEFAULT: Record<string, string[]> = { en: ["eng"], "zh-TW": ["chi_tra"
 const OCR_DPI = { fast: 200, best: 300 } as const;
 /** 中日文：字與字之間不插空白（Tesseract 預設把每個字當一個詞、中間補空白，存出的文字檔就搜尋不到「公司」這種詞） */
 const OCR_NO_SPACE = ["chi_tra", "chi_sim", "jpn"];
+const HANGUL_TEXT = /[가-힯]/;
+/** PNG → 灰階像素（量韓文字與字之間的空白用）；解不開就不用 */
+async function grayImage(png: Uint8Array): Promise<OcrImage | undefined> {
+  try {
+    const bmp = await createImageBitmap(new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" }));
+    try {
+      const cv = document.createElement("canvas");
+      cv.width = bmp.width; cv.height = bmp.height;
+      const ctx = cv.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return undefined;
+      ctx.drawImage(bmp, 0, 0);
+      const d = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+      const gray = new Uint8Array(bmp.width * bmp.height);
+      for (let i = 0; i < gray.length; i++) gray[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
+      cv.width = cv.height = 0; // 大圖的畫布記憶體立刻放掉
+      return { width: bmp.width, height: bmp.height, gray };
+    } finally { bmp.close(); }
+  } catch { return undefined; }
+}
 /**
  * 精準模式改用 PaddleOCR（PP-OCRv6 small）：實測送貨單掃描檔準確 98%（Tesseract 精準 89%）。
  * 它的字典沒有韓文：選了韓文就仍用 Tesseract 精準模式。不分語言，一套模型認得中（繁簡）、英、日、歐洲語言。
@@ -680,11 +699,14 @@ export function ocrTool() {
             if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(baseDpi) });
             // 文字層一行寫成一段（和精準模式一樣）：Tesseract 自己的 PDF 每個詞各放一處，
             // 別的閱讀器抽文字時中文字之間會多出空白、順序亂掉，整句搜尋不到
-            const lines = tessLines(r.data as unknown as OcrBlocks);
+            // 韓文：照圖上真正的空白把 Tesseract 拆開的詞接回去（要看圖的像素）
+            const gray = HANGUL_TEXT.test(r.data.text) ? await grayImage(img.bytes) : undefined;
+            if (cancelled) break;
+            const lines = tessLines(r.data as unknown as OcrBlocks, gray);
             if (r.data.text.trim() && lines.length) {
               const dv = new DataView(img.bytes.buffer, img.bytes.byteOffset); // PNG 的 IHDR：寬、高
               layers.push({ page: p, lines: { width: dv.getUint32(16), height: dv.getUint32(20), lines } });
-              texts.push(r.data.text.trim());
+              texts.push(tessText(r.data as unknown as OcrBlocks, gray));
             }
           }
         } catch (e) {

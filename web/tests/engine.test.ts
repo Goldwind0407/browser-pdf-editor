@@ -406,7 +406,8 @@ describe("套用修改與輸出", () => {
   it("文字太長 → overflow 且不寫入", () => {
     const e = openBasic();
     const s = find(e, "Total");
-    expect(() => e.applyEdit(0, s.id, { text: "Total: 1,200,000,000,000,000 USD" })).toThrow(/超過範圍/);
+    // 右邊空著時可以往右延伸到頁面右邊距：要長到超出頁面才擋
+    expect(() => e.applyEdit(0, s.id, { text: "Total: 1" + ",000".repeat(60) + " USD" })).toThrow(/超過範圍|只能再空出/);
     expect(e.canUndo).toBe(false);
     expect(textOf(e.save())).toContain("1,200");
   });

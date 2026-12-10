@@ -407,6 +407,35 @@ export function fauxBoldFor(want: number | undefined, have: number | undefined):
   return Math.min(0.045, (diff / 300) * 0.03);
 }
 
+/** 字形筆畫的左右範圍（以 em 計，原點是字的起點）；沒有筆畫回傳 null */
+const inkXCache = new WeakMap<mupdf.Font, Map<number, [number, number] | null>>();
+function glyphInkX(font: mupdf.Font, gid: number): [number, number] | null {
+  let m = inkXCache.get(font);
+  if (!m) { m = new Map(); inkXCache.set(font, m); }
+  if (m.has(gid)) return m.get(gid)!;
+  const W = 260, S = 100, X0 = 30;
+  const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, [0, 0, W, 140], false);
+  pix.clear(255);
+  const dev = new mupdf.DrawDevice([1, 0, 0, 1, 0, 0], pix);
+  const t = new mupdf.Text();
+  t.showGlyph(font, [S, 0, 0, -S, X0, 110], gid, 0);
+  dev.fillText(t, [1, 0, 0, 1, 0, 0], mupdf.ColorSpace.DeviceGray, [0], 1);
+  dev.close();
+  const px = pix.getPixels(), w = pix.getWidth(), h = pix.getHeight();
+  let l = -1, r = -1;
+  for (let x = 0; x < w; x++) {
+    let ink = false;
+    for (let y = 0; y < h; y++) if (px[y * w + x] < 160) { ink = true; break; }
+    if (ink) { if (l < 0) l = x; r = x + 1; }
+  }
+  const out: [number, number] | null = l < 0 ? null : [(l - X0) / S, (r - X0) / S];
+  m.set(gid, out);
+  return out;
+}
+/** 拉丁文字旁邊的引號、撇號（中日韓字型裡是全形，一個字寬）：要收緊成筆畫的寬度 */
+const TIGHT_QUOTE = /^[‘’“”′″]$/;
+const LATIN_NEAR = /[A-Za-z0-9À-ɏ]/;
+
 /** 字形筆畫的實際高度（像素，字級 100、畫布 140）：比較原字型與替代字型的字面大小用 */
 function glyphInkHeight(font: mupdf.Font, gid: number): number {
   const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, [0, 0, 140, 140], false);
@@ -809,7 +838,7 @@ export class PdfEditorEngine {
     const page = this.requireDoc().loadPage(i);
     const spans: Span[] = [];
     const fonts: mupdf.Font[] = [];
-    let cur: (Span & { lastRight: number; keys: string[] }) | null = null;
+    let cur: (Span & { lastRight: number; lastLo: number; lastWide: boolean; keys: string[] }) | null = null;
     // 每個字的位置（找符號字型的精確範圍用）
     const charKey = (c: string, o: mupdf.Point) => `${c}@${o[0].toFixed(2)},${o[1].toFixed(2)}`;
     let lineDir: [number, number] = [1, 0];
@@ -834,22 +863,29 @@ export class PdfEditorEngine {
         const gap = cur ? lo - cur.lastRight : 0;
         const across = (p: number[]) => -p[0] * lineDir[1] + p[1] * lineDir[0];
         const tol = Math.max(3, size * 0.6);
+        // 中文字型的全形引號（佔 1 個字寬、筆畫只在一側）寫在拉丁字之間時會收緊（fullFontRun）：
+        // ’ 後面的字從 ’ 的字框裡面開始、‘ 本身從前一個字的字框裡面開始，都不算另一段
+        const wideQuote = TIGHT_QUOTE.test(c) && hi - lo > size * 0.7;
+        const back = cur?.lastWide ? cur.lastRight - cur.lastLo - size * 0.15
+          : wideQuote ? hi - lo - size * 0.15 : Math.max(1, size * 0.25);
         // 同一套字型的不同子集（前綴 ABCDEF+ 不同）視為同一字型，否則從其他頁借字後同一句會被拆成好幾段
         const same = cur && stripSubset(cur.fontName) === stripSubset(name) && Math.abs(cur.size - size) < 0.05 &&
           cur.color.every((v, k) => Math.abs(v - rgb[k]) < 0.01) &&
           Math.abs(across(cur.origin) - across(origin)) < 2 &&
           // 往回縮：字距微調（Va、AV、To…）會讓下一個字略往左，最多約 0.2 個字寬（11 pt 的 Va 是 −1.3 pt），不能當成另一段
-          gap >= -Math.max(1, size * 0.25) && gap <= tol;
+          gap >= -back && gap <= tol;
         if (cur && same) {
           if (!cur.inkOrigin && c.trim()) cur.inkOrigin = [origin[0], origin[1]];
           cur.text += c;
           cur.keys.push(charKey(c, origin));
           cur.bbox = [Math.min(cur.bbox[0], box[0]), Math.min(cur.bbox[1], box[1]), Math.max(cur.bbox[2], box[2]), Math.max(cur.bbox[3], box[3])];
           cur.lastRight = hi;
+          cur.lastLo = lo; cur.lastWide = wideQuote;
         } else {
           cur = {
             id: spans.length, text: c, bbox: box, fontName: name, baseFont: name, size, color: rgb,
             origin: [origin[0], origin[1]], dir: [...lineDir], bold: font.isBold(), italic: font.isItalic(), lastRight: hi,
+            lastLo: lo, lastWide: wideQuote,
             inkOrigin: c.trim() ? [origin[0], origin[1]] : undefined, keys: [charKey(c, origin)],
           };
           spans.push(cur);
@@ -868,7 +904,7 @@ export class PdfEditorEngine {
     const textFonts = new Set(spans.filter(s => wordy(s.text)).map(s => s.fontName));
     spans.forEach((s, k) => {
       if (!s.text.trim()) return;
-      const { lastRight: _drop, keys: _keys, ...clean } = s as Span & { lastRight: number; keys: string[] };
+      const { lastRight: _drop, lastLo: _lo, lastWide: _w, keys: _keys, ...clean } = s as Span & { lastRight: number; lastLo: number; lastWide: boolean; keys: string[] };
       const info = this.matchPdfFont(pdfFonts, s.fontName);
       // MuPDF 讀 Type3 等簡單字型時，ToUnicode 對到 BMP 以外的字（📖 U+1F4D6）只留下低 16 位元（U+F4D6，私用區、顯示成方框）：
       // 字型的 ToUnicode 裡有低位相同的 BMP 以外的字，就換回那個字
@@ -1432,10 +1468,11 @@ export class PdfEditorEngine {
     const runs: Run[] = [];
     let cur: Cur | null = null;
     let fbText = "";
-    const flushFb = () => {
+    const flushFb = (at: number) => {
       if (!fbText) return;
       const k = mixed?.k ?? 1;
-      const r = this.fullFontRun(fb!.font, fbText, size * k);
+      const n = [...fbText].length;
+      const r = this.fullFontRun(fb!.font, fbText, size * k, { before: chars[at - n - 1], after: chars[at] });
       if (k !== 1) r.scale = k;
       if (mixed?.bolden) r.bolden = mixed.bolden;
       runs.push(r);
@@ -1446,7 +1483,7 @@ export class PdfEditorEngine {
     chars.forEach((ch, k) => {
       const c = chosen[k];
       if (!c) { if (cur) { runs.push(toRun(cur)); cur = null; } fbText += ch; return; }
-      flushFb();
+      flushFb(k);
       if (c === GAP) {
         if (ZERO_WIDTH.test(ch)) return;
         if (cur) { cur.parts.push(-Math.round(gapW / size * 1000)); cur.width += gapW; cur.gaps = true; }
@@ -1466,7 +1503,7 @@ export class PdfEditorEngine {
       }
     });
     if (cur) runs.push(toRun(cur));
-    flushFb();
+    flushFb(chars.length);
     const nearby = isNew ? chosen.find((c, k) => isNew![k] && c && c !== GAP) as SubsetCandidate | undefined : undefined;
     return { runs, missing: [], usedOther, nearby: nearby?.info.baseFont, fallback: fb ? { name: fb.name, missing, ...(mixed ? { mixed: true as const } : {}), ...(mixed?.bolden ? { fauxBold: true as const } : {}) } : undefined };
     function toRun(r: Cur): Run {
@@ -1500,10 +1537,27 @@ export class PdfEditorEngine {
     return [...best.values()].sort((a, b) => a.d - b.d).map(v => v.c);
   }
 
-  /** 用一套完整字型（Type0 / Identity-H）寫整段 */
-  private fullFontRun(font: mupdf.Font, text: string, size: number): Run {
+  /**
+   * 用一套完整字型（Type0 / Identity-H）寫整段。
+   * ctx：這段前後的字（只寫一行裡的幾個字時，判斷引號是不是在拉丁文字旁邊用）
+   */
+  private fullFontRun(font: mupdf.Font, text: string, size: number, ctx: { before?: string; after?: string } = {}): Run {
     const chars = [...text].filter(ch => !ZERO_WIDTH.test(ch));
     const gids = chars.map(ch => font.encodeCharacter(ch));
+    // 中日韓字型的引號、撇號是全形（例如 l’hôtel 用思源黑體寫，’ 後面像多了一個空格）：
+    // 夾在拉丁文字旁邊時，左右收到筆畫外留 0.06 em（同一套字型，只調位置）
+    const adj = chars.map((ch, k) => {
+      if (!TIGHT_QUOTE.test(ch) || gids[k] <= 0) return null;
+      const prev = k > 0 ? chars[k - 1] : ctx.before ?? "", next = k + 1 < chars.length ? chars[k + 1] : ctx.after ?? "";
+      if (!LATIN_NEAR.test(prev) && !LATIN_NEAR.test(next)) return null;
+      const adv = font.advanceGlyph(gids[k]);
+      if (adv < 0.7) return null;
+      const ink = glyphInkX(font, gids[k]);
+      if (!ink) return null;
+      const sb = 0.06;
+      const pre = Math.max(0, ink[0] - sb), post = Math.max(0, adv - ink[1] - sb);
+      return pre + post > 0.05 ? { pre, post } : null;
+    });
     // 記下每個字形是為了哪個字寫的：MuPDF 自動產生的 ToUnicode 可能把 利 對應成相容表意字 U+F9DD，複製／搜尋會錯
     let notes = this.glyphNotes.get(font);
     if (!notes) { notes = new Map(); this.glyphNotes.set(font, notes); }
@@ -1515,7 +1569,11 @@ export class PdfEditorEngine {
         return ref;
       },
       hex: gids.map(g => g.toString(16).padStart(4, "0")).join(""),
-      width: gids.reduce((w, g) => w + font.advanceGlyph(g) * size, 0),
+      width: gids.reduce((w, g, k) => w + (font.advanceGlyph(g) - (adj[k] ? adj[k]!.pre + adj[k]!.post : 0)) * size, 0),
+      ...(adj.some(Boolean) ? { tj: gids.map((g, k) => {
+        const a = adj[k], code = `<${g.toString(16).padStart(4, "0")}>`;
+        return a ? `${a.pre ? Math.round(a.pre * 1000) + " " : ""}${code}${a.post ? " " + Math.round(a.post * 1000) : ""}` : code;
+      }).join(" ") } : {}),
     };
   }
   private standardFontFor(baseFont: string, bold: boolean, italic: boolean): string | null {
@@ -1747,7 +1805,7 @@ export class PdfEditorEngine {
       this.protectTextStrokeWidths(page);
       page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_REMOVE, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_REMOVE);
     }
-    if (right) {
+    if (right?.boxes.length) {
       // 同一行後面要右移的東西：各自塗除（之後右移畫回去）
       for (const b of right.boxes) page.createAnnotation("Redact").setRect([b[0] - 0.2, b[1] - 0.2, b[2] + 0.2, b[3] + 0.2]);
       this.protectTextStrokeWidths(page);
@@ -2341,9 +2399,15 @@ export class PdfEditorEngine {
     if (!chain.length) {
       // 後面沒有能一起移的東西：新字會蓋到右邊的字或圖（改字時會被刪掉）→ 放不下；只會碰到線條、色塊（不會被刪），或根本碰不到 → 照舊
       const solid = items.find(it => !it.path);
-      const limit = limitAt(solid ? solid.box[0] : Infinity);
+      // 右邊什麼都沒有時，右邊至少留整頁左邊距的一半（18–36 pt），不貼著頁面邊緣；原本就超過的不受限。
+      // 左邊距看整頁最左邊的字（不是這一行：右邊那一欄的金額離左邊很遠）
+      const leftMost = Math.min(x0, ...spans.map(s => s.bbox[0]));
+      const margin = Math.min(36, Math.max(18, (leftMost - pageBox[0]) / 2));
+      const limit = Math.min(limitAt(solid ? solid.box[0] : Infinity), Math.max(reach, pageBox[2] - margin));
       if (reach + dx > limit + 0.01) throw fail(limit);
-      return null;
+      // 右邊是空的：範圍直接延伸到新字的右端（沒有東西要搬）。
+      // 不延伸的話，接著會拿原本的範圍再檢查一次而放不下，和上面「最多能讓出多少」的說法不一致
+      return { dx, boxes: [], texts: [], paths: [], images: [] };
     }
     const limit = limitAt(stop);
     if (reach + dx > limit + 0.01) throw fail(limit);
