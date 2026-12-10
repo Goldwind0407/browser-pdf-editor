@@ -6,8 +6,10 @@ import { arrivedWithHandoff, goWithFiles, takeHandoff } from "../handoff";
 
 /** 多行文字行距倍數（與引擎一致） */
 const LINE_HEIGHT = 1.2;
-import { matchLocalFont, matchCatalog, fontKindOf, type LocalFontLike, type CatalogFace, type FontKind } from "../core/fontname";
+import { matchLocalFont, matchCatalog, fontKindOf, weightFromName, type LocalFontLike, type CatalogFace, type FontKind } from "../core/fontname";
 import { hanRegionOf, type HanRegion } from "../core/script-hint";
+import { startPaddle, type PaddleClient } from "../core/paddle-client";
+import type { LinesLayer, TextLine } from "../core/ocr";
 import { UI, HAN_FALLBACK, type LocaleCode } from "../i18n/ui";
 
 // 檔案上限：全部在瀏覽器裡處理，受裝置記憶體限制。
@@ -176,7 +178,7 @@ app.innerHTML = `
         <h2 id="editTitle">${esc(t.editTitle)}</h2>
         <p id="editHint" class="hint">${esc(t.editHint)}</p>
         <div id="scanBox" class="scan-box" hidden>
-          <p class="hint">${esc(t.scanPrompt)}</p>
+          <p class="hint" id="scanPrompt">${esc(t.scanPrompt)}</p>
           <label class="lbl">${esc(t.scanLang)}<select id="scanLang" class="field">${SCAN_LANGS.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join("")}</select></label>
           <button type="button" id="scanRun" class="btn primary wide">${esc(t.scanRun)}</button>
         </div>
@@ -187,6 +189,7 @@ app.innerHTML = `
           <label class="lbl" id="scanStyleWrap" hidden>${esc(t.scanStyle)}<select id="scanStyle" class="field">
             <option value="">${esc(t.scanStyleAuto)}</option>
             ${(["sans", "serif", "kai"] as const).flatMap(k => [`<option value="${k}">${esc(t.scanStyles[k])}</option>`, ...(k === "kai" ? [] : [`<option value="${k}-bold">${esc(paren(t.scanStyles[k], t.scanBold))}</option>`])]).join("")}
+            ${"queryLocalFonts" in window ? `<option value="local">${esc(t.scanStyleLocal)}</option>` : ""}
           </select></label>
           <a class="fb-inline" href="mailto:feedback@samefontpdf.com?subject=SameFontPDF" data-feedback>${esc(t.fbOpen)}</a>
           <label class="toggle" id="pushWrap" hidden><input type="checkbox" id="pushDown"> ${esc(t.pushDown)}</label>
@@ -248,16 +251,26 @@ interface ScanLine {
   lookBase?: boolean;
   /** 規劃後的字級、起點、風格（給編輯框對齊） */
   size?: number; origin?: [number, number]; kind?: FontKind; bold?: boolean;
+  /** 編輯框用的字型（和寫進 PDF 的備援字型同一個檔，載入成網頁字型） */
+  css?: string;
 }
 type ScanSpan = Span & { scan: ScanLine };
 const isScan = (s: Span | null | undefined): s is ScanSpan => !!s && "scan" in s;
 const SCAN_ID = 100000;
 /** 每一頁辨識出的行；ops 是辨識當時的頁面管理次數（之後旋轉、搬移過就作廢重來） */
-const scanPages = new Map<number, { ops: number; lines: ScanLine[] }>();
+/** lang：辨識時選的語言（只有漢字的行用它決定字形地區） */
+const scanPages = new Map<number, { ops: number; lines: ScanLine[]; lang?: string }>();
 /** 這一頁是掃描頁、還沒辨識 */
 let scanPending = false;
 /** 使用者辨識過一頁 → 換到其他還沒辨識的掃描頁時自動辨識 */
 let scanAuto = false;
+/**
+ * 這一頁有看得見的文字、也有大張圖片（表格、講義做成圖片，Canva 匯出）：文字照常改，圖片裡的字辨識後也能改。
+ * scanPending 同時為 true 時，右側顯示「辨識圖片裡的文字」。scanAutoMixed：辨識過一頁這種頁，換頁時自動辨識
+ */
+let scanMixed = false, scanAutoMixed = false;
+/** 圖片至少佔頁面這個比例才提供辨識圖片裡的字（小圖示、商標不算） */
+const MIXED_MIN_AREA = 0.2;
 /** 使用者選的字型風格（空字串 = 依原字判斷） */
 let scanStyle = "";
 // 整行編輯時：使用者有動過字級／顏色才統一覆蓋，否則每段保留原樣式
@@ -284,7 +297,8 @@ async function openFile(file: File) {
   closeInline(false);
   if (dirty && !confirm(t.unsaved)) return;
   docFontList = null; opts.textFont = ""; opts.textFontTouched = false;
-  scanPages.clear(); scanAuto = false; scanPending = false;
+  scanPages.clear(); scanAuto = false; scanAutoMixed = false; scanPending = false; scanMixed = false;
+  scanAsked = false; hideScanAsk();
   if (file.size > MAX_BYTES) { status(t.tooLarge(mb(file.size), MAX_MB), "error"); return; }
   try {
     await withBusy(t.opening(file.name), async () => {
@@ -361,8 +375,10 @@ async function loadPage() {
   renderObjects();
   await refreshState();
   updateScanBox();
+  // 這一頁有圖片裡的字、還沒決定要不要辨識：問一次（先讓使用者看到頁面）
+  if (scanPending && !scanAsked && !(scanMixed ? scanAutoMixed : scanAuto) && mode === "edit") showScanAsk();
   // 辨識過一頁之後，換到其他還沒辨識的掃描頁就自動辨識
-  if (scanPending && scanAuto && !scanRunning && mode === "edit") void recognizePage();
+  if (scanPending && (scanMixed ? scanAutoMixed : scanAuto) && !scanRunning && mode === "edit") void recognizePage();
 }
 
 // ---------------- 掃描頁 ----------------
@@ -376,14 +392,33 @@ const overlapRatio = (a: Rect, b: Rect) => {
  * 還沒辨識 → scanPending（右側顯示「辨識這一頁的文字」）。
  */
 async function scanAware(raw: Span[]): Promise<Span[]> {
-  scanPending = false;
+  scanPending = false; scanMixed = false;
   const st = await engine.state();
   let entry = scanPages.get(pageIndex);
   if (entry && entry.ops !== st.pageOps) { scanPages.delete(pageIndex); entry = undefined; }
   const edits = await engine.scanEdits(pageIndex);
   const layer = raw.filter(sp => /GlyphLess/i.test(sp.baseFont));
   const visible = raw.filter(sp => !/GlyphLess/i.test(sp.baseFont) && !edits.some(e => overlapRatio(sp.bbox, e.line) > 0.5));
-  if (!entry && visible.length) return raw;
+  if (visible.length) {
+    // 有看得見的文字：照常編輯（改過的圖片裡的字除外，它們是下面的辨識行）
+    const own = raw.filter(sp => !/GlyphLess/i.test(sp.baseFont) && !edits.some(e => overlapRatio(sp.bbox, e.line) > 0.5));
+    if (!entry && !edits.length && !layer.length) {
+      // 頁上有大張圖片：提供辨識圖片裡的字
+      const imgs = await engine.imageBoxes(pageIndex);
+      const area = imgs.reduce((a, b) => a + (b[2] - b[0]) * (b[3] - b[1]), 0);
+      if (area >= pageW * pageH * MIXED_MIN_AREA) { scanPending = true; scanMixed = true; }
+      return own;
+    }
+    if (!entry && layer.length) {
+      // 看不見的文字層（之前存檔時加的圖片裡的字）：直接當成辨識過的行；和看得見的字重疊的不算（那些本來就能改）
+      const lines = (await engine.getLines(pageIndex)).filter(l => /GlyphLess/i.test(l.baseFont) && l.text.trim()
+        && !own.some(sp => overlapRatio(l.bbox, sp.bbox) > 0.3));
+      entry = { ops: st.pageOps, lines: lines.map(l => ({ bbox: l.bbox, text: l.text.trim(), current: l.text.trim() })) };
+    }
+    entry ??= { ops: st.pageOps, lines: [] };
+    scanPages.set(pageIndex, entry);
+    return [...own, ...reconcileScan(entry, edits)];
+  }
   if (!entry && (layer.length || edits.length)) {
     // 已經 OCR 過的檔案：直接用看不見的文字層，一行一個（不合成段落）
     const lines = layer.length ? (await engine.getLines(pageIndex)).filter(l => /GlyphLess/i.test(l.baseFont) && l.text.trim()) : [];
@@ -391,7 +426,10 @@ async function scanAware(raw: Span[]): Promise<Span[]> {
     scanPages.set(pageIndex, entry);
   }
   if (!entry) { scanPending = true; return []; }
-  // 對回改過的行（上一步、下一步之後也對得上）；對不到的（頁面管理後重建的）當成新的一行
+  return reconcileScan(entry, edits);
+}
+/** 對回改過的行（上一步、下一步之後也對得上）；對不到的（頁面管理後重建的）當成新的一行 */
+function reconcileScan(entry: { lines: ScanLine[] }, edits: { oid: number; line: Rect; text: string }[]): ScanSpan[] {
   for (const e of edits) if (!entry.lines.some(l => overlapRatio(l.bbox, e.line) > 0.5)) entry.lines.push({ bbox: e.line, text: e.text, current: e.text });
   for (const l of entry.lines) {
     const e = edits.find(x => overlapRatio(l.bbox, x.line) > 0.5);
@@ -409,8 +447,41 @@ function scanSpan(l: ScanLine, k: number): ScanSpan {
 function updateScanBox() {
   const show = scanPending && mode === "edit" && !selected;
   $("#scanBox").hidden = !show;
-  if (show) $("#editHint").hidden = true;
+  $("#scanPrompt").textContent = scanMixed ? t.scanMixedPrompt : t.scanPrompt;
+  $("#scanRun").textContent = scanMixed ? t.scanMixedRun : t.scanRun;
+  if (show && !scanMixed) $("#editHint").hidden = true;
 }
+// ----- 開檔後問一次：圖片裡的字要不要也能改（掃描檔、Canva 匯出的檔案）-----
+/** 這份檔案問過了（按了「好」、「先不用」，或自己按了辨識）：之後只有點到圖片裡才再問 */
+let scanAsked = false;
+/** 第一次要下載多少 MB（PaddleOCR 的模型）；已經載入過，或這個語言用 tesseract（很小）就不提 */
+function scanAskMb(): number | null {
+  if (paddle) return null;
+  return $<HTMLSelectElement>("#scanLang").value.split("+").every(l => PADDLE_LANGS.includes(l)) ? 26 : null;
+}
+function showScanAsk() {
+  if (document.getElementById("scanAsk")) return;
+  const bar = h("div", { id: "scanAsk", class: "lang-suggest scan-ask", role: "alertdialog" });
+  const yes = h("button", { type: "button", class: "btn small primary", id: "scanAskYes" }, t.scanAskYes);
+  const no = h("button", { type: "button", class: "btn small", id: "scanAskNo" }, t.scanAskNo);
+  yes.addEventListener("click", () => {
+    bar.remove(); scanAsked = true; scanAuto = scanAutoMixed = true;
+    if (scanPending && mode === "edit") void recognizePage();
+  });
+  no.addEventListener("click", () => { bar.remove(); scanAsked = true; });
+  bar.append(h("span", {}, t.scanAsk(scanAskMb())), yes, no);
+  document.body.append(bar);
+}
+const hideScanAsk = () => document.getElementById("scanAsk")?.remove();
+// 按過「先不用」之後：點到圖片裡（掃描頁的任何地方、混合頁的圖片上）再問一次
+$("#pageBox").addEventListener("click", (e) => {
+  if (mode !== "edit" || !scanPending || !scanAsked || scanRunning || busy || (scanMixed ? scanAutoMixed : scanAuto)) return;
+  if ((e.target as HTMLElement).closest(".box, .inline-layer *, .obj-layer *")) return;
+  const r = $("#pageBox").getBoundingClientRect(), sc = displayScale();
+  const x = (e.clientX - r.left) / sc, y = (e.clientY - r.top) / sc;
+  if (!scanMixed) { showScanAsk(); return; }
+  void engine.imageBoxes(pageIndex).then(imgs => { if (imgs.some(b => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3])) showScanAsk(); });
+});
 /** 量這一行的樣子（擦字補丁、紙色、字色、風格）；第一次選到時量 */
 async function ensureLook(s: ScanSpan) {
   const l = s.scan;
@@ -485,19 +556,51 @@ function getOcrWorker(langs: string): Promise<OcrWorker> {
   job.catch(() => { if (ocrWorker?.job === job) ocrWorker = null; });
   return job;
 }
+/**
+ * PaddleOCR（PP-OCRv6）認得的語言：這些語言用它辨識（實測比 tesseract 準很多，表格每一格各自一行）；
+ * 韓文它不認得，照舊用 tesseract
+ */
+const PADDLE_LANGS = ["eng", "chi_tra", "chi_sim", "jpn", "spa", "por", "deu", "fra"];
+let paddle: PaddleClient | null = null;
+/** PaddleOCR 的結果（像素座標）→ 每一行（頁面座標） */
+function paddleLines(lines: TextLine[], scale: number): ScanLine[] {
+  const out: ScanLine[] = [];
+  for (const l of lines) {
+    const text = tidyOcrText(l.text.trim());
+    const bb: Rect = [l.box[0] / scale, l.box[1] / scale, l.box[2] / scale, l.box[3] / scale];
+    if (!text || bb[3] - bb[1] < 3 || bb[2] - bb[0] < 2) continue;
+    out.push({ bbox: bb, text, current: text });
+  }
+  return out;
+}
 /** 辨識目前這一頁的文字 */
 async function recognizePage() {
   if (scanRunning) return;
   scanRunning = true;
+  hideScanAsk(); scanAsked = true;
   const page = pageIndex;
   const langs = $<HTMLSelectElement>("#scanLang").value;
   try {
     let lines: ScanLine[] = [];
     await withBusy(t.scanLoading, async () => {
-      const worker = await getOcrWorker(langs);
       // 300 dpi（大頁面降低，長邊最多約 3500 像素，免得手機記憶體不夠）
       const dpi = Math.min(300, Math.floor(3500 / Math.max(pageW, pageH) * 72));
       const scale = dpi / 72;
+      const codes = langs.split("+");
+      if (codes.every(l => PADDLE_LANGS.includes(l))) {
+        // 模型約 26 MB，第一次下載後靠瀏覽器快取；載入失敗（斷線）就停掉，下次重來
+        paddle ??= startPaddle();
+        try { await paddle.init(); } catch (err) { paddle.stop(); paddle = null; throw err; }
+        const img = await engine.renderRGB(page, scale);
+        status(t.scanProgress(0));
+        // 選了繁體中文或日文、沒選簡體：只在簡體出現的字（题、东）改回繁體／日文寫法
+        const traditional = codes.some(l => l === "chi_tra" || l === "jpn") && !codes.includes("chi_sim");
+        const found = await paddle.recognize({ data: img.data, width: img.width, height: img.height, channels: 3 },
+          p => status(t.scanProgress(Math.round(p * 100))), { traditional });
+        lines = paddleLines(found, img.width / pageW);
+        return;
+      }
+      const worker = await getOcrWorker(langs);
       const png = await engine.renderPNG(page, scale);
       // 單欄模式（PSM 4）：自動版面分析常把表格格子、框起來的字當成圖片漏掉；並排的格子之後依間距拆開
       await worker.setParameters({ user_defined_dpi: String(dpi), tessedit_pageseg_mode: "4" });
@@ -505,9 +608,18 @@ async function recognizePage() {
       const r = await worker.recognize(new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" }), {}, { blocks: true, text: false });
       lines = ocrLines(r.data, scale);
     });
+    // 有文字的頁（混合頁）：只留圖片裡的行；和看得見的文字重疊的是原本就能改的字，不要重複
+    const mixed = scanMixed && page === pageIndex;
+    if (mixed) {
+      const imgs = await engine.imageBoxes(page);
+      const texts = spans.filter(s => !isScan(s)).map(s => s.bbox);
+      const inside = (b: Rect, r: Rect) => { const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2; return cx >= r[0] && cx <= r[2] && cy >= r[1] && cy <= r[3]; };
+      lines = lines.filter(l => imgs.some(r => inside(l.bbox, r)) && !texts.some(b => overlapRatio(l.bbox, b) > 0.3));
+    }
     const st = await engine.state();
-    scanPages.set(page, { ops: st.pageOps, lines });
-    scanAuto = true;
+    scanPages.set(page, { ops: st.pageOps, lines, lang: langs });
+    // 使用者要改圖片裡的字：這份檔案其他有圖片字的頁（掃描頁、混合頁）換過去時都自動辨識
+    scanAuto = scanAutoMixed = true;
     if (page === pageIndex) await loadPage();
     status(lines.length ? t.scanDone(lines.length) : t.scanNone, lines.length ? "ok" : "error");
   } catch {
@@ -524,18 +636,58 @@ const scanStyleName = (kind: FontKind, bold: boolean) => {
   const name = t.scanStyles[kind === "serif" || kind === "kai" ? kind : "sans"];
   return bold ? paren(name, t.scanBold) : name;
 };
+/** 辨識語言 → 漢字字形的地區 */
+const LANG_HAN: Record<string, HanRegion> = { chi_tra: "TC", chi_sim: "SC", jpn: "JP", kor: "KR" };
+/**
+ * 掃描行的漢字用哪個地區的字形：有假名／韓文就是日文／韓文；只有漢字時看字本身（簡繁體特有的字），
+ * 看不出來就照辨識時選的語言（日文講義裡的中文翻譯、中文文件裡的日文例句，同一頁兩種都有，不能整頁看）
+ */
+function scanRegion(text: string): HanRegion | undefined {
+  if (/[ᄀ-ᇿ㄰-㆏가-힣]/.test(text)) return "KR";
+  if (/[぀-ヿㇰ-ㇿ]/.test(text)) return "JP";
+  if (!/[㐀-鿿豈-﫿]/.test(text)) return undefined;
+  const lang = scanPages.get(pageIndex)?.lang?.split("+").map(l => LANG_HAN[l]).find(Boolean);
+  return hanRegionOf([text], []) ?? lang ?? pageHan ?? HAN_FALLBACK[locale];
+}
+/** 使用者選的電腦上的字型：在 #scanStyle 裡的值是「font:全名」，載入引擎時的名稱加上前綴（不和內建備援字型同名） */
+const LOCAL_STYLE = "font:", LOCAL_FONT = "local:";
+const localScanFont = () => (scanStyle.startsWith(LOCAL_STYLE) ? scanStyle.slice(LOCAL_STYLE.length) : "");
 function scanRequest(s: ScanSpan, text: string): ScanEditRequest | null {
   const l = s.scan;
   if (!l.look) return null;
-  const [kind, b] = scanStyle.split("-");
+  const local = localScanFont();
+  const [kind, b] = local ? [] : scanStyle.split("-");
   const size = parseFloat($<HTMLInputElement>("#eSize").value);
   const color = fromHex($<HTMLInputElement>("#eColor").value);
+  const region = scanRegion(text.trim() ? text : l.text);
+  // 同一頁還沒改過的其他行：新打的字在那裡出現過，就照原圖上那個字的樣子畫
+  const sources = (scanPages.get(pageIndex)?.lines ?? [])
+    .filter(x => x !== l && x.oid === undefined && x.text.trim()).map(x => ({ line: x.bbox, text: x.text }));
   return {
     look: l.look, orig: l.text, text,
     ...(kind ? { kind: kind as FontKind, bold: b === "bold" } : {}),
+    ...(local ? { font: LOCAL_FONT + local } : {}),
     ...(sizeTouched && size > 0 ? { size } : {}), ...(colorTouched && color ? { color } : {}),
+    ...(region ? { region } : {}),
+    ...(sources.length ? { sources } : {}),
   };
 }
+/** 編輯框也用寫進 PDF 的那個備援字型（同一個檔，瀏覽器已快取），打字時看到的字形才一樣 */
+async function scanInlineFont(l: ScanLine, file: string) {
+  const family = `scanfb-${file.replace(/\W/g, "")}`;
+  if (l.css === family) return;
+  try {
+    if (!scanFaces.has(family)) {
+      const job = new FontFace(family, `url(${FONT_BASE}${file})`).load().then(ff => { document.fonts.add(ff); });
+      scanFaces.set(family, job);
+      job.catch(() => scanFaces.delete(family));
+    }
+    await scanFaces.get(family);
+    l.css = family;
+    styleInline();
+  } catch { /* 載不到就用系統字型 */ }
+}
+const scanFaces = new Map<string, Promise<void>>();
 /** 掃描行的字型提示：用哪個相近字型、依原字判斷的風格；缺的備援字型先下載 */
 async function updateScanPlan(s: ScanSpan, text: string, seq: number) {
   const note = $("#planNote");
@@ -544,21 +696,32 @@ async function updateScanPlan(s: ScanSpan, text: string, seq: number) {
   let p = await engine.planScan(pageIndex, req);
   // 粗細要等有字型、知道字級才判斷得出來：下載後再規劃，最多兩輪
   const all = text + req.orig;
-  for (let k = 0; k < 2 && /[^\x00-\x7f]/.test(all); k++) {
-    const want: FallbackWant = { bold: p.bold, kind: p.kind };
-    if (fallbackDone.has(fallbackSpec(all, want).file) && p.source) break;
-    if (!(await ensureFallbackFont(all, want))) break;
+  // 字重（依原字筆畫估的）和地區一起決定下載哪個檔：例如日文明體中等 → Noto Serif JP Medium
+  const wantOf = (): FallbackWant => ({ bold: p.bold, kind: p.kind, weight: p.weight, region: req.region });
+  // 使用者選了電腦上的字型：就用它（缺字時下載備援字型也幫不上）
+  for (let k = 0; k < 2 && !req.font && /[^\x00-\x7f]/.test(all); k++) {
+    if (fallbackDone.has(fallbackSpec(all, wantOf()).file) && p.source) break;
+    if (!(await ensureFallbackFont(all, wantOf()))) break;
     p = await engine.planScan(pageIndex, req);
   }
   if (seq !== planSeq || selected !== s) return;
   const l = s.scan;
+  const local = localScanFont();
+  if (local) { const css = localCss.get(local); if (css && l.css !== css) { l.css = css; styleInline(); } }
+  else if (p.source && /[^\x00-\x7f]/.test(all)) void scanInlineFont(l, fallbackSpec(all, wantOf()).file);
   l.size = s.size = p.size; l.origin = s.origin = [p.x, p.baseline]; l.kind = s.kind = p.kind; l.bold = s.bold = p.bold;
   if (!sizeTouched) $<HTMLInputElement>("#eSize").value = String(round1(p.size));
   styleInline();
   note.dataset.key = "";
   if (p.unsupported) { note.className = "plan error"; note.textContent = "✕ " + t.errScript; }
   else if (!p.source) { note.className = "plan error"; note.textContent = "✕ " + t.errNoFont(p.missing.join("")); }
-  else { note.className = "plan info"; note.textContent = t.scanNote(fallbackDisplayName(p.fallbackName ?? ""), scanStyleName(p.kind, p.bold)); }
+  else {
+    // 不講技術名詞：能照原圖畫的字就說「和原本一樣」，只有原稿裡沒有的字才提一下用相近的字型
+    note.className = "plan info";
+    note.textContent = local ? t.scanNoteLocal(local)
+      : p.glyphs ? (p.fontChars ? t.scanSimilar(p.fontChars) : t.scanSame)
+      : t.scanNote(scanStyleName(p.kind, p.bold));
+  }
 }
 async function applyScanEdit(s: ScanSpan): Promise<boolean> {
   const errEl = $("#editError");
@@ -593,7 +756,57 @@ async function applyScanEdit(s: ScanSpan): Promise<boolean> {
 }
 $<HTMLSelectElement>("#scanLang").value = SCAN_LANG_DEFAULT[locale];
 $("#scanRun").addEventListener("click", () => { void recognizePage(); });
-$("#scanStyle").addEventListener("change", () => { scanStyle = $<HTMLSelectElement>("#scanStyle").value; void updatePlan(); });
+$("#scanStyle").addEventListener("change", () => {
+  const sel = $<HTMLSelectElement>("#scanStyle");
+  // 「電腦上的字型…」：先維持原本的選擇，挑好字型才換過去
+  if (sel.value === "local") { sel.value = scanStyle; void pickScanLocalFont(); return; }
+  document.getElementById("scanLocalBox")?.remove();
+  scanStyle = sel.value;
+  void updatePlan();
+});
+/** 已載入的電腦字型（全名 → 編輯框用的網頁字型名稱） */
+const localCss = new Map<string, string>();
+/** 列出電腦上的字型（Chrome、Edge 電腦版）讓使用者挑一個來寫這一行；和這一行同風格的排前面 */
+async function pickScanLocalFont() {
+  document.getElementById("scanLocalBox")?.remove();
+  let fonts: LocalFontData[] = [];
+  try { fonts = await localFontApi!(); } catch { /* 使用者不允許 */ }
+  if (!fonts.length) { status(t.localDenied, "error"); return; }
+  const byName = new Map<string, LocalFontData>();
+  for (const f of fonts) if (!byName.has(f.fullName)) byName.set(f.fullName, f);
+  const kind = isScan(selected) ? selected.scan.look?.kind : undefined;
+  const sameKind = (n: string) => (kind && fontKindOf([n]) === kind ? 0 : 1);
+  const names = [...byName.keys()].sort((a, b) => sameKind(a) - sameKind(b) || a.localeCompare(b));
+  const select = h("select", { class: "field", id: "scanLocalFont" }) as HTMLSelectElement;
+  for (const n of names) select.append(h("option", { value: n }, n));
+  const use = h("button", { type: "button", class: "btn small primary", id: "scanLocalUse" }, t.otherLocalUse);
+  const box = h("div", { class: "other-local", id: "scanLocalBox" });
+  box.append(select, use);
+  $("#scanStyleWrap").after(box);
+  use.addEventListener("click", async () => {
+    const f = byName.get(select.value);
+    if (!f) return;
+    try {
+      await withBusy(t.readingLocal, async () => {
+        if (localCss.has(f.fullName)) return;
+        const bytes = new Uint8Array(await (await f.blob()).arrayBuffer());
+        await engine.addFallbackFont(LOCAL_FONT + f.fullName, bytes, [],
+          { kind: fontKindOf([f.fullName]) ?? "sans", weight: weightFromName(f.fullName) ?? 400, manual: true, face: f.fullName });
+        // 編輯框也用這個字型顯示（載不到就用系統字型）
+        const family = `scanlocal-${localCss.size}`;
+        try { const ff = new FontFace(family, bytes); await ff.load(); document.fonts.add(ff); } catch { /* 略過 */ }
+        localCss.set(f.fullName, family);
+      });
+    } catch (err) { status(t.localFailed(errText(err)), "error"); return; }
+    // 選單裡加上這個字型：之後改別行可以直接選
+    const sel = $<HTMLSelectElement>("#scanStyle");
+    const value = LOCAL_STYLE + f.fullName;
+    if (![...sel.options].some(o => o.value === value)) sel.insertBefore(h("option", { value }, f.fullName), sel.querySelector('option[value="local"]'));
+    sel.value = value; scanStyle = value;
+    box.remove();
+    void updatePlan();
+  });
+}
 
 // ---------------- 左側：頁面縮圖／文字清單 ----------------
 const SIDE_KEY = "pdfedit-side-tab";
@@ -862,7 +1075,7 @@ async function activate(s: Span, clientX?: number, scroll = false, clientY?: num
 const catalogFaces = new Map<string, string>();
 const SYMBOL_FAMILY = /^(Symbol|Wingdings[ -]?\d?|Webdings|ZapfDingbats|ZapfDingbatsITC|Marlett|MT ?Extra)$/i;
 function cssFamilies(s: Span): string {
-  if (isScan(s)) return SCAN_CSS[s.scan.kind ?? "sans"];
+  if (isScan(s)) return (s.scan.css ? `"${s.scan.css}", ` : "") + SCAN_CSS[s.scan.kind ?? "sans"];
   const names = new Set<string>();
   for (const raw of [s.realName, s.baseFont]) {
     if (!raw) continue;
@@ -1305,6 +1518,7 @@ function showEditor(s: Span | null) {
   $("#rangeBox").hidden = scan;
   scanStyle = "";
   $<HTMLSelectElement>("#scanStyle").value = "";
+  document.getElementById("scanLocalBox")?.remove();
   updateScanBox();
 }
 const rangeIds = ["eX0", "eY0", "eX1", "eY1"];
@@ -1450,9 +1664,9 @@ const FALLBACKS = {
 type FallbackKey = keyof typeof FALLBACKS;
 /** 備援字型在中日文介面用當地通稱，例如「思源黑體（Noto Sans TC）」 */
 const LOCAL_FONT_NAMES: Partial<Record<LocaleCode, Record<string, string>>> = {
-  "zh-TW": { "Noto Sans TC": "思源黑體", "Noto Serif TC": "思源宋體", "TW-Kai": "全字庫正楷體", "jf open huninn": "jf open 粉圓", "Noto Sans SC": "思源黑體簡體", "Noto Sans JP": "思源黑體日文", "Noto Sans KR": "思源黑體韓文" },
-  "zh-CN": { "Noto Sans TC": "思源黑体繁体", "Noto Serif TC": "思源宋体繁体", "TW-Kai": "全字库正楷体", "jf open huninn": "jf open 粉圆", "Noto Sans SC": "思源黑体", "Noto Sans JP": "思源黑体日文", "Noto Sans KR": "思源黑体韩文" },
-  ja: { "Noto Sans JP": "源ノ角ゴシック" },
+  "zh-TW": { "Noto Sans TC": "思源黑體", "Noto Serif TC": "思源宋體", "TW-Kai": "全字庫正楷體", "jf open huninn": "jf open 粉圓", "Noto Sans SC": "思源黑體簡體", "Noto Sans JP": "思源黑體日文", "Noto Serif JP": "思源宋體日文", "Noto Sans KR": "思源黑體韓文" },
+  "zh-CN": { "Noto Sans TC": "思源黑体繁体", "Noto Serif TC": "思源宋体繁体", "TW-Kai": "全字库正楷体", "jf open huninn": "jf open 粉圆", "Noto Sans SC": "思源黑体", "Noto Sans JP": "思源黑体日文", "Noto Serif JP": "思源宋体日文", "Noto Sans KR": "思源黑体韩文" },
+  ja: { "Noto Sans JP": "源ノ角ゴシック", "Noto Serif JP": "源ノ明朝" },
 };
 function fallbackDisplayName(name: string): string {
   const family = name.replace(/ (Light|Medium|Bold)$/, "");
@@ -1476,19 +1690,23 @@ const TC_STYLES: Record<FontKind, { family: string; file: string; weights: Recor
   kai: { family: "TW-Kai", file: "TWKai", weights: { 400: "Regular" }, aliases: ["全字庫正楷體", "TW-Kai-98_1"] },
   rounded: { family: "jf open huninn", file: "JfOpenHuninn", weights: { 400: "Regular" }, aliases: ["jf open 粉圓", "jf-openhuninn-2.1"] },
 };
-/** 想要的替代字型：粗體、原字型風格、原字型粗細 */
-export interface FallbackWant { bold: boolean; kind?: FontKind; weight?: number }
+/** 日文明體（源ノ明朝）：日文講義、日文書的內文 */
+const JP_SERIF = { family: "Noto Serif JP", file: "NotoSerifJP", weights: { 400: "Regular", 500: "Medium", 700: "Bold" } as Record<number, string>, aliases: ["Noto Serif CJK JP", "Source Han Serif JP", "Source Han Serif", "源ノ明朝"] };
+const LATIN_SERIF = { family: "Noto Serif", file: "NotoSerif", weights: { 400: "Regular", 700: "Bold" } as Record<number, string>, aliases: [] as string[] };
+/** 想要的替代字型：粗體、原字型風格、原字型粗細；region：漢字用哪個地區的字形（掃描行由介面決定，省略＝看文字） */
+export interface FallbackWant { bold: boolean; kind?: FontKind; weight?: number; region?: HanRegion }
 /** 這段文字、這種風格該用哪一個備援字型檔 */
 function fallbackSpec(text: string, want: FallbackWant) {
-  const key = fallbackFor(text);
+  const key: FallbackKey = want.region ?? fallbackFor(text);
   // 漢字地區：引擎有好幾套都寫得出來時（例如先預載了繁中、又為假名下載了日文），用它挑對的那套
   const region = key === "LATIN" ? undefined : key;
   const weight = want.weight ?? (want.bold ? 700 : 400);
   const nearest = (weights: Record<number, string>) =>
     Object.keys(weights).map(Number).sort((a, b) => Math.abs(a - weight) - Math.abs(b - weight) || b - a)[0];
-  if (key === "TC" || (key === "LATIN" && want.kind === "serif")) {
-    const st = key === "TC" ? TC_STYLES[want.kind ?? "sans"]
-      : { family: "Noto Serif", file: "NotoSerif", weights: { 400: "Regular", 700: "Bold" } as Record<number, string>, aliases: [] as string[] };
+  const st = key === "TC" ? TC_STYLES[want.kind ?? "sans"]
+    : key === "JP" && (want.kind === "serif" || want.kind === "kai") ? JP_SERIF
+    : key === "LATIN" && want.kind === "serif" ? LATIN_SERIF : null;
+  if (st) {
     const w = nearest(st.weights);
     const style = st.weights[w];
     return { file: `${st.file}-${style}.ttf`, name: style === "Regular" ? st.family : `${st.family} ${style}`,
@@ -1750,10 +1968,28 @@ async function undoRedo(which: "undo" | "redo") {
     status("");
   });
 }
+/**
+ * 存檔時一起加上看不見的文字層：這次辨識過、沒改的行（圖片裡的字整份都能搜尋、複製；改過的行本來就寫了文字）。
+ * 頁面管理過（旋轉、搬移）的頁辨識結果已作廢，不加。
+ */
+async function searchLayers(): Promise<{ page: number; lines: LinesLayer }[]> {
+  const st = await engine.state();
+  const out: { page: number; lines: LinesLayer }[] = [];
+  for (const [page, e] of scanPages) {
+    if (!e.lang || e.ops !== st.pageOps) continue;
+    const edits = await engine.scanEdits(page);
+    const lines = e.lines.filter(l => l.text.trim() && !edits.some(x => overlapRatio(l.bbox, x.line) > 0.5));
+    if (!lines.length) continue;
+    const size = await engine.pageSize(page);
+    out.push({ page, lines: { width: size.width, height: size.height, lines: lines.map(l => ({ text: l.text, box: l.bbox })) } });
+  }
+  return out;
+}
+const saveAll = async () => engine.save(await searchLayers());
 async function download() {
   await settle();
   await withBusy(t.generating, async () => {
-    const bytes = await engine.save();
+    const bytes = await saveAll();
     const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
     const a = h("a", { href: URL.createObjectURL(blob), download: fileName.replace(/\.pdf$/i, "") + "_edited.pdf" }) as HTMLAnchorElement;
     document.body.append(a); a.click(); a.remove();
@@ -1785,7 +2021,7 @@ function showNextBar() {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
       e.preventDefault();
       await settle();
-      const bytes = await withBusy(t.generating, () => engine.save());
+      const bytes = await withBusy(t.generating, saveAll);
       dirty = false; // 檔案已帶到下一個工具，離開時不再提醒未存
       const name = fileName.replace(/\.pdf$/i, "") + "_edited.pdf";
       goWithFiles(chip.href, [new File([bytes as Uint8Array<ArrayBuffer>], name, { type: "application/pdf" })]);

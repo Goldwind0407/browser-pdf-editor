@@ -9,6 +9,7 @@
  */
 import * as ort from "onnxruntime-web/wasm";
 import { readingOrder } from "./paddle-text";
+import { SIMPLIFIED_ONLY } from "./hanzi-fix-data";
 
 /** 一行辨識結果（原圖像素座標） */
 export interface OcrLine { text: string; score: number; box: [number, number, number, number] }
@@ -97,16 +98,42 @@ export function boxesFromProb(prob: Float32Array, w: number, h: number): [number
 }
 
 /** CTC 解碼：每一欄取機率最高的字，去掉空白（0）與連續重複 */
-export function ctcDecode(logits: Float32Array, steps: number, classes: number, chars: string[]): { text: string; score: number } {
+/**
+ * fix：認出來的字（字典編號）要改成哪幾個字之一（見 simplifiedFix）：改成這一欄裡分數最高的候選字。
+ * 分數照原本認出的字算（字形認得很確定，只是寫法挑錯）。
+ */
+export function ctcDecode(logits: Float32Array, steps: number, classes: number, chars: string[], fix?: Map<number, number[]>): { text: string; score: number } {
   let text = "", prev = -1, sum = 0, n = 0;
   for (let t = 0; t < steps; t++) {
     let best = 0, bestV = -Infinity;
     const o = t * classes;
     for (let c = 0; c < classes; c++) if (logits[o + c] > bestV) { bestV = logits[o + c]; best = c; }
-    if (best !== prev && best !== 0) { text += chars[best] ?? ""; sum += bestV; n++; }
+    if (best !== prev && best !== 0) {
+      let ch = best;
+      const alt = fix?.get(best);
+      if (alt) { ch = alt[0]; for (const a of alt) if (logits[o + a] > logits[o + ch]) ch = a; }
+      text += chars[ch] ?? ""; sum += bestV; n++;
+    }
     prev = best;
   }
   return { text, score: n ? sum / n : 0 };
+}
+
+/**
+ * 繁體中文、日文用的更正表（字典編號）：只在簡體中文出現的字 → 它的繁體／日文寫法（字典裡有的）。
+ * 模型偶爾把 題 認成 题；這些字在繁體、日文文件裡一定是錯的（見 hanzi-fix-data）。
+ */
+export function simplifiedFix(chars: string[]): Map<number, number[]> {
+  const index = new Map<string, number>();
+  chars.forEach((c, k) => { if (c && !index.has(c)) index.set(c, k); });
+  const out = new Map<number, number[]>();
+  for (const group of SIMPLIFIED_ONLY.split(" ")) {
+    const [s, ...alts] = [...group];
+    const k = index.get(s);
+    const ks = alts.map(c => index.get(c)).filter((v): v is number => v !== undefined);
+    if (k !== undefined && ks.length) out.set(k, ks);
+  }
+  return out;
 }
 
 export class PaddleOcr {
@@ -132,8 +159,13 @@ export class PaddleOcr {
     return new PaddleOcr(det, rec, ["", ...dict, " "]);
   }
 
-  /** onProgress：0–1（偵測算前 15%，之後每辨識一框往前走） */
-  async recognize(img: Img, onProgress?: (p: number) => void): Promise<OcrLine[]> {
+  private fix: Map<number, number[]> | null = null;
+  /**
+   * onProgress：0–1（偵測算前 15%，之後每辨識一框往前走）。
+   * traditional：文件是繁體中文或日文（沒有簡體中文）：只在簡體出現的字改成繁體／日文寫法。
+   */
+  async recognize(img: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean } = {}): Promise<OcrLine[]> {
+    const fix = opts.traditional ? (this.fix ??= simplifiedFix(this.chars)) : undefined;
     const { width: W, height: H } = img;
     // 1. 偵測
     const k = Math.min(1, DET_MAX / Math.max(W, H));
@@ -164,7 +196,7 @@ export class PaddleOcr {
       const recOut = await this.rec.run({ [this.rec.inputNames[0]]: recIn });
       const t = recOut[this.rec.outputNames[0]];
       const [, steps, classes] = t.dims as number[];
-      const r = ctcDecode(t.data as Float32Array, steps, classes, this.chars);
+      const r = ctcDecode(t.data as Float32Array, steps, classes, this.chars, fix);
       recIn.dispose(); t.dispose();
       if (r.text.trim() && r.score >= MIN_SCORE) lines.push({ text: r.text, score: r.score, box });
     }

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import * as mupdf from "mupdf";
-import { boxesFromProb, ctcDecode, findMetadata, PaddleOcr, toTensorBGR } from "../src/core/paddle-ocr";
+import { boxesFromProb, ctcDecode, findMetadata, PaddleOcr, simplifiedFix, toTensorBGR } from "../src/core/paddle-ocr";
 import { linesToText, readingOrder } from "../src/core/paddle-text";
 import { applyLayers, type OcrLayer } from "../src/core/ocr";
 import { openPdf } from "../src/core/ops";
@@ -16,6 +16,22 @@ describe("PaddleOCR 前後處理（不需模型檔）", () => {
     const logits = new Float32Array(seq.length * 4);
     seq.forEach((c, t) => { logits[t * 4 + c] = 0.9; });
     expect(ctcDecode(logits, seq.length, 4, chars)).toEqual({ text: "aabc", score: expect.closeTo(0.9, 5) });
+  });
+
+  it("繁體中文／日文：只在簡體出現的字改成候選字裡分數最高的（題、図）；繁體、日文本來就用的字（后、学）不改", () => {
+    const chars = ["", "题", "題", "图", "圖", "図", "后", "後", "学", "學"];
+    const fix = simplifiedFix(chars);
+    expect(fix.get(1)).toEqual([2]);
+    expect(fix.get(3)?.sort()).toEqual([4, 5]);
+    expect(fix.has(6)).toBe(false);
+    expect(fix.has(8)).toBe(false);
+    // 第一步：题 0.7、題 0.2；第二步：图 0.6、図 0.3、圖 0.05（日文的寫法分數比較高）；第三步：后
+    const logits = new Float32Array(3 * chars.length);
+    logits[1] = 0.7; logits[2] = 0.2;
+    logits[chars.length + 3] = 0.6; logits[chars.length + 5] = 0.3; logits[chars.length + 4] = 0.05;
+    logits[2 * chars.length + 6] = 0.9;
+    expect(ctcDecode(logits, 3, chars.length, chars, fix)).toEqual({ text: "題図后", score: expect.closeTo(0.733, 2) });
+    expect(ctcDecode(logits, 3, chars.length, chars).text).toBe("题图后");
   });
 
   it("機率圖 → 文字框：門檻、平均機率、往外擴；雜點不算", () => {

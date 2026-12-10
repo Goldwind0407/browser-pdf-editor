@@ -567,6 +567,8 @@ export function ocrTool() {
         stop = () => paddle.stop();
         if (cancelled) paddle.stop();
         let loaded = false;
+        // 選了繁體中文或日文、沒選簡體：只在簡體出現的字（题、东）改回繁體／日文寫法
+        const traditional = langs.some(l => l === "chi_tra" || l === "jpn") && !langs.includes("chi_sim");
         try {
           await paddle.init();
           loaded = true;
@@ -577,7 +579,7 @@ export function ocrTool() {
             const dpi = Math.min(PADDLE_DPI, Math.floor(3500 / Math.max(sz.width, sz.height) * 72));
             const img = await ops.renderPixels(key, p, dpi);
             if (cancelled) break;
-            const lines = await paddle.recognize({ ...img, channels: 3 }, f => { if (!cancelled) status(m.ocrProgress(k + 1, pages.length, Math.round(f * 100))); });
+            const lines = await paddle.recognize({ ...img, channels: 3 }, f => { if (!cancelled) status(m.ocrProgress(k + 1, pages.length, Math.round(f * 100))); }, { traditional });
             if (lines.length) { layers.push({ page: p, lines: { width: img.width, height: img.height, lines } }); texts.push(linesToText(lines)); }
           }
         } catch (e) {

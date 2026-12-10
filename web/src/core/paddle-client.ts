@@ -5,8 +5,8 @@ import type { TextLine } from "./ocr";
 export interface PaddleClient {
   /** 載入模型（第一次約 30 MB，之後靠瀏覽器快取） */
   init(): Promise<void>;
-  /** 辨識一頁；img 的像素會「轉移」給 Worker，呼叫端之後不能再用 */
-  recognize(img: Img, onProgress?: (p: number) => void): Promise<TextLine[]>;
+  /** 辨識一頁；img 的像素會「轉移」給 Worker，呼叫端之後不能再用。traditional：繁體中文／日文文件（見 PaddleOcr.recognize） */
+  recognize(img: Img, onProgress?: (p: number) => void, opts?: { traditional?: boolean }): Promise<TextLine[]>;
   /** 停掉 Worker（取消），進行中的工作都會失敗 */
   stop(): void;
 }
@@ -37,7 +37,7 @@ export function startPaddle(): PaddleClient {
     }));
   return {
     init: () => send({ type: "init" }, []).then(() => {}),
-    recognize: (img, onProgress) => send({ type: "recognize", img }, [img.data.buffer as ArrayBuffer], onProgress),
+    recognize: (img, onProgress, opts) => send({ type: "recognize", img, traditional: !!opts?.traditional }, [img.data.buffer as ArrayBuffer], onProgress),
     stop() {
       if (stopped) return;
       stopped = true;

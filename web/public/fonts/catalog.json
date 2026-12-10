@@ -152,6 +152,48 @@
   "bytes": 5761624
  },
  {
+  "file": "NotoSerifJP-Regular.ttf",
+  "family": "Noto Serif JP",
+  "style": "Regular",
+  "aliases": [
+   "Noto Serif CJK JP Regular",
+   "Source Han Serif JP Regular",
+   "Source Han Serif Regular",
+   "源ノ明朝 Regular"
+  ],
+  "bytes": 8079912,
+  "kind": "serif",
+  "weight": 400
+ },
+ {
+  "file": "NotoSerifJP-Medium.ttf",
+  "family": "Noto Serif JP",
+  "style": "Medium",
+  "aliases": [
+   "Noto Serif CJK JP Medium",
+   "Source Han Serif JP Medium",
+   "Source Han Serif Medium",
+   "源ノ明朝 Medium"
+  ],
+  "bytes": 8078800,
+  "kind": "serif",
+  "weight": 500
+ },
+ {
+  "file": "NotoSerifJP-Bold.ttf",
+  "family": "Noto Serif JP",
+  "style": "Bold",
+  "aliases": [
+   "Noto Serif CJK JP Bold",
+   "Source Han Serif JP Bold",
+   "Source Han Serif Bold",
+   "源ノ明朝 Bold"
+  ],
+  "bytes": 8074176,
+  "kind": "serif",
+  "weight": 700
+ },
+ {
   "file": "NotoSansKR-Regular.ttf",
   "family": "Noto Sans KR",
   "style": "Regular",

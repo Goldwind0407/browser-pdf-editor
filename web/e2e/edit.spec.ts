@@ -474,32 +474,45 @@ test.describe("掃描檔改字", () => {
     test.setTimeout(240_000);
     const errors: string[] = [];
     page.on("pageerror", e => errors.push(e.message));
+    const got: string[] = [];
+    page.on("request", r => got.push(new URL(r.url()).pathname));
     await page.goto("/zh-tw/edit-pdf/");
     await page.setInputFiles("#file", path.join(FIX, "scan.pdf"));
     await expect(page.locator("#status")).toContainText("掃描檔");
     await expect(page.locator("#scanBox")).toBeVisible();
     await expect(page.locator("#scanLang")).toHaveValue("chi_tra+eng");
-    await page.click("#scanRun");
+    // 開檔後先顯示頁面，問一次要不要讓圖片裡的字也能改（第一次要下載的大小也講清楚）
+    await expect(page.locator("#scanAsk")).toContainText("這份檔案有些字是圖片");
+    await expect(page.locator("#scanAsk")).toContainText("26 MB");
+    await page.click("#scanAskYes");
     await expect(page.locator("#status")).toContainText("辨識到", { timeout: 180_000 });
     await expect(page.locator("#scanBox")).toBeHidden();
+    await expect(page.locator("#scanAsk")).toHaveCount(0);
     expect(await page.locator("#overlay .box").count()).toBeGreaterThanOrEqual(7);
+    // 中文、英文用 PaddleOCR 辨識（模型從本站載入），不用 tesseract
+    expect(got).toContain("/ocr/paddle/PP-OCRv6_rec_small.onnx.gz");
+    expect(got.some(p => p.includes("chi_tra.traineddata"))).toBe(false);
 
     // 英文：內建 Helvetica，大小照原字
     await page.locator(".span-item", { hasText: "Invoice" }).click();
     await expect(page.locator("#scanStyleWrap")).toBeVisible();
     await expect(page.locator("#rangeBox")).toBeHidden();
-    await expect(page.locator("#planNote")).toContainText("Helvetica", { timeout: 30_000 });
+    // 沒改的時候：照原圖的字畫，看起來和原本一樣（不講字型名稱這些技術名詞）
+    await expect(page.locator("#planNote")).toContainText("和原本的字一樣", { timeout: 30_000 });
     expect(Math.abs(parseFloat(await page.locator("#eSize").inputValue()) - 12)).toBeLessThan(1);
+    // 3、6 這一頁哪裡都沒有：只有它們用相近的字型寫
     await page.fill("#eText", "Invoice number 2026-342");
+    await expect(page.locator("#planNote")).toContainText("「63」會用相近的字型寫", { timeout: 30_000 });
     await page.click("#apply");
     await expect(page.locator(".span-item", { hasText: "2026-342" })).toHaveCount(1);
 
-    // 中文明體：下載思源宋體
+    // 中文明體：原稿裡沒有的字用思源宋體寫（下載）
     await page.locator(".span-item", { hasText: "合約" }).click();
-    await expect(page.locator("#planNote")).toContainText("明體", { timeout: 60_000 });
+    await expect(page.locator("#planNote")).toContainText("和原本的字一樣", { timeout: 60_000 });
     const before = await page.locator("#eText").inputValue();
     await page.fill("#eText", before.replace(/退款/, "換貨"));
-    await expect(page.locator("#planNote")).toContainText("思源宋體", { timeout: 60_000 });
+    await expect(page.locator("#planNote")).toContainText("「換貨」會用相近的字型寫", { timeout: 60_000 });
+    await expect.poll(() => got.some(p => /NotoSerifTC/.test(p)), { timeout: 60_000 }).toBe(true);
     await page.click("#apply");
     await expect(page.locator(".span-item", { hasText: "換貨" })).toHaveCount(1);
     await page.locator("#canvasWrap").screenshot({ path: info.outputPath("scan-edited.png") });
@@ -518,8 +531,12 @@ test.describe("掃描檔改字", () => {
     await download.saveAs(out);
     const text = textOf(out);
     expect(text).toContain("Invoice number 2026-342");
+    expect(text.split("2026-342")).toHaveLength(2); // 改過的行只有一份文字（沒有再加進文字層）
     expect(text).not.toContain("2026-999");
     expect(text).toContain("換貨");
+    // 沒改的行也搜尋得到（存檔時加了看不見的文字層）
+    expect(text).toContain("申請人姓名");
+    expect(text).toContain("核准日期");
     expect(errors).toEqual([]);
   });
 
@@ -530,7 +547,8 @@ test.describe("掃描檔改字", () => {
     await expect(page.locator("#scanBox")).toBeHidden();
     await page.locator(".span-item", { hasText: "Invoice" }).click();
     await page.fill("#eText", "Invoice number 2026-342");
-    await expect(page.locator("#planNote")).toContainText("Helvetica", { timeout: 30_000 });
+    await expect(page.locator("#planNote")).toContainText("會用相近的字型寫", { timeout: 30_000 });
+    await expect(page.locator("#scanAsk")).toHaveCount(0);
     await page.click("#apply");
     await expect(page.locator(".span-item", { hasText: "2026-342" })).toHaveCount(1);
     const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
@@ -538,5 +556,105 @@ test.describe("掃描檔改字", () => {
     await download.saveAs(out);
     expect(textOf(out)).toContain("2026-342");
     expect(textOf(out)).not.toContain("2024-117");
+  });
+
+  test("掃描的一行可以改用電腦上的字型（Chrome、Edge 電腦版）；選過的字型留在選單裡", async ({ page }, info) => {
+    // 假裝電腦上裝了思源宋體（測試環境沒有本機字型清單）
+    await page.addInitScript(() => {
+      (window as unknown as { queryLocalFonts: () => Promise<unknown[]> }).queryLocalFonts = async () => [
+        { fullName: "Noto Serif TC", family: "Noto Serif TC", style: "Regular", postscriptName: "NotoSerifTC-Regular", blob: async () => (await fetch("/fonts/NotoSerifTC-Regular.ttf")).blob() },
+      ];
+    });
+    await page.goto("/zh-tw/edit-pdf/");
+    await page.setInputFiles("#file", path.join(FIX, "scan_ocr.pdf"));
+    await page.locator(".span-item", { hasText: "Invoice" }).click();
+    await page.selectOption("#scanStyle", "local");
+    await page.selectOption("#scanLocalFont", "Noto Serif TC");
+    await page.click("#scanLocalUse");
+    await expect(page.locator("#scanStyle")).toHaveValue("font:Noto Serif TC");
+    await expect(page.locator("#planNote")).toContainText("你電腦上的「Noto Serif TC」", { timeout: 30_000 });
+    await page.fill("#eText", "Invoice number 2026-342");
+    await page.click("#apply");
+    await expect(page.locator(".span-item", { hasText: "2026-342" })).toHaveCount(1);
+    await expect(page.locator('#scanStyle option[value="font:Noto Serif TC"]')).toHaveCount(1);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+    const out = info.outputPath("scan_local_font.pdf");
+    await download.saveAs(out);
+    // 整行用選的字型寫（不混原圖的字形）：新字的字型是思源宋體，不是自動挑的 Helvetica
+    const names = new Set<string>();
+    mupdf.Document.openDocument(fs.readFileSync(out), "application/pdf").loadPage(0).toStructuredText().walk({ onChar(c, _o, f) { if ("2026-342".includes(c)) names.add(f.getName()); } });
+    expect([...names].join(",")).toMatch(/Noto ?Serif/i);
+    expect([...names].join(",")).not.toContain("local:"); // 內部代號不寫進 PDF
+    expect(textOf(out)).toContain("Invoice number 2026-342");
+  });
+
+  test("有文字也有大張圖片的頁（Canva、表格做成圖片）：文字照常改，圖片裡的字辨識後也能改", async ({ page }, info) => {
+    test.setTimeout(240_000);
+    // 掃描圖（整頁）上面加一行真的文字
+    const doc = mupdf.Document.openDocument(fs.readFileSync(path.join(FIX, "scan.pdf")), "application/pdf") as mupdf.PDFDocument;
+    const pg = doc.loadPage(0) as mupdf.PDFPage;
+    const h = pg.getBounds()[3];
+    const obj = pg.getObject();
+    const res = obj.get("Resources");
+    if (res.get("Font").isNull()) res.put("Font", doc.newDictionary());
+    res.get("Font").put("FHelv", doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin"));
+    const contents = doc.newArray();
+    contents.push(doc.addStream("q", {}));
+    const old = obj.get("Contents");
+    if (old.isArray()) for (let k = 0; k < old.length; k++) contents.push(old.get(k)); else contents.push(old);
+    contents.push(doc.addStream(`Q BT /FHelv 16 Tf 72 ${h - 50} Td (Quarterly Report) Tj ET`, {}));
+    obj.put("Contents", contents);
+    const file = info.outputPath("mixed.pdf");
+    fs.writeFileSync(file, doc.saveToBuffer("").asUint8Array());
+
+    await page.goto("/zh-tw/edit-pdf/");
+    await page.setInputFiles("#file", file);
+    await expect(page.locator("#scanBox")).toBeVisible();
+    await expect(page.locator("#scanRun")).toHaveText("辨識圖片裡的文字");
+    await expect(page.locator("#editHint")).toBeVisible();
+    // 開檔後問一次；按「先不用」就不再問，點到圖片裡才再問
+    await expect(page.locator("#scanAsk")).toBeVisible();
+    await page.click("#scanAskNo");
+    await expect(page.locator("#scanAsk")).toHaveCount(0);
+    await page.click("#tabText");
+    await expect(page.locator(".span-item", { hasText: "Quarterly Report" })).toHaveCount(1);
+    const pb = (await page.locator("#pageBox").boundingBox())!;
+    await page.mouse.click(pb.x + pb.width / 2, pb.y + pb.height * 0.3); // 圖片上、真的文字下方（畫面內）
+    await expect(page.locator("#scanAsk")).toBeVisible();
+    await page.click("#scanAskYes");
+    await expect(page.locator("#status")).toContainText("辨識到", { timeout: 180_000 });
+    await expect(page.locator("#scanBox")).toBeHidden();
+    // 真的文字只出現一次（辨識結果裡蓋到它的那一行不要）；圖片裡的字變成可以點的行
+    await expect(page.locator(".span-item", { hasText: "Quarterly Report" })).toHaveCount(1);
+    await expect(page.locator(".span-item", { hasText: "Invoice" })).toHaveCount(1);
+    await page.locator(".span-item", { hasText: "Invoice" }).click();
+    await expect(page.locator("#scanStyleWrap")).toBeVisible();
+    await page.fill("#eText", "Invoice number 2026-342");
+    await page.click("#apply");
+    await expect(page.locator(".span-item", { hasText: "2026-342" })).toHaveCount(1);
+    // 真的文字照常改
+    await page.locator(".span-item", { hasText: "Quarterly Report" }).click();
+    await expect(page.locator("#scanStyleWrap")).toBeHidden();
+    await page.fill("#eText", "Annual Report");
+    await page.click("#apply");
+    await expect(page.locator(".span-item", { hasText: "Annual Report" })).toHaveCount(1);
+    await expect(page.locator(".span-item", { hasText: "2026-342" })).toHaveCount(1);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+    const out = info.outputPath("mixed_edited.pdf");
+    await download.saveAs(out);
+    expect(textOf(out)).toContain("Annual Report");
+    expect(textOf(out)).toContain("Invoice number 2026-342");
+    expect(textOf(out)).not.toContain("Quarterly");
+    expect(textOf(out)).toContain("申請人姓名");
+
+    // 存出來的檔案再打開：圖片裡的字（看不見的文字層）不必再辨識就能點來改，也不會再問
+    await page.goto("/zh-tw/edit-pdf/");
+    await page.setInputFiles("#file", out);
+    await page.click("#tabText");
+    await expect(page.locator(".span-item", { hasText: "申請人姓名" })).toHaveCount(1);
+    await expect(page.locator(".span-item", { hasText: "Annual Report" })).toHaveCount(1);
+    await expect(page.locator("#scanAsk")).toHaveCount(0);
+    await page.locator(".span-item", { hasText: "申請人姓名" }).click();
+    await expect(page.locator("#scanStyleWrap")).toBeVisible();
   });
 });

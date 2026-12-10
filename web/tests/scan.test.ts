@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as mupdf from "mupdf";
 import { PdfEditorEngine, type Rect } from "../src/core/engine";
+import { matchInk, matchInkDetail } from "../src/core/scan";
 
 // fixtures/scan.pdf（tests/make_scan.py）：200 dpi 的 JPEG 掃描（偏黃紙張＋雜點），只有圖、沒有文字層。
 // scan.json：每一行的正確答案（墨跡外框、字級、基線、起點、黑體／明體／楷書、粗體）。
@@ -13,9 +14,9 @@ const truth: Truth[] = JSON.parse(fs.readFileSync(path.join(FIX, "scan.json"), "
 const inks = truth.map(t => t.ink);
 const line = (start: string) => truth.find(t => t.text.startsWith(start))!;
 const font = (f: string) => new Uint8Array(fs.readFileSync(path.join(__dirname, "../public/fonts", f)));
-function open(file = "scan.pdf") {
+function open(file: string | Uint8Array = "scan.pdf") {
   const e = new PdfEditorEngine();
-  e.open(new Uint8Array(fs.readFileSync(path.join(FIX, file))));
+  e.open(typeof file === "string" ? new Uint8Array(fs.readFileSync(path.join(FIX, file))) : file);
   e.addFallbackFont("Noto Sans TC", font("NotoSansTC-Regular.ttf"), [], { kind: "sans", weight: 400 });
   e.addFallbackFont("Noto Sans TC Bold", font("NotoSansTC-Bold.ttf"), [], { kind: "sans", weight: 700 });
   e.addFallbackFont("Noto Serif TC", font("NotoSerifTC-Regular.ttf"), [], { kind: "serif", weight: 400 });
@@ -81,6 +82,15 @@ describe("量掃描字的樣子", () => {
     const p = e.planScan(0, { look: e.scanLook(0, t.ink, inks), orig: t.text, text: "審核日期" });
     expect(p.tc!).toBeGreaterThan(t.spacing * 0.8);
     expect(p.tc!).toBeLessThan(t.spacing * 1.2);
+  });
+
+  it("頁面上的圖片範圍：掃描檔是一整頁的圖", () => {
+    const e = open();
+    const boxes = e.imageBoxes(0);
+    expect(boxes).toHaveLength(1);
+    const [x0, y0, x1, y1] = boxes[0];
+    expect(x0).toBeLessThan(1); expect(y0).toBeLessThan(1);
+    expect(x1).toBeGreaterThan(590); expect(y1).toBeGreaterThan(835);
   });
 
   it("備援字型沒有的字：不能寫，回報缺哪些字", () => {
@@ -164,5 +174,202 @@ describe("擦字、寫字", () => {
     expect(text).toContain("2026-342");
     expect(text).not.toContain("2024-117");
     expect(text).toContain("The quick brown fox");
+  });
+});
+
+describe("改字時沒改到的字留在原位", () => {
+  // 一行明體字、詞和詞之間多空 0.4 個字（像日文講義的分詞書寫），畫成 300 dpi 的圖（沒有文字層）
+  const F = new mupdf.Font("Noto Serif TC", font("NotoSerifTC-Regular.ttf"));
+  const SIZE = 12, BASE = 100, GAP = 0.4 * SIZE;
+  const words = ["我們", "明天", "要去", "台北"];
+  const orig = words.join("");
+  const adv = (ch: string) => F.advanceGlyph(F.encodeCharacter(ch.codePointAt(0)!)) * SIZE;
+  const X: number[] = [];
+  { let x = 60; for (const w of words) { for (const ch of w) { X.push(x); x += adv(ch); } x += GAP; } }
+  // 第二行（scanDoc(true) 才有）：有第一行沒有的「後」
+  const LINE2 = "後天再說吧", BASE2 = 150;
+  const X2: number[] = [];
+  { let x = 60; for (const ch of LINE2) { X2.push(x); x += adv(ch); } }
+  const box2: Rect = [X2[0] - 1, BASE2 - SIZE * 0.95, X2.at(-1)! + SIZE + 1, BASE2 + SIZE * 0.2];
+  const DPI = 300 / 72;
+  /** mark：畫好的圖上再改幾個像素（RGB、每列 stride 位元組） */
+  /**
+   * off：圖放的位置（Canva 這類檔案的圖常放在非整數位置）；
+   * other：頁上再放一張更大、解析度不同的圖（在頁面外，不蓋到字）：一頁好幾張圖時要對齊字底下那一張
+   */
+  function scanDoc(two = false, mark?: (px: Uint8ClampedArray, stride: number) => void, off: [number, number] = [0, 0], other = false): Uint8Array {
+    const src = new mupdf.PDFDocument();
+    const res = src.addObject({ Font: { F1: src.addFont(F) } });
+    const hex = (ch: string) => F.encodeCharacter(ch.codePointAt(0)!).toString(16).padStart(4, "0");
+    const ops = [...orig].map((ch, k) => `BT /F1 ${SIZE} Tf ${X[k]} ${200 - BASE} Td <${hex(ch)}> Tj ET`)
+      .concat(two ? [...LINE2].map((ch, k) => `BT /F1 ${SIZE} Tf ${X2[k]} ${200 - BASE2} Td <${hex(ch)}> Tj ET`) : []).join(" ");
+    src.insertPage(-1, src.addPage([0, 0, 400, 200], 0, res, ops));
+    const pix = src.loadPage(0).toPixmap(mupdf.Matrix.scale(DPI, DPI), mupdf.ColorSpace.DeviceRGB, false);
+    mark?.(pix.getPixels(), pix.getStride());
+    const doc = new mupdf.PDFDocument();
+    const big = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 700, 420], false);
+    big.clear(255);
+    const res2 = doc.addObject({ XObject: { Im0: doc.addImage(new mupdf.Image(pix)), ...(other ? { Im1: doc.addImage(new mupdf.Image(big)) } : {}) } });
+    doc.insertPage(-1, doc.addPage([0, 0, 400, 200], 0, res2, `q 400 0 0 200 ${off[0]} ${off[1]} cm /Im0 Do Q` + (other ? " q 500 0 0 300 0 -400 cm /Im1 Do Q" : "")));
+    return doc.saveToBuffer("").asUint8Array().slice();
+  }
+  const box: Rect = [X[0] - 1, BASE - SIZE * 0.95, X.at(-1)! + SIZE + 1, BASE + SIZE * 0.2];
+  /** 存檔後新字每個字的原點 x */
+  const origins = (out: Uint8Array) => {
+    const xs: number[] = [];
+    const d = mupdf.Document.openDocument(out, "application/pdf");
+    d.loadPage(0).toStructuredText("preserve-whitespace").walk({ onChar(_c: string, o: mupdf.Point) { xs.push(o[0]); } });
+    d.destroy();
+    return xs;
+  };
+
+  it("把墨跡對回每個字：一個字分成兩段（左右兩半）也對得起來；兩個字黏在一起也切得開；差太多就放棄", () => {
+    expect(matchInk([[0, 10], [12, 14], [15, 22], [30, 40]], [10, 10, 10], 10)).toEqual([[0, 10], [12, 22], [30, 40]]);
+    // 第 2、3 個字黏成一段：依預期寬度比例切開，標成 merged（留在原位可以，不拿去別處畫）
+    expect(matchInkDetail([[0, 10], [12, 27], [30, 40]], [10, 5, 10, 10], 10)).toEqual({
+      ink: [[0, 10], [12, 17], [17, 27], [30, 40]], merged: [false, true, true, false],
+    });
+    // 能分開對就不切
+    expect(matchInkDetail([[0, 10], [12, 22], [24, 34]], [10, 10, 10], 10)?.merged).toEqual([false, false, false]);
+    expect(matchInk([[0, 50]], [10, 10], 10)).toBeNull();
+  });
+
+  it("換掉中間一個詞（字數一樣）：每個字都在原本的位置，詞和詞的空隙不變", () => {
+    const e = open(scanDoc());
+    const look = e.scanLook(0, box, []);
+    const p = e.planScan(0, { look, orig, text: "我們後天要去台北" });
+    expect(p.xs).toHaveLength(8);
+    p.xs!.forEach((x, k) => expect(Math.abs(x - X[k]), `第 ${k} 個字`).toBeLessThan(0.3));
+    // 寫進 PDF 的字也在這些位置（TJ）
+    e.applyScan(0, { look, orig, text: "我們後天要去台北" });
+    origins(e.save()).forEach((x, k) => expect(Math.abs(x - X[k]), `第 ${k} 個字`).toBeLessThan(0.3));
+  });
+
+  it("換成比較長的詞：前面的字不動，後面的字整段往後移，詞和詞的空隙還在", () => {
+    const e = open(scanDoc());
+    const look = e.scanLook(0, box, []);
+    const p = e.planScan(0, { look, orig, text: "我們下星期要去台北" });
+    const xs = p.xs!;
+    expect(xs).toHaveLength(9);
+    for (const k of [0, 1, 2]) expect(Math.abs(xs[k] - X[k])).toBeLessThan(0.3);
+    // 多一個字：後面「要去台北」往後移一個字寬
+    for (let k = 0; k < 4; k++) expect(Math.abs(xs[5 + k] - (X[4 + k] + adv("下")))).toBeLessThan(0.4);
+    // 刪掉一個詞：後面的詞接在前一個詞後面，中間還是空一個詞間距
+    const del = e.planScan(0, { look, orig, text: "我們要去台北" }).xs!;
+    expect(Math.abs(del[1] - X[1])).toBeLessThan(0.3);
+    expect(Math.abs(del[2] - (X[1] + adv("們") + GAP))).toBeLessThan(0.4);
+  });
+
+  /** 頁面內容（所有內容串流接起來） */
+  const pageOps = (bytes: Uint8Array) => {
+    const d = mupdf.Document.openDocument(bytes, "application/pdf");
+    let s = "";
+    const c = (d.loadPage(0) as mupdf.PDFPage).getObject().get("Contents");
+    if (c.isArray()) c.forEach(v => { s += v.readStream().asString(); }); else s = c.readStream().asString();
+    d.destroy();
+    return s;
+  };
+
+  it("改成這一頁別處有的字：用原圖那個字的樣子畫（連原圖上的小污點都一樣），文字只有一份", () => {
+    // 第二行的「後」字裡面空白的地方點一個黑點（字型寫出來的「後」不會有）
+    let dot: [number, number] = [0, 0];
+    const doc = scanDoc(true, (px, stride) => {
+      const white = (x: number, y: number, r: number) => {
+        for (let v = y - r; v <= y + r; v++) for (let u = x - r; u <= x + r; u++) for (let c = 0; c < 3; c++) if (px[v * stride + u * 3 + c] < 220) return false;
+        return true;
+      };
+      const x0 = Math.round(X2[0] * DPI), x1 = Math.round((X2[0] + adv("後")) * DPI);
+      const y0 = Math.round((BASE2 - SIZE * 0.8) * DPI), y1 = Math.round(BASE2 * DPI);
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      let best: [number, number] | null = null;
+      for (let y = y0 + 4; y < y1 - 4; y++) for (let x = x0 + 4; x < x1 - 4; x++) {
+        if (!white(x, y, 4)) continue;
+        if (!best || Math.hypot(x - cx, y - cy) < Math.hypot(best[0] - cx, best[1] - cy)) best = [x, y];
+      }
+      expect(best, "「後」裡面要有空白的地方").not.toBeNull();
+      const [bx, by] = best!;
+      for (let v = by - 1; v <= by + 1; v++) for (let u = bx - 1; u <= bx + 1; u++) for (let c = 0; c < 3; c++) px[v * stride + u * 3 + c] = 0;
+      dot = [bx / DPI, by / DPI];
+    });
+    const e = open(doc);
+    const look = e.scanLook(0, box, [box2]);
+    const req = { look, orig, text: "我們後天要去台北", sources: [{ line: box2, text: LINE2 }] };
+    const p = e.planScan(0, req);
+    // 每個字都用原圖的字形：沒改到的字用自己的，「後」借第二行的
+    expect(p.glyphs?.map(Boolean)).toEqual(Array(8).fill(true));
+    e.applyScan(0, req);
+    const out = e.save();
+    // 搜尋、複製得到新字，而且只有一份（畫上去的字形不是文字，文字是看不見的那一層）
+    expect(textOf(out).replace(/\s/g, "")).toBe("我們後天要去台北");
+    expect(pageOps(out)).toMatch(/3 Tr/);
+    // 第一行新的「後」同一個位置也有那個黑點
+    const at: Rect = [p.xs![2] + (dot[0] - X2[0]) - 0.8, BASE + (dot[1] - BASE2) - 0.8, p.xs![2] + (dot[0] - X2[0]) + 0.8, BASE + (dot[1] - BASE2) + 0.8];
+    expect(darkCount(gray(out, at, DPI), 100)).toBeGreaterThan(2);
+  });
+
+  it("原圖裡沒有的字用相近字型寫（看得見），其他字照樣用原圖的", () => {
+    const e = open(scanDoc(true));
+    const look = e.scanLook(0, box, [box2]);
+    const req = { look, orig, text: "我們下週要去台北", sources: [{ line: box2, text: LINE2 }] };
+    const p = e.planScan(0, req);
+    expect(p.glyphs?.map(Boolean)).toEqual([true, true, false, false, true, true, true, true]);
+    e.applyScan(0, req);
+    const out = e.save();
+    expect(textOf(out).replace(/\s/g, "")).toBe("我們下週要去台北");
+    // 「下週」有寫出來（看得見的字）
+    expect(darkCount(gray(out, [X[2], BASE - SIZE, X[4] - GAP, BASE + 2]))).toBeGreaterThan(20);
+  });
+
+  it("圖放在非整數位置、橫直解析度不同、頁上還有別張圖：補丁對齊字底下那張圖的像素格，沒改到的字和原圖像素一模一樣（不會變糊）", () => {
+    const off: [number, number] = [0.37, -0.29];
+    const before = scanDoc(false, undefined, off, true);
+    const e = open(before);
+    const look = e.scanLook(0, box, []);
+    const req = { look, orig, text: "我們後天要去台北" };
+    expect(e.planScan(0, req).glyphs?.[0]).toBeTruthy();
+    e.applyScan(0, req);
+    const after = e.save();
+    // 原圖（1667×834 像素放在 400×200 pt：橫直每 pt 像素數不一樣）和存出來的補丁圖
+    const imageOf = (bytes: Uint8Array, pick: (name: string) => boolean) => {
+      const d = mupdf.Document.openDocument(bytes, "application/pdf") as mupdf.PDFDocument;
+      const xo = (d.loadPage(0) as mupdf.PDFPage).getObject().get("Resources").get("XObject");
+      let found: mupdf.PDFObject | null = null;
+      xo.forEach((v: mupdf.PDFObject, k: string | number) => { if (!found && pick(String(k))) found = v; });
+      const pix = d.loadImage(found!).toPixmap();
+      return { w: pix.getWidth(), h: pix.getHeight(), n: pix.getNumberOfComponents() + (pix.getAlpha() ? 1 : 0), stride: pix.getStride(), data: pix.getPixels().slice() };
+    };
+    const O = imageOf(before, k => k === "Im0"), P = imageOf(after, k => k.startsWith("EdImg"));
+    const sx = O.w / 400, sy = O.h / 200;
+    // 補丁左上角在原圖的第幾個像素（原圖左上角在頁面 (0.37, 0.29)）
+    const ix = (look.rect[0] - off[0]) * sx, iy = (look.rect[1] + off[1]) * sy;
+    expect(Math.abs(ix - Math.round(ix)), "補丁對在原圖的像素邊界上").toBeLessThan(0.01);
+    expect(Math.abs(iy - Math.round(iy))).toBeLessThan(0.01);
+    expect(P.w).toBe(Math.round((look.rect[2] - look.rect[0]) * sx));
+    // 沒改到的「我們」、「要去台北」：補丁上的像素和原圖同一個位置的像素一樣；錯開一個像素就差很多（區域裡真的有字）
+    const diff = (x0: number, x1: number, shift: number) => {
+      let sum = 0, n = 0;
+      for (let y = 3; y < P.h - 3; y++) for (let x = x0; x < x1; x++) {
+        sum += Math.abs(P.data[y * P.stride + x * P.n] - O.data[(y + Math.round(iy)) * O.stride + (x + Math.round(ix) + shift) * O.n]); n++;
+      }
+      return sum / n;
+    };
+    for (const [a, b] of [[X[0] - 1, X[2] - 1], [X[4] - 1, X.at(-1)! + SIZE]]) {
+      const x0 = Math.round((a - look.rect[0]) * sx), x1 = Math.round((b - look.rect[0]) * sx);
+      expect(diff(x0, x1, 0)).toBeLessThan(0.5);
+      expect(diff(x0, x1, 1)).toBeGreaterThan(5);
+    }
+  });
+
+  it("使用者自己選了風格：整行用字型寫，不混用原圖的字形", () => {
+    const e = open(scanDoc(true));
+    const look = e.scanLook(0, box, [box2]);
+    const p = e.planScan(0, { look, orig, text: "我們後天要去台北", kind: "serif", bold: false, sources: [{ line: box2, text: LINE2 }] });
+    expect(p.glyphs).toBeUndefined();
+  });
+
+  it("使用者改了字級：不照原字位置排（照平均字距）", () => {
+    const e = open(scanDoc());
+    const p = e.planScan(0, { look: e.scanLook(0, box, []), orig, text: "我們後天要去台北", size: 14 });
+    expect(p.xs).toBeUndefined();
   });
 });

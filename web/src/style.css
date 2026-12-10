@@ -127,6 +127,9 @@ textarea.field { resize: vertical; }
   .lang-suggest { left: 16px; right: 16px; width: auto; max-width: none; bottom: 72px; }
   body.editing .lang-suggest { bottom: 128px; }
 }
+/* 「圖片裡的字要不要也能改」：和切換語言提示同時出現時，疊在它上面 */
+#langSuggest ~ .scan-ask { bottom: 84px; }
+@media (max-width: 900px) { body.editing #langSuggest ~ .scan-ask { bottom: 196px; } }
 
 /* ============ 首頁 ============ */
 .hero { padding: 56px 0 36px; text-align: center; background: radial-gradient(1200px 300px at 50% -60px, color-mix(in srgb, var(--primary) 16%, transparent), transparent); }

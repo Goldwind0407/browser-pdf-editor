@@ -3,6 +3,7 @@
 // 協定：{ id, method, args } → { id, ok: true, result } | { id, ok: false, code, message }
 import { PdfEditorEngine, EngineError, type NewObject, type PageOp, type ScanEditRequest } from "./engine";
 import type { FontKind } from "./fontname";
+import type { LinesLayer } from "./ocr";
 import type { HanRegion } from "./script-hint";
 import { isOutOfMemory } from "./mupdf-patch";
 
@@ -29,7 +30,7 @@ const methods = {
   registerFont: (name: string, bytes: Uint8Array, opts: { trustName?: boolean; matchName?: string }) => engine.registerFont(name, bytes, opts),
   hasExactFontFor: (name: string) => engine.hasExactFontFor(name),
   setFallbackFont: (bytes: Uint8Array) => engine.setFallbackFont(bytes),
-  addFallbackFont: (name: string, bytes: Uint8Array, aliases: string[], meta?: { kind?: FontKind; weight?: number; region?: HanRegion }) => engine.addFallbackFont(name, bytes, aliases, meta),
+  addFallbackFont: (name: string, bytes: Uint8Array, aliases: string[], meta?: { kind?: FontKind; weight?: number; region?: HanRegion; manual?: boolean; face?: string }) => engine.addFallbackFont(name, bytes, aliases, meta),
   addOrderingMap: (name: string, flat: number[]) => engine.addOrderingMap(name, flat),
   addObject: (i: number, obj: NewObject) => engine.addObject(i, obj),
   listObjects: (i: number) => engine.listObjects(i),
@@ -41,6 +42,8 @@ const methods = {
   measureTextBox: (text: string, size: number, bold: boolean, font?: string, page?: number) => engine.measureTextBox(text, size, bold, 1.25, font, page),
   // 掃描頁改字：辨識用的整頁圖、量一行字的樣子（含擦字補丁）、規劃、套用、這一頁改過的行
   renderPNG: (i: number, scale: number) => engine.renderPNG(i, scale),
+  renderRGB: (i: number, scale: number) => engine.renderRGB(i, scale),
+  imageBoxes: (i: number) => engine.imageBoxes(i),
   scanLook: (i: number, line: [number, number, number, number], avoid: [number, number, number, number][]) => engine.scanLook(i, line, avoid),
   planScan: (i: number, req: ScanEditRequest) => engine.planScan(i, req),
   applyScan: (i: number, req: ScanEditRequest, replace?: number) => engine.applyScan(i, req, replace),
@@ -50,7 +53,7 @@ const methods = {
   state: () => ({ canUndo: engine.canUndo, canRedo: engine.canRedo, dirty: engine.dirty, hasFallbackFont: engine.hasFallbackFont, pages: engine.pageCount, pageOps: engine.pageOpCount }),
   /** 編輯器裡的頁面管理；回傳新的總頁數 */
   pageOp: (op: PageOp) => { engine.pageOp(op); return engine.pageCount; },
-  save: () => engine.save(),
+  save: (layers?: { page: number; lines: LinesLayer }[]) => engine.save(layers),
 };
 export type EngineMethods = typeof methods;
 

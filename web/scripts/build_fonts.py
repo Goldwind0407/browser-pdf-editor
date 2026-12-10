@@ -30,6 +30,9 @@ FAMILIES = [
      ["Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "思源黑体"]),
     ("Noto Sans JP", "NotoSansJP", [("Regular", "notosansjp/NotoSansJP[wght].ttf"), ("Bold", "notosansjp/NotoSansJP[wght].ttf")],
      ["Noto Sans CJK JP", "Source Han Sans JP", "Source Han Sans", "源ノ角ゴシック"]),
+    # 日文明體：日文文件、圖片裡的明朝體缺字或改字時用（2026-12-10 加入）
+    ("Noto Serif JP", "NotoSerifJP", [(w, "notoserifjp/NotoSerifJP[wght].ttf") for w in ("Regular", "Medium", "Bold")],
+     ["Noto Serif CJK JP", "Source Han Serif JP", "Source Han Serif", "源ノ明朝"]),
     ("Noto Sans KR", "NotoSansKR", [("Regular", "notosanskr/NotoSansKR[wght].ttf"), ("Bold", "notosanskr/NotoSansKR[wght].ttf")],
      ["Noto Sans CJK KR", "Source Han Sans KR", "Source Han Sans K", "본고딕"]),
     ("Roboto", "Roboto", [("Regular", "roboto/Roboto[wdth,wght].ttf"), ("Bold", "roboto/Roboto[wdth,wght].ttf"),
@@ -56,7 +59,7 @@ FAMILIES = [
 
 WEIGHTS = {"Light": 300, "Regular": 400, "Medium": 500, "Bold": 700}
 # 繁中替代字型的風格：原字型是商用字型、電腦也沒有時，依原字型的風格（黑體／明體／楷書／圓體）挑最像的
-KIND = {"Noto Sans TC": "sans", "Noto Serif TC": "serif", "TW-Kai": "kai", "jf open huninn": "rounded"}
+KIND = {"Noto Sans TC": "sans", "Noto Serif TC": "serif", "Noto Serif JP": "serif", "TW-Kai": "kai", "jf open huninn": "rounded"}
 
 
 def fetch(path):
