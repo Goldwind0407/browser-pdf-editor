@@ -14,6 +14,8 @@ Why do most editors change the font when you fix a typo? [How PDF fonts work and
 
 ![Editing a date in a PDF: the edit box sits on the original line and the new text uses the PDF's own font](docs/screenshots/editor.png)
 
+**Built for CJK documents.** Chinese, Japanese and Korean text is where most online editors fall apart — lines get reflowed, characters disappear, or the whole line is rewritten in a generic sans-serif. SameFontPDF was tested on mixed Chinese/Japanese/Korean PDFs and on Canva-exported files: changing a character in a Canva title keeps the rest of the line in its original font (only a genuinely missing glyph is substituted), and the downloaded file stays searchable. The interface itself is available in 9 languages, including Traditional Chinese, Simplified Chinese, Japanese and Korean.
+
 Free PDF tools that run **entirely in your browser** — edit text in its original font, edit scanned pages, sign, merge, split, convert, compress and protect PDFs. All processing happens locally with [MuPDF.js](https://mupdf.com/) compiled to WebAssembly, so your files never leave your device. No account, no watermark, no usage limits.
 
 > 繁體中文說明在[下方](#繁體中文)。
@@ -23,7 +25,7 @@ Free PDF tools that run **entirely in your browser** — edit text in its origin
 | Click any line and type — the new text keeps the original font | Scanned page: recognize, then edit a line in a matching font |
 | --- | --- |
 | ![Edited text next to untouched text, same font](docs/screenshots/editor-applied.png) | ![A scanned page after editing one line](docs/screenshots/scan.png) |
-| **25 tools in 9 languages** | **Organize pages by dragging thumbnails** |
+| **26 tools in 9 languages** | **Organize pages by dragging thumbnails** |
 | ![Home page with the tool list](docs/screenshots/home.png) | ![Page thumbnails for reordering, rotating and deleting](docs/screenshots/organize.png) |
 
 <p align="center"><img src="docs/screenshots/mobile.png" width="260" alt="The editor on a phone"><br><sub>Works on phones too (files up to 60–100 MB).</sub></p>
@@ -135,6 +137,8 @@ Only edit documents you have the right to modify. Do not use this project to alt
 **[立即使用：samefontpdf.com →](https://samefontpdf.com/zh-tw/)**
 
 ![掃描檔辨識後直接改一行](docs/screenshots/scan.png)
+
+**為中日韓文文件而做。** 多數線上編輯器改中文、日文、韓文時會整段重排、掉字，或把整行換成通用黑體。SameFontPDF 以中日韓混排與 Canva 匯出的 PDF 實測：改 Canva 標題的一個字，其餘文字保留原字型，只有真的缺的字才替換，下載後文字仍可搜尋。
 
 完全在瀏覽器裡執行的免費 PDF 工具：保留原字型改字、簽名、填寫表單、比較、OCR、合併、分割、裁切、轉檔、壓縮、加密、塗黑。**檔案不會上傳**，所有處理都在你的裝置上用 MuPDF.js（WebAssembly）完成，免註冊、不限次數，電腦最大 200 MB。
 
