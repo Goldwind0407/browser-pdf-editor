@@ -35,8 +35,8 @@ Free PDF tools that run **entirely in your browser** — edit text in its origin
 | Category | Tools |
 | --- | --- |
 | Edit & sign | **Edit PDF** (change existing text, keeping the original embedded font whenever possible; paragraph reflow; edit scanned pages after recognizing their text; resizable edit box with auto-wrap; drag text to move it with alignment guides and line-spacing measurements; find & replace across pages), add text (in any font already used in the PDF), images, signatures (draw / type / upload, saved in your browser), highlighter, pen, shapes (line / arrow / rectangle / ellipse), white-out, true redaction, page management (rotate / insert / delete / reorder), keyboard shortcuts · Sign PDF · Fill PDF form · Compare PDF · Watermark · Page numbers |
-| Pages | Merge · Split (ranges / every page) · Organize (drag to reorder, rotate, delete) · Rotate · Delete pages · Crop · Resize (A4, Letter…) · Extract pages |
-| Convert | JPG/PNG/WebP → PDF · PDF → JPG/PNG · PDF → Word (.docx) · OCR (searchable PDF, 9 languages) |
+| Pages | Merge · Split (ranges / every page) · Organize (drag or move-earlier/later buttons to reorder, rotate, delete) · Rotate · Delete pages · Crop · Resize (A4, Letter…) · Extract pages |
+| Convert | JPG/PNG/WebP → PDF · PDF → JPG/PNG · PDF → Word (.docx) · PDF → Excel (.xlsx) · OCR (searchable PDF, 9 languages) |
 | Optimize & secure | Compress (batch) · Protect (AES-256) · Unlock · Redact · Edit / remove metadata and hidden data · Repair |
 
 - **No upload, no account, no usage limits.** Files up to 200 MB on desktop (60–100 MB on phones).
@@ -44,6 +44,9 @@ Free PDF tools that run **entirely in your browser** — edit text in its origin
 - **Closest-style substitutes.** When the original is a commercial font you don't have, the fallback follows its style and weight (sans → Noto Sans TC, Ming/Song → Noto Serif TC or Noto Serif JP, Kai → TW-Kai, rounded → jf open huninn; Light/Regular/Medium/Bold), and the size is tuned so the new characters match the old ones' height.
 - **Layout-aware editing.** Paragraphs are edited as a whole: add or delete words in the middle and the following lines re-wrap like a word processor (first-line indent and justification are kept, untouched lines are left alone). The edit box can be widened or narrowed and wraps text using the real font metrics. Adding a line pushes the content below down only when it would overlap something, and a picture in the next column stays where it is. When a number or word gets longer, whatever follows it on the same line (a superscript, a unit, the rest of a formula, an underline) moves right with it instead of being overwritten; a separate table column further away stays put, and if there is no room the edit is refused rather than deleting anything. Pause while typing and the page shows the real result in the PDF's own font (including anything pushed right or down, or a re-wrapped paragraph) before you apply it. Dragging a text block snaps to other text's edges and baselines and shows the distances to neighbouring lines, so you can see whether the line spacing matches.
 - **Editing scanned pages.** On a scanned page the editor recognizes the text (in the browser, with the same OCR as the OCR tool), and each line becomes clickable. Changing a line erases only the old letters' pixels (paper texture, underlines and table borders stay) and writes the new text in a similar font: sans/serif and bold are judged from the stroke shapes, and size, position, letter spacing and color are measured from the original letters. Pages that were already OCR'd can be edited right away, and their hidden text layer is updated too, so search finds the new text.
+- **OCR that copes with real scans.** Pages scanned upside down or sideways are detected and turned upright before reading (the saved PDF shows them upright too), skewed scans are straightened first, and pages that were hard to read are flagged instead of getting a green check. Fast mode uses Tesseract; Accurate mode uses PaddleOCR (Tesseract's accurate models for Korean).
+- **Forms that other readers can show.** Filled fields get their own appearances with embedded fonts (so Chinese, Japanese and Korean values display and search correctly in other readers), multi-select lists show which rows are picked, and date fields check their format.
+- **Keyboard and screen-reader friendly.** File pickers, page reordering, signature placement and nudging selected objects all work from the keyboard; buttons and fields have accessible names.
 - **Real redaction.** "Redact" deletes the text, image pixels and vector art under the box; "White-out" only covers (the UI explains the difference).
 - **Tolerant of damaged files.** Truncated or partly corrupted PDFs still open, render and save in the editor and the other tools (tested against 29 kinds of broken files); files that can't be read get a clear message, never a crash. Repeatedly opening a 200 MB file doesn't pile up memory.
 - **Digital signatures with your own certificate** (.p12/.pfx, RSA or ECC P-256/P-384/P-521). The certificate and password stay in the browser; expired, encryption-only and unsupported-key certificates are refused with an explanation.
@@ -54,7 +57,7 @@ Free PDF tools that run **entirely in your browser** — edit text in its origin
 - [MuPDF.js](https://www.npmjs.com/package/mupdf) (WASM) in Web Workers — the UI never blocks, even on 1,000-page files
 - Vite + TypeScript, no UI framework
 - [fflate](https://github.com/101arrowz/fflate) for ZIP / DOCX packaging
-- [tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0) for fast OCR, with [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) language data served from the site itself (`web/public/ocr/`)
+- [tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0) for fast OCR and for Korean, with [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) and [tessdata_best](https://github.com/tesseract-ocr/tessdata_best) language data served from the site itself (`web/public/ocr/`)
 - [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) PP-OCRv6 models (Apache-2.0, ONNX conversion by [RapidOCR](https://github.com/RapidAI/RapidOCR)) on [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT) for accurate OCR; simplified→traditional/Japanese character tables from [OpenCC](https://github.com/BYVoid/OpenCC) (Apache-2.0) fix 题→題 when reading Traditional Chinese or Japanese
 - Static output: deploy `web/dist` to any static host (Cloudflare Pages, GitHub Pages, Netlify…)
 
@@ -113,7 +116,8 @@ Setting `SITE_URL` adds `hreflang` / canonical links, `sitemap.xml` and `robots.
 
 ## Known limitations
 
-- Page numbers support Latin characters only; text watermarks are rendered as images (any language works, but the text isn't selectable).
+- Text watermarks are rendered as images (any language works, but the text isn't selectable).
+- OCR on photos (receipts, perspective-distorted pages) is much less accurate than on flat scans; low-confidence pages are flagged.
 - PDF → Word re-flows text into editable paragraphs; complex tables and multi-column layouts may differ. Scanned PDFs should go through the OCR tool first.
 - Text on scanned pages is rewritten in a similar open font, not the original typeface (a scan has no font to reuse). OCR can misread characters, so check the recognized text before changing a line.
 - Text that the original PDF draws with a "faux bold" outline (a technique Word uses) is re-written without the outline, so it can look slightly thinner.
@@ -142,7 +146,7 @@ Only edit documents you have the right to modify. Do not use this project to alt
 
 完全在瀏覽器裡執行的免費 PDF 工具：保留原字型改字、簽名、填寫表單、比較、OCR、合併、分割、裁切、轉檔、壓縮、加密、塗黑。**檔案不會上傳**，所有處理都在你的裝置上用 MuPDF.js（WebAssembly）完成，免註冊、不限次數，電腦最大 200 MB。
 
-**工具（26 個）**：編輯 PDF（改原有文字並盡量保留原字型；整段自動重排；掃描檔辨識後直接改字；編輯框可拉寬縮窄、依實際字型自動換行；拖曳移動文字，顯示對齊參考線與上下行距、左右間距；跨頁尋找與取代，另可加文字（可選用 PDF 裡原有的字型）、圖片、簽名（可存在瀏覽器重複使用）、螢光筆、畫筆、形狀（直線／箭頭／方框／圓形）、白底遮蓋、真正刪除內容的塗黑，頁面旋轉／插入／刪除／排序，快捷鍵）、簽署、數位憑證簽章（.p12／.pfx，PAdES 分離式簽章）、浮水印、頁碼、填寫表單、比較、合併、分割、整理頁面、旋轉、刪除頁面、擷取頁面、裁切、調整尺寸、圖片轉 PDF、PDF 轉圖片、PDF 轉 Word（有框線的表格轉成 Word 表格）、PDF 轉 Excel（有框線或只靠對齊的表格都能分欄，金額轉成數字）、OCR（快速／精準）、壓縮（圖片＋字型子集化）、加密、解除密碼、塗黑、文件資訊、修復。介面與說明頁共 9 種語言。
+**工具（26 個）**：編輯 PDF（改原有文字並盡量保留原字型；整段自動重排；掃描檔辨識後直接改字；編輯框可拉寬縮窄、依實際字型自動換行；拖曳移動文字，顯示對齊參考線與上下行距、左右間距；跨頁尋找與取代，另可加文字（可選用 PDF 裡原有的字型）、圖片、簽名（可存在瀏覽器重複使用）、螢光筆、畫筆、形狀（直線／箭頭／方框／圓形）、白底遮蓋、真正刪除內容的塗黑，頁面旋轉／插入／刪除／排序，快捷鍵）、簽署、數位憑證簽章（.p12／.pfx，PAdES 分離式簽章）、浮水印、頁碼、填寫表單（中日韓字在其他閱讀器也顯示正常、可複選清單、日期格式檢查）、比較、合併、分割、整理頁面（可拖曳或用往前／往後移按鈕排序）、旋轉、刪除頁面、擷取頁面、裁切、調整尺寸、圖片轉 PDF、PDF 轉圖片、PDF 轉 Word（有框線的表格轉成 Word 表格）、PDF 轉 Excel（有框線或只靠對齊的表格都能分欄，金額轉成數字）、OCR（快速／精準；倒著或橫躺的掃描頁自動轉正，辨識不清的頁面會提醒）、壓縮（圖片＋字型子集化）、加密、解除密碼、塗黑、文件資訊、修復。介面與說明頁共 9 種語言。
 
 **開發**：見上方 [Development](#development)（`cd web && npm install && npm run dev`）。開發紀錄與驗收報告在 `PROGRESS.md`、`ACCEPTANCE.md`。
 
