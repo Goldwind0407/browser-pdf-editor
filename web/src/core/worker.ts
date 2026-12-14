@@ -15,6 +15,7 @@ const methods = {
   render: (i: number, scale: number) => engine.renderRGBA(i, scale),
   getSpans: (i: number) => engine.getSpans(i),
   getLines: (i: number) => engine.getLines(i),
+  textRanges: (i: number, q: { id: number; start: number; len: number }[], line: boolean) => engine.textRanges(i, q, line),
   getBlocks: (i: number) => engine.getBlocks(i),
   planLineEdit: (i: number, lineId: number, text: string) => engine.planLineEdit(i, lineId, text),
   applyLineEdit: (i: number, lineId: number, req: Parameters<PdfEditorEngine["applyLineEdit"]>[2]) => engine.applyLineEdit(i, lineId, req),

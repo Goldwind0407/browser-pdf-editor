@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import * as mupdf from "mupdf";
 import { pdfToXlsx, parseNumber, columnBreaks } from "../src/core/to-excel";
 import { buildXlsx, colName } from "../src/core/xlsx";
 
@@ -113,5 +114,39 @@ describe("PDF 轉 Excel", () => {
       expect(r.pages, f).toBeGreaterThan(0);
       expect(inspect(r.bytes).length, f).toBe(1);
     }
+  });
+});
+
+describe("沒有框線的發票（M1）：上方的標題、買受人資料不會擋住表格的欄界", () => {
+  /** 仿 invoice.pdf：標題兩段、資料四段、表頭四欄；品名「（年費）」後面緊接數量（全形括號右邊留白，只隔 6 pt） */
+  function invoice(): Uint8Array {
+    const f = new mupdf.Font("F", new Uint8Array(fs.readFileSync(path.join(__dirname, "../public/fonts/NotoSansTC-Regular.ttf"))));
+    const doc = new mupdf.PDFDocument();
+    const ref = doc.addFont(f);
+    const hex = (s: string) => [...s].map(ch => f.encodeCharacter(ch.codePointAt(0)!).toString(16).padStart(4, "0")).join("");
+    const res = doc.newDictionary(); const fonts = doc.newDictionary(); fonts.put("F1", ref); res.put("Font", fonts);
+    const items: [number, number, string, number?][] = [
+      [30, 60, "範例科技有限公司", 22], [228, 60, "統一發票", 22],
+      [30, 100, "買受人：測試商行"], [138, 100, "統一編號：12345678"], [263, 100, "日期：2026 年"], [413, 100, "發票號碼：AB-12345678"],
+      [81, 135, "品名"], [159, 135, "數量"], [194, 135, "單價"], [237, 135, "金額"],
+      [32, 169, "雲端主機服務（年費）"], [158, 169, "1"], [187, 169, "12,000"], [228, 169, "12,000"],
+      [32, 204, "技術支援服務"], [158, 204, "10"], [187, 204, "1,500"], [228, 204, "15,000"],
+      [32, 238, "教育訓練課程"], [158, 238, "3"], [187, 238, "8,000"], [228, 238, "24,000"],
+      [32, 272, "銷售額合計"], [228, 272, "51,000"],
+    ];
+    const body = items.map(([x, y, s, size]) => `BT /F1 ${size ?? 12} Tf ${x} ${841.9 - y} Td <${hex(s)}> Tj ET`).join("\n");
+    doc.insertPage(-1, doc.addPage([0, 0, 595.3, 841.9], 0, res, body));
+    doc.subsetFonts();
+    return doc.saveToBuffer("compress=yes").asUint8Array().slice();
+  }
+
+  it("品名、數量、單價、金額各一欄，金額是數字", () => {
+    const [sheet] = inspect(pdfToXlsx(invoice(), { mode: "single" }).bytes);
+    const v = sheet.values.map(r => r.map(c => (typeof c === "string" ? c.normalize("NFKC") : c)));
+    const header = v.findIndex(r => r.includes("品名"));
+    expect(v[header]).toEqual(["品名", "數量", "單價", "金額"]);
+    expect(v[header + 1]).toEqual(["雲端主機服務（年費）".normalize("NFKC"), 1, 12000, 12000]);
+    expect(v[header + 2]).toEqual(["技術支援服務", 10, 1500, 15000]);
+    expect(v[header + 4]).toEqual(["銷售額合計", null, null, 51000]);
   });
 });

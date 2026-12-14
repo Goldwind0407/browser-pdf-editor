@@ -107,6 +107,37 @@ function marks(tokens: Token[]) {
   return [...by].map(([page, quads]) => ({ page, quads }));
 }
 
+/** 標記的外框（只看單一頁；跨頁的不算） */
+function box(ms: { page: number; quads: Quad[] }[]) {
+  if (ms.length !== 1 || !ms[0].quads.length) return null;
+  const xs = ms[0].quads.flatMap(q => [q[0], q[2], q[4], q[6]]), ys = ms[0].quads.flatMap(q => [q[1], q[3], q[5], q[7]]);
+  return { page: ms[0].page, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+/**
+ * 同一頁、差不多同一個位置的「刪除」與「新增」合成「修改」：
+ * 例如簡報把「+128%」改成「+131%」，文字讀出來的順序不同，逐行比對時兩者不相鄰
+ */
+function pairInPlace(changes: Change[]) {
+  for (let n = 0; n < changes.length; n++) {
+    const r = changes[n];
+    if (r.type !== "removed") continue;
+    const a = box(r.aMarks);
+    if (!a) continue;
+    const h = a.y1 - a.y0;
+    const k = changes.findIndex(c => {
+      const b = c.type === "added" ? box(c.bMarks) : null;
+      if (!b || b.page !== a.page) return false;
+      const overlapX = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0;
+      return overlapX && Math.abs((a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2) < Math.max(h, b.y1 - b.y0) * 0.75;
+    });
+    if (k < 0) continue;
+    const add = changes[k];
+    changes[n] = { ...r, type: "changed", b: add.b, bMarks: add.bMarks };
+    changes.splice(k, 1);
+    if (k < n) n--;
+  }
+}
+
 export function compareDocs(a: mupdf.PDFDocument, b: mupdf.PDFDocument): CompareResult {
   const la = readLines(a), lb = readLines(b);
   const lineOps = diff(la, lb, (x, y) => norm(x.key) === norm(y.key));
@@ -142,6 +173,7 @@ export function compareDocs(a: mupdf.PDFDocument, b: mupdf.PDFDocument): Compare
       }
     }
   }
+  pairInPlace(changes);
   const count = (ls: Line[]) => ls.reduce((n, l) => n + l.tokens.length, 0);
   return { changes, aPages: a.countPages(), bPages: b.countPages(), aWords: count(la), bWords: count(lb), identical: !changes.length };
 }

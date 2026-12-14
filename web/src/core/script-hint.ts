@@ -23,21 +23,27 @@ const TRAD = "這們說時會來對國個為發學過還沒開關見現長門問
 
 const count = (s: string, re: RegExp) => s.match(re)?.length ?? 0;
 
+/** 只看字型名稱判斷地區（例如 Noto Serif CJK TC → 繁中）；名稱看不出來就回傳 null */
+export function fontRegion(fontNames: string[]): HanRegion | null {
+  const key = (n: string) => n.replace(/^[A-Z]{6}\+/, "").toLowerCase().replace(/[\s_\-,.]/g, "");
+  const votes = new Map<HanRegion, number>();
+  for (const n of fontNames) {
+    if (!n) continue;
+    const k = key(n);
+    const hit = FONT_HINTS.find(([, re]) => re.test(k));
+    if (hit) votes.set(hit[0], (votes.get(hit[0]) ?? 0) + 1);
+  }
+  return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
 export function hanRegionOf(texts: string[], fontNames: string[]): HanRegion | null {
   const all = texts.join("");
   const han = count(all, HAN), kana = count(all, KANA), hangul = count(all, HANGUL);
   // 少數假名（例如一個「ー」）可能只是引用的片語：至少 3 個且占漢字的 5% 以上才算日文
   if (kana >= 3 && kana >= han * 0.05) return "JP";
   if (hangul >= 3 && hangul >= kana) return "KR";
-  const key = (n: string) => n.replace(/^[A-Z]{6}\+/, "").toLowerCase().replace(/[\s_\-,.]/g, "");
-  const votes = new Map<HanRegion, number>();
-  for (const n of fontNames) {
-    const k = key(n);
-    const hit = FONT_HINTS.find(([, re]) => re.test(k));
-    if (hit) votes.set(hit[0], (votes.get(hit[0]) ?? 0) + 1);
-  }
-  const best = [...votes].sort((a, b) => b[1] - a[1])[0];
-  if (best) return best[0];
+  const byFont = fontRegion(fontNames);
+  if (byFont) return byFont;
   let simp = 0, trad = 0;
   for (const ch of all) { if (SIMP.includes(ch)) simp++; else if (TRAD.includes(ch)) trad++; }
   if (simp >= 2 && simp >= trad * 2) return "SC";

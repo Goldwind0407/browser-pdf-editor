@@ -15,7 +15,8 @@ import { buildXlsx, type XlsxCell, type XlsxNumber, type XlsxSheet } from "./xls
 import { cellAt, findTables, type FoundTable } from "./tables";
 
 interface Ch { c: string; x0: number; x1: number; y0: number; y1: number; size: number }
-interface Seg { text: string; x0: number; x1: number; y0: number; y1: number }
+/** chars：這段的字（跨過欄界時照字的位置拆開用；單元測試直接給片段時可以沒有） */
+interface Seg { text: string; x0: number; x1: number; y0: number; y1: number; chars?: Ch[] }
 /** 一列（還沒分欄的文字片段，或已經分好格的表格列） */
 type Item =
   | { kind: "free"; y0: number; y1: number; segs: Seg[] }
@@ -101,7 +102,7 @@ function segments(line: Ch[]): Seg[] {
   const flush = () => {
     if (!cur.length) return;
     const text = lineText(cur);
-    if (text) segs.push({ text, x0: Math.min(...cur.map(c => c.x0)), x1: Math.max(...cur.map(c => c.x1)), y0: Math.min(...cur.map(c => c.y0)), y1: Math.max(...cur.map(c => c.y1)) });
+    if (text) segs.push({ text, x0: Math.min(...cur.map(c => c.x0)), x1: Math.max(...cur.map(c => c.x1)), y0: Math.min(...cur.map(c => c.y0)), y1: Math.max(...cur.map(c => c.y1)), chars: cur });
     cur = [];
   };
   let last: Ch | null = null;
@@ -178,10 +179,23 @@ export function columnBreaks(rows: Seg[][]): number[] {
   for (const s of all) for (let x = Math.floor(s.x0) - lo; x <= Math.ceil(s.x1) - lo; x++) cov[x]++;
   // 少數幾列的字跨過欄界（例如太長的摘要）也還算空白通道
   const tol = Math.floor(multi.length * 0.02);
+  // 另外用「投票」：這個位置在多少列裡剛好落在兩段字之間（gap）、多少列裡壓在字上（hit）。
+  // 發票上方的公司名稱、「買受人…日期…」那幾列會擋住底下表格的欄界；只要落在空隙的列夠多（3 列以上）、
+  // 壓到字的列不超過一半，也算欄界（壓到的那幾列在 placeRow 會在字的空隙拆開）
+  const gap = new Uint16Array(hi - lo + 1), hit = new Uint16Array(hi - lo + 1);
+  for (const r of multi) {
+    const segs = [...r].sort((a, b) => a.x0 - b.x0);
+    segs.forEach((s, k) => {
+      for (let x = Math.ceil(s.x0) - lo; x <= Math.floor(s.x1) - lo; x++) hit[x]++;
+      const next = segs[k + 1];
+      if (next) for (let x = Math.ceil(s.x1) - lo + 1; x < Math.floor(next.x0) - lo; x++) gap[x]++;
+    });
+  }
+  const open = (x: number) => cov[x] <= tol || (gap[x] >= 3 && hit[x] * 2 <= gap[x]);
   const breaks: number[] = [];
   let start = -1;
   for (let x = 0; x < cov.length; x++) {
-    if (cov[x] <= tol) { if (start < 0) start = x; continue; }
+    if (open(x)) { if (start < 0) start = x; continue; }
     if (start > 0 && x - start >= 2) breaks.push(lo + (start + x) / 2);
     start = -1;
   }
@@ -191,8 +205,26 @@ export function columnBreaks(rows: Seg[][]): number[] {
 /** 已分好欄的片段 → 儲存格（同一格有兩段就接起來，例如字距拉開的「摘　　要」） */
 function placeRow(segs: Seg[], breaks: number[]): XlsxCell[] {
   const texts: string[] = Array(breaks.length + 1).fill("");
+  const colOf = (x: number) => breaks.filter(b => b < x + 0.5).length;
   for (const s of segs) {
-    const col = breaks.filter(b => b < s.x0 + 0.5).length;
+    // 一段跨過欄界、而且欄界那裡字與字之間真的有空隙：照字的位置拆到兩欄（「雲端主機服務（年費） 1」→ 品名、數量）
+    if (s.chars && breaks.some(b => b > s.x0 && b < s.x1)) {
+      const parts: Ch[][] = [];
+      let cur: Ch[] = [];
+      for (const ch of s.chars) {
+        const prev = cur[cur.length - 1];
+        // 在字與字的空隙拆開，拆出來的下一段從另一欄開始才拆
+        const cut = prev && ch.x0 - prev.x1 > 0.25 * Math.min(prev.size, ch.size) && colOf(ch.x0) !== colOf(Math.min(...cur.map(c => c.x0)));
+        if (cut) { parts.push(cur); cur = []; }
+        cur.push(ch);
+      }
+      parts.push(cur);
+      if (parts.length > 1) {
+        for (const part of parts) { const col = colOf(Math.min(...part.map(c => c.x0))); texts[col] = join(texts[col], lineText(part)); }
+        continue;
+      }
+    }
+    const col = colOf(s.x0);
     texts[col] = join(texts[col], s.text);
   }
   const cells = texts.map(value);

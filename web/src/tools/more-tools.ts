@@ -4,6 +4,7 @@ import { fileSize, app, c as convertText, drawThumb, dropZone, errMessage, h, lo
 import { MORE_UI } from "../i18n/more-ui";
 import { EngineCallError } from "../core/client";
 import { needsFormFont } from "../core/form-text";
+import { validDate } from "../core/date-format";
 import { hanRegionOf } from "../core/script-hint";
 import { HAN_FALLBACK } from "../i18n/ui";
 import { startPaddle } from "../core/paddle-client";
@@ -315,7 +316,7 @@ export function repairTool() {
 }
 
 // ---------- 填寫表單 ----------
-interface Field { id: string; page: number; name: string; label: string; type: string; value: string; checked?: boolean; options?: string[]; multiline?: boolean; readOnly: boolean; maxLen?: number; rect: [number, number, number, number] }
+interface Field { id: string; page: number; name: string; label: string; type: string; value: string; checked?: boolean; choice?: string; date?: string; options?: string[]; list?: boolean; multi?: boolean; values?: string[]; multiline?: boolean; readOnly: boolean; maxLen?: number; rect: [number, number, number, number] }
 
 /** 頁面圖片上直接放輸入框：位置用百分比，字級跟著頁面縮放（--k ＝ 畫面寬 ÷ 頁寬） */
 export function fillFormTool() {
@@ -328,6 +329,7 @@ export function fillFormTool() {
     // 沒有欄位時可以直接換一個檔案（不必重新整理頁面）
     const restartBtn = () => { const b = h("button", { type: "button", class: "btn", id: "startOver" }, t.startOver); b.addEventListener("click", restart); return b; };
     const inputs = new Map<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>();
+    const dates = new Map<HTMLInputElement, { label: string; fmt: string }>();
 
     ops.listFields(file.key).then((fields: Field[]) => {
       const usable = fields.filter(f => f.type !== "button");
@@ -364,15 +366,21 @@ export function fillFormTool() {
             sheet.append(h("div", { class: "form-field sig", style: pos, title: m.sigField }, m.sigField));
             continue;
           } else if (f.type === "checkbox" || f.type === "radio") {
-            const inp = h("input", { type: f.type, class: "form-field box", style: pos, "aria-label": f.label }) as HTMLInputElement;
+            // 單選按鈕：同一組每個按鈕的名稱都一樣（例如三個都叫 satisfaction），報讀時加上這一個選項的名稱
+            const label = f.type === "radio" && f.choice && f.choice !== f.label ? `${f.label}: ${f.choice}` : f.label;
+            const inp = h("input", { type: f.type, class: "form-field box", style: pos, "aria-label": label }) as HTMLInputElement;
             if (f.type === "radio") inp.name = `radio-${f.name}`;
             inp.checked = !!f.checked;
             el = inp;
+            el.title = label;
           } else if (f.type === "choice") {
-            const sel = h("select", { class: "form-field", style: pos, "aria-label": f.label }) as HTMLSelectElement;
+            const sel = h("select", { class: f.list ? "form-field form-list" : "form-field", style: pos, "aria-label": f.label }) as HTMLSelectElement;
             for (const o of f.options ?? []) sel.append(h("option", { value: o }, o));
             if (f.value && !(f.options ?? []).includes(f.value)) sel.append(h("option", { value: f.value }, f.value));
-            sel.value = f.value;
+            // 清單（listbox）：直接列出選項（原本畫成很高的下拉選單、沒選的時候一片空白，看起來像沒有選項）；可複選的照樣可以複選
+            if (f.list) { sel.size = Math.max(2, (f.options ?? []).length); sel.multiple = !!f.multi; }
+            if (f.multi) for (const o of sel.options) o.selected = (f.values ?? []).includes(o.value);
+            else sel.value = f.value;
             el = sel;
           } else if (f.multiline) {
             el = h("textarea", { class: "form-field", style: pos, "aria-label": f.label }) as HTMLTextAreaElement;
@@ -380,11 +388,23 @@ export function fillFormTool() {
           } else {
             el = h("input", { type: "text", class: "form-field", style: pos, "aria-label": f.label }) as HTMLInputElement;
             el.value = f.value;
+            // 日期欄：離開欄位時檢查（2026/13/45 不是日期），標紅並說明格式
+            if (f.date) {
+              const inp = el, fmt = f.date;
+              inp.placeholder = fmt.toUpperCase();
+              inp.addEventListener("change", () => {
+                const ok = validDate(inp.value, fmt);
+                inp.classList.toggle("invalid", !ok);
+                if (ok) inp.removeAttribute("aria-invalid"); else inp.setAttribute("aria-invalid", "true");
+                if (!ok) status(m.badDate(f.label, fmt), "error");
+              });
+              dates.set(inp, { label: f.label, fmt });
+            }
           }
           if (f.maxLen && "maxLength" in el) (el as HTMLInputElement).maxLength = f.maxLen;
           el.dataset.field = f.id;
           el.dataset.name = f.name;
-          el.title = f.label;
+          el.title ||= f.label;
           if (f.readOnly) el.setAttribute("disabled", "");
           inputs.set(f.id, el);
           sheet.append(el);
@@ -395,12 +415,21 @@ export function fillFormTool() {
     }).catch(e => status(errMessage(e), "error"));
 
     runBtn.addEventListener("click", () => runMore(runBtn, async () => {
-      const values: Record<string, string | boolean> = {};
+      // 日期欄填了不存在的日期：先不產生檔案，跳到那一欄
+      for (const [inp, d] of dates) {
+        if (inp.hasAttribute("disabled") || validDate(inp.value, d.fmt)) continue;
+        inp.classList.add("invalid"); inp.setAttribute("aria-invalid", "true");
+        inp.focus();
+        status(m.badDate(d.label, d.fmt), "error");
+        return;
+      }
+      const values: Record<string, string | boolean | string[]> = {};
       for (const [id, el] of inputs) {
         if (el.hasAttribute("disabled")) continue;
-        values[id] = el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio") ? el.checked : el.value;
+        values[id] = el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio") ? el.checked
+          : el instanceof HTMLSelectElement && el.multiple ? [...el.selectedOptions].map(o => o.value) : el.value;
       }
-      const fonts = await formFonts(Object.values(values).filter((v): v is string => typeof v === "string"));
+      const fonts = await formFonts(Object.values(values).flatMap(v => (typeof v === "string" ? [v] : Array.isArray(v) ? [v.join(" ")] : [])));
       const bytes = await ops.fillForm(file.key, { values, flatten: flat.input.checked, fonts });
       showResult([{ name: outName(file.name, "_filled"), bytes }], m.resultFilled, restart);
     }));

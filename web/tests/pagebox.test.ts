@@ -51,6 +51,19 @@ describe("裁切", () => {
     expect(text(out)).toContain("HELLO");
   });
 
+  it("掃描檔：米白紙、零星雜點也能裁（B5）", () => {
+    // 整頁米白（235/236/228），中間一塊字，四周散落幾個單獨的雜點
+    const doc = new mupdf.PDFDocument();
+    const dots = [[30, 30], [560, 40], [40, 800], [550, 810], [300, 20]].map(([x, y]) => `${x} ${y} 1 1 re f`).join(" ");
+    const page = doc.addPage([0, 0, 595.28, 841.89], 0, doc.newDictionary(),
+      `0.922 0.925 0.894 rg 0 0 595.28 841.89 re f 0.6 0.6 0.6 rg ${dots} 0.1 g 100 300 300 300 re f`);
+    doc.insertPage(-1, page);
+    const m = detectMargins(doc, 0)!;
+    expect(m.left).toBeGreaterThan(90); expect(m.right).toBeGreaterThan(185);
+    expect(m.top).toBeGreaterThan(230); expect(m.bottom).toBeGreaterThan(290);
+    doc.destroy();
+  });
+
   it("偵測白邊：四邊大致正確", () => {
     const m = detectMargins(openPdf(makeDoc()), 0)!;
     expect(m.left).toBeGreaterThan(95); expect(m.left).toBeLessThan(101);

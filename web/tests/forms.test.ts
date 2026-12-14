@@ -89,4 +89,10 @@ describe("中文填入表單：外觀用嵌入的字型（其他閱讀器才看�
     const text = (open(flat).loadPage(0) as mupdf.PDFPage).toStructuredText().asText();
     expect(text).toContain("王小明");
   });
+  it("「行」抽出來是一般的字，不是相容表意字 U+FA08", () => {
+    const flat = fill(FORM, { values: { [nameField().id]: "銀行" }, fonts: [TC], flatten: true });
+    const text = (open(flat).loadPage(0) as mupdf.PDFPage).toStructuredText().asText();
+    expect(text).toContain("銀行");
+    expect(text).not.toContain("\uFA08");
+  });
 });

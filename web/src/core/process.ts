@@ -5,6 +5,7 @@ import { wmCenters, type WmPlacement } from "./wm-layout";
 import * as mupdf from "mupdf";
 import { addImage } from "./pdf-image";
 import { OpsError, finish, openPdf, rotationOf } from "./ops";
+import { fixFontToUnicode } from "./tounicode";
 
 // ---------- 壓縮 ----------
 export type CompressLevel = "low" | "medium" | "high";
@@ -310,6 +311,8 @@ function subsetFontRef(doc: mupdf.PDFDocument, font: mupdf.Font, chars: string):
     const res = tmp.newDictionary(); const fonts = tmp.newDictionary(); fonts.put("F", ref); res.put("Font", fonts);
     tmp.insertPage(-1, tmp.addPage([0, 0, 100, 100], 0, res, `BT /F 10 Tf 0 0 Td <${hex}> Tj ET`));
     tmp.subsetFonts();
+    // 「行」等字不要記成相容表意字（U+FA08），複製、搜尋才是一般的字
+    fixFontToUnicode(tmp, ref);
     return doc.graftObject(ref);
   } finally { tmp.destroy(); }
 }

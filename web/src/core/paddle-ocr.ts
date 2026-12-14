@@ -164,7 +164,17 @@ export class PaddleOcr {
    * onProgress：0–1（偵測算前 15%，之後每辨識一框往前走）。
    * traditional：文件是繁體中文或日文（沒有簡體中文）：只在簡體出現的字改成繁體／日文寫法。
    */
-  async recognize(img: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean } = {}): Promise<OcrLine[]> {
+  async recognize(src: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean } = {}): Promise<OcrLine[]> {
+    // 傾斜的掃描（例如歪 3 度）：偵測只畫水平的框，相鄰兩行的框會黏成一塊、整塊辨識失敗而漏行。先轉正再辨識，框再轉回原圖座標
+    const skew = estimateSkew(src);
+    const turned = Math.abs(skew) >= 0.4 ? rotateImg(src, skew) : null;
+    const img = turned?.img ?? src;
+    const lines = await this.recognizeUpright(img, onProgress, opts);
+    if (!turned) return lines;
+    return readingOrder(lines.map(l => ({ ...l, box: turned.back(l.box) })));
+  }
+
+  private async recognizeUpright(img: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean } = {}): Promise<OcrLine[]> {
     const fix = opts.traditional ? (this.fix ??= simplifiedFix(this.chars)) : undefined;
     const { width: W, height: H } = img;
     // 1. 偵測
@@ -204,6 +214,56 @@ export class PaddleOcr {
   }
 
   async release() { await this.det.release(); await this.rec.release(); }
+}
+
+/**
+ * 估計整頁文字的傾斜角度（度，正值＝文字往右下斜）：縮小、取深色像素，試 −8°～8°，
+ * 哪個角度投影到垂直方向後行與行之間最分明（每列深色像素數的平方和最大）就是它。看不出來回傳 0
+ */
+export function estimateSkew(img: Img): number {
+  const k = Math.min(1, 800 / Math.max(img.width, img.height));
+  const w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+  const ch = img.channels;
+  const xs: number[] = [], ys: number[] = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const s = (Math.min(img.height - 1, Math.floor(y / k)) * img.width + Math.min(img.width - 1, Math.floor(x / k))) * ch;
+    if (img.data[s] * 0.3 + img.data[s + 1] * 0.59 + img.data[s + 2] * 0.11 < 128) { xs.push(x); ys.push(y); }
+  }
+  if (xs.length < 200) return 0;
+  const score = (deg: number) => {
+    const a = (deg * Math.PI) / 180, sin = Math.sin(a), cos = Math.cos(a);
+    const bins = new Float64Array(h * 2 + w);
+    for (let i = 0; i < xs.length; i++) bins[Math.round(ys[i] * cos - xs[i] * sin) + w]++;
+    let s = 0; for (const v of bins) s += v * v;
+    return s;
+  };
+  let best = 0, bestScore = score(0);
+  for (let d = -8; d <= 8; d += 0.5) { const s = score(d); if (s > bestScore * 1.0001) { best = d; bestScore = s; } }
+  // 細調到 0.1 度
+  for (let d = best - 0.4; d <= best + 0.4; d += 0.1) { const s = score(d); if (s > bestScore * 1.0001) { best = d; bestScore = s; } }
+  return Math.round(best * 10) / 10;
+}
+
+/** 把圖轉 deg 度（轉正），四周補白，大小不變；back：轉正後的框換回原圖座標（外接矩形） */
+function rotateImg(img: Img, deg: number): { img: Img; back: (b: [number, number, number, number]) => [number, number, number, number] } {
+  const { width: W, height: H, channels: ch } = img;
+  const a = (deg * Math.PI) / 180, sin = Math.sin(a), cos = Math.cos(a);
+  const cx = W / 2, cy = H / 2;
+  const out = new Uint8Array(W * H * ch).fill(255);
+  // 轉正後的 (x, y) 來自原圖的哪一點：原圖點 = 轉 +deg
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const dx = x - cx, dy = y - cy;
+    const sx = Math.round(cx + dx * cos - dy * sin), sy = Math.round(cy + dx * sin + dy * cos);
+    if (sx < 0 || sy < 0 || sx >= W || sy >= H) continue;
+    const s = (sy * W + sx) * ch, d = (y * W + x) * ch;
+    for (let c = 0; c < ch; c++) out[d + c] = img.data[s + c];
+  }
+  const back = ([x0, y0, x1, y1]: [number, number, number, number]): [number, number, number, number] => {
+    const pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => [cx + (x - cx) * cos - (y - cy) * sin, cy + (x - cx) * sin + (y - cy) * cos]);
+    const px = pts.map(p => p[0]), py = pts.map(p => p[1]);
+    return [Math.max(0, Math.round(Math.min(...px))), Math.max(0, Math.round(Math.min(...py))), Math.min(W, Math.round(Math.max(...px))), Math.min(H, Math.round(Math.max(...py)))];
+  };
+  return { img: { data: out, width: W, height: H, channels: ch }, back };
 }
 
 /** 切出一塊並順時針轉 90°（直書的框） */

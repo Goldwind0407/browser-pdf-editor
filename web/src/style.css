@@ -478,6 +478,7 @@ textarea.field { resize: vertical; }
 }
 textarea.form-field { resize: none; padding-top: calc(2px * var(--k)); font-size: calc(min(var(--fh) * 0.3, 12) * var(--k) * 1px); }
 .form-field:focus { outline: 2px solid var(--primary); background: rgba(255, 255, 255, 0.95); }
+.form-field.invalid { outline: 2px solid var(--danger, #d92d20); background: #fff1f0; }
 .form-field:disabled { background: rgba(0, 0, 0, 0.04); border-style: dashed; color: #555; }
 .form-field.box { accent-color: var(--primary); cursor: pointer; }
 .form-field.sig { display: flex; align-items: center; justify-content: center; font-size: calc(9px * var(--k)); color: var(--muted); border-style: dashed; text-align: center; }
@@ -785,3 +786,4 @@ html:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
 .tool-side .row .btn { flex: 1 1 auto; min-width: 0; white-space: normal; }
 .callout.error { border-color: color-mix(in srgb, var(--danger) 55%, transparent); background: color-mix(in srgb, var(--danger) 10%, var(--surface)); }
 span.field-note:not([hidden]) { display: block; font-weight: normal; }
+select.form-list { padding: 0; overflow-y: auto; font-size: calc(min(var(--fh) / var(--n, 4) * 0.7, 12) * var(--k) * 1px); }

@@ -33,18 +33,40 @@ export function detectMargins(doc: mupdf.PDFDocument, pageIndex: number): Margin
     const w = pix.getWidth(), h = pix.getHeight(), n = pix.getNumberOfComponents() + (pix.getAlpha() ? 1 : 0);
     const data = pix.getPixels();
     const stride = pix.getStride();
-    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    // 紙張顏色：取頁面最外圈像素的中位數。掃描檔的紙常常偏米白或淡灰（例如 235/236/228），
+    // 比純白暗一點也要算白；顏色太深（整頁有底色）就照純白算，不把底色當紙
+    const ring: number[][] = [];
+    const edge = Math.max(1, Math.round(Math.min(w, h) * 0.01));
+    for (let y = 0; y < h; y++) {
+      if (y >= edge && y < h - edge) continue;
+      for (let x = 0; x < w; x++) { const i = y * stride + x * n; ring.push([data[i], data[i + 1], data[i + 2]]); }
+    }
+    for (let y = edge; y < h - edge; y++) for (const x of [0, w - 1]) { const i = y * stride + x * n; ring.push([data[i], data[i + 1], data[i + 2]]); }
+    const med = (k: number) => { const v = ring.map(p => p[k]).sort((a, b) => a - b); return v[v.length >> 1] ?? 255; };
+    let paper = [med(0), med(1), med(2)];
+    if (Math.min(...paper) < 200) paper = [255, 255, 255];
+    const scanned = Math.min(...paper) < 250;
+    // 純白紙：任一色比紙暗 18 以上就是內容（等於原本的「三色都大於 238 才算白」）。
+    // 掃描檔：看亮度（暗 18 以上），或任一色暗 40 以上（彩色印章）；紙張略帶米色、轉正後補的四角顏色不同都不算內容。
+    // 比紙還亮的（例如頁面邊緣反鋸齒的白線）一律算空白
+    const lum = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b;
+    const paperL = lum(paper[0], paper[1], paper[2]);
+    const rows = new Uint32Array(h), cols = new Uint32Array(w);
     for (let y = 0; y < h; y++) {
       const row = y * stride;
       for (let x = 0; x < w; x++) {
         const i = row + x * n;
-        // 接近白色（掃描紙張的淡灰也算白）就略過
-        if (data[i] > 238 && data[i + 1] > 238 && data[i + 2] > 238) continue;
-        if (x < x0) x0 = x; if (x > x1) x1 = x;
-        if (y < y0) y0 = y; if (y > y1) y1 = y;
+        const dr = paper[0] - data[i], dg = paper[1] - data[i + 1], db = paper[2] - data[i + 2];
+        if (scanned ? paperL - lum(data[i], data[i + 1], data[i + 2]) < 18 && dr < 40 && dg < 40 && db < 40 : dr < 18 && dg < 18 && db < 18) continue;
+        rows[y]++; cols[x]++;
       }
     }
-    if (x1 < 0) return null;
+    // 掃描檔：零星的雜點不算內容（一列／一欄至少 3 個像素；單獨的小點通常只佔 1–2 個）
+    const min = scanned ? 3 : 1;
+    const first = (a: Uint32Array) => a.findIndex(v => v >= min);
+    const last = (a: Uint32Array) => { for (let k = a.length - 1; k >= 0; k--) if (a[k] >= min) return k; return -1; };
+    const x0 = first(cols), x1 = last(cols), y0 = first(rows), y1 = last(rows);
+    if (x1 < 0 || y1 < 0) return null;
     const px = 1 / scale;
     return {
       left: Math.max(0, x0 * px - px), top: Math.max(0, y0 * px - px),

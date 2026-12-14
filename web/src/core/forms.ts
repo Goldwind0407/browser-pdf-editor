@@ -4,6 +4,8 @@
  */
 import * as mupdf from "mupdf";
 import { OpsError, openPdf } from "./ops";
+import { fixFontToUnicode } from "./tounicode";
+import { dateFormatOf } from "./date-format";
 import { needsFormFont } from "./form-text";
 export { needsFormFont };
 
@@ -20,8 +22,16 @@ export interface FormField {
   value: string;
   /** 勾選框、單選按鈕：這個按鈕是否已選 */
   checked?: boolean;
+  /** 單選按鈕：這一個選項的名稱（外觀的「開」狀態，例如 Good）；同一組的按鈕名稱都一樣，要靠它區分 */
+  choice?: string;
   options?: string[];
+  /** 清單（listbox，不是下拉選單）：畫面上直接列出選項；multi＝可以複選，values＝目前選了哪些 */
+  list?: boolean;
+  multi?: boolean;
+  values?: string[];
   multiline?: boolean;
+  /** 日期欄的格式（例如 yyyy-mm-dd）：從格式化腳本或欄位說明看出來的 */
+  date?: string;
   /** 下拉選單可自行輸入、清單可多選時不在這裡處理 */
   readOnly: boolean;
   maxLen?: number;
@@ -43,6 +53,41 @@ const isOn = (w: mupdf.PDFWidget) => {
   return !as.isNull() && as.asName() !== "Off";
 };
 
+/** 可複選的清單：V 寫成陣列、I 寫成選項的索引（MuPDF 的 setChoiceValue 只能選一個） */
+function setMultiChoice(doc: mupdf.PDFDocument, w: mupdf.PDFWidget, picked: string[]) {
+  if (picked.length <= 1) { w.setChoiceValue(picked[0] ?? ""); return; }
+  const obj = w.getObject();
+  const field = obj.get("T").isNull() && !obj.get("Parent").isNull() ? obj.get("Parent") : obj;
+  const opts = w.getOptions();
+  const v = doc.newArray(), idx = doc.newArray();
+  for (const s of picked) { v.push(doc.newString(s)); const k = opts.indexOf(s); if (k >= 0) idx.push(k); }
+  field.put("V", v);
+  field.put("I", idx);
+}
+
+/** 按鈕右邊同一行的字（最多到下一個大空隙為止，最長 40 字）；沒有就回傳空字串 */
+function textRightOf(page: mupdf.PDFPage, b: mupdf.Rect): string {
+  const chars: { c: string; x0: number; x1: number; size: number }[] = [];
+  const st = page.toStructuredText("preserve-whitespace");
+  try {
+    st.walk({
+      onChar(c, _o, _f, size, q) {
+        const x0 = Math.min(q[0], q[4]), x1 = Math.max(q[2], q[6]), y0 = Math.min(q[1], q[3]), y1 = Math.max(q[5], q[7]);
+        const overlap = Math.min(y1, b[3]) - Math.max(y0, b[1]);
+        if (x0 >= b[2] - 1 && overlap > 0.5 * Math.min(y1 - y0, b[3] - b[1])) chars.push({ c, x0, x1, size });
+      },
+    });
+  } finally { st.destroy(); }
+  chars.sort((p, q) => p.x0 - q.x0);
+  if (!chars.length || chars[0].x0 - b[2] > Math.max(24, chars[0].size * 2)) return "";
+  let s = chars[0].c;
+  for (let k = 1; k < chars.length && s.length < 40; k++) {
+    if (chars[k].x0 - chars[k - 1].x1 > chars[k].size * 1.2) break;
+    s += chars[k].c;
+  }
+  return s.trim();
+}
+
 export function listFields(bytes: Uint8Array): FormField[] {
   const doc = openPdf(bytes);
   try {
@@ -59,11 +104,45 @@ export function listFields(bytes: Uint8Array): FormField[] {
           id: `${p}:${k}`, page: p, name, label, type, value: w.getValue() ?? "",
           readOnly: w.isReadOnly(), rect: [b[0] - pb[0], b[1] - pb[1], b[2] - pb[0], b[3] - pb[1]],
         };
-        if (type === "text") { f.multiline = w.isMultiline(); const ml = w.getMaxLen(); if (ml > 0) f.maxLen = ml; }
+        if (type === "text") {
+          f.multiline = w.isMultiline(); const ml = w.getMaxLen(); if (ml > 0) f.maxLen = ml;
+          const js = w.getObject().get("AA").get("F").get("JS");
+          let script = "";
+          if (js.isString()) script = js.asString();
+          else if (js.isStream()) { const buf = js.readStream(); try { script = buf.asString(); } finally { buf.destroy(); } }
+          const date = dateFormatOf(script, label);
+          if (date) f.date = date;
+        }
         if (type === "checkbox" || type === "radio") f.checked = isOn(w);
-        if (type === "choice") f.options = w.getOptions();
+        if (type === "radio") {
+          // 選項名稱：優先用按鈕右邊頁面上的字（例如「滿意」），其次是外觀的「開」狀態名稱
+          const near = textRightOf(page, b);
+          const n = w.getObject().get("AP").get("N");
+          const keys: string[] = [];
+          if (n.isDictionary()) n.forEach((_v, k) => { if (String(k) !== "Off") keys.push(String(k)); });
+          if (near) f.choice = near;
+          else if (keys[0]) f.choice = keys[0];
+        }
+        if (type === "choice") {
+          f.options = w.getOptions();
+          if (w.getFieldType() === "listbox") {
+            f.list = true;
+            const o = w.getObject();
+            if ((o.getInheritable("Ff").asNumber?.() ?? 0) & 2097152) {
+              f.multi = true;
+              const v = o.getInheritable("V");
+              f.values = v.isArray() ? Array.from({ length: v.length }, (_, k) => v.get(k).asString()) : v.isString() ? [v.asString()] : [];
+            }
+          }
+        }
         out.push(f);
       });
+    }
+    // 同一組單選按鈕的選項名稱都一樣（產生器把每個按鈕的狀態都叫 None）：改成「第幾個 / 共幾個」
+    const groups = new Map<string, FormField[]>();
+    for (const f of out) if (f.type === "radio") groups.set(`${f.page}|${f.name}`, [...(groups.get(`${f.page}|${f.name}`) ?? []), f]);
+    for (const g of groups.values()) {
+      if (g.length > 1 && new Set(g.map(f => f.choice)).size < g.length) g.forEach((f, k) => { f.choice = `${k + 1} / ${g.length}`; });
     }
     return out;
   } finally { doc.destroy(); }
@@ -71,7 +150,7 @@ export function listFields(bytes: Uint8Array): FormField[] {
 
 export interface FillOptions {
   /** 欄位 id → 文字（文字、選單）或 true/false（勾選框、單選按鈕） */
-  values: Record<string, string | boolean>;
+  values: Record<string, string | boolean | string[]>;
   /** 平面化：把填好的內容變成頁面的一部分，表單不能再修改 */
   flatten?: boolean;
   /**
@@ -128,7 +207,8 @@ function embedAppearanceFont(doc: mupdf.PDFDocument, w: mupdf.PDFWidget, fonts: 
   if (failed || !used.size) return false;
   for (const [name, font] of used) {
     let ref = refs.get(font);
-    if (!ref) { ref = doc.addFont(font); refs.set(font, ref); }
+    // 「行」等字不要記成相容表意字（U+FA08），複製、搜尋才是一般的字
+    if (!ref) { ref = doc.addFont(font); fixFontToUnicode(doc, ref); refs.set(font, ref); }
     dict.put(name, ref);
   }
   ap.writeStream(out);
@@ -152,12 +232,14 @@ export function fill(bytes: Uint8Array, opt: FillOptions): Uint8Array {
         if (w.isReadOnly()) return;
         const type = typeOf(w);
         if (type === "text") w.setTextValue(String(v));
+        else if (type === "choice" && Array.isArray(v)) setMultiChoice(doc, w, v);
         else if (type === "choice") w.setChoiceValue(String(v));
         else if (type === "checkbox") { if (Boolean(v) !== isOn(w)) w.toggle(); }
         else if (type === "radio") { if (v === true && !isOn(w)) w.toggle(); }
         else return;
         w.update();
-        if (fonts.length && (type === "text" || type === "choice") && needsFormFont(String(v)) && embedAppearanceFont(doc, w, fonts, refs)) embedded = true;
+        const shown = Array.isArray(v) ? v.join(" ") : String(v);
+        if (fonts.length && (type === "text" || type === "choice") && needsFormFont(shown) && embedAppearanceFont(doc, w, fonts, refs)) embedded = true;
       });
     }
     if (!found && Object.keys(opt.values).length) throw new OpsError("bad-input", "找不到這些欄位", { field: "fields" });

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import * as mupdf from "mupdf";
-import { boxesFromProb, ctcDecode, findMetadata, PaddleOcr, simplifiedFix, toTensorBGR } from "../src/core/paddle-ocr";
+import { boxesFromProb, ctcDecode, estimateSkew, findMetadata, PaddleOcr, simplifiedFix, toTensorBGR } from "../src/core/paddle-ocr";
 import { linesToText, readingOrder } from "../src/core/paddle-text";
 import { applyLayers, type OcrLayer } from "../src/core/ocr";
 import { openPdf } from "../src/core/ops";
@@ -120,4 +120,23 @@ describe("PaddleOCR 實際辨識＋文字層", () => {
     const render = (bytes: Uint8Array) => { const pix = mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceGray, false); return Buffer.from(pix.getPixels()); };
     expect(render(out).equals(render(OCR))).toBe(true);
   }, 120_000);
+});
+
+describe("傾斜的掃描：先估角度轉正（B2、S2）", () => {
+  /** 幾行黑色長條（代表文字行）轉 deg 度畫出來 */
+  function skewedPage(deg: number) {
+    const doc = new mupdf.PDFDocument();
+    const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    const bars = [0, 1, 2, 3, 4, 5].map(k => `0 g 80 ${700 - k * 60} 420 14 re f`).join(" ");
+    // 以頁面中心旋轉（PDF 的 y 向上：畫面上往右下斜＝PDF 裡順時針，角度取負）
+    const m = [c, -s, s, c, 297.5 - 297.5 * c - 421 * s, 421 + 297.5 * s - 421 * c].map(v => v.toFixed(5)).join(" ");
+    doc.insertPage(-1, doc.addPage([0, 0, 595, 842], 0, doc.newDictionary(), `q ${m} cm ${bars} Q`));
+    const pix = doc.loadPage(0).toPixmap(mupdf.Matrix.scale(1.5, 1.5), mupdf.ColorSpace.DeviceRGB, false);
+    return { data: new Uint8Array(pix.getPixels()), width: pix.getWidth(), height: pix.getHeight(), channels: 3 as const };
+  }
+  it("往右下斜 3 度、往右上斜 2 度：估出來的角度差不到 0.3 度；正的頁面是 0", () => {
+    expect(Math.abs(estimateSkew(skewedPage(3)) - 3)).toBeLessThan(0.3);
+    expect(Math.abs(estimateSkew(skewedPage(-2)) + 2)).toBeLessThan(0.3);
+    expect(estimateSkew(skewedPage(0))).toBe(0);
+  });
 });

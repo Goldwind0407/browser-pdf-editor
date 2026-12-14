@@ -78,3 +78,21 @@ describe("比較 PDF", () => {
     expect(an[0].getType()).toBe("Highlight");
   });
 });
+
+describe("同一個位置換了字（B7）", () => {
+  /** 一頁三個詞；order 決定在內容裡畫的順序（讀出來的順序跟著變） */
+  function slide(value: string, valueFirst: boolean) {
+    const doc = new mupdf.PDFDocument();
+    const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+    const res = doc.newDictionary(); const fonts = doc.newDictionary(); fonts.put("F1", helv); res.put("Font", fonts);
+    const v = `BT /F1 28 Tf 100 500 Td (${value}) Tj ET`;
+    const rest = ["BT /F1 14 Tf 300 700 Td (Revenue growth) Tj ET", "BT /F1 14 Tf 300 200 Td (Source: annual report) Tj ET"];
+    const ops = valueFirst ? [v, ...rest] : [...rest, v];
+    doc.insertPage(-1, doc.addPage([0, 0, 842, 595], 0, res, ops.join("\n")));
+    return doc.saveToBuffer("compress=yes").asUint8Array().slice();
+  }
+  it("讀出來的順序不同：仍算「修改」，不是新增 1、刪除 1", () => {
+    const r = compare(slide("+128%", false), slide("+131%", true));
+    expect(r.changes.map(c => [c.type, c.a, c.b])).toEqual([["changed", "+128%", "+131%"]]);
+  });
+});
