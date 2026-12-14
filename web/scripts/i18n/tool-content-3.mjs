@@ -118,7 +118,7 @@ export const TOOL_CONTENT_3 = {
     tools: {
       "sign-pdf": {
         title: "Assinar PDF grátis – desenhe, digite ou envie sua assinatura",
-        desc: "Adicione sua assinatura a qualquer PDF de graça: desenhe, digite ou envie uma imagem e posicione onde quiser. Sem upload, sem cadastro, funciona no celular.",
+        desc: "Adicione sua assinatura a qualquer PDF de graça: desenhe, digite ou envie uma imagem e posicione onde quiser. Sem envio de arquivos, sem cadastro, funciona no celular.",
         steps: ["Escolha seu PDF.", "Desenhe, digite ou envie sua assinatura.", "Clique ou arraste na página para posicioná-la e baixe."],
         faq: [["É uma assinatura eletrônica com validade jurídica?", "Ela adiciona uma assinatura visual, como assinar no papel. Não é uma assinatura digital com certificado. Verifique o que o destinatário ou a lei exige."],
           ["Posso assinar no celular?", "Sim. Desenhe com o dedo no painel de assinatura e toque na página para posicioná-la."]],
@@ -167,7 +167,7 @@ export const TOOL_CONTENT_3 = {
       },
       "delete-pages": {
         title: "Excluir páginas de PDF online grátis",
-        desc: "Remova páginas indesejadas de um PDF: clique nas páginas e salve. Grátis, privado e funciona com arquivos grandes. Sem upload.",
+        desc: "Remova páginas indesejadas de um PDF: clique nas páginas e salve. Grátis, privado e funciona com arquivos grandes. Nada é enviado.",
         steps: ["Escolha seu PDF.", "Clique nas páginas que quer remover.", "Clique em “Excluir páginas” e baixe."],
         faq: [["Posso excluir várias páginas de uma vez?", "Sim. Selecione quantas quiser; o contador mostra quantas serão removidas."],
           ["E os marcadores?", "Marcadores que apontam para páginas mantidas continuam funcionando."]],

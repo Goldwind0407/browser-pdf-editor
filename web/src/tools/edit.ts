@@ -57,6 +57,13 @@ function fitSize(err: unknown, size: number): number | null {
 }
 
 /** 引擎錯誤 → 目前語言的訊息 */
+/**
+ * 訊息叫使用者取消「下方內容往下推」時，那個選項要看得到：在頁面上直接改、自動換行成多行時，
+ * 面板裡的文字只有一行，選項原本是藏起來的
+ */
+function showPushToggleFor(err: unknown) {
+  if (err instanceof EngineCallError && (err.code === "push-unsupported" || err.code === "push-overflow")) $("#pushWrap").hidden = false;
+}
 function errText(err: unknown): string {
   if (err instanceof EngineCallError) {
     const d = err.detail ?? {};
@@ -742,6 +749,7 @@ async function applyScanEdit(s: ScanSpan): Promise<boolean> {
     return true;
   } catch (err) {
     errEl.textContent = err instanceof EngineCallError ? errText(err) : t.errApply(errText(err));
+    showPushToggleFor(err);
     // 同一句話不要同時出現在側邊和頁面下方：在頁面上直接改、或側邊面板不在畫面上（手機）時才用下方提示
     if (!panelInUse()) { status(errEl.textContent, "error"); errEl.textContent = ""; } else { status(""); errEl.scrollIntoView({ block: "nearest" }); }
     offerFit(err);
@@ -1316,6 +1324,8 @@ function hidePreview() {
   if (previewErr) {
     previewErr = false;
     inlineEl?.classList.remove("error");
+    // 側邊面板上的同一句也拿掉（縮短到放得下之後，舊的「放不下」不能還留著）
+    $("#editError").textContent = "";
     status(inlineFor ? (isPara(inlineFor) ? t.paraInline : t.inlineHint) : "", "info", true);
   }
   const had = !!truePreview;
@@ -1987,6 +1997,7 @@ async function apply(ev: Event): Promise<boolean> {
     return true;
   } catch (err) {
     errEl.textContent = err instanceof EngineCallError ? errText(err) : t.errApply(errText(err));
+    showPushToggleFor(err);
     // 同一句話不要同時出現在側邊和頁面下方：在頁面上直接改、或側邊面板不在畫面上（手機）時才用下方提示
     if (!panelInUse()) { status(errEl.textContent, "error"); errEl.textContent = ""; } else { status(""); errEl.scrollIntoView({ block: "nearest" }); }
     offerFit(err);
@@ -2897,14 +2908,27 @@ const paraToggle = $<HTMLInputElement>("#paraMode");
 lineToggle.checked = lineMode;
 paraToggle.checked = paraMode;
 paraToggle.disabled = !lineMode;
-lineToggle.addEventListener("change", () => {
+/**
+ * 換「整行編輯」「整段自動重排」會重新載入、取消選取。頁面上的編輯框開著時，點核取方塊就像點別的地方，
+ * 修改已經在套用：先等它做完。套用不了（例如放不下）、或只在側邊面板改了還沒套用時，先問要不要捨棄
+ */
+async function keepUnapplied(toggle: HTMLInputElement): Promise<boolean> {
+  await settle();
+  const changed = !!selected && !isScan(selected) && ($<HTMLTextAreaElement>("#eText").value !== selected.text || sizeTouched || colorTouched);
+  if (!changed || confirm(t.discardUnapplied)) return false;
+  toggle.checked = !toggle.checked;
+  return true;
+}
+lineToggle.addEventListener("change", async () => {
+  if (await keepUnapplied(lineToggle)) return;
   lineMode = lineToggle.checked;
   paraToggle.disabled = !lineMode;
   try { localStorage.setItem(LINE_MODE_KEY, lineMode ? "1" : "0"); } catch { /* 無痕模式等 */ }
   selected = null;
   if (pageCount) reload(t.loadingPage);
 });
-paraToggle.addEventListener("change", () => {
+paraToggle.addEventListener("change", async () => {
+  if (await keepUnapplied(paraToggle)) return;
   paraMode = paraToggle.checked;
   try { localStorage.setItem(PARA_MODE_KEY, paraMode ? "1" : "0"); } catch { /* 無痕模式等 */ }
   selected = null;

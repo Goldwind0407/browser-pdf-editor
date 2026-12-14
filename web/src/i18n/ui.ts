@@ -21,7 +21,7 @@ export interface UIStrings {
   editBlock: (t: string) => string;
   noMatch: string; noTextOnPage: string;
   opening: (name: string) => string; opened: (name: string, pages: number) => string; scanned: string;
-  tooLarge: (mb: string, limitMb: number) => string; unsaved: string; leaveUnsaved: string; unsavedKept: string; tryRepair: string; noTextHint: string;
+  tooLarge: (mb: string, limitMb: number) => string; unsaved: string; leaveUnsaved: string; discardUnapplied: string; unsavedKept: string; tryRepair: string; noTextHint: string;
   loadingPage: string; zooming: string; applying: string; applied: string; appliedFallback: string;
   undoing: string; redoing: string; generating: string; downloaded: string;
   errEmpty: string; errSize: string; errColor: string; errRange: string;
@@ -67,7 +67,7 @@ const en: UIStrings = {
   noMatch: "No matching text", noTextOnPage: "No editable text on this page",
   opening: n => `Opening ${n}…`, opened: (n, p) => `Opened ${n} (${p} page${p === 1 ? "" : "s"})`,
   scanned: "This PDF is a scan (just images of pages). Click “Recognize text on this page” on the right, then click any line to change it.",
-  tooLarge: (mb, n) => `File is too large (${mb} MB). The limit is ${n} MB.`, leaveUnsaved: "You have changes you haven’t downloaded. Leaving this page will discard them. Leave anyway?", unsaved: "You have changes you haven’t downloaded. Opening a new file will discard them. Continue?", unsavedKept: "Kept the current file because it has changes you haven’t downloaded. Download first, or choose the new file again to discard them.", tryRepair: "Try “Repair PDF”", noTextHint: "This page has no text to change. To add text, use “Add text” in the toolbar.",
+  tooLarge: (mb, n) => `File is too large (${mb} MB). The limit is ${n} MB.`, discardUnapplied: "Your change to this text hasn’t been applied yet. Switching will discard it. Continue?", leaveUnsaved: "You have changes you haven’t downloaded. Leaving this page will discard them. Leave anyway?", unsaved: "You have changes you haven’t downloaded. Opening a new file will discard them. Continue?", unsavedKept: "Kept the current file because it has changes you haven’t downloaded. Download first, or choose the new file again to discard them.", tryRepair: "Try “Repair PDF”", noTextHint: "This page has no text to change. To add text, use “Add text” in the toolbar.",
   loadingPage: "Loading page…", zooming: "Zooming…", applying: "Applying…", applied: "Change applied", appliedFallback: "Change applied (some text uses a substitute font)",
   undoing: "Undoing…", redoing: "Redoing…", generating: "Creating PDF…", downloaded: "Downloaded",
   errEmpty: "Text can’t be empty", errSize: "Font size must be greater than 0", errColor: "Colors must look like #FF0000",
@@ -126,7 +126,7 @@ const zhTW: UIStrings = {
   noMatch: "沒有符合的文字", noTextOnPage: "這一頁沒有可編輯的文字",
   opening: n => `開啟中：${n}…`, opened: (n, p) => `已開啟：${n}（${p} 頁）`,
   scanned: "這份 PDF 是掃描檔（每頁都是圖片）。按右邊的「辨識這一頁的文字」，再點任何一行就能直接改。",
-  tooLarge: (mb, n) => `檔案太大（${mb} MB），上限 ${n} MB`, leaveUnsaved: "目前有尚未下載的修改，離開這一頁會捨棄這些修改。確定要離開嗎？", unsaved: "目前有尚未下載的修改，開啟新檔案會捨棄這些修改。確定要繼續嗎？", unsavedKept: "目前的修改還沒下載，所以先不開新檔案。請先下載；或再選一次新檔案（會捨棄這些修改）。", tryRepair: "試試「修復 PDF」", noTextHint: "這一頁沒有可以改的文字。要加字請用上方的「加文字」。",
+  tooLarge: (mb, n) => `檔案太大（${mb} MB），上限 ${n} MB`, discardUnapplied: "這段文字的修改還沒套用，切換後會捨棄。要繼續嗎？", leaveUnsaved: "目前有尚未下載的修改，離開這一頁會捨棄這些修改。確定要離開嗎？", unsaved: "目前有尚未下載的修改，開啟新檔案會捨棄這些修改。確定要繼續嗎？", unsavedKept: "目前的修改還沒下載，所以先不開新檔案。請先下載；或再選一次新檔案（會捨棄這些修改）。", tryRepair: "試試「修復 PDF」", noTextHint: "這一頁沒有可以改的文字。要加字請用上方的「加文字」。",
   loadingPage: "載入頁面…", zooming: "縮放中…", applying: "套用中…", applied: "已套用修改", appliedFallback: "已套用修改（部分文字改用替代字型）",
   undoing: "復原中…", redoing: "重做中…", generating: "產生 PDF 中…", downloaded: "已下載",
   errEmpty: "文字內容不能空白", errSize: "字級要大於 0", errColor: "顏色格式要像 #FF0000",
@@ -185,7 +185,7 @@ const zhCN: UIStrings = {
   noMatch: "没有匹配的文字", noTextOnPage: "这一页没有可编辑的文字",
   opening: n => `正在打开：${n}…`, opened: (n, p) => `已打开：${n}（${p} 页）`,
   scanned: "这个 PDF 是扫描件（每页都是图片）。点右边的“识别这一页的文字”，再点任意一行就能直接改。",
-  tooLarge: (mb, n) => `文件太大（${mb} MB），上限 ${n} MB`, leaveUnsaved: "还有未下载的修改，离开这一页会丢弃这些修改。确定离开吗？", unsaved: "还有未下载的修改，打开新文件会丢弃这些修改。确定继续吗？", unsavedKept: "当前的修改还没下载，所以先不打开新文件。请先下载；或再选一次新文件（会丢弃这些修改）。", tryRepair: "试试“修复 PDF”", noTextHint: "这一页没有可以改的文字。要加字请用上方的“加文字”。",
+  tooLarge: (mb, n) => `文件太大（${mb} MB），上限 ${n} MB`, discardUnapplied: "这段文字的修改还没应用，切换后会丢弃。要继续吗？", leaveUnsaved: "还有未下载的修改，离开这一页会丢弃这些修改。确定离开吗？", unsaved: "还有未下载的修改，打开新文件会丢弃这些修改。确定继续吗？", unsavedKept: "当前的修改还没下载，所以先不打开新文件。请先下载；或再选一次新文件（会丢弃这些修改）。", tryRepair: "试试“修复 PDF”", noTextHint: "这一页没有可以改的文字。要加字请用上方的“加文字”。",
   loadingPage: "加载页面…", zooming: "缩放中…", applying: "应用中…", applied: "已应用修改", appliedFallback: "已应用修改（部分文字使用替代字体）",
   undoing: "撤销中…", redoing: "重做中…", generating: "正在生成 PDF…", downloaded: "已下载",
   errEmpty: "文字内容不能为空", errSize: "字号必须大于 0", errColor: "颜色格式应类似 #FF0000",
@@ -244,7 +244,7 @@ const ja: UIStrings = {
   noMatch: "一致するテキストはありません", noTextOnPage: "このページに編集できるテキストはありません",
   opening: n => `${n} を開いています…`, opened: (n, p) => `${n} を開きました（${p} ページ）`,
   scanned: "この PDF はスキャン画像です。右の「このページの文字を認識」を押してから、行をクリックすると直接編集できます。",
-  tooLarge: (mb, n) => `ファイルが大きすぎます（${mb} MB）。上限は ${n} MB です。`, leaveUnsaved: "ダウンロードしていない変更があります。このページを離れると破棄されます。移動しますか？", unsaved: "ダウンロードしていない変更があります。新しいファイルを開くと破棄されます。続けますか？", unsavedKept: "ダウンロードしていない変更があるため、新しいファイルは開きませんでした。先にダウンロードするか、もう一度ファイルを選ぶと変更を破棄して開きます。", tryRepair: "「PDF 修復」を試す", noTextHint: "このページには変更できるテキストがありません。文字を追加するには上の「文字を追加」を使ってください。",
+  tooLarge: (mb, n) => `ファイルが大きすぎます（${mb} MB）。上限は ${n} MB です。`, discardUnapplied: "この文字の変更はまだ適用されていません。切り替えると破棄されます。続けますか？", leaveUnsaved: "ダウンロードしていない変更があります。このページを離れると破棄されます。移動しますか？", unsaved: "ダウンロードしていない変更があります。新しいファイルを開くと破棄されます。続けますか？", unsavedKept: "ダウンロードしていない変更があるため、新しいファイルは開きませんでした。先にダウンロードするか、もう一度ファイルを選ぶと変更を破棄して開きます。", tryRepair: "「PDF 修復」を試す", noTextHint: "このページには変更できるテキストがありません。文字を追加するには上の「文字を追加」を使ってください。",
   loadingPage: "ページを読み込み中…", zooming: "拡大縮小中…", applying: "適用中…", applied: "変更を適用しました", appliedFallback: "変更を適用しました（一部の文字は代替フォント）",
   undoing: "元に戻しています…", redoing: "やり直しています…", generating: "PDF を作成中…", downloaded: "ダウンロードしました",
   errEmpty: "テキストを入力してください", errSize: "文字サイズは 0 より大きくしてください", errColor: "色は #FF0000 の形式で入力してください",
@@ -303,7 +303,7 @@ const ko: UIStrings = {
   noMatch: "일치하는 텍스트가 없습니다", noTextOnPage: "이 페이지에는 편집할 수 있는 텍스트가 없습니다",
   opening: n => `${n} 여는 중…`, opened: (n, p) => `${n} 열림(${p}페이지)`,
   scanned: "이 PDF는 스캔본(페이지가 이미지)입니다. 오른쪽의 ‘이 페이지 텍스트 인식’을 누른 뒤 줄을 클릭하면 바로 고칠 수 있습니다.",
-  tooLarge: (mb, n) => `파일이 너무 큽니다(${mb}MB). 최대 ${n}MB입니다.`, leaveUnsaved: "다운로드하지 않은 변경 사항이 있습니다. 이 페이지를 나가면 삭제됩니다. 나갈까요?", unsaved: "다운로드하지 않은 변경 사항이 있습니다. 새 파일을 열면 삭제됩니다. 계속할까요?", unsavedKept: "다운로드하지 않은 변경 사항이 있어 새 파일을 열지 않았습니다. 먼저 다운로드하거나, 파일을 다시 선택하면 변경 사항을 버리고 엽니다.", tryRepair: "'PDF 복구'로 시도하기", noTextHint: "이 페이지에는 바꿀 수 있는 텍스트가 없습니다. 글자를 넣으려면 위쪽의 '텍스트 추가'를 사용하세요.",
+  tooLarge: (mb, n) => `파일이 너무 큽니다(${mb}MB). 최대 ${n}MB입니다.`, discardUnapplied: "이 텍스트의 변경 내용이 아직 적용되지 않았습니다. 전환하면 사라집니다. 계속할까요?", leaveUnsaved: "다운로드하지 않은 변경 사항이 있습니다. 이 페이지를 나가면 삭제됩니다. 나갈까요?", unsaved: "다운로드하지 않은 변경 사항이 있습니다. 새 파일을 열면 삭제됩니다. 계속할까요?", unsavedKept: "다운로드하지 않은 변경 사항이 있어 새 파일을 열지 않았습니다. 먼저 다운로드하거나, 파일을 다시 선택하면 변경 사항을 버리고 엽니다.", tryRepair: "'PDF 복구'로 시도하기", noTextHint: "이 페이지에는 바꿀 수 있는 텍스트가 없습니다. 글자를 넣으려면 위쪽의 '텍스트 추가'를 사용하세요.",
   loadingPage: "페이지 불러오는 중…", zooming: "확대/축소 중…", applying: "적용 중…", applied: "변경 사항을 적용했습니다", appliedFallback: "변경 사항을 적용했습니다(일부 글자는 대체 글꼴)",
   undoing: "실행 취소 중…", redoing: "다시 실행 중…", generating: "PDF 만드는 중…", downloaded: "다운로드했습니다",
   errEmpty: "텍스트를 입력하세요", errSize: "글자 크기는 0보다 커야 합니다", errColor: "색상은 #FF0000 형식이어야 합니다",
@@ -362,7 +362,7 @@ const es: UIStrings = {
   noMatch: "No hay texto que coincida", noTextOnPage: "No hay texto editable en esta página",
   opening: n => `Abriendo ${n}…`, opened: (n, p) => `${n} abierto (${p} página${p === 1 ? "" : "s"})`,
   scanned: "Este PDF es un escaneo (las páginas son imágenes). Pulsa «Reconocer el texto de esta página» a la derecha y luego haz clic en cualquier línea para cambiarla.",
-  tooLarge: (mb, n) => `El archivo es demasiado grande (${mb} MB). El límite es ${n} MB.`, leaveUnsaved: "Tienes cambios sin descargar. Si sales de esta página se perderán. ¿Salir de todos modos?", unsaved: "Tienes cambios sin descargar. Si abres otro archivo se perderán. ¿Continuar?", unsavedKept: "No se abrió el archivo nuevo porque tienes cambios sin descargar. Descárgalos primero o vuelve a elegir el archivo para descartarlos.", tryRepair: "Prueba «Reparar PDF»", noTextHint: "Esta página no tiene texto que cambiar. Para añadir texto, usa «Añadir texto» en la barra de herramientas.",
+  tooLarge: (mb, n) => `El archivo es demasiado grande (${mb} MB). El límite es ${n} MB.`, discardUnapplied: "El cambio en este texto aún no se ha aplicado. Si cambias de modo, se descartará. ¿Continuar?", leaveUnsaved: "Tienes cambios sin descargar. Si sales de esta página se perderán. ¿Salir de todos modos?", unsaved: "Tienes cambios sin descargar. Si abres otro archivo se perderán. ¿Continuar?", unsavedKept: "No se abrió el archivo nuevo porque tienes cambios sin descargar. Descárgalos primero o vuelve a elegir el archivo para descartarlos.", tryRepair: "Prueba «Reparar PDF»", noTextHint: "Esta página no tiene texto que cambiar. Para añadir texto, usa «Añadir texto» en la barra de herramientas.",
   loadingPage: "Cargando página…", zooming: "Ajustando zoom…", applying: "Aplicando…", applied: "Cambio aplicado", appliedFallback: "Cambio aplicado (parte del texto usa una fuente sustituta)",
   undoing: "Deshaciendo…", redoing: "Rehaciendo…", generating: "Creando PDF…", downloaded: "Descargado",
   errEmpty: "El texto no puede estar vacío", errSize: "El tamaño debe ser mayor que 0", errColor: "Los colores deben tener el formato #FF0000",
@@ -421,7 +421,7 @@ const ptBR: UIStrings = {
   noMatch: "Nenhum texto encontrado", noTextOnPage: "Não há texto editável nesta página",
   opening: n => `Abrindo ${n}…`, opened: (n, p) => `${n} aberto (${p} página${p === 1 ? "" : "s"})`,
   scanned: "Este PDF é uma digitalização (as páginas são imagens). Clique em “Reconhecer o texto desta página” à direita e depois em qualquer linha para alterá-la.",
-  tooLarge: (mb, n) => `Arquivo grande demais (${mb} MB). O limite é ${n} MB.`, leaveUnsaved: "Há alterações não baixadas. Sair desta página vai descartá-las. Sair mesmo assim?", unsaved: "Há alterações não baixadas. Abrir outro arquivo vai descartá-las. Continuar?", unsavedKept: "O novo arquivo não foi aberto porque há alterações não baixadas. Baixe primeiro ou escolha o arquivo de novo para descartá-las.", tryRepair: "Tente “Reparar PDF”", noTextHint: "Esta página não tem texto para alterar. Para adicionar texto, use “Adicionar texto” na barra de ferramentas.",
+  tooLarge: (mb, n) => `Arquivo grande demais (${mb} MB). O limite é ${n} MB.`, discardUnapplied: "A alteração neste texto ainda não foi aplicada. Ao trocar, ela será descartada. Continuar?", leaveUnsaved: "Há alterações não baixadas. Sair desta página vai descartá-las. Sair mesmo assim?", unsaved: "Há alterações não baixadas. Abrir outro arquivo vai descartá-las. Continuar?", unsavedKept: "O novo arquivo não foi aberto porque há alterações não baixadas. Baixe primeiro ou escolha o arquivo de novo para descartá-las.", tryRepair: "Tente “Reparar PDF”", noTextHint: "Esta página não tem texto para alterar. Para adicionar texto, use “Adicionar texto” na barra de ferramentas.",
   loadingPage: "Carregando página…", zooming: "Ajustando zoom…", applying: "Aplicando…", applied: "Alteração aplicada", appliedFallback: "Alteração aplicada (parte do texto usa uma fonte substituta)",
   undoing: "Desfazendo…", redoing: "Refazendo…", generating: "Criando PDF…", downloaded: "Baixado",
   errEmpty: "O texto não pode ficar vazio", errSize: "O tamanho deve ser maior que 0", errColor: "As cores devem estar no formato #FF0000",
@@ -480,7 +480,7 @@ const de: UIStrings = {
   noMatch: "Kein passender Text", noTextOnPage: "Auf dieser Seite gibt es keinen bearbeitbaren Text",
   opening: n => `${n} wird geöffnet…`, opened: (n, p) => `${n} geöffnet (${p} Seite${p === 1 ? "" : "n"})`,
   scanned: "Dieses PDF ist ein Scan (die Seiten sind Bilder). Klicke rechts auf „Text auf dieser Seite erkennen“ und dann auf eine Zeile, um sie zu ändern.",
-  tooLarge: (mb, n) => `Datei zu groß (${mb} MB). Maximal ${n} MB.`, leaveUnsaved: "Es gibt nicht heruntergeladene Änderungen. Wenn du die Seite verlässt, gehen sie verloren. Trotzdem verlassen?", unsaved: "Es gibt nicht heruntergeladene Änderungen. Beim Öffnen einer neuen Datei gehen sie verloren. Fortfahren?", unsavedKept: "Die neue Datei wurde nicht geöffnet, weil es nicht heruntergeladene Änderungen gibt. Lade sie zuerst herunter oder wähle die Datei noch einmal, um sie zu verwerfen.", tryRepair: "„PDF reparieren“ ausprobieren", noTextHint: "Auf dieser Seite gibt es keinen Text zum Ändern. Um Text hinzuzufügen, nutze „Text hinzufügen“ in der Werkzeugleiste.",
+  tooLarge: (mb, n) => `Datei zu groß (${mb} MB). Maximal ${n} MB.`, discardUnapplied: "Deine Änderung an diesem Text ist noch nicht übernommen. Beim Umschalten geht sie verloren. Fortfahren?", leaveUnsaved: "Es gibt nicht heruntergeladene Änderungen. Wenn du die Seite verlässt, gehen sie verloren. Trotzdem verlassen?", unsaved: "Es gibt nicht heruntergeladene Änderungen. Beim Öffnen einer neuen Datei gehen sie verloren. Fortfahren?", unsavedKept: "Die neue Datei wurde nicht geöffnet, weil es nicht heruntergeladene Änderungen gibt. Lade sie zuerst herunter oder wähle die Datei noch einmal, um sie zu verwerfen.", tryRepair: "„PDF reparieren“ ausprobieren", noTextHint: "Auf dieser Seite gibt es keinen Text zum Ändern. Um Text hinzuzufügen, nutze „Text hinzufügen“ in der Werkzeugleiste.",
   loadingPage: "Seite wird geladen…", zooming: "Zoom wird angepasst…", applying: "Wird übernommen…", applied: "Änderung übernommen", appliedFallback: "Änderung übernommen (ein Teil des Textes nutzt eine Ersatzschrift)",
   undoing: "Wird rückgängig gemacht…", redoing: "Wird wiederholt…", generating: "PDF wird erstellt…", downloaded: "Heruntergeladen",
   errEmpty: "Der Text darf nicht leer sein", errSize: "Die Schriftgröße muss größer als 0 sein", errColor: "Farben im Format #FF0000 angeben",
@@ -539,7 +539,7 @@ const fr: UIStrings = {
   noMatch: "Aucun texte correspondant", noTextOnPage: "Aucun texte modifiable sur cette page",
   opening: n => `Ouverture de ${n}…`, opened: (n, p) => `${n} ouvert (${p} page${p === 1 ? "" : "s"})`,
   scanned: "Ce PDF est un scan (les pages sont des images). Cliquez sur « Reconnaître le texte de cette page » à droite, puis sur une ligne pour la modifier.",
-  tooLarge: (mb, n) => `Fichier trop volumineux (${mb} Mo). La limite est de ${n} Mo.`, leaveUnsaved: "Certaines modifications n’ont pas été téléchargées. Quitter cette page les supprimera. Quitter quand même ?", unsaved: "Certaines modifications n’ont pas été téléchargées. Ouvrir un autre fichier les supprimera. Continuer ?", unsavedKept: "Le nouveau fichier n’a pas été ouvert, car certaines modifications n’ont pas été téléchargées. Téléchargez-les d’abord, ou choisissez à nouveau le fichier pour les abandonner.", tryRepair: "Essayez « Réparer un PDF »", noTextHint: "Cette page ne contient aucun texte à modifier. Pour ajouter du texte, utilisez « Ajouter du texte » dans la barre d’outils.",
+  tooLarge: (mb, n) => `Fichier trop volumineux (${mb} Mo). La limite est de ${n} Mo.`, discardUnapplied: "La modification de ce texte n’a pas encore été appliquée. Changer de mode l’annulera. Continuer ?", leaveUnsaved: "Certaines modifications n’ont pas été téléchargées. Quitter cette page les supprimera. Quitter quand même ?", unsaved: "Certaines modifications n’ont pas été téléchargées. Ouvrir un autre fichier les supprimera. Continuer ?", unsavedKept: "Le nouveau fichier n’a pas été ouvert, car certaines modifications n’ont pas été téléchargées. Téléchargez-les d’abord, ou choisissez à nouveau le fichier pour les abandonner.", tryRepair: "Essayez « Réparer un PDF »", noTextHint: "Cette page ne contient aucun texte à modifier. Pour ajouter du texte, utilisez « Ajouter du texte » dans la barre d’outils.",
   loadingPage: "Chargement de la page…", zooming: "Zoom en cours…", applying: "Application…", applied: "Modification appliquée", appliedFallback: "Modification appliquée (une partie du texte utilise une police de remplacement)",
   undoing: "Annulation…", redoing: "Rétablissement…", generating: "Création du PDF…", downloaded: "Téléchargé",
   errEmpty: "Le texte ne peut pas être vide", errSize: "La taille doit être supérieure à 0", errColor: "Les couleurs doivent être au format #FF0000",

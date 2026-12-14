@@ -20,7 +20,7 @@ export function merge() {
     const total = files.reduce((n, f) => n + f.size, 0);
     const tooBig = total > MERGE_LIMIT_MB * 1048576;
     runBtn.disabled = files.length < 2 || tooBig;
-    count.textContent = files.length < 2 ? t.errNeedFiles : `${files.length} PDF · ${t.pages(pages)} · ${fileSize(total)}`;
+    count.textContent = files.length < 2 ? t.errNeedFiles : `${t.pdfCount(files.length)} · ${t.pages(pages)} · ${fileSize(total)}`;
     sizeNote.hidden = total <= MAX_MB * 1048576;
     sizeNote.className = tooBig ? "plan error" : "plan warn";
     sizeNote.id = "mergeSizeNote";

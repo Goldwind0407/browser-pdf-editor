@@ -4,7 +4,7 @@ export const TOOL_CONTENT_4 = {
     stepsTitle: n => `So funktioniert „${n}“`,
     common: [
       ["Werden meine Dateien hochgeladen?", "Nein. Alles läuft per WebAssembly in deinem Browser. Deine Dateien verlassen nie dein Gerät und bleiben privat – auch im öffentlichen WLAN."],
-      ["Ist es wirklich kostenlos? Gibt es Limits?", "Ja, kostenlos, ohne Anmeldung, ohne Wasserzeichen und ohne Tageslimit. Am Computer gehen Dateien bis 200 MB (60–100 MB am Handy)."],
+      ["Ist es wirklich kostenlos? Gibt es Einschränkungen?", "Ja, kostenlos, ohne Anmeldung, ohne Wasserzeichen und ohne Tageslimit. Am Computer gehen Dateien bis 200 MB (60–100 MB am Handy)."],
     ],
     tools: {
       "sign-pdf": {
@@ -39,7 +39,7 @@ export const TOOL_CONTENT_4 = {
         title: "PDF teilen – Seiten extrahieren oder jede Seite einzeln",
         desc: "Teile ein PDF nach Seitenbereichen oder speichere jede Seite als eigene Datei. Ergebnisse als ZIP herunterladen. Kostenlos, privat, kein Upload.",
         steps: ["PDF auswählen.", "Bereiche eingeben (z. B. 1-3, 5, 8-) oder „Jede Seite einzeln“ wählen.", "„PDF teilen“ klicken und Dateien oder ZIP herunterladen."],
-        faq: [["Wie gebe ich Bereiche ein?", "Dateien mit Kommas trennen: „1-3, 5, 8-“ ergibt drei Dateien. „8-“ heißt ab Seite 8 bis zum Ende."],
+        faq: [["Wie gebe ich Bereiche ein?", "Bereiche mit Kommas trennen: „1-3, 5, 8-“ ergibt drei Dateien. „8-“ heißt ab Seite 8 bis zum Ende."],
           ["Ändert sich die Qualität?", "Nein. Seiten werden unverändert übernommen, ohne neue Komprimierung."]],
       },
       "organize-pdf": {

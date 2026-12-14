@@ -442,7 +442,11 @@ textarea.field { resize: vertical; }
 .sig-typed.empty { font-family: inherit; font-size: 18px; line-height: 46px; color: #5d6475 !important; } /* 預覽底色固定是白的：深色模式也用深灰 */
 .next-tools { margin-top: 28px; text-align: left; }
 .next-tools h3 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-align: center; }
-.next-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.next-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+/* 完成頁的卡片比較窄：德、法文長字自動斷字，最後一行不留單獨一個字；日文依詞組換行 */
+.next-tools .tool-card { padding: 14px; column-gap: 12px; }
+.next-tools .tool-name, .next-tools .tool-desc { text-wrap: pretty; hyphens: auto; }
+:lang(ja) .tool-name, :lang(ja) .tool-desc { word-break: auto-phrase; }
 .page[data-mode]:not([data-mode="edit"]) .overlay { display: none; }
 
 /* 擷取頁面：點選的頁面是「選取」，不是刪除 */
