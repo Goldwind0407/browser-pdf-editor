@@ -613,3 +613,6 @@
   - 重現不了：OCR 輸出的頁面比原檔大（Duet B13）：scan-skewed 的 MediaBox OCR 前後相同，編輯器 100% 顯示大小也一樣。
   - 沒改：OCR 預設語言照介面語言（先前決定）；編輯器輸出全形「（含稅）」、工具半形（編輯器的整理規則，夾在中文旁的半形標點換全形）。
   - 測試：單元 `tests/paddle-ocr.test.ts`（rotate90 像素與座標、倒著與橫躺的頁判斷方向並存成正的、正的頁只偵測一次）；e2e `e2e/report9.spec.ts`（OCR 工具倒著的頁、編輯器自動轉正與復原）。
+- [x] 2026-12-14 外部程式碼審查後的品質工作，第 1 項：鎖定套件版本
+  - MuPDF.js 原本寫 `^1.28.6`，重新安裝可能裝到 1.29；mupdf-patch.ts 的 4 個修正、壓縮時不用 resolve()、addFont 的 U+FA08、表單外觀的處理都依賴 1.28.6 的內部行為。改成鎖定 `1.28.6`，`tests/mupdf-version.test.ts` 檢查安裝與 package.json 的版本，檔案裡列出升級時要逐項確認的修正（各自已有行為測試）。
+  - 會打包進網站的其他套件也鎖到目前的版本：onnxruntime-web 1.31.1（.wasm 另外複製到網站，版本要一致）、node-forge 1.4.4、fflate 0.8.3、@types/node-forge；tesseract.js 本來就鎖 7.0.0（編輯器依賴它預設的 PSM 6）。開發工具（vite、vitest、playwright、typescript）不動。`web/.npmrc` 設 `save-exact=true`，之後新增的套件預設也不加 ^。
