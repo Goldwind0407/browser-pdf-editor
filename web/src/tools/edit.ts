@@ -9,6 +9,8 @@ import { arrivedWithHandoff, carryOnLanguageSwitch, goWithFiles, takeHandoff } f
 const LINE_HEIGHT = 1.2;
 import { matchLocalFont, matchCatalog, fontKindOf, weightFromName, type LocalFontLike, type CatalogFace, type FontKind } from "../core/fontname";
 import { fontRegion, hanRegionOf, type HanRegion } from "../core/script-hint";
+import { stripEmoji } from "../core/emoji";
+import { TOOLS_UI } from "../i18n/tools-ui";
 import { startPaddle, type PaddleClient } from "../core/paddle-client";
 import type { LinesLayer, TextLine } from "../core/ocr";
 import { UI, HAN_FALLBACK, type LocaleCode } from "../i18n/ui";
@@ -350,6 +352,8 @@ async function openFile(file: File) {
       $("#docName").title = file.name;
       buildThumbs();
       await loadPage();
+      // 新檔從第一頁的最上面開始看（頁面在自己的捲動區裡，不會跟著 window 捲回去；以前沿用上一份的位置，開在頁尾）
+      $("#canvasWrap").scrollTo({ top: 0, left: 0 });
       status(info.hasText ? t.opened(file.name, pageCount) : t.scanned, info.hasText ? "ok" : "info");
       prefetchFallbackFont();
       // 換了檔案：回到「改文字」，不沿用上一份的塗黑、畫筆等工具（避免一點就塗黑新檔案）
@@ -363,6 +367,12 @@ async function openFile(file: File) {
     // 打不開的 PDF（損壞）：指引到「修復 PDF」
     if (err instanceof EngineCallError && (err.code === "not-pdf" || err.code === "no-pages") && /\.pdf$/i.test(file.name)) {
       $("#status").append(" ", h("a", { href: location.pathname.replace(/[^/]+\/?$/, "repair-pdf/"), id: "tryRepair" }, t.tryRepair));
+    }
+    // 有密碼的 PDF：附「前往解除密碼」，把這個檔帶到解除密碼工具（解除後再回來編輯）
+    if (err instanceof EngineCallError && err.code === "encrypted") {
+      const b = h("button", { type: "button", class: "btn small status-act", id: "goUnlock" }, TOOLS_UI[locale].goUnlock);
+      b.addEventListener("click", () => goWithFiles(location.pathname.replace(/[^/]+\/?$/, "unlock-pdf/"), [file]));
+      $("#status").append(" ", b);
     }
   }
 }
@@ -1347,7 +1357,7 @@ function schedulePreview() {
 /** 和套用時一樣的請求（直接編輯時的範圍延伸、自動換行也照做）；沒有改動就回傳 null */
 async function previewRequest(sel: Span): Promise<EditRequest | null> {
   const inline = inlineEl && inlineFor === sel ? inlineEl : null;
-  let text = inline ? inline.value : $<HTMLTextAreaElement>("#eText").value;
+  let text = stripEmoji(inline ? inline.value : $<HTMLTextAreaElement>("#eText").value).text;
   const size = parseFloat($<HTMLInputElement>("#eSize").value);
   const color = fromHex($<HTMLInputElement>("#eColor").value);
   const bg = fromHex($<HTMLInputElement>("#eBg").value);
@@ -1580,7 +1590,8 @@ let planSeq = 0;
 async function updatePlan() {
   if (!selected) return;
   const seq = ++planSeq;
-  const text = $<HTMLTextAreaElement>("#eText").value;
+  // 表情符號寫不成 PDF 文字：套用時會略過，字型說明只看其他字（以前整段說「找不到字型」）
+  const { text, skipped: emoji } = stripEmoji($<HTMLTextAreaElement>("#eText").value);
   if (isScan(selected)) { await updateScanPlan(selected, text, seq); return; }
   const plan = (txt: string) => (blockMode() ? engine.planBlockEdit(pageIndex, selected!.id, txt) : lineMode ? engine.planLineEdit(pageIndex, selected!.id, txt) : engine.planEdit(pageIndex, selected!.id, txt));
   const bold = selected.bold;
@@ -1642,6 +1653,7 @@ async function updatePlan() {
   }
   // 點到符號（根號等）還沒打新字：先說明框裡的字母其實是符號
   if (selected.symbol && p.exact && !p.nearby) msg = "ⓘ " + t.symbolBox;
+  if (emoji) { msg += " " + a.willSkip.replace("{chars}", emoji); if (cls === "plan ok") cls = "plan warn"; }
   // 半形標點、英數字原字型沒有，但有全形的（中文字型的子集常見，例如原文是「！」、使用者打了「!」）→ 提議改用全形
   let fw: { text: string; chars: string } | null = null;
   const halves = p.missing.filter(ch => /^[\x21-\x7e]$/.test(ch));
@@ -1969,7 +1981,7 @@ async function apply(ev: Event): Promise<boolean> {
   if (isScan(selected)) return applyScanEdit(selected);
   const errEl = $("#editError");
   errEl.textContent = "";
-  const text = $<HTMLTextAreaElement>("#eText").value;
+  const { text, skipped: emoji } = stripEmoji($<HTMLTextAreaElement>("#eText").value);
   const size = parseFloat($<HTMLInputElement>("#eSize").value);
   const color = fromHex($<HTMLInputElement>("#eColor").value);
   const bg = fromHex($<HTMLInputElement>("#eBg").value);
@@ -2000,6 +2012,7 @@ async function apply(ev: Event): Promise<boolean> {
       // 剛才有字用了替代字型時改說這件事，和下方的提示一致（再改字時會重新說明）
       if (again && !used.exact) { const note = $("#planNote"); note.className = "plan warn"; note.textContent = "ⓘ " + t.appliedFallback; note.dataset.key = ""; }
       status(used.exact ? t.applied : t.appliedFallback, "ok");
+      if (emoji) status(a.skippedChars.replace("{chars}", emoji), "info");
       findDirty = true;
     });
     return true;
@@ -2452,16 +2465,18 @@ function updateTextFontNote() {
   fontNoteTimer = window.setTimeout(async () => {
     const note = document.getElementById("tbFontNote");
     if (!note) return;
-    const typed = textBox?.el.value.trim() ?? "";
-    const f = typed ? await pickTextFont(typed) : currentDocFont();
-    const text = typed || f?.sample || "";
-    if (!f || !text) { note.textContent = ""; note.className = "plan"; return; }
+    const { text: typed, skipped: emoji } = stripEmoji(textBox?.el.value.trim() ?? "");
+    const f = typed.trim() ? await pickTextFont(typed) : currentDocFont();
+    const text = typed.trim() || f?.sample || "";
+    const skipNote = emoji ? " " + a.willSkip.replace("{chars}", emoji) : "";
+    if (!f || !text) { note.textContent = skipNote.trim(); note.className = emoji ? "plan warn" : "plan"; return; }
     const p = await engine.planTextBox(text, false, f.name, pageIndex);
-    if (p.exact) { note.className = "plan ok"; note.textContent = a.fontExact.replace("{font}", f.label); }
+    if (emoji && p.exact) { note.className = "plan warn"; note.textContent = a.fontExact.replace("{font}", f.label) + skipNote; }
+    else if (p.exact) { note.className = "plan ok"; note.textContent = a.fontExact.replace("{font}", f.label); }
     else if (p.substitute || p.missing) {
       note.className = "plan warn";
       note.textContent = a.fontSubst.replace("{font}", f.label).replace("{missing}", p.substitute?.missing ?? p.missing ?? "")
-        .replace("{sub}", fallbackDisplayName(p.substitute?.name || "Noto Sans"));
+        .replace("{sub}", fallbackDisplayName(p.substitute?.name || "Noto Sans")) + skipNote;
     } else { note.textContent = ""; note.className = "plan"; }
   }, 250);
 }
@@ -2498,8 +2513,12 @@ function commitText(): Promise<void> {
   if (!textBox) return Promise.resolve();
   if (textCommitting) return textCommitting;
   const { el, x, y } = textBox;
-  let text = el.value.replace(/\s+$/, "");
-  if (!text.trim()) { el.remove(); textBox = null; return Promise.resolve(); }
+  // 表情符號先拿掉再挑字型：留著的話挑字型會失準，英文介面連旁邊的字也一起被略過（「job 😀 team」→「tea」）
+  const typed = el.value.replace(/\s+$/, "");
+  const stripped = stripEmoji(typed);
+  let text = stripped.text.replace(/\s+$/, "");
+  if (!typed.trim()) { el.remove(); textBox = null; return Promise.resolve(); }
+  if (!text.trim()) { status(a.skippedChars.replace("{chars}", stripped.skipped), "error"); el.classList.add("error"); el.focus(); return Promise.resolve(); }
   textCommitting = (async () => {
     const f = await pickTextFont(text);
     let p = await engine.planTextBox(text, opts.textBold, f?.name, pageIndex);
@@ -2513,11 +2532,11 @@ function commitText(): Promise<void> {
       if (alt && (await ensureFallbackFont(text, alt))) p = await engine.planTextBox(text, opts.textBold, f?.name, pageIndex);
     }
     // 還是有寫不出來的字（例如表情符號 😀，沒有字型能寫成 PDF 文字）：只略過那幾個字，其他字照常加上，並說明略過了哪些
-    let skipped = "";
+    let skipped = stripped.skipped;
     if (p.missing) {
       const miss = new Set([...p.missing]);
       const kept = [...text].filter(ch => !miss.has(ch));
-      skipped = [...miss].join("");
+      skipped += [...miss].join("");
       // 表情符號的組合字元（變體選擇符、零寬連接、膚色）留著也寫不出來
       const rest = kept.join("").replace(/[\u200d\ufe0e\ufe0f]|\u{1f3fb}|\u{1f3fc}|\u{1f3fd}|\u{1f3fe}|\u{1f3ff}/gu, "");
       if (rest.trim()) {
@@ -3045,7 +3064,58 @@ $("#keysBtn").addEventListener("click", showKeys);
 // 頁面是畫出來的圖，瀏覽器內建的尋找讀不到：攔下 Ctrl+F，在整份文件（每一頁的文字區塊）裡找。
 // 取代走一般改字的流程（開編輯框、套用），所以同樣會盡量沿用原字型、缺字時下載替代字型、放不下時提示。
 /** start：在 text 裡的位置（UTF-16）；match：實際對到的字（字距拉開的字中間有補的空白）；rect：反白範圍 */
-interface FindHit { page: number; id: number; text: string; origin: [number, number]; bbox: Rect; start: number; match: string; rect: Rect | null }
+interface FindHit {
+  page: number; id: number; text: string; origin: [number, number]; bbox: Rect; start: number; match: string; rect: Rect | null;
+  /** 跨好幾行的結果（字距拉開、每個字各自一行的標題）：每一行各一段 */
+  parts?: FindPart[];
+}
+interface FindPart { id: number; text: string; origin: [number, number]; bbox: Rect; start: number; match: string }
+/**
+ * 同一條基線上、彼此距離不遠的好幾行（Canva 字距拉開的標題「早 鳥 票」每個字各自一行）。
+ * 只回傳兩行以上的組；照左到右排。
+ */
+function baselineRows(list: Span[]): Span[][] {
+  const flat = list.filter(s => s.text.trim() && Math.abs(s.dir[1]) < 0.01 && s.dir[0] > 0).sort((a, b) => a.origin[1] - b.origin[1] || a.origin[0] - b.origin[0]);
+  const rows: Span[][] = [];
+  for (const s of flat) {
+    const row = rows.find(r => Math.abs(r[0].origin[1] - s.origin[1]) < 1 && Math.abs(r[0].size - s.size) < 0.5);
+    if (row) row.push(s); else rows.push([s]);
+  }
+  const out: Span[][] = [];
+  for (const r of rows) {
+    r.sort((a, b) => a.origin[0] - b.origin[0]);
+    // 中間空太遠（另一欄）就斷開
+    let cur: Span[] = [r[0]];
+    for (let k = 1; k < r.length; k++) {
+      if (r[k].bbox[0] - cur[cur.length - 1].bbox[2] > r[k].size * 4) { if (cur.length > 1) out.push(cur); cur = []; }
+      cur.push(r[k]);
+    }
+    if (cur.length > 1) out.push(cur);
+  }
+  return out;
+}
+/** 跨行的結果：把一組同基線的行接起來找，只留至少跨兩行的 */
+function rowHits(page: number, row: Span[], q: string): FindHit[] {
+  const starts: number[] = [];
+  let joined = "";
+  for (const s of row) { starts.push(joined.length); joined += s.text; }
+  const out: FindHit[] = [];
+  for (const [start, match] of matchesIn(joined, q)) {
+    const end = start + match.length;
+    const parts: FindPart[] = [];
+    row.forEach((s, k) => {
+      const a = Math.max(start, starts[k]), b = Math.min(end, starts[k] + s.text.length);
+      if (b <= a) return;
+      const sub = s.text.slice(a - starts[k], b - starts[k]);
+      if (sub.trim()) parts.push({ id: s.id, text: s.text, origin: s.origin, bbox: s.bbox, start: a - starts[k], match: sub });
+    });
+    if (parts.length < 2) continue;
+    const bbox: Rect = [Math.min(...parts.map(p => p.bbox[0])), Math.min(...parts.map(p => p.bbox[1])), Math.max(...parts.map(p => p.bbox[2])), Math.max(...parts.map(p => p.bbox[3]))];
+    const p0 = parts[0];
+    out.push({ page, id: p0.id, text: p0.text, origin: p0.origin, bbox, start: p0.start, match, rect: null, parts });
+  }
+  return out;
+}
 let hits: FindHit[] = [];
 let hitIndex = -1;
 let findQuery = "";
@@ -3067,11 +3137,18 @@ async function runSearch(): Promise<void> {
         found.push({ page: p, id: it.id, text: it.text, origin: it.origin, bbox: it.bbox, start, match, rect: null });
       }
     }
-    // 反白照每個字實際的位置（全形、半形混排時依字數比例估會偏一格）
+    for (const row of baselineRows(list)) found.push(...rowHits(p, row, q));
+    found.sort((a, b) => a.origin[1] - b.origin[1] || a.bbox[0] - b.bbox[0]);
+    // 反白照每個字實際的位置（全形、半形混排時依字數比例估會偏一格）；跨行的結果每一段各量一次再合起來
     if (found.length) {
       const cp = (s: string) => [...s].length;
-      const rects = await engine.textRanges(p, found.map(f => ({ id: f.id, start: cp(f.text.slice(0, f.start)), len: cp(f.match) })), lineMode);
-      found.forEach((f, k) => { f.rect = rects[k]; });
+      const queries = found.flatMap(f => (f.parts ?? [f]).map(x => ({ id: x.id, start: cp(x.text.slice(0, x.start)), len: cp(x.match) })));
+      const rects = await engine.textRanges(p, queries, lineMode);
+      let k = 0;
+      for (const f of found) {
+        const rs = (f.parts ?? [f]).map(() => rects[k++]);
+        f.rect = rs.every(Boolean) ? [Math.min(...rs.map(r => r![0])), Math.min(...rs.map(r => r![1])), Math.max(...rs.map(r => r![2])), Math.max(...rs.map(r => r![3]))] : null;
+      }
       hits.push(...found);
     }
     if (findQuery !== q) return; // 使用者又改了搜尋字
@@ -3175,7 +3252,7 @@ function openFind(focusReplace = false) {
 function closeFind() { findBar.hidden = true; renderHits(); }
 
 /** 把一筆搜尋結果所在的那一行換成新文字（走一般改字流程）；成功回傳 true */
-async function replaceHit(hh: FindHit, from: string, to: string): Promise<boolean> {
+async function replaceHit(hh: FindHit | FindPart & { page: number }, from: string, to: string, count = 1): Promise<boolean> {
   await settle();
   if (hh.page !== pageIndex) { pageIndex = hh.page; selected = null; await loadPage(); }
   // 套用後行的編號可能改變：用文字與位置找回同一行
@@ -3192,10 +3269,14 @@ async function replaceHit(hh: FindHit, from: string, to: string): Promise<boolea
     }
   } else s = spans.find(x => x.id === hh.id && x.text === hh.text) ?? spans.find(near);
   if (!s) return false;
-  const idx = norm(s.text).indexOf(norm(from), base + (hh.start > 0 ? Math.max(0, hh.start - 2) : 0));
-  const at = idx >= 0 ? idx : norm(s.text).indexOf(norm(from));
-  if (at < 0) return false;
-  const next = s.text.slice(0, at) + to + s.text.slice(at + from.length);
+  // 從這一筆的位置開始換 count 處（全部取代時同一行的幾處一次換完：換了一處，這一行的文字就變了，其他幾筆找不回來）
+  const all = matchesIn(s.text, from);
+  const from0 = base + (hh.start > 0 ? Math.max(0, hh.start - 2) : 0);
+  let picked = all.filter(([st]) => st >= from0).slice(0, count);
+  if (!picked.length) picked = all.slice(0, count);
+  if (!picked.length) return false;
+  let next = s.text;
+  for (const [st, m] of [...picked].reverse()) next = next.slice(0, st) + to + next.slice(st + m.length);
   await select(s);
   openInline(s);
   if (!inlineEl) return false;
@@ -3225,29 +3306,58 @@ $("#findPrev").addEventListener("click", () => stepHit(-1));
 $("#findNext").addEventListener("click", () => stepHit(1));
 $("#findClose").addEventListener("click", closeFind);
 $("#findBtn").addEventListener("click", () => (findBar.hidden ? openFind() : closeFind()));
+/**
+ * 跨行的結果（字距拉開、每個字各自一行）：新字和原字一樣多時，一個字換一個字，各自留在原位；
+ * 字數不同時沒辦法排，不換（回傳 "count"，說明原因）
+ */
+async function replaceParts(hh: FindHit, to: string): Promise<true | false | "count"> {
+  const isText = (ch: string) => !/\s/u.test(ch);
+  const want = [...to].filter(isText);
+  const have = hh.parts!.reduce((n, p) => n + [...p.match].filter(isText).length, 0);
+  if (want.length !== have) return "count";
+  let k = 0;
+  const plan = hh.parts!.map(p => ({ p, to: [...p.match].map(ch => (isText(ch) ? want[k++] : ch)).join("") }));
+  let ok = true;
+  // 由右往左換：每一行各自獨立，順序不影響位置
+  for (const { p, to: t2 } of plan.reverse()) if (t2 !== p.match && !(await replaceHit({ ...p, page: hh.page }, p.match, t2))) ok = false;
+  return ok;
+}
 $("#replaceOne").addEventListener("click", async () => {
   if (findDirty || findInput.value !== findQuery) await runSearch();
   const hh = hits[hitIndex];
   if (!hh) return;
-  const ok = await replaceHit(hh, hh.match, replaceInput.value);
-  if (ok) deselectAfterReplace();
+  const r = hh.parts ? await replaceParts(hh, replaceInput.value) : await replaceHit(hh, hh.match, replaceInput.value);
+  if (r === true) deselectAfterReplace();
   await runSearch();
-  if (!ok) status(t.replacedAll(0, 1), "error");
+  if (r === "count") status(t.spacedSameCount, "error");
+  else if (!r) status(t.replacedAll(0, 1), "error");
 });
 $("#replaceAll").addEventListener("click", async () => {
   if (findDirty || findInput.value !== findQuery) await runSearch();
   const todo = [...hits];
   if (!todo.length) return;
   const from = findQuery, to = replaceInput.value;
-  let ok = 0, failed = 0;
-  // 同一行有好幾處時，每取代一處就重新找那一行（位置會變）；由後往前做，前面的位置不受影響
-  for (let k = todo.length - 1; k >= 0; k--) {
-    status(t.replacing(todo.length - k, todo.length));
-    if (await replaceHit(todo[k], todo[k].match || from, to)) ok++; else failed++;
+  let ok = 0, failed = 0, spaced = false;
+  // 同一行的幾處一次換完（換了一處，這一行的文字就變了，同一行的其他筆會找不回來）；由後往前做，前面的位置不受影響
+  const groups: FindHit[][] = [];
+  for (const hh of todo) {
+    const last = groups[groups.length - 1];
+    if (!hh.parts && last && !last[0].parts && last[0].page === hh.page && last[0].id === hh.id && last[0].text === hh.text) last.push(hh);
+    else groups.push([hh]);
+  }
+  let done = 0;
+  for (let k = groups.length - 1; k >= 0; k--) {
+    const g = groups[k];
+    done += g.length;
+    status(t.replacing(done, todo.length));
+    if (g[0].parts) {
+      const r = await replaceParts(g[0], to);
+      if (r === true) ok++; else { failed++; if (r === "count") spaced = true; }
+    } else if (await replaceHit(g[0], g[0].match || from, to, g.length)) ok += g.length; else failed += g.length;
   }
   if (ok) deselectAfterReplace();
   await runSearch();
-  status(t.replacedAll(ok, failed), failed ? "error" : "ok");
+  status(t.replacedAll(ok, failed) + (spaced ? " " + t.spacedSameCount : ""), failed ? "error" : "ok");
 });
 // Ctrl+F／Cmd+F：編輯器開著時開自己的尋找列；Ctrl+H：直接到「取代為」
 document.addEventListener("keydown", (e) => {

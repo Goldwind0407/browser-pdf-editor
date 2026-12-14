@@ -776,6 +776,7 @@ body.moving-text, body.moving-text * { cursor: move !important; user-select: non
 html:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
 
 /* ============ 第三階段：動作按鈕、欄位錯誤、結果警告 ============ */
+.status a { pointer-events: auto; color: inherit; text-decoration: underline; }
 .status .status-act { pointer-events: auto; margin-left: 10px; background: #fff; color: var(--danger); border-color: transparent; }
 .field-error { margin: 4px 0 0; color: var(--danger); font-size: 14px; }
 .field-note { margin: 4px 0 0; color: var(--muted); font-size: 13px; }

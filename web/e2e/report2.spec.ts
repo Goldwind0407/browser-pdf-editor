@@ -46,6 +46,9 @@ test("編輯器打不開損壞的 PDF：提示改用「修復 PDF」", async ({ 
   await expect(page.locator("#status.error")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator("#tryRepair")).toHaveAttribute("href", "/zh-tw/repair-pdf/");
   await expect(page.locator("#tryRepair")).toHaveText("試試「修復 PDF」");
+  // 提示列本身不接受點擊（浮動提示），連結要點得到
+  await page.locator("#tryRepair").click();
+  await expect(page).toHaveURL(/\/zh-tw\/repair-pdf\/$/);
 });
 
 test("換語言：編輯中的檔案和還沒下載的修改一起帶過去", async ({ page }) => {
