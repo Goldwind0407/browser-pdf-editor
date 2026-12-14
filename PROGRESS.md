@@ -616,3 +616,11 @@
 - [x] 2026-12-14 外部程式碼審查後的品質工作，第 1 項：鎖定套件版本
   - MuPDF.js 原本寫 `^1.28.6`，重新安裝可能裝到 1.29；mupdf-patch.ts 的 4 個修正、壓縮時不用 resolve()、addFont 的 U+FA08、表單外觀的處理都依賴 1.28.6 的內部行為。改成鎖定 `1.28.6`，`tests/mupdf-version.test.ts` 檢查安裝與 package.json 的版本，檔案裡列出升級時要逐項確認的修正（各自已有行為測試）。
   - 會打包進網站的其他套件也鎖到目前的版本：onnxruntime-web 1.31.1（.wasm 另外複製到網站，版本要一致）、node-forge 1.4.4、fflate 0.8.3、@types/node-forge；tesseract.js 本來就鎖 7.0.0（編輯器依賴它預設的 PSM 6）。開發工具（vite、vitest、playwright、typescript）不動。`web/.npmrc` 設 `save-exact=true`，之後新增的套件預設也不加 ^。
+- [x] 2026-12-14 外部程式碼審查後的品質工作，第 2 項：隱私稽核 e2e（`e2e/privacy.spec.ts`）
+  - 以前的「沒有上傳」檢查只看請求是不是 GET、是不是本站，同站 GET 的網址夾帶檔名、Worker 送出的請求、留在瀏覽器裡的資料都沒驗。
+  - 現在記錄整個瀏覽器環境（`context.on("request")`，含 Worker）的每個請求；檔名、PDF 內容、加密密碼、憑證密碼、OCR 辨識出的文字各用一個記號，任何請求的網址、內容、標頭出現記號就失敗；其他規則照舊（只能 GET 本站，統計與廣告另外放行、內容要很小）。
+  - 每個流程處理完倒出 localStorage、sessionStorage、IndexedDB、Cache Storage：不能有記號、IndexedDB 要是空的（「接著處理」暫存的檔案取出後刪掉）、沒勾「記住簽名」就不能有 `sfp-signatures`。
+  - 涵蓋：13 個用預設值就能跑的工具、編輯器（改字、下載、接著處理帶到壓縮）、簽署、加密、數位簽章、填表單、比較、OCR（確認語言資料由 Worker 從本站下載）。
+  - 稽核本身有效：故意在網址夾帶檔名、POST、Worker 送請求、把記號存進 localStorage，四種都會失敗（Chromium、Firefox、WebKit 都試過）。
+  - 結果：4 種瀏覽器 16 項通過；對正式網站（BASE_URL=https://samefontpdf.com，Chromium）也通過。
+  - 還沒涵蓋：AdSense 開啟後，廣告程式和工具在同一頁、讀得到畫面上的檔名（目前廣告關閉）。開廣告前要再決定：處理檔案時是否不載入廣告程式。
