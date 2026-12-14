@@ -52,7 +52,7 @@ test("圖片轉 PDF：JPG（含手機方向）＋PNG＋瀏覽器解碼的格式�
 
   await page.click("#run");
   const multi = await download(page, info.outputDir);
-  expect(multi.name).toBe("photo_+2.pdf"); // 多張圖：第一張的檔名加張數，不再一律叫 images.pdf
+  expect(multi.name).toBe("photo.pdf"); // 多張圖：用第一張的檔名，不再一律叫 images.pdf
   let doc = mupdf.Document.openDocument(multi.bytes, "application/pdf");
   expect(doc.countPages()).toBe(3);
   const b0 = doc.loadPage(0).getBounds();

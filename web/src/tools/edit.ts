@@ -115,14 +115,14 @@ const app = $<HTMLDivElement>("#app");
 app.innerHTML = `
   <section id="drop" class="drop">
     <p class="drop-title">${esc(t.dropTitle)}</p>
-    <label class="btn primary">${esc(t.choose)}<input id="file" type="file" accept="application/pdf,.pdf" hidden></label>
+    <label class="btn primary">${esc(t.choose)}<input id="file" type="file" accept="application/pdf,.pdf" class="file-in"></label>
     <p class="drop-note">${esc(t.dropNote(MAX_MB))}</p>
   </section>
   <section id="editor" class="editor" hidden>
     <div class="ed-head">
       <div class="toolbar">
         <strong id="docName" class="doc-name"></strong>
-        <label class="btn">${esc(t.openOther)}<input id="file2" type="file" accept="application/pdf,.pdf" hidden></label>
+        <label class="btn">${esc(t.openOther)}<input id="file2" type="file" accept="application/pdf,.pdf" class="file-in"></label>
         <span class="sep"></span>
         <button id="undo" class="btn icon" title="${esc(t.undo)}" aria-label="${esc(t.undo)}">↶</button>
         <button id="redo" class="btn icon" title="${esc(t.redo)}" aria-label="${esc(t.redo)}">↷</button>
@@ -206,9 +206,9 @@ app.innerHTML = `
           <div id="overlapNote" class="plan warn"></div>
           <div class="row">
             <label class="lbl">${esc(t.size)}<input id="eSize" class="field" type="number" step="any" min="1"></label>
-            <label class="lbl">${esc(t.textColor)}<span class="color"><input id="eColorPick" type="color"><input id="eColor" class="field"></span></label>
+            <label class="lbl">${esc(t.textColor)}<span class="color"><input id="eColorPick" type="color" aria-label="${esc(t.textColor)}"><input id="eColor" class="field" aria-label="${esc(t.textColor)} (#RRGGBB)"></span></label>
           </div>
-          <label class="lbl" id="bgWrap">${esc(t.bgColor)}<span class="color"><input id="eBgPick" type="color"><input id="eBg" class="field"></span></label>
+          <label class="lbl" id="bgWrap">${esc(t.bgColor)}<span class="color"><input id="eBgPick" type="color" aria-label="${esc(t.bgColor)}"><input id="eBg" class="field" aria-label="${esc(t.bgColor)} (#RRGGBB)"></span></label>
           <fieldset class="range" id="rangeBox">
             <legend>${esc(t.range)}<button type="button" id="resetRange" class="link">${esc(t.reset)}</button></legend>
             <label>${esc(t.left)}<input id="eX0" class="field" type="number" step="any"></label>
@@ -236,6 +236,8 @@ let spans: Span[] = [];
 let pageHan: HanRegion | null = null;
 let selected: Span | null = null;
 let dirty = false;
+/** 簽署工具：這份檔案放過簽名沒有（沒放就下載先確認，檔名也不叫 _signed） */
+let signedOnce = false;
 let busy = 0;
 // 整行編輯（預設開啟，記住使用者選擇）
 const LINE_MODE_KEY = "pdfedit-line-mode";
@@ -337,7 +339,7 @@ async function openFile(file: File) {
       }));
       fileName = file.name;
       pageCount = info.pageCount;
-      pageIndex = 0; zoom = 1; dirty = false;
+      pageIndex = 0; zoom = 1; dirty = false; signedOnce = false;
       resetFind();
       const sel = $<HTMLSelectElement>("#page");
       sel.innerHTML = "";
@@ -355,6 +357,8 @@ async function openFile(file: File) {
       // 新檔從第一頁的最上面開始看（頁面在自己的捲動區裡，不會跟著 window 捲回去；以前沿用上一份的位置，開在頁尾）
       $("#canvasWrap").scrollTo({ top: 0, left: 0 });
       status(info.hasText ? t.opened(file.name, pageCount) : t.scanned, info.hasText ? "ok" : "info");
+      // 掃描檔的說明：右邊面板已經有「辨識這一頁的文字」，提示幾秒後收起，不一直蓋住畫面下方
+      if (!info.hasText) { const st = $("#status"); setTimeout(() => { if (st.textContent === t.scanned) st.classList.remove("show"); }, 8000); }
       prefetchFallbackFont();
       // 換了檔案：回到「改文字」，不沿用上一份的塗黑、畫筆等工具（避免一點就塗黑新檔案）
       if (mode !== "edit") await setMode("edit");
@@ -502,9 +506,14 @@ function updateScanBox() {
 /** 這份檔案問過了（按了「好」、「先不用」，或自己按了辨識）：之後只有點到圖片裡才再問 */
 let scanAsked = false;
 /** 第一次要下載多少 MB（PaddleOCR 的模型）；已經載入過，或這個語言用 tesseract（很小）就不提 */
+/** Tesseract（韓文等）第一次要下載的語言資料（MB，壓縮後，public/ocr/lang）；核心另外約 4 MB */
+const TESS_LANG_MB: Record<string, number> = { chi_sim: 1.7, chi_tra: 1.7, deu: 0.9, eng: 2, fra: 0.6, jpn: 1.5, kor: 1.1, por: 1, spa: 1.1 };
 function scanAskMb(): number | null {
   if (paddle) return null;
-  return $<HTMLSelectElement>("#scanLang").value.split("+").every(l => PADDLE_LANGS.includes(l)) ? 26 : null;
+  const codes = $<HTMLSelectElement>("#scanLang").value.split("+");
+  if (codes.every(l => PADDLE_LANGS.includes(l))) return 26;
+  if (ocrWorker) return null;
+  return Math.max(1, Math.round(3.9 + codes.reduce((n, l) => n + (TESS_LANG_MB[l] ?? 1.5), 0)));
 }
 function showScanAsk() {
   if (document.getElementById("scanAsk")) return;
@@ -1887,7 +1896,7 @@ function offerFontOptions(note: HTMLElement, baseFont: string, label: string, ki
   }
   // 方法 3：自己選字型檔（所有瀏覽器）
   const pickBtn = h("label", { class: "btn small" }, t.pickFile);
-  const input = h("input", { type: "file", accept: ".ttf,.otf,.ttc,.otc,font/ttf,font/otf,font/collection", hidden: "" }) as HTMLInputElement;
+  const input = h("input", { type: "file", accept: ".ttf,.otf,.ttc,.otc,font/ttf,font/otf,font/collection", class: "file-in" }) as HTMLInputElement;
   input.setAttribute("data-font-file", "");
   // 選到檔案就立刻開始讀：Safari 在 input 被移除後，已選的檔案就讀不到了
   input.addEventListener("change", () => { const f = input.files?.[0]; if (f) useFontFile(baseFont, label, f.arrayBuffer()); });
@@ -2077,9 +2086,10 @@ async function searchLayers(): Promise<{ page: number; lines: LinesLayer }[]> {
 }
 const saveAll = async () => engine.save(await searchLayers());
 /** 下載檔名：塗黑工具存成 _redacted、簽署工具存成 _signed，其他用 _edited */
-const outFileName = () => fileName.replace(/\.pdf$/i, "") + ({ "redact-pdf": "_redacted", "sign-pdf": "_signed" }[app.dataset.tool ?? ""] ?? "_edited") + ".pdf";
+const outFileName = () => fileName.replace(/\.pdf$/i, "") + ({ "redact-pdf": "_redacted", "sign-pdf": signedOnce ? "_signed" : "_edited" }[app.dataset.tool ?? ""] ?? "_edited") + ".pdf";
 async function download() {
-  await settle();
+  if (!await okToLeaveUnapplied()) return;
+  if (app.dataset.tool === "sign-pdf" && !signedOnce && !confirm(a.noSignatureYet)) return;
   await withBusy(t.generating, async () => {
     const bytes = await saveAll();
     const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
@@ -2112,7 +2122,7 @@ function showNextBar() {
     chip.addEventListener("click", async (e) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
       e.preventDefault();
-      await settle();
+      if (!await okToLeaveUnapplied()) return;
       const bytes = await withBusy(t.generating, saveAll);
       dirty = false; // 檔案已帶到下一個工具，離開時不再提醒未存
       const name = outFileName();
@@ -2223,7 +2233,7 @@ function renderModePanel() {
       h("p", { class: "plan", id: "tbFontNote", "aria-live": "polite" }));
     updateTextFontNote();
   } else if (mode === "image") {
-    const input = h("input", { type: "file", id: "annotImage", accept: "image/*", hidden: "" }) as HTMLInputElement;
+    const input = h("input", { type: "file", id: "annotImage", accept: "image/*", class: "file-in" }) as HTMLInputElement;
     const btn = h("label", { class: "btn wide" }, image ? a.changeImage : a.pickImage); btn.append(input);
     input.addEventListener("change", async () => {
       const f = input.files?.[0];
@@ -2365,7 +2375,7 @@ function renderSignPanel() {
     });
     modePanel.append(grid);
   } else {
-    const input = h("input", { type: "file", id: "sigUpload", accept: "image/*", hidden: "" }) as HTMLInputElement;
+    const input = h("input", { type: "file", id: "sigUpload", accept: "image/*", class: "file-in" }) as HTMLInputElement;
     const btn = h("label", { class: "btn wide" }, upload ? a.changeImage : a.pickImage); btn.append(input);
     input.addEventListener("change", async () => {
       const f = input.files?.[0];
@@ -2390,6 +2400,19 @@ function renderSignPanel() {
     lbl.append(box, " " + a.sigRemember);
     modePanel.append(lbl);
   }
+  // 不用滑鼠也能放簽名：放到目前這一頁的右下角，選取後可以用方向鍵移動
+  const place = h("button", { type: "button", class: "btn wide", id: "sigPlace" }, a.sigPlaceHere);
+  place.addEventListener("click", async () => {
+    const img = await signatureImage();
+    if (!img) { status(a.needSignature, "error"); return; }
+    const ar = img.height / img.width;
+    const w = Math.min(120, pageW * 0.6, 45 / ar), hh = w * ar, m = Math.min(36, pageW * 0.06);
+    if (!await addObj({ kind: "image", rect: [pageW - m - w, pageH - m - hh, pageW - m, pageH - m], bytes: img.bytes })) return;
+    signedOnce = true;
+    if (opts.sigRemember && opts.sigTab !== "saved") rememberSignature(img);
+    document.querySelector<HTMLElement>(".obj-box.selected")?.focus();
+  });
+  modePanel.append(place);
 }
 
 // ----- 已儲存的簽名：只存在這個瀏覽器（localStorage），不會上傳 -----
@@ -2634,6 +2657,7 @@ layer.addEventListener("pointerup", async (e) => {
     const dx = Math.max(0, -r[0]) - Math.max(0, r[2] - pageW), dy = Math.max(0, -r[1]) - Math.max(0, r[3] - pageH);
     r = [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy];
     await addObj({ kind: "image", rect: r, bytes: img.bytes });
+    if (mode === "sign") signedOnce = true;
     if (mode === "sign" && opts.sigRemember && opts.sigTab !== "saved") rememberSignature(img);
     cleanup();
     return;
@@ -2955,14 +2979,25 @@ const paraToggle = $<HTMLInputElement>("#paraMode");
 lineToggle.checked = lineMode;
 paraToggle.checked = paraMode;
 paraToggle.disabled = !lineMode;
+/** 側邊面板改了還沒按套用 */
+function sidePanelChanged() {
+  return !!selected && !isScan(selected) && ($<HTMLTextAreaElement>("#eText").value !== selected.text || sizeTouched || colorTouched);
+}
+/**
+ * 下載、帶到下一個工具之前：還有沒套用的修改（側邊面板、或頁面上套用不了的編輯框）就先問，
+ * 不然下載的檔案裡沒有這個修改，使用者卻以為改好了。回傳 true＝照常繼續
+ */
+async function okToLeaveUnapplied(): Promise<boolean> {
+  await settle();
+  return !(inlineEl || sidePanelChanged()) || confirm(t.unappliedLeave);
+}
 /**
  * 換「整行編輯」「整段自動重排」會重新載入、取消選取。頁面上的編輯框開著時，點核取方塊就像點別的地方，
  * 修改已經在套用：先等它做完。套用不了（例如放不下）、或只在側邊面板改了還沒套用時，先問要不要捨棄
  */
 async function keepUnapplied(toggle: HTMLInputElement): Promise<boolean> {
   await settle();
-  const changed = !!selected && !isScan(selected) && ($<HTMLTextAreaElement>("#eText").value !== selected.text || sizeTouched || colorTouched);
-  if (!changed || confirm(t.discardUnapplied)) return false;
+  if (!sidePanelChanged() || confirm(t.discardUnapplied)) return false;
   toggle.checked = !toggle.checked;
   return true;
 }
@@ -3123,10 +3158,15 @@ let findDirty = true; // 文件改過（套用、復原）之後要重新搜尋
 const findBar = $("#findBar"), findInput = $<HTMLInputElement>("#findInput"), replaceInput = $<HTMLInputElement>("#replaceInput");
 const norm = (x: string) => x.toLowerCase();
 
+let searchSeq = 0;
 async function runSearch(): Promise<void> {
   const q = findInput.value;
+  // 每次搜尋用自己的清單，只有最新的一次寫回 hits：
+  // 打字後的延遲搜尋還沒跑完又按「全部取代」（會再搜一次）時，兩次的結果不會加在一起（同一處被算兩次）
+  const seq = ++searchSeq;
   findQuery = q;
   hits = []; hitIndex = -1;
+  const out: FindHit[] = [];
   if (!q) { updateFindCount(); renderHits(); return; }
   for (let p = 0; p < pageCount; p++) {
     if (pageCount > 20 && p % 10 === 0) status(t.searching(p + 1, pageCount));
@@ -3149,10 +3189,12 @@ async function runSearch(): Promise<void> {
         const rs = (f.parts ?? [f]).map(() => rects[k++]);
         f.rect = rs.every(Boolean) ? [Math.min(...rs.map(r => r![0])), Math.min(...rs.map(r => r![1])), Math.max(...rs.map(r => r![2])), Math.max(...rs.map(r => r![3]))] : null;
       }
-      hits.push(...found);
+      out.push(...found);
     }
-    if (findQuery !== q) return; // 使用者又改了搜尋字
+    if (seq !== searchSeq) return; // 使用者又改了搜尋字、或有更新的搜尋
   }
+  if (seq !== searchSeq) return;
+  hits = out;
   if (pageCount > 20) status("");
   findDirty = false;
   // 從目前這一頁開始
@@ -3323,6 +3365,7 @@ async function replaceParts(hh: FindHit, to: string): Promise<true | false | "co
   return ok;
 }
 $("#replaceOne").addEventListener("click", async () => {
+  clearTimeout(findTimer); // 打字後還沒跑的延遲搜尋不要在取代途中才跑
   if (findDirty || findInput.value !== findQuery) await runSearch();
   const hh = hits[hitIndex];
   if (!hh) return;
@@ -3333,6 +3376,7 @@ $("#replaceOne").addEventListener("click", async () => {
   else if (!r) status(t.replacedAll(0, 1), "error");
 });
 $("#replaceAll").addEventListener("click", async () => {
+  clearTimeout(findTimer); // 打字後還沒跑的延遲搜尋不要在取代途中才跑
   if (findDirty || findInput.value !== findQuery) await runSearch();
   const todo = [...hits];
   if (!todo.length) return;

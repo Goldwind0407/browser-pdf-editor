@@ -73,6 +73,10 @@ a { color: var(--primary); }
 }
 .btn:hover:not(:disabled) { border-color: var(--primary); }
 .btn:focus-visible, .field:focus-visible, summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* 選檔按鈕：input 留在 label 裡但看不到，Tab 才選得到（hidden 會讓只用鍵盤的人點不到） */
+label:has(> .file-in) { position: relative; }
+.file-in { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; opacity: 0; }
+label.btn:has(> .file-in:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
 .btn.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
@@ -105,6 +109,8 @@ textarea.field { resize: vertical; }
 .dropdown > summary::-webkit-details-marker { display: none; }
 .dropdown > summary:hover, .dropdown[open] > summary { background: var(--surface-alt); }
 .caret { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); opacity: .6; }
+/* 收起來的選單不佔版面（新版 Chrome 收起的 details 內容仍會撐出橫向捲軸） */
+.dropdown:not([open]) > .dropdown-panel { display: none; }
 .dropdown-panel { position: absolute; top: calc(100% + 8px); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 12px; z-index: 40; }
 .menu-panel { left: 0; display: grid; grid-template-columns: repeat(4, minmax(170px, 1fr)); gap: 8px 16px; width: max-content; max-width: min(860px, calc(100vw - 40px)); }
 .menu-cat { margin: 4px 8px 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
@@ -253,6 +259,8 @@ textarea.field { resize: vertical; }
 .status.show { opacity: 1; transform: translateX(-50%); }
 .status.error { background: var(--danger); color: #fff; }
 .status.ok { background: var(--ok); color: #fff; }
+.status-close { pointer-events: auto; margin: -4px -8px -4px 8px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; vertical-align: middle; }
+.status-close:hover, .status-close:focus-visible { background: rgba(255, 255, 255, 0.2); outline: none; }
 /* 放不下時的「縮小到 X pt」：提示本身不擋點擊，只有按鈕可以按 */
 .status .fit-size { pointer-events: auto; margin-left: 10px; background: #fff; color: var(--danger); border-color: transparent; }
 .error .fit-size { margin-top: 6px; }
@@ -302,6 +310,12 @@ textarea.field { resize: vertical; }
   .canvas-wrap { max-height: 70vh; padding: 8px; }
   .toolbar { top: 60px; }
 }
+/* 頁首放不下「隱私」標籤（葡文等較長的語言在 800–900 px 會撐出橫向捲軸）：先收起標籤 */
+@media (max-width: 960px) {
+  .privacy-pill { display: none; }
+  .tools-menu { margin-left: auto; }
+  .menu-panel { grid-template-columns: repeat(3, minmax(160px, 1fr)); }
+}
 @media (max-width: 720px) {
   .privacy-pill { display: none; }
   .lang-name { display: none; }
@@ -332,6 +346,10 @@ textarea.field { resize: vertical; }
 .tool-side > #run { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 -10px 12px -2px var(--surface), 0 14px 0 0 var(--surface); }
 /* 執行中的取消鈕也固定在下緣（蓋在停用的執行鈕上） */
 .tool-side > #ocrCancel:not([hidden]), .tool-side > #compressCancel:not([hidden]) { position: sticky; bottom: 0; z-index: 2; flex: none; background: var(--surface); box-shadow: 0 14px 0 0 var(--surface); }
+/* 執行中只固定取消鈕：執行鈕（停用、寫「處理中」）回到原位，兩顆疊在下緣會蓋住更多設定欄位 */
+.tool-side:has(> #ocrCancel:not([hidden])) > #run, .tool-side:has(> #compressCancel:not([hidden])) > #run { position: static; box-shadow: none; }
+/* 用 Tab 移到下面的欄位時，捲到固定按鈕上方，不會被按鈕蓋住 */
+.tool-side { scroll-padding-bottom: 64px; }
 .tool-side h2 { margin: 0; }
 .tool-side .row .btn { flex: 1; }
 .tool-side .lbl { margin: 0; }
@@ -368,6 +386,10 @@ textarea.field { resize: vertical; }
 .page-grid.pick .page-card { cursor: pointer; }
 .page-grid.pick .page-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .file-card .file-rm { position: absolute; top: 6px; right: 6px; }
+.file-card .file-tools { opacity: 1; }
+.file-card .file-tools .file-rm { position: static; }
+/* 只給螢幕閱讀器 */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 .file-meta { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; }
 .file-name { font-size: 13px; font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .result { text-align: center; padding: 48px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); margin-bottom: 24px; }
@@ -479,6 +501,8 @@ textarea.field { resize: vertical; }
 textarea.form-field { resize: none; padding-top: calc(2px * var(--k)); font-size: calc(min(var(--fh) * 0.3, 12) * var(--k) * 1px); }
 .form-field:focus { outline: 2px solid var(--primary); background: rgba(255, 255, 255, 0.95); }
 .form-field.invalid { outline: 2px solid var(--danger, #d92d20); background: #fff1f0; }
+/* 日期錯誤：固定在欄位正下方 */
+.form-error { position: absolute; z-index: 3; margin: 3px 0 0; max-width: 60%; padding: 3px 8px; border-radius: var(--radius-sm); background: #fff1f0; border: 1px solid var(--danger, #d92d20); color: var(--danger, #d92d20); font-size: 13px; line-height: 1.35; }
 .form-field:disabled { background: rgba(0, 0, 0, 0.04); border-style: dashed; color: #555; }
 .form-field.box { accent-color: var(--primary); cursor: pointer; }
 .form-field.sig { display: flex; align-items: center; justify-content: center; font-size: calc(9px * var(--k)); color: var(--muted); border-style: dashed; text-align: center; }

@@ -125,11 +125,17 @@ test("填表單：單選按鈕報讀時有各自的選項名稱；日期填了�
   await date.fill("2026/13/45");
   await date.blur();
   await expect(date).toHaveAttribute("aria-invalid", "true");
-  await expect(page.locator("#status")).toContainText("不是有效的日期");
+  // 錯誤固定在欄位正下方（不是畫面下方會自己消失的提示）
+  const err = page.locator(".form-error");
+  await expect(err).toContainText("不是有效的日期");
+  const [eb, db] = [await err.boundingBox(), await date.boundingBox()];
+  expect(eb!.y).toBeGreaterThanOrEqual(db!.y + db!.height - 1);
+  expect(eb!.y).toBeLessThan(db!.y + db!.height + 12);
   await page.click("#run");
   await expect(page.locator(".result")).toHaveCount(0);
   await expect(date).toBeFocused();
-  await date.fill("2026-12-14");
+  await date.fill("2026-12-14"); // 一改對就拿掉
+  await expect(err).toBeHidden();
   await date.blur();
   await expect(date).not.toHaveAttribute("aria-invalid", "true");
   await page.click("#run");

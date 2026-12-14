@@ -53,9 +53,12 @@ const isOn = (w: mupdf.PDFWidget) => {
   return !as.isNull() && as.asName() !== "Off";
 };
 
-/** 可複選的清單：V 寫成陣列、I 寫成選項的索引（MuPDF 的 setChoiceValue 只能選一個） */
+/**
+ * 可複選的清單：V 寫成陣列、I 寫成選項的索引（MuPDF 的 setChoiceValue 只能選一個）。
+ * 要在產生外觀（update）之後才寫：V 是陣列時 MuPDF 不產生外觀，閱讀器就只能自己重畫（常常是亂碼）。
+ */
 function setMultiChoice(doc: mupdf.PDFDocument, w: mupdf.PDFWidget, picked: string[]) {
-  if (picked.length <= 1) { w.setChoiceValue(picked[0] ?? ""); return; }
+  if (picked.length <= 1) return;
   const obj = w.getObject();
   const field = obj.get("T").isNull() && !obj.get("Parent").isNull() ? obj.get("Parent") : obj;
   const opts = w.getOptions();
@@ -162,6 +165,39 @@ export interface FillOptions {
 }
 
 
+const hasAppearance = (w: mupdf.PDFWidget) => {
+  const ap = w.getObject().get("AP");
+  return ap.isDictionary() && !ap.get("N").isNull();
+};
+
+/**
+ * 清單（listbox）的外觀：MuPDF 只列出全部選項，看不出選了哪些。
+ * 在選到的那幾列後面加上淡藍底（和 Acrobat 的選取顏色一樣），印出來也看得出選了什麼。
+ */
+function highlightListRows(w: mupdf.PDFWidget, picked: number[]) {
+  const ap = w.getObject().get("AP").get("N");
+  if (ap.isNull() || !ap.isStream() || !picked.some(i => i >= 0)) return;
+  const b = ap.readStream();
+  let src: string;
+  try { src = b.asString(); } finally { b.destroy(); }
+  // MuPDF 的寫法：BT … x top Td，每一列 0 -行高 Td
+  const m = /BT[\s\S]*?([\d.]+)\s+([\d.]+)\s+Td\s+0\s+-([\d.]+)\s+Td/.exec(src);
+  const fs = /\/[^\s/]+\s+([\d.]+)\s+Tf/.exec(src);
+  if (!m || !fs) return;
+  const top = Number(m[2]), lh = Number(m[3]), size = Number(fs[1]);
+  const bbox = ap.get("BBox");
+  const width = bbox.isArray() ? bbox.get(2).asNumber() - bbox.get(0).asNumber() : 0;
+  const ti = w.getObject().get("TI").isNumber() ? w.getObject().get("TI").asNumber() : 0;
+  if (!(width > 0 && lh > 0)) return;
+  const rects = picked.filter(i => i >= ti).map(i => {
+    const base = top - lh * (i - ti + 1);
+    return `1 ${(base - size * 0.25).toFixed(2)} ${(width - 2).toFixed(2)} ${lh.toFixed(2)} re`;
+  });
+  if (!rects.length) return;
+  const at = src.indexOf("BT");
+  ap.writeStream(src.slice(0, at) + `q 0.6 0.757 0.855 rg ${rects.join(" ")} f Q\n` + src.slice(at));
+}
+
 /** 字型沒有嵌入（沒有 FontFile*） */
 function notEmbedded(font: mupdf.PDFObject): boolean {
   const f = font.resolve();
@@ -219,7 +255,7 @@ function embedAppearanceFont(doc: mupdf.PDFDocument, w: mupdf.PDFWidget, fonts: 
 export function fill(bytes: Uint8Array, opt: FillOptions): Uint8Array {
   const doc = openPdf(bytes);
   try {
-    let found = 0, embedded = false;
+    let found = 0, embedded = false, missing = 0;
     const fonts = (opt.fonts ?? []).map((b, i) => new mupdf.Font(`FormFont${i}`, b));
     const refs = new Map<mupdf.Font, mupdf.PDFObject>();
     for (let p = 0; p < doc.countPages(); p++) {
@@ -232,16 +268,37 @@ export function fill(bytes: Uint8Array, opt: FillOptions): Uint8Array {
         if (w.isReadOnly()) return;
         const type = typeOf(w);
         if (type === "text") w.setTextValue(String(v));
-        else if (type === "choice" && Array.isArray(v)) setMultiChoice(doc, w, v);
+        else if (type === "choice" && Array.isArray(v)) w.setChoiceValue(v[0] ?? "");
         else if (type === "choice") w.setChoiceValue(String(v));
         else if (type === "checkbox") { if (Boolean(v) !== isOn(w)) w.toggle(); }
         else if (type === "radio") { if (v === true && !isOn(w)) w.toggle(); }
         else return;
         w.update();
         const shown = Array.isArray(v) ? v.join(" ") : String(v);
-        if (fonts.length && (type === "text" || type === "choice") && needsFormFont(shown) && embedAppearanceFont(doc, w, fonts, refs)) embedded = true;
+        // 清單的外觀列出全部選項：選項裡有中日韓字也要換成嵌入的字型
+        const drawn = type === "choice" && w.getFieldType() === "listbox" ? [shown, ...w.getOptions()].join(" ") : shown;
+        if (fonts.length && (type === "text" || type === "choice") && needsFormFont(drawn) && embedAppearanceFont(doc, w, fonts, refs)) embedded = true;
+        if (type === "choice" && Array.isArray(v)) setMultiChoice(doc, w, v);
+        if (type === "choice" && w.getFieldType() === "listbox") highlightListRows(w, (Array.isArray(v) ? v : [String(v)]).map(s => w.getOptions().indexOf(s)));
       });
+      // 沒填、原本就沒有外觀的欄位（表單靠 NeedAppearances 要閱讀器自己畫）：有內容的話補畫外觀
+      for (const w of widgets) {
+        const type = typeOf(w);
+        if ((type !== "text" && type !== "choice") || hasAppearance(w)) continue;
+        const val = w.getValue();
+        if (!val) continue;
+        try {
+          if (type === "text") w.setTextValue(val); else w.setChoiceValue(val);
+          w.update();
+          if (fonts.length && needsFormFont(val) && embedAppearanceFont(doc, w, fonts, refs)) embedded = true;
+        } catch { /* 畫不出來就留給閱讀器 */ }
+        if (!hasAppearance(w)) missing++;
+      }
     }
+    // 每個有內容的欄位都有我們畫好的外觀了：拿掉 NeedAppearances。
+    // 留著的話，閱讀器（Poppler、部分手機閱讀器）會用表單預設的 Helvetica 重畫，中日韓字變成問號、清單變亂碼
+    const acro = doc.getTrailer().get("Root").get("AcroForm");
+    if (!missing && acro.isDictionary() && !acro.get("NeedAppearances").isNull()) acro.delete("NeedAppearances");
     if (!found && Object.keys(opt.values).length) throw new OpsError("bad-input", "找不到這些欄位", { field: "fields" });
     // 只平面化表單欄位，其他註解保留
     if (opt.flatten) doc.bake(false, true);

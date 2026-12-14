@@ -70,6 +70,12 @@ export function status(msg: string, kind: "info" | "ok" | "error" = "info", acti
     b.addEventListener("click", action.run);
     el.append(b);
   }
+  // 錯誤會一直顯示到下一個提示：給一個「×」可以自己關掉，不會一直遮住畫面下緣
+  if (kind === "error" && msg) {
+    const x = h("button", { type: "button", class: "status-close", "aria-label": t.dismiss, title: t.dismiss }, "×");
+    x.addEventListener("click", () => el!.classList.remove("show"));
+    el.append(x);
+  }
   el.className = `status ${kind}${msg ? " show" : ""}`;
   // 「完成」類的提示幾秒後淡出（文字留著給螢幕閱讀器），不一直擋住手機下方的畫面；錯誤和進度會一直顯示
   clearTimeout(statusTimer);
@@ -78,6 +84,47 @@ export function status(msg: string, kind: "info" | "ok" | "error" = "info", acti
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
 export interface Loaded { key: number; name: string; size: number; pages: number; sizes: { width: number; height: number; rotate: number }[] }
+
+/**
+ * 有密碼的 PDF：跳出對話框問開啟密碼，解除後回傳沒有密碼的內容；按取消或關掉回傳 null。
+ * 只有權限密碼（不用密碼就能開）的檔直接解除，不問。
+ */
+export async function askUnlock(f: File): Promise<Uint8Array | null> {
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  let needsPassword = true;
+  try { needsPassword = (await ops.encryption(bytes, f.name)).needsPassword; } catch { return null; }
+  if (!needsPassword) { try { return await ops.unlock(bytes, ""); } catch { return null; } }
+  if (typeof HTMLDialogElement !== "function") return null;
+  status("");
+  return new Promise(resolve => {
+    const pw = h("input", { type: "password", class: "field", id: "unlockPw", autocomplete: "current-password" }) as HTMLInputElement;
+    const err = h("p", { class: "field-error", id: "unlockPwError", role: "alert" });
+    err.hidden = true;
+    const ok = h("button", { type: "submit", class: "btn primary", id: "unlockOk" }, pr.runUnlock) as HTMLButtonElement;
+    const cancel = h("button", { type: "button", class: "btn", id: "unlockCancel" }, t.cancel);
+    const form = h("form", { class: "fb-body" },
+      h("h2", { id: "unlockTitle" }, t.lockedTitle(f.name)),
+      h("p", { class: "hint small" }, t.lockedNote),
+      h("label", { class: "lbl" }, pr.unlockPassword, pw),
+      err,
+      h("div", { class: "fb-row" }, ok, cancel));
+    const dlg = h("dialog", { class: "fb-dialog", id: "unlockDialog", "aria-labelledby": "unlockTitle" }, form) as HTMLDialogElement;
+    let done = false;
+    const finish = (v: Uint8Array | null) => { if (done) return; done = true; if (dlg.open) dlg.close(); dlg.remove(); resolve(v); };
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      ok.disabled = true;
+      try { finish(await ops.unlock(bytes, pw.value)); }
+      catch (x) { err.textContent = errMessage(x); err.hidden = false; pw.setAttribute("aria-invalid", "true"); pw.select(); }
+      finally { ok.disabled = false; }
+    });
+    cancel.addEventListener("click", () => finish(null));
+    dlg.addEventListener("close", () => finish(null)); // Esc
+    document.body.append(dlg);
+    dlg.showModal();
+    pw.focus();
+  });
+}
 
 /** 同語言的另一個工具頁網址（/zh-tw/merge-pdf/ → /zh-tw/unlock-pdf/） */
 export const toolHref = (slug: string) => new URL(`../${slug}/`, location.href).pathname;
@@ -96,6 +143,17 @@ export async function loadFiles(files: File[]): Promise<Loaded[]> {
       const r = await ops.put(new Uint8Array(await f.arrayBuffer()), f.name);
       out.push({ key: r.key, name: f.name, size: f.size, pages: r.pages, sizes: r.sizes });
     } catch (err) {
+      // 有密碼的檔：在這一頁問密碼、解除後照常讀進來（不用跳到解除密碼工具，合併清單等已選的檔不會不見）
+      if (err instanceof EngineCallError && err.code === "encrypted" && !/\/unlock-pdf\/$/.test(location.pathname)) {
+        const open = await askUnlock(f);
+        if (open) {
+          try {
+            const r = await ops.put(open, f.name);
+            out.push({ key: r.key, name: f.name, size: f.size, pages: r.pages, sizes: r.sizes });
+            continue;
+          } catch (e2) { errors.push(errMessage(e2)); continue; }
+        }
+      }
       errors.push(errMessage(err));
       if (err instanceof EngineCallError && err.code === "encrypted") locked.push(f);
     }
@@ -130,7 +188,7 @@ function claimHandoff(multiple: boolean): Promise<File[]> | null {
 
 /** 選檔區（按鈕＋拖放）；onFiles 拿到使用者選的檔案 */
 export function dropZone(opts: { multiple: boolean; accept?: string; label?: string; title?: string; note?: string; onFiles: (files: File[]) => void }): HTMLElement {
-  const input = h("input", { type: "file", accept: opts.accept ?? "application/pdf,.pdf", hidden: "" }) as HTMLInputElement;
+  const input = h("input", { type: "file", accept: opts.accept ?? "application/pdf,.pdf", class: "file-in" }) as HTMLInputElement;
   input.multiple = opts.multiple;
   input.id = "file";
   const zone = h("section", { class: "drop" },
@@ -207,6 +265,41 @@ export function makeSortable(container: HTMLElement, itemSelector: string, onReo
   });
 }
 
+const ARROW_L = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+const ARROW_R = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+
+/** 給螢幕閱讀器念的訊息（畫面上看不到，不會蓋住內容） */
+export function announce(msg: string) {
+  let live = document.getElementById("srLive");
+  if (!live) { live = h("p", { class: "sr-only", id: "srLive", "aria-live": "polite" }); document.body.append(live); }
+  live.textContent = "";
+  setTimeout(() => { live!.textContent = msg; }, 50);
+}
+
+/**
+ * 「往前移／往後移」按鈕：拖曳排序以外，只用鍵盤（或螢幕閱讀器）也能調整順序。
+ * name：念出來的名稱（例如頁碼、檔名）
+ */
+export function moveButtons(item: HTMLElement, itemSelector: string, name: string, onReorder: () => void): HTMLButtonElement[] {
+  const mk = (dir: -1 | 1) => {
+    const label = dir < 0 ? t.moveEarlier : t.moveLater;
+    const b = h("button", { type: "button", class: `pg-btn pg-move ${dir < 0 ? "pg-earlier" : "pg-later"}`, title: label, "aria-label": `${label} ${name}` }) as HTMLButtonElement;
+    b.innerHTML = dir < 0 ? ARROW_L : ARROW_R;
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const sib = dir < 0 ? item.previousElementSibling : item.nextElementSibling;
+      if (!sib || !sib.matches(itemSelector)) return;
+      item.parentElement!.insertBefore(item, dir < 0 ? sib : sib.nextSibling);
+      b.focus(); // 移動元素後焦點留在同一個按鈕，可以連按
+      onReorder();
+      const all = [...item.parentElement!.querySelectorAll(itemSelector)];
+      announce(t.movedTo(all.indexOf(item) + 1, all.length));
+    });
+    return b;
+  };
+  return [mk(-1), mk(1)];
+}
+
 // ---------- 頁面縮圖格 ----------
 export interface PageState { page: number; rotate: number; deleted: boolean }
 const ROT_L = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg>';
@@ -222,12 +315,18 @@ export function pageGrid(file: Loaded, features: { reorder?: boolean; rotate?: b
   const grid = h("div", { class: "page-grid" + (features.toggleDelete ? " pick" : "") });
   const cards = new Map<number, HTMLElement>();
   const canvases = new Map<number, HTMLCanvasElement>();
+  // 排序後：號碼改成新的位置，移動過的頁註明原本是第幾頁
+  const renumber = () => grid.querySelectorAll<HTMLElement>(".page-card").forEach((c, k) => {
+    const orig = Number(c.dataset.page);
+    c.querySelector(".pg-num")!.textContent = k === orig ? String(k + 1) : /^(zh|ja)/.test(locale) ? `${k + 1}（${t.wasPage(orig + 1)}）` : `${k + 1} (${t.wasPage(orig + 1)})`;
+  });
 
   const updateCard = (st: PageState) => {
     const card = cards.get(st.page)!;
     card.classList.toggle("deleted", st.deleted);
     const total = (file.sizes[st.page].rotate + st.rotate) % 360;
-    card.querySelector<HTMLElement>(".thumb-box")!.style.transform = `rotate(${st.rotate}deg)`;
+    // 轉 90°／270°：直式縮圖轉成橫的會比卡片寬，縮小到放得下（框是 4:5，縮成 0.8 倍）
+    card.querySelector<HTMLElement>(".thumb-box")!.style.transform = `rotate(${st.rotate}deg)${st.rotate % 180 ? " scale(0.8)" : ""}`;
     card.dataset.rotate = String(total);
     const del = card.querySelector<HTMLButtonElement>(".pg-del");
     if (del) { del.title = st.deleted ? t.restorePage : t.deletePage; del.setAttribute("aria-label", `${del.title} ${st.page + 1}`); }
@@ -253,6 +352,7 @@ export function pageGrid(file: Loaded, features: { reorder?: boolean; rotate?: b
     }
     const card = h("div", { class: "page-card", "data-page": String(st.page), draggable: features.reorder ? "true" : "false" },
       box, h("span", { class: "pg-num" }, String(st.page + 1)), tools);
+    if (features.reorder) tools.prepend(...moveButtons(card, ".page-card", String(st.page + 1), () => { renumber(); onChange(); }));
     if (features.toggleDelete) {
       card.tabIndex = 0;
       card.setAttribute("role", "checkbox");
@@ -266,14 +366,7 @@ export function pageGrid(file: Loaded, features: { reorder?: boolean; rotate?: b
     grid.append(card);
     updateCard(st);
   }
-  if (features.reorder) {
-    // 拖曳後：號碼改成新的位置，移動過的頁註明原本是第幾頁
-    const renumber = () => grid.querySelectorAll<HTMLElement>(".page-card").forEach((c, k) => {
-      const orig = Number(c.dataset.page);
-      c.querySelector(".pg-num")!.textContent = k === orig ? String(k + 1) : /^(zh|ja)/.test(locale) ? `${k + 1}（${t.wasPage(orig + 1)}）` : `${k + 1} (${t.wasPage(orig + 1)})`;
-    });
-    makeSortable(grid, ".page-card", () => { renumber(); onChange(); });
-  }
+  if (features.reorder) makeSortable(grid, ".page-card", () => { renumber(); onChange(); });
 
   // 縮圖：看得到才載入，每批最多 12 頁
   const queue = new Set<number>();
@@ -446,6 +539,9 @@ function fitSide(aside: HTMLElement) {
 
 export function showResult(outputs: Output[], summary: string, restart: () => void, zipName?: string, warn?: ResultWarn) {
   app.replaceChildren(resultPanel(outputs, summary, restart, zipName, warn));
+  // 結果比原本的工作區短：畫面可能停在下面的說明、FAQ，捲回結果
+  const top = app.getBoundingClientRect().top;
+  if (top < 0 || top > innerHeight * 0.5) window.scrollTo({ top: Math.max(0, scrollY + top - 90), behavior: "smooth" });
   if (warn) { status(""); return; } // 有問題時不說「完成！」
   status(t.done, "ok");
   setTimeout(() => status(""), 2500);

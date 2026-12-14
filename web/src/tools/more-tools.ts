@@ -318,6 +318,9 @@ export function repairTool() {
 // ---------- 填寫表單 ----------
 interface Field { id: string; page: number; name: string; label: string; type: string; value: string; checked?: boolean; choice?: string; date?: string; options?: string[]; list?: boolean; multi?: boolean; values?: string[]; multiline?: boolean; readOnly: boolean; maxLen?: number; rect: [number, number, number, number] }
 
+/** 欄位名稱或標籤像日期（沒寫格式的表單用）：date、日期、날짜、日付、fecha、data、datum… */
+const looksLikeDate = (name: string, label: string) => /(^|[^a-z])(date|datum|fecha|data)([^a-z]|$)|日期|날짜|日付|生年月日/i.test(`${name} ${label}`);
+
 /** 頁面圖片上直接放輸入框：位置用百分比，字級跟著頁面縮放（--k ＝ 畫面寬 ÷ 頁寬） */
 export function fillFormTool() {
   singleFile((file, restart) => {
@@ -329,7 +332,18 @@ export function fillFormTool() {
     // 沒有欄位時可以直接換一個檔案（不必重新整理頁面）
     const restartBtn = () => { const b = h("button", { type: "button", class: "btn", id: "startOver" }, t.startOver); b.addEventListener("click", restart); return b; };
     const inputs = new Map<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>();
-    const dates = new Map<HTMLInputElement, { label: string; fmt: string }>();
+    const dates = new Map<HTMLInputElement, { label: string; fmt: string; err: HTMLElement }>();
+    const multiHint = h("p", { class: "hint small", id: "multiHint" }, m.multiHint);
+    multiHint.hidden = true;
+    side.splice(2, 0, multiHint);
+    /** 日期錯誤：固定在欄位正下方（不用畫面下方會自己消失、還會蓋住欄位的提示） */
+    const showDateError = (inp: HTMLInputElement, d: { label: string; fmt: string; err: HTMLElement }, bad: boolean) => {
+      inp.classList.toggle("invalid", bad);
+      if (bad) { inp.setAttribute("aria-invalid", "true"); inp.setAttribute("aria-describedby", d.err.id); }
+      else { inp.removeAttribute("aria-invalid"); inp.removeAttribute("aria-describedby"); }
+      d.err.textContent = bad ? m.badDate(d.label, d.fmt) : "";
+      d.err.hidden = !bad;
+    };
 
     ops.listFields(file.key).then((fields: Field[]) => {
       const usable = fields.filter(f => f.type !== "button");
@@ -379,6 +393,7 @@ export function fillFormTool() {
             if (f.value && !(f.options ?? []).includes(f.value)) sel.append(h("option", { value: f.value }, f.value));
             // 清單（listbox）：直接列出選項（原本畫成很高的下拉選單、沒選的時候一片空白，看起來像沒有選項）；可複選的照樣可以複選
             if (f.list) { sel.size = Math.max(2, (f.options ?? []).length); sel.multiple = !!f.multi; }
+            if (f.list && f.multi) { multiHint.hidden = false; sel.setAttribute("aria-describedby", "multiHint"); }
             if (f.multi) for (const o of sel.options) o.selected = (f.values ?? []).includes(o.value);
             else sel.value = f.value;
             el = sel;
@@ -388,17 +403,20 @@ export function fillFormTool() {
           } else {
             el = h("input", { type: "text", class: "form-field", style: pos, "aria-label": f.label }) as HTMLInputElement;
             el.value = f.value;
-            // 日期欄：離開欄位時檢查（2026/13/45 不是日期），標紅並說明格式
+            // 日期欄：離開欄位時檢查（2026/13/45 不是日期），標紅並在欄位下方說明格式；改對了馬上拿掉
             if (f.date) {
               const inp = el, fmt = f.date;
               inp.placeholder = fmt.toUpperCase();
-              inp.addEventListener("change", () => {
-                const ok = validDate(inp.value, fmt);
-                inp.classList.toggle("invalid", !ok);
-                if (ok) inp.removeAttribute("aria-invalid"); else inp.setAttribute("aria-invalid", "true");
-                if (!ok) status(m.badDate(f.label, fmt), "error");
-              });
-              dates.set(inp, { label: f.label, fmt });
+              const err = h("p", { class: "form-error", id: `dateError-${f.id.replace(/\W/g, "-")}`, role: "alert", style: `left:${x0 / sz.width * 100}%;top:${y1 / sz.height * 100}%` });
+              err.hidden = true;
+              sheet.append(err);
+              const d = { label: f.label, fmt, err };
+              inp.addEventListener("change", () => showDateError(inp, d, !validDate(inp.value, fmt)));
+              inp.addEventListener("input", () => { if (inp.classList.contains("invalid") && validDate(inp.value, fmt)) showDateError(inp, d, false); });
+              dates.set(inp, d);
+            } else if (looksLikeDate(f.name, f.label) && !f.value) {
+              // 欄位名稱像日期、但表單沒寫格式：只給範例，不擋（有些表單要的格式不一樣）
+              (el as HTMLInputElement).placeholder = m.dateExample(new Date().toISOString().slice(0, 10));
             }
           }
           if (f.maxLen && "maxLength" in el) (el as HTMLInputElement).maxLength = f.maxLen;
@@ -418,9 +436,8 @@ export function fillFormTool() {
       // 日期欄填了不存在的日期：先不產生檔案，跳到那一欄
       for (const [inp, d] of dates) {
         if (inp.hasAttribute("disabled") || validDate(inp.value, d.fmt)) continue;
-        inp.classList.add("invalid"); inp.setAttribute("aria-invalid", "true");
+        showDateError(inp, d, true);
         inp.focus();
-        status(m.badDate(d.label, d.fmt), "error");
         return;
       }
       const values: Record<string, string | boolean | string[]> = {};
@@ -429,7 +446,9 @@ export function fillFormTool() {
         values[id] = el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio") ? el.checked
           : el instanceof HTMLSelectElement && el.multiple ? [...el.selectedOptions].map(o => o.value) : el.value;
       }
-      const fonts = await formFonts(Object.values(values).flatMap(v => (typeof v === "string" ? [v] : Array.isArray(v) ? [v.join(" ")] : [])));
+      // 清單的外觀會列出全部選項：選項的字也要有字型
+      const listed = [...inputs.values()].flatMap(el => el instanceof HTMLSelectElement && el.size > 1 ? [[...el.options].map(o => o.value).join(" ")] : []);
+      const fonts = await formFonts([...Object.values(values).flatMap(v => (typeof v === "string" ? [v] : Array.isArray(v) ? [v.join(" ")] : [])), ...listed]);
       const bytes = await ops.fillForm(file.key, { values, flatten: flat.input.checked, fonts });
       showResult([{ name: outName(file.name, "_filled"), bytes }], m.resultFilled, restart);
     }));
@@ -449,6 +468,9 @@ async function formFonts(texts: string[]): Promise<Uint8Array[]> {
   if (/[぀-ヿ㐀-鿿가-힯ᄀ-ᇿ㄰-㆏豈-﫿　-〿＀-￯]/.test(all)) {
     const region = hanRegionOf(odd, []) ?? HAN_FALLBACK[locale];
     files.push(`NotoSans${region}-Regular.ttf`);
+    // 例如繁中為主、夾幾個韓文字：中文字型沒有諺文／假名，另外加韓文、日文字型（各欄依序挑寫得出來的）
+    if (region !== "KR" && /[가-힯ᄀ-ᇿ㄰-㆏]/.test(all)) files.push("NotoSansKR-Regular.ttf");
+    if (region !== "JP" && /[぀-ヿ]/.test(all)) files.push("NotoSansJP-Regular.ttf");
   }
   files.push("NotoSans-Regular.ttf");
   const out: Uint8Array[] = [];

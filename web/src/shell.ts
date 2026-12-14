@@ -7,7 +7,16 @@ const t = UI[locale];
 
 // ---------- 下拉選單：點外面或按 Esc 關閉，同時只開一個 ----------
 const dropdowns = [...document.querySelectorAll<HTMLDetailsElement>("details.dropdown")];
-dropdowns.forEach(d => d.addEventListener("toggle", () => { if (d.open) dropdowns.forEach(o => { if (o !== d) o.open = false; }); }));
+dropdowns.forEach(d => d.addEventListener("toggle", () => {
+  if (!d.open) return;
+  dropdowns.forEach(o => { if (o !== d) o.open = false; });
+  // 展開的選單不要超出畫面右邊（葡文等較長的語言在 800–900 px 寬會多出橫向捲軸）
+  const panel = d.querySelector<HTMLElement>(".dropdown-panel");
+  if (!panel || getComputedStyle(panel).position === "fixed") return;
+  panel.style.marginLeft = "";
+  const over = panel.getBoundingClientRect().right - (document.documentElement.clientWidth - 12);
+  if (over > 0) panel.style.marginLeft = `${-over}px`;
+}));
 document.addEventListener("click", (e) => {
   for (const d of dropdowns) if (d.open && !d.contains(e.target as Node)) d.open = false;
 });

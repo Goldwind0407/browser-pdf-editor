@@ -1,5 +1,5 @@
 // 頁面工具：合併、分割、整理、旋轉、刪除頁面。共用 framework.ts 的選檔、縮圖格與結果下載。
-import { fileSize, app, dropZone, drawThumb, h, loadFiles, makeSortable, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, t, workspace, type Grid, type Loaded, type Output } from "./framework";
+import { fileSize, app, dropZone, moveButtons, drawThumb, h, loadFiles, makeSortable, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, t, workspace, type Grid, type Loaded, type Output } from "./framework";
 
 // ---------- 合併 ----------
 /** 一次能合併的總大小：單檔上限的兩倍（電腦 400 MB、手機 120–200 MB） */
@@ -32,9 +32,9 @@ export function merge() {
     const rm = h("button", { type: "button", class: "pg-btn file-rm", title: t.remove, "aria-label": `${t.remove} ${f.name}` }, "×");
     const card = h("div", { class: "file-card", draggable: "true", "data-key": String(f.key) },
       h("div", { class: "thumb-box" }, canvas),
-      h("div", { class: "file-meta" }, h("span", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, `${t.pages(f.pages)} · ${fileSize(f.size)}`)),
-      rm);
+      h("div", { class: "file-meta" }, h("span", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, `${t.pages(f.pages)} · ${fileSize(f.size)}`)));
     rm.addEventListener("click", () => { card.remove(); ops.drop(f.key); refresh(); if (!files.length) start(); });
+    card.append(h("div", { class: "pg-tools file-tools" }, ...moveButtons(card, ".file-card", f.name, refresh), rm));
     list.append(card);
     ops.thumbnails(f.key, 160, [0]).then(([th]) => drawThumb(canvas, th)).catch(() => {});
   };
@@ -83,7 +83,9 @@ export function split() {
       input.checked = checked;
       return h("label", { class: "choice" }, input, label);
     };
-    const ranges = h("input", { type: "text", class: "field", id: "ranges", value: file.pages > 1 ? `1-${Math.ceil(file.pages / 2)}, ${Math.ceil(file.pages / 2) + 1}-${file.pages}` : "1", placeholder: t.rangesHint(file.pages), inputmode: "text" }) as HTMLInputElement;
+    // 預設分成前後兩半；後半只有一頁時寫「3」，不寫「3-3」
+    const half = Math.ceil(file.pages / 2), part = (a: number, b: number) => a === b ? `${a}` : `${a}-${b}`;
+    const ranges = h("input", { type: "text", class: "field", id: "ranges", value: file.pages > 1 ? `${part(1, half)}, ${part(half + 1, file.pages)}` : "1", placeholder: t.rangesHint(file.pages), inputmode: "text" }) as HTMLInputElement;
     const rangesBox = h("label", { class: "lbl" }, t.rangesLabel, ranges, h("span", { class: "hint small" }, t.rangesHint(file.pages)));
     const modes = h("div", { class: "choices" }, mode("ranges", t.splitByRanges, true), mode("every", t.splitEvery));
     modes.addEventListener("change", () => { rangesBox.hidden = (modes.querySelector("input:checked") as HTMLInputElement).value !== "ranges"; });

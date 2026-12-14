@@ -21,9 +21,11 @@ test("分割：範圍錯誤固定在欄位下方、改了就消失；倒序範�
   await expect(page.locator(".result-files li")).toHaveCount(2);
 });
 
-test("合併：加入有密碼的檔案，提示附「前往解除密碼」，點了把那個檔帶過去", async ({ page }) => {
+test("合併：加入有密碼的檔案、問密碼時按取消，提示附「前往解除密碼」，點了把那個檔帶過去", async ({ page }) => {
   await page.goto("/zh-tw/merge-pdf/");
   await page.setInputFiles("#file", [pdf("basic.pdf"), pdf("encrypted.pdf")]);
+  await expect(page.locator("#unlockDialog")).toBeVisible();
+  await page.click("#unlockCancel");
   await expect(page.locator(".file-card")).toHaveCount(1);
   // 錯誤不會被下一個檔的「讀取中」蓋掉
   await expect(page.locator("#status.error")).toContainText("有密碼保護");
