@@ -35,6 +35,9 @@ export function parseNumber(raw: string): XlsxNumber | null {
   else if (s.endsWith("-")) { neg = !neg; s = s.slice(0, -1); }
   s = s.replace(/^(NT\$|US\$|\$|＄|¥|￥|€|£)/i, "");
   if (!neg && s.startsWith("-")) { neg = true; s = s.slice(1); }
+  // 歐洲寫法（西、葡、德、法）：點是千分位、逗號是小數點。「1.234,50」「1.234.567」「12,50」照歐洲寫法讀；
+  // 「1.234」「1,234」兩種寫法都說得通，照原本的美式讀
+  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(s) || /^\d{1,3}(\.\d{3}){2,}$/.test(s) || /^\d+,\d{1,2}$/.test(s)) s = s.replace(/\./g, "\u0000").replace(",", ".").replace(/\u0000/g, ",");
   if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(s)) return null;
   const [int, frac = ""] = s.split(".");
   const digits = int.replace(/,/g, "");

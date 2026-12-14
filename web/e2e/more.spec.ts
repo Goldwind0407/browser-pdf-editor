@@ -97,6 +97,16 @@ test("調整頁面尺寸：自訂大小", async ({ page }, info) => {
   const out = await download(page, info.outputDir);
   const mm = 72 / 25.4;
   expect(sizes(out.bytes)[0]).toEqual([Math.round(100 * mm), Math.round(150 * mm)]);
+  // 選橫式：完成訊息寫實際的 150 × 100 mm
+  await page.getByRole("button", { name: "Start over" }).click();
+  await page.setInputFiles("#file", { name: "box.pdf", mimeType: "application/pdf", buffer: boxPdf() });
+  await page.selectOption("#paper", "custom");
+  await page.fill("#customW", "100"); await page.fill("#customH", "150");
+  await page.check('input[name="ori"][value="landscape"]');
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("150 × 100 mm");
+  const land = await download(page, info.outputDir);
+  expect(sizes(land.bytes)[0]).toEqual([Math.round(150 * mm), Math.round(100 * mm)]);
 });
 
 test("擷取頁面：點選頁面合成一份；或各存一個檔（ZIP）", async ({ page }, info) => {
@@ -104,6 +114,7 @@ test("擷取頁面：點選頁面合成一份；或各存一個檔（ZIP）", as
   await page.goto("/zh-tw/extract-pages/");
   await page.setInputFiles("#file", { name: "box.pdf", mimeType: "application/pdf", buffer: boxPdf(5) });
   await expect(page.locator("#run")).toBeDisabled();
+  await expect(page.getByText("點選要放進新 PDF 的頁面。")).toHaveCount(1); // 說明只出現一次
   await page.click('.page-card[data-page="1"]');
   await page.click('.page-card[data-page="3"]');
   await expect(page.locator("#pageInfo")).toContainText("已選 2 頁");
@@ -191,6 +202,7 @@ test("塗黑 PDF：開檔直接進塗黑模式，存檔後文字真的被刪掉"
   await page.mouse.up();
   await expect(page.locator("#status")).toContainText("已加入", { timeout: 30_000 });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+  expect(dl.suggestedFilename()).toBe("box_redacted.pdf");
   const file = path.join(info.outputDir, "redacted.pdf");
   await dl.saveAs(file);
   expect(textOf(fs.readFileSync(file))).not.toContain("PAGE1");

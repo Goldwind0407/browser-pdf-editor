@@ -46,7 +46,7 @@ export const CONVERT_UI: Record<LocaleCode, ConvertStrings> = {
     format: "图片格式", quality: "分辨率", qNormal: "普通（96 dpi）", qHigh: "高（150 dpi）", qMax: "非常高（300 dpi）",
     pagesLabel: "页面（留空＝全部）", runToImages: "转换为图片", resultImages: n => `已生成 ${n} 张图片。`, progress: (i, n) => `处理中… ${i} / ${n}`,
     runToWord: "转换为 Word", wordNote: "最适合文字型 PDF。有框线的表格会转成 Word 表格；其他文字会重新排成可编辑的段落，所以没有框线的表格、多栏版面可能与原来不同。", resultWord: p => `已把 ${p} 页转换为 Word 文档。`, warnNoText: "找不到文字，这看起来是扫描件。页面图片已放入文档，但文字无法编辑。",
-    runToExcel: "转换为 Excel", excelNote: "最适合文字型 PDF，例如报表、对账单、日记账、分类账。栏位根据框线或文字的对齐方式判断；金额会转成数字，可以直接求和。", sheetMode: "工作表", sheetSingle: "所有页面放在同一个工作表", sheetPerPage: "每页一个工作表", pageSheet: "第 {n} 页", resultExcel: (p, r) => `已把 ${p} 页转换为 Excel（共 ${r} 行）。`, warnNoTextExcel: "找不到文字，这看起来是扫描件。请先用“OCR 文字识别”识别文字，再转换为 Excel。",
+    runToExcel: "转换为 Excel", excelNote: "最适合文字型 PDF，例如报表、对账单、日记账、分类账。分列根据框线或文字的对齐方式判断；金额会转成数字，可以直接求和。", sheetMode: "工作表", sheetSingle: "所有页面放在同一个工作表", sheetPerPage: "每页一个工作表", pageSheet: "第 {n} 页", resultExcel: (p, r) => `已把 ${p} 页转换为 Excel（共 ${r} 行）。`, warnNoTextExcel: "找不到文字，这看起来是扫描件。请先用“OCR 文字识别”识别文字，再转换为 Excel。",
   },
   ja: {
     chooseImages: "画像を選択", dropImages: "または JPG・PNG などの画像をここにドロップ", imageNote: "JPG 写真はそのまま PDF に入るので画質は落ちません。",

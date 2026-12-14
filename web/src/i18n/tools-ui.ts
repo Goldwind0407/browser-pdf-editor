@@ -29,7 +29,7 @@ const en: ToolStrings = {
   splitByRanges: "Custom ranges", splitEvery: "Every page as its own file", rangesLabel: "Page ranges (each comma = one file)", rangesHint: n => `For example ${rangeExample(n)}`,
   rotateLeft: "Rotate left", rotateRight: "Rotate right", rotateAllLeft: "All left", rotateAllRight: "All right",
   deletePage: "Delete", restorePage: "Restore", wasPage: n => `was p. ${n}`, deleteHint: "Click the pages you want to remove.", deletingCount: (n, t) => `${n} of ${t} pages will be removed`,
-  keepOne: "Keep at least one page.", resultMerged: p => `Merged into one PDF with ${p} pages.`, resultFiles: n => `Created ${n} files.`, resultPages: p => `Your PDF now has ${p} pages.`,
+  keepOne: "Keep at least one page.", resultMerged: p => `Merged into one PDF with ${p} page${p === 1 ? "" : "s"}.`, resultFiles: n => `Created ${n} file${n === 1 ? "" : "s"}.`, resultPages: p => `The resulting PDF has ${p} page${p === 1 ? "" : "s"}.`,
 };
 
 const zhTW: ToolStrings = {
@@ -43,7 +43,7 @@ const zhTW: ToolStrings = {
   splitByRanges: "自訂範圍", splitEvery: "每一頁各存一個檔", rangesLabel: "頁面範圍（每個逗號分隔一個檔案）", rangesHint: n => `例如 ${rangeExample(n)}`,
   rotateLeft: "向左轉", rotateRight: "向右轉", rotateAllLeft: "全部向左", rotateAllRight: "全部向右",
   deletePage: "刪除", restorePage: "復原", wasPage: n => `原第 ${n} 頁`, deleteHint: "點選要刪除的頁面。", deletingCount: (n, t) => `${t} 頁中將刪除 ${n} 頁`,
-  keepOne: "至少要保留一頁。", resultMerged: p => `已合併成一份 ${p} 頁的 PDF。`, resultFiles: n => `已產生 ${n} 個檔案。`, resultPages: p => `PDF 現在共 ${p} 頁。`,
+  keepOne: "至少要保留一頁。", resultMerged: p => `已合併成一份 ${p} 頁的 PDF。`, resultFiles: n => `已產生 ${n} 個檔案。`, resultPages: p => `產生的 PDF 共 ${p} 頁。`,
 };
 
 const zhCN: ToolStrings = {
@@ -57,7 +57,7 @@ const zhCN: ToolStrings = {
   splitByRanges: "自定义范围", splitEvery: "每一页各存一个文件", rangesLabel: "页面范围（每个逗号分隔一个文件）", rangesHint: n => `例如 ${rangeExample(n)}`,
   rotateLeft: "向左转", rotateRight: "向右转", rotateAllLeft: "全部向左", rotateAllRight: "全部向右",
   deletePage: "删除", restorePage: "恢复", wasPage: n => `原第 ${n} 页`, deleteHint: "点击要删除的页面。", deletingCount: (n, t) => `${t} 页中将删除 ${n} 页`,
-  keepOne: "至少要保留一页。", resultMerged: p => `已合并成一份 ${p} 页的 PDF。`, resultFiles: n => `已生成 ${n} 个文件。`, resultPages: p => `PDF 现在共 ${p} 页。`,
+  keepOne: "至少要保留一页。", resultMerged: p => `已合并成一份 ${p} 页的 PDF。`, resultFiles: n => `已生成 ${n} 个文件。`, resultPages: p => `生成的 PDF 共 ${p} 页。`,
 };
 
 const ja: ToolStrings = {
@@ -71,7 +71,7 @@ const ja: ToolStrings = {
   splitByRanges: "範囲を指定", splitEvery: "1 ページずつ別ファイルに", rangesLabel: "ページ範囲（カンマごとに 1 ファイル）", rangesHint: n => `例：${rangeExample(n)}`,
   rotateLeft: "左に回転", rotateRight: "右に回転", rotateAllLeft: "すべて左へ", rotateAllRight: "すべて右へ",
   deletePage: "削除", restorePage: "元に戻す", wasPage: n => `元 ${n} ページ`, deleteHint: "削除するページをクリックしてください。", deletingCount: (n, t) => `${t} ページ中 ${n} ページを削除`,
-  keepOne: "少なくとも 1 ページは残してください。", resultMerged: p => `${p} ページの PDF に結合しました。`, resultFiles: n => `${n} 個のファイルを作成しました。`, resultPages: p => `PDF は ${p} ページになりました。`,
+  keepOne: "少なくとも 1 ページは残してください。", resultMerged: p => `${p} ページの PDF に結合しました。`, resultFiles: n => `${n} 個のファイルを作成しました。`, resultPages: p => `出力した PDF は ${p} ページです。`,
 };
 
 const ko: ToolStrings = {
@@ -85,7 +85,7 @@ const ko: ToolStrings = {
   splitByRanges: "범위 지정", splitEvery: "페이지마다 따로 저장", rangesLabel: "페이지 범위(쉼표마다 파일 하나)", rangesHint: n => `예: ${rangeExample(n)}`,
   rotateLeft: "왼쪽으로 회전", rotateRight: "오른쪽으로 회전", rotateAllLeft: "모두 왼쪽", rotateAllRight: "모두 오른쪽",
   deletePage: "삭제", restorePage: "되돌리기", wasPage: n => `원래 ${n}쪽`, deleteHint: "삭제할 페이지를 클릭하세요.", deletingCount: (n, t) => `${t}페이지 중 ${n}페이지 삭제`,
-  keepOne: "최소 한 페이지는 남겨야 합니다.", resultMerged: p => `${p}페이지 PDF 하나로 병합했습니다.`, resultFiles: n => `파일 ${n}개를 만들었습니다.`, resultPages: p => `PDF가 이제 ${p}페이지입니다.`,
+  keepOne: "최소 한 페이지는 남겨야 합니다.", resultMerged: p => `${p}페이지 PDF 하나로 병합했습니다.`, resultFiles: n => `파일 ${n}개를 만들었습니다.`, resultPages: p => `결과 PDF는 ${p}페이지입니다.`,
 };
 
 const es: ToolStrings = {
@@ -99,7 +99,7 @@ const es: ToolStrings = {
   splitByRanges: "Rangos personalizados", splitEvery: "Cada página en un archivo", rangesLabel: "Rangos de páginas (cada coma = un archivo)", rangesHint: n => `Por ejemplo ${rangeExample(n)}`,
   rotateLeft: "Girar a la izquierda", rotateRight: "Girar a la derecha", rotateAllLeft: "Todas a la izquierda", rotateAllRight: "Todas a la derecha",
   deletePage: "Eliminar", restorePage: "Restaurar", wasPage: n => `antes p. ${n}`, deleteHint: "Haz clic en las páginas que quieres quitar.", deletingCount: (n, t) => `Se quitarán ${n} de ${t} páginas`,
-  keepOne: "Deja al menos una página.", resultMerged: p => `Unido en un PDF de ${p} páginas.`, resultFiles: n => `Se crearon ${n} archivos.`, resultPages: p => `Tu PDF tiene ahora ${p} páginas.`,
+  keepOne: "Deja al menos una página.", resultMerged: p => `Unido en un PDF de ${p} página${p === 1 ? "" : "s"}.`, resultFiles: n => (n === 1 ? "Se creó 1 archivo." : `Se crearon ${n} archivos.`), resultPages: p => `El PDF resultante tiene ${p} página${p === 1 ? "" : "s"}.`,
 };
 
 const ptBR: ToolStrings = {
@@ -113,7 +113,7 @@ const ptBR: ToolStrings = {
   splitByRanges: "Intervalos personalizados", splitEvery: "Cada página em um arquivo", rangesLabel: "Intervalos de páginas (cada vírgula = um arquivo)", rangesHint: n => `Por exemplo ${rangeExample(n)}`,
   rotateLeft: "Girar para a esquerda", rotateRight: "Girar para a direita", rotateAllLeft: "Todas à esquerda", rotateAllRight: "Todas à direita",
   deletePage: "Excluir", restorePage: "Restaurar", wasPage: n => `antes p. ${n}`, deleteHint: "Clique nas páginas que deseja remover.", deletingCount: (n, t) => `${n} de ${t} páginas serão removidas`,
-  keepOne: "Mantenha pelo menos uma página.", resultMerged: p => `Juntado em um PDF de ${p} páginas.`, resultFiles: n => `${n} arquivos criados.`, resultPages: p => `Seu PDF agora tem ${p} páginas.`,
+  keepOne: "Mantenha pelo menos uma página.", resultMerged: p => `Juntado em um PDF de ${p} página${p === 1 ? "" : "s"}.`, resultFiles: n => (n === 1 ? "1 arquivo criado." : `${n} arquivos criados.`), resultPages: p => `O PDF gerado tem ${p} página${p === 1 ? "" : "s"}.`,
 };
 
 const de: ToolStrings = {
@@ -127,7 +127,7 @@ const de: ToolStrings = {
   splitByRanges: "Eigene Bereiche", splitEvery: "Jede Seite als eigene Datei", rangesLabel: "Seitenbereiche (jedes Komma = eine Datei)", rangesHint: n => `Zum Beispiel ${rangeExample(n)}`,
   rotateLeft: "Nach links drehen", rotateRight: "Nach rechts drehen", rotateAllLeft: "Alle nach links", rotateAllRight: "Alle nach rechts",
   deletePage: "Löschen", restorePage: "Wiederherstellen", wasPage: n => `vorher S. ${n}`, deleteHint: "Seiten anklicken, die entfernt werden sollen.", deletingCount: (n, t) => `${n} von ${t} Seiten werden entfernt`,
-  keepOne: "Mindestens eine Seite behalten.", resultMerged: p => `Zu einer PDF mit ${p} Seiten zusammengefügt.`, resultFiles: n => `${n} Dateien erstellt.`, resultPages: p => `Die PDF hat jetzt ${p} Seiten.`,
+  keepOne: "Mindestens eine Seite behalten.", resultMerged: p => `Zu einer PDF mit ${p} Seite${p === 1 ? "" : "n"} zusammengefügt.`, resultFiles: n => (n === 1 ? "1 Datei erstellt." : `${n} Dateien erstellt.`), resultPages: p => `Die erzeugte PDF hat ${p} Seite${p === 1 ? "" : "n"}.`,
 };
 
 const fr: ToolStrings = {
@@ -141,7 +141,7 @@ const fr: ToolStrings = {
   splitByRanges: "Plages personnalisées", splitEvery: "Chaque page dans un fichier", rangesLabel: "Plages de pages (chaque virgule = un fichier)", rangesHint: n => `Par exemple ${rangeExample(n)}`,
   rotateLeft: "Pivoter à gauche", rotateRight: "Pivoter à droite", rotateAllLeft: "Toutes à gauche", rotateAllRight: "Toutes à droite",
   deletePage: "Supprimer", restorePage: "Restaurer", wasPage: n => `avant p. ${n}`, deleteHint: "Cliquez sur les pages à retirer.", deletingCount: (n, t) => `${n} pages sur ${t} seront retirées`,
-  keepOne: "Gardez au moins une page.", resultMerged: p => `Fusionné en un PDF de ${p} pages.`, resultFiles: n => `${n} fichiers créés.`, resultPages: p => `Votre PDF compte maintenant ${p} pages.`,
+  keepOne: "Gardez au moins une page.", resultMerged: p => `Fusionné en un PDF de ${p} page${p === 1 ? "" : "s"}.`, resultFiles: n => (n === 1 ? "1 fichier créé." : `${n} fichiers créés.`), resultPages: p => `Le PDF obtenu compte ${p} page${p === 1 ? "" : "s"}.`,
 };
 
 export const TOOLS_UI: Record<LocaleCode, ToolStrings> = { en, "zh-TW": zhTW, "zh-CN": zhCN, ja, ko, es, "pt-BR": ptBR, de, fr };

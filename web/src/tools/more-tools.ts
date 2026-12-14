@@ -160,7 +160,10 @@ export function resizeTool() {
       const [wmm, hmm] = p ? [p[1], p[2]] : [Number(cw.value), Number(chh.value)];
       const pages = await pagesFrom(pagesIn.value, file);
       const bytes = await ops.resize(file.key, { width: wmm * MM, height: hmm * MM, orientation: ori.value as "auto", scale: fit.input.checked ? "fit" : "none", pages });
-      const label = p ? p[0] : `${wmm} × ${hmm} mm`;
+      // 選了直式／橫式就照實際寫出的方向顯示（自訂 100 × 150 選橫式 → 150 × 100 mm）
+      const [sm, lg] = [Math.min(wmm, hmm), Math.max(wmm, hmm)];
+      const [lw, lh] = ori.value === "portrait" ? [sm, lg] : ori.value === "landscape" ? [lg, sm] : [wmm, hmm];
+      const label = p ? p[0] : `${lw} × ${lh} mm`;
       showResult([{ name: outName(file.name, `_${p ? p[0] : "resized"}`), bytes }], m.resultResized(pages?.length ?? file.pages, label), restart);
     }));
     const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
@@ -182,7 +185,7 @@ export function extractTool() {
     const picked = () => grid.ordered().filter(s => s.deleted).map(s => s.page).sort((a, b) => a - b);
     const update = () => {
       const n = picked().length;
-      info.textContent = n ? m.selected(n, file.pages) : m.extractHint;
+      info.textContent = n ? m.selected(n, file.pages) : ""; // 沒選時說明已在上方，不再重複一次
       runBtn.disabled = !n;
     };
     // 沿用「刪除頁面」的點選格（狀態 deleted＝已選取），外觀改成勾選

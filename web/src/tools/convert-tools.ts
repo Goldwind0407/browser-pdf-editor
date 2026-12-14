@@ -73,7 +73,9 @@ export function imagesToPdf() {
     try {
       const bytes = await ops.imagesToPdf(items.map(p => ({ bytes: p.bytes, name: p.name, orientation: p.orientation })),
         { pageSize: size.el.value as "fit", orientation: orient.el.value as "auto", margin: Number(margin.el.value) });
-      const base = items.length === 1 ? items[0].name.replace(/\.[^.]+$/, "") : "images";
+      // 多張圖：用第一張的檔名加張數（例如「IMG_0412_+3.pdf」），不再一律叫 images.pdf，避免下載時互相覆蓋
+      const first = items[0].name.replace(/\.[^.]+$/, "");
+      const base = items.length === 1 ? first : `${first}_+${items.length - 1}`;
       showResult([{ name: `${base}.pdf`, bytes }], t.resultPages(items.length), start);
     } catch (err) {
       if (err instanceof EngineCallError && err.code === "not-image") {

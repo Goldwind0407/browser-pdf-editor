@@ -51,7 +51,9 @@ test("圖片轉 PDF：JPG（含手機方向）＋PNG＋瀏覽器解碼的格式�
   await expect(page.locator(".file-card")).toHaveCount(3);
 
   await page.click("#run");
-  let doc = mupdf.Document.openDocument((await download(page, info.outputDir)).bytes, "application/pdf");
+  const multi = await download(page, info.outputDir);
+  expect(multi.name).toBe("photo_+2.pdf"); // 多張圖：第一張的檔名加張數，不再一律叫 images.pdf
+  let doc = mupdf.Document.openDocument(multi.bytes, "application/pdf");
   expect(doc.countPages()).toBe(3);
   const b0 = doc.loadPage(0).getBounds();
   expect(b0[3] - b0[1]).toBeGreaterThan(b0[2] - b0[0]); // 依 EXIF 轉成直的

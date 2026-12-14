@@ -8,9 +8,9 @@ export const TOOL_CONTENT_4 = {
     ],
     tools: {
       "sign-pdf": {
-        title: "PDF unterschreiben – zeichnen, tippen oder hochladen",
-        desc: "Unterschreibe jedes PDF kostenlos: Unterschrift zeichnen, tippen oder als Bild hochladen und frei platzieren. Kein Upload, keine Anmeldung, auch am Handy.",
-        steps: ["PDF auswählen.", "Unterschrift zeichnen, tippen oder hochladen.", "Auf die Seite klicken oder ziehen, um sie zu platzieren, dann herunterladen."],
+        title: "PDF unterschreiben – zeichnen, tippen oder Bild einfügen",
+        desc: "Unterschreibe jedes PDF kostenlos: Unterschrift zeichnen, tippen oder als Bild einfügen und frei platzieren. Kein Upload, keine Anmeldung, auch am Handy.",
+        steps: ["PDF auswählen.", "Unterschrift zeichnen, tippen oder als Bild einfügen.", "Auf die Seite klicken oder ziehen, um sie zu platzieren, dann herunterladen."],
         faq: [["Ist das eine rechtsgültige elektronische Signatur?", "Es wird eine sichtbare Unterschrift eingefügt – wie auf Papier. Es ist keine zertifikatbasierte digitale Signatur. Prüfe, was Empfänger oder Gesetz verlangen."],
           ["Kann ich am Handy unterschreiben?", "Ja. Unterschrift mit dem Finger ins Feld zeichnen und auf die Seite tippen, um sie zu platzieren."]],
       },
@@ -24,13 +24,13 @@ export const TOOL_CONTENT_4 = {
       "add-page-numbers": {
         title: "Seitenzahlen zu PDF hinzufügen – kostenlos",
         desc: "Nummeriere die Seiten deines PDFs: Format, Position und Startnummer wählen, Deckblatt auslassen. Kostenlos, ohne Upload, in jedem Browser.",
-        steps: ["PDF auswählen.", "Format (1, 1 / N, Page 1 of N …) und Position wählen.", "„Seitenzahlen hinzufügen“ klicken und herunterladen."],
+        steps: ["PDF auswählen.", "Format (1, 1 / N, Seite 1 von N …) und Position wählen.", "„Seitenzahlen hinzufügen“ klicken und herunterladen."],
         faq: [["Kann ich mit einer anderen Zahl als 1 beginnen?", "Ja. Erste Nummer festlegen und bei Deckblatt „Erste Seite auslassen“ ankreuzen."],
           ["Stimmen die Zahlen auf gedrehten Seiten?", "Ja. Sie werden so platziert, wie die Seite auf dem Bildschirm aussieht."]],
       },
       "merge-pdf": {
         title: "PDF zusammenfügen – Dateien kostenlos ohne Upload kombinieren",
-        desc: "Füge mehrere PDFs in Sekunden zu einer Datei zusammen. Per Ziehen sortieren, Lesezeichen behalten, beliebig viele Dateien. Gratis und privat.",
+        desc: "Füge mehrere PDFs in Sekunden zu einer Datei zusammen. Per Ziehen sortieren, Links funktionieren weiter, beliebig viele Dateien. Gratis und privat.",
         steps: ["Zwei oder mehr PDF-Dateien auswählen.", "Durch Ziehen in die gewünschte Reihenfolge bringen.", "„PDF zusammenfügen“ klicken und die Datei herunterladen."],
         faq: [["Gibt es ein Dateilimit?", "Kein festes Limit – nur der Gerätespeicher. Am Computer bis 200 MB pro Datei."],
           ["Bleiben Lesezeichen und Links erhalten?", "Die Lesezeichen der ersten Datei bleiben, und Links innerhalb der Dokumente funktionieren weiter."]],
@@ -38,8 +38,8 @@ export const TOOL_CONTENT_4 = {
       "split-pdf": {
         title: "PDF teilen – Seiten extrahieren oder jede Seite einzeln",
         desc: "Teile ein PDF nach Seitenbereichen oder speichere jede Seite als eigene Datei. Ergebnisse als ZIP herunterladen. Kostenlos, privat, kein Upload.",
-        steps: ["PDF auswählen.", "Bereiche eingeben (z. B. 1-3, 5, 8-) oder „Jede Seite einzeln“ wählen.", "„PDF teilen“ klicken und Dateien oder ZIP herunterladen."],
-        faq: [["Wie gebe ich Bereiche ein?", "Bereiche mit Kommas trennen: „1-3, 5, 8-“ ergibt drei Dateien. „8-“ heißt ab Seite 8 bis zum Ende."],
+        steps: ["PDF auswählen.", "Bereiche eingeben (z. B. 1-3, 5, 8-) oder „Jede Seite einzeln“ wählen.", "„PDF teilen“ klicken und herunterladen: eine PDF oder, bei mehreren Dateien, ein ZIP."],
+        faq: [["Wie gebe ich Bereiche ein?", "Jeder durch Komma getrennte Bereich wird eine eigene Datei: „1-3, 5, 8-“ ergibt drei Dateien. „8-“ heißt ab Seite 8 bis zum Ende, „5-2“ ordnet die Seiten 5 bis 2 rückwärts an."],
           ["Ändert sich die Qualität?", "Nein. Seiten werden unverändert übernommen, ohne neue Komprimierung."]],
       },
       "organize-pdf": {
@@ -73,7 +73,7 @@ export const TOOL_CONTENT_4 = {
       "pdf-to-jpg": {
         title: "PDF in JPG umwandeln – Seiten als Bilder, kostenlos",
         desc: "Wandle jede PDF-Seite in JPG oder PNG mit bis zu 300 dpi um. Seiten wählen und als ZIP laden. Kostenlos, schnell und privat.",
-        steps: ["PDF auswählen.", "JPG oder PNG, Auflösung und optional Seiten wählen.", "„In Bilder umwandeln“ klicken und ZIP herunterladen."],
+        steps: ["PDF auswählen.", "JPG oder PNG, Auflösung und optional Seiten wählen.", "„In Bilder umwandeln“ klicken und herunterladen: ein Bild oder, bei mehreren Seiten, ein ZIP."],
         faq: [["Welche Auflösung?", "150 dpi für Bildschirm und Teilen, 300 dpi zum Drucken."],
           ["JPG oder PNG?", "JPG ist kleiner bei Fotos; PNG ist verlustfrei und ideal für Text und Grafiken."]],
       },
@@ -115,8 +115,8 @@ export const TOOL_CONTENT_4 = {
     ],
     tools: {
       "sign-pdf": {
-        title: "Signer un PDF gratuit – dessiner, saisir ou importer",
-        desc: "Ajoutez votre signature à un PDF gratuitement : dessinez-la, saisissez-la ou importez une image, puis placez-la. Sans envoi ni inscription, sur mobile aussi.",
+        title: "Signer un PDF gratuit – dessiner, taper ou importer",
+        desc: "Ajoutez votre signature à un PDF gratuitement : dessinez-la, saisissez-la ou importez une image, puis placez-la. Aucun envoi, aucune inscription, sur mobile aussi.",
         steps: ["Choisissez votre PDF.", "Dessinez, saisissez ou importez votre signature.", "Cliquez ou faites glisser sur la page pour la placer, puis téléchargez."],
         faq: [["Est-ce une signature électronique ayant valeur légale ?", "Elle ajoute une signature visuelle, comme sur papier. Ce n’est pas une signature numérique à certificat. Vérifiez les exigences du destinataire ou de la loi."],
           ["Puis-je signer sur mobile ?", "Oui. Dessinez avec le doigt dans la zone de signature, puis touchez la page pour la placer."]],
@@ -131,13 +131,13 @@ export const TOOL_CONTENT_4 = {
       "add-page-numbers": {
         title: "Numéroter les pages d’un PDF en ligne gratuitement",
         desc: "Ajoutez des numéros de page à votre PDF : format, position, premier numéro et option sans couverture. Gratuit, sans envoi, dans tout navigateur.",
-        steps: ["Choisissez votre PDF.", "Choisissez le format (1, 1 / N, Page 1 of N…) et la position.", "Cliquez sur « Numéroter les pages » et téléchargez."],
+        steps: ["Choisissez votre PDF.", "Choisissez le format (1, 1 / N, Page 1 sur N…) et la position.", "Cliquez sur « Numéroter les pages » et téléchargez."],
         faq: [["Puis-je commencer à un autre numéro que 1 ?", "Oui. Indiquez le premier numéro et cochez « Ignorer la première page » s’il y a une couverture."],
           ["Les numéros sont-ils corrects sur les pages pivotées ?", "Oui. Ils sont placés selon l’apparence de la page à l’écran."]],
       },
       "merge-pdf": {
         title: "Fusionner des PDF gratuit – combiner sans envoi",
-        desc: "Fusionnez plusieurs PDF en un seul en quelques secondes. Glissez pour trier, signets conservés, nombre de fichiers illimité. Gratuit et privé.",
+        desc: "Fusionnez plusieurs PDF en un seul en quelques secondes. Glissez pour trier, liens conservés, nombre de fichiers illimité. Gratuit et privé.",
         steps: ["Choisissez deux fichiers PDF ou plus.", "Faites-les glisser dans l’ordre voulu.", "Cliquez sur « Fusionner les PDF » et téléchargez le fichier combiné."],
         faq: [["Le nombre de fichiers est-il limité ?", "Pas de limite fixe : seule la mémoire de l’appareil compte. Jusqu’à 200 Mo par fichier sur ordinateur."],
           ["Les signets et liens sont-ils conservés ?", "Les signets du premier fichier sont conservés et les liens internes de chaque document fonctionnent toujours."]],
@@ -145,8 +145,8 @@ export const TOOL_CONTENT_4 = {
       "split-pdf": {
         title: "Diviser un PDF gratuit – extraire des pages ou tout séparer",
         desc: "Divisez un PDF par plages de pages ou enregistrez chaque page dans un fichier. Téléchargez le tout en ZIP. Gratuit, privé, sans envoi.",
-        steps: ["Choisissez votre PDF.", "Saisissez des plages (ex. 1-3, 5, 8-) ou choisissez « Chaque page ».", "Cliquez sur « Diviser le PDF » et téléchargez les fichiers ou le ZIP."],
-        faq: [["Comment écrire les plages ?", "Séparez chaque fichier par une virgule : « 1-3, 5, 8- » crée trois fichiers. « 8- » signifie de la page 8 à la fin."],
+        steps: ["Choisissez votre PDF.", "Saisissez des plages (ex. 1-3, 5, 8-) ou choisissez « Chaque page ».", "Cliquez sur « Diviser le PDF » et téléchargez le résultat : un PDF, ou un ZIP s’il y en a plusieurs."],
+        faq: [["Comment écrire les plages ?", "Chaque plage séparée par une virgule devient un fichier : « 1-3, 5, 8- » crée trois fichiers. « 8- » signifie de la page 8 à la fin, et « 5-2 » met les pages 5 à 2 dans l’ordre inverse."],
           ["La qualité change-t-elle ?", "Non. Les pages sont copiées telles quelles, sans recompression."]],
       },
       "organize-pdf": {
@@ -154,7 +154,7 @@ export const TOOL_CONTENT_4 = {
         desc: "Réorganisez les pages d’un PDF par glisser-déposer, pivotez ou supprimez des pages et enregistrez. Miniatures rapides même pour les gros fichiers.",
         steps: ["Choisissez votre PDF.", "Faites glisser les miniatures ; utilisez les boutons pour pivoter ou supprimer.", "Cliquez sur « Enregistrer le PDF » et téléchargez."],
         faq: [["Puis-je annuler une suppression ?", "Oui. Cliquez à nouveau sur le bouton de suppression avant d’enregistrer."],
-          ["Ça marche avec des centaines de pages ?", "Oui. Les miniatures ne sont dessinées que lorsque vous y faites défiler."]],
+          ["Cela fonctionne-t-il avec des centaines de pages ?", "Oui. Les miniatures ne sont dessinées que lorsque vous y faites défiler."]],
       },
       "rotate-pdf": {
         title: "Faire pivoter un PDF en ligne gratuit – rotation enregistrée",
@@ -165,7 +165,7 @@ export const TOOL_CONTENT_4 = {
       },
       "delete-pages": {
         title: "Supprimer des pages d’un PDF en ligne gratuitement",
-        desc: "Retirez les pages inutiles d’un PDF : cliquez sur les pages puis enregistrez. Gratuit, privé et adapté aux gros fichiers. Sans envoi.",
+        desc: "Retirez les pages inutiles d’un PDF : cliquez sur les pages puis enregistrez. Gratuit, privé et adapté aux gros fichiers. Aucun envoi.",
         steps: ["Choisissez votre PDF.", "Cliquez sur les pages à retirer.", "Cliquez sur « Supprimer les pages » et téléchargez."],
         faq: [["Puis-je supprimer beaucoup de pages d’un coup ?", "Oui. Sélectionnez-en autant que vous voulez ; le compteur indique combien seront retirées."],
           ["Et les signets ?", "Les signets vers les pages conservées fonctionnent toujours."]],
@@ -180,7 +180,7 @@ export const TOOL_CONTENT_4 = {
       "pdf-to-jpg": {
         title: "PDF en JPG – convertir les pages d’un PDF en images",
         desc: "Convertissez chaque page d’un PDF en JPG ou PNG jusqu’à 300 ppp. Choisissez les pages et téléchargez un ZIP. Gratuit, rapide et privé.",
-        steps: ["Choisissez votre PDF.", "Choisissez JPG ou PNG, la résolution et, si besoin, les pages.", "Cliquez sur « Convertir en images » et téléchargez le ZIP."],
+        steps: ["Choisissez votre PDF.", "Choisissez JPG ou PNG, la résolution et, si besoin, les pages.", "Cliquez sur « Convertir en images » et téléchargez : une image, ou un ZIP s’il y a plusieurs pages."],
         faq: [["Quelle résolution choisir ?", "150 ppp pour l’écran et le partage ; 300 ppp pour l’impression."],
           ["JPG ou PNG ?", "Le JPG est plus léger pour les photos ; le PNG est sans perte, idéal pour le texte et les schémas."]],
       },

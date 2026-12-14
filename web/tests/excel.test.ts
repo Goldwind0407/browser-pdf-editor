@@ -33,7 +33,15 @@ describe("PDF 轉 Excel", () => {
     expect(parseNumber("NT$1,200")).toEqual({ n: 1200, fmt: "int" });
     expect(parseNumber("1111")).toEqual({ n: 1111, fmt: "plain" });
     expect(parseNumber("0")).toEqual({ n: 0, fmt: "plain" });
-    for (const s of ["0001", "2026/01/05", "12,34", "1.2.3", "-", "現金", "A123", "1234567890123456"]) expect(parseNumber(s), s).toBeNull();
+    for (const s of ["0001", "2026/01/05", "12,345,6", "1.2.3", "-", "現金", "A123", "1234567890123456"]) expect(parseNumber(s), s).toBeNull();
+    // 歐洲寫法（點是千分位、逗號是小數點）
+    expect(parseNumber("1.234,50")).toEqual({ n: 1234.5, fmt: "dec" });
+    expect(parseNumber("12,50")).toEqual({ n: 12.5, fmt: "dec" });
+    expect(parseNumber("1.234.567")).toEqual({ n: 1234567, fmt: "int" });
+    expect(parseNumber("1 234,50")).toEqual({ n: 1234.5, fmt: "dec" }); // 法文用空格當千分位
+    expect(parseNumber("-1.234,56 €".replace(" €", ""))).toEqual({ n: -1234.56, fmt: "dec" });
+    // 兩種寫法都說得通的照美式
+    expect(parseNumber("1.234")).toEqual({ n: 1.234, fmt: "plain" });
   });
 
   it("欄名 A、Z、AA", () => {

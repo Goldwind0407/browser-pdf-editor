@@ -26,13 +26,13 @@ export const TOOL_CONTENT_3 = {
       "add-page-numbers": {
         title: "Numerar páginas de un PDF online gratis",
         desc: "Añade números de página a tu PDF: elige formato, posición y número inicial, y omite la portada. Gratis, sin subir archivos, en cualquier navegador.",
-        steps: ["Elige tu PDF.", "Elige el formato (1, 1 / N, Page 1 of N…) y la posición.", "Pulsa «Numerar páginas» y descarga."],
+        steps: ["Elige tu PDF.", "Elige el formato (1, 1 / N, Página 1 de N…) y la posición.", "Pulsa «Numerar páginas» y descarga."],
         faq: [["¿Puedo empezar por otro número que no sea 1?", "Sí. Indica el primer número y marca «Omitir la primera página» si tienes portada."],
           ["¿Se ven bien en páginas giradas?", "Sí. Los números se colocan según cómo se ve la página en pantalla."]],
       },
       "merge-pdf": {
         title: "Unir PDF gratis – combinar archivos PDF sin subirlos",
-        desc: "Combina varios PDF en uno en segundos. Arrastra para ordenar, conserva marcadores y sin límite de archivos. Gratis y privado: nada sale de tu equipo.",
+        desc: "Combina varios PDF en uno en segundos. Arrastra para ordenar, los enlaces siguen funcionando y sin límite de archivos. Gratis y privado: nada sale de tu equipo.",
         steps: ["Elige dos o más archivos PDF.", "Arrástralos al orden que quieras.", "Pulsa «Unir PDF» y descarga el archivo combinado."],
         faq: [["¿Hay un límite de archivos?", "No hay un límite fijo; depende de la memoria de tu dispositivo. Hasta 200 MB por archivo en ordenador."],
           ["¿Se conservan marcadores y enlaces?", "Se conservan los marcadores del primer archivo y los enlaces internos de cada documento siguen funcionando."]],
@@ -40,8 +40,8 @@ export const TOOL_CONTENT_3 = {
       "split-pdf": {
         title: "Dividir PDF gratis – extraer páginas o separar cada página",
         desc: "Divide un PDF por rangos de páginas o guarda cada página como un archivo. Descarga los resultados en un ZIP. Gratis, privado y sin subir archivos.",
-        steps: ["Elige tu PDF.", "Escribe rangos (p. ej. 1-3, 5, 8-) o elige «Cada página».", "Pulsa «Dividir PDF» y descarga los archivos o el ZIP."],
-        faq: [["¿Cómo escribo los rangos?", "Separa cada archivo con comas: «1-3, 5, 8-» crea tres archivos. «8-» significa de la página 8 al final."],
+        steps: ["Elige tu PDF.", "Escribe rangos (p. ej. 1-3, 5, 8-) o elige «Cada página».", "Pulsa «Dividir PDF» y descarga el resultado: un PDF, o un ZIP si hay varios."],
+        faq: [["¿Cómo escribo los rangos?", "Cada rango separado por comas crea un archivo: «1-3, 5, 8-» crea tres archivos. «8-» significa de la página 8 al final y «5-2» pone las páginas 5 a 2 en orden inverso."],
           ["¿Cambia la calidad?", "No. Las páginas se copian tal cual, sin volver a comprimir."]],
       },
       "organize-pdf": {
@@ -75,7 +75,7 @@ export const TOOL_CONTENT_3 = {
       "pdf-to-jpg": {
         title: "PDF a JPG – convertir páginas PDF en imágenes gratis",
         desc: "Convierte cada página de un PDF en JPG o PNG hasta 300 ppp. Elige páginas y descarga un ZIP. Gratis, rápido y privado.",
-        steps: ["Elige tu PDF.", "Elige JPG o PNG, la resolución y, si quieres, las páginas.", "Pulsa «Convertir a imágenes» y descarga el ZIP."],
+        steps: ["Elige tu PDF.", "Elige JPG o PNG, la resolución y, si quieres, las páginas.", "Pulsa «Convertir a imágenes» y descarga: una imagen, o un ZIP si hay varias páginas."],
         faq: [["¿Qué resolución elijo?", "150 ppp va bien para pantalla y compartir; 300 ppp para imprimir."],
           ["¿JPG o PNG?", "JPG da archivos más ligeros para fotos; PNG es sin pérdida y mejor para texto y gráficos."]],
       },
@@ -133,13 +133,13 @@ export const TOOL_CONTENT_3 = {
       "add-page-numbers": {
         title: "Numerar páginas de PDF online grátis",
         desc: "Adicione números de página ao seu PDF: escolha formato, posição e número inicial, e pule a capa. Grátis, sem upload, em qualquer navegador.",
-        steps: ["Escolha seu PDF.", "Escolha o formato (1, 1 / N, Page 1 of N…) e a posição.", "Clique em “Numerar páginas” e baixe."],
+        steps: ["Escolha seu PDF.", "Escolha o formato (1, 1 / N, Página 1 de N…) e a posição.", "Clique em “Numerar páginas” e baixe."],
         faq: [["Posso começar por um número diferente de 1?", "Sim. Defina o primeiro número e marque “Pular a primeira página” se houver capa."],
           ["Funciona em páginas giradas?", "Sim. Os números são posicionados conforme a página aparece na tela."]],
       },
       "merge-pdf": {
         title: "Juntar PDF grátis – combinar arquivos PDF sem upload",
-        desc: "Junte vários PDFs em um só em segundos. Arraste para ordenar, mantenha os marcadores e sem limite de arquivos. Grátis e privado: nada sai do seu aparelho.",
+        desc: "Junte vários PDFs em um só em segundos. Arraste para ordenar, os links continuam funcionando e sem limite de arquivos. Grátis e privado: nada sai do seu aparelho.",
         steps: ["Escolha dois ou mais arquivos PDF.", "Arraste para colocá-los na ordem desejada.", "Clique em “Juntar PDF” e baixe o arquivo combinado."],
         faq: [["Há limite de arquivos?", "Não há limite fixo; depende da memória do aparelho. Até 200 MB por arquivo no computador."],
           ["Marcadores e links são mantidos?", "Os marcadores do primeiro arquivo são mantidos e os links internos de cada documento continuam funcionando."]],
@@ -147,8 +147,8 @@ export const TOOL_CONTENT_3 = {
       "split-pdf": {
         title: "Dividir PDF grátis – extrair páginas ou separar todas",
         desc: "Divida um PDF por intervalos de páginas ou salve cada página como um arquivo. Baixe os resultados em ZIP. Grátis, privado e sem upload.",
-        steps: ["Escolha seu PDF.", "Digite intervalos (ex.: 1-3, 5, 8-) ou escolha “Cada página”.", "Clique em “Dividir PDF” e baixe os arquivos ou o ZIP."],
-        faq: [["Como escrevo os intervalos?", "Separe cada arquivo com vírgulas: “1-3, 5, 8-” cria três arquivos. “8-” significa da página 8 até o fim."],
+        steps: ["Escolha seu PDF.", "Digite intervalos (ex.: 1-3, 5, 8-) ou escolha “Cada página”.", "Clique em “Dividir PDF” e baixe o resultado: um PDF, ou um ZIP quando houver vários."],
+        faq: [["Como escrevo os intervalos?", "Cada intervalo separado por vírgula vira um arquivo: “1-3, 5, 8-” cria três arquivos. “8-” significa da página 8 até o fim, e “5-2” coloca as páginas 5 a 2 em ordem inversa."],
           ["A qualidade muda?", "Não. As páginas são copiadas como estão, sem nova compressão."]],
       },
       "organize-pdf": {
@@ -182,7 +182,7 @@ export const TOOL_CONTENT_3 = {
       "pdf-to-jpg": {
         title: "PDF para JPG – converter páginas de PDF em imagens grátis",
         desc: "Converta cada página de um PDF em JPG ou PNG até 300 dpi. Escolha páginas e baixe um ZIP. Grátis, rápido e privado.",
-        steps: ["Escolha seu PDF.", "Escolha JPG ou PNG, a resolução e, se quiser, as páginas.", "Clique em “Converter para imagens” e baixe o ZIP."],
+        steps: ["Escolha seu PDF.", "Escolha JPG ou PNG, a resolução e, se quiser, as páginas.", "Clique em “Converter para imagens” e baixe: uma imagem, ou um ZIP quando houver várias páginas."],
         faq: [["Qual resolução escolher?", "150 dpi serve para tela e compartilhamento; 300 dpi para impressão."],
           ["JPG ou PNG?", "JPG gera arquivos menores para fotos; PNG não tem perdas e é melhor para texto e gráficos."]],
       },

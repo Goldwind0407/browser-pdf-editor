@@ -36,7 +36,7 @@ export const TOOL_CONTENT = {
       },
       "merge-pdf": {
         title: "Merge PDF files online free – combine PDFs, no upload",
-        desc: "Combine multiple PDFs into one file in seconds. Drag to reorder, keep bookmarks, no file limit. Free and private — files never leave your device.",
+        desc: "Combine multiple PDFs into one file in seconds. Drag to reorder, links keep working, no file limit. Free and private — files never leave your device.",
         steps: ["Choose two or more PDF files.", "Drag the files into the order you want.", "Click “Merge PDF” and download the combined file."],
         faq: [["Is there a limit on the number of files?", "No fixed limit. The only limit is your device’s memory; up to 200 MB per file on computers."],
           ["Are bookmarks and links kept?", "Bookmarks of the first file are kept, and links inside each document keep working."]],
@@ -44,8 +44,8 @@ export const TOOL_CONTENT = {
       "split-pdf": {
         title: "Split PDF online free – extract pages or split every page",
         desc: "Split a PDF by page ranges or save every page as its own file. Download the results as a ZIP. Free, private, no upload.",
-        steps: ["Choose your PDF.", "Enter page ranges (e.g. 1-3, 5, 8-) or choose “Every page”.", "Click “Split PDF” and download the files or ZIP."],
-        faq: [["How do I write page ranges?", "Use commas between files: “1-3, 5, 8-” creates three files. “8-” means page 8 to the end."],
+        steps: ["Choose your PDF.", "Enter page ranges (e.g. 1-3, 5, 8-) or choose “Every page”.", "Click “Split PDF” and download the result: one PDF, or a ZIP when there are several."],
+        faq: [["How do I write page ranges?", "Each comma-separated range becomes one file: “1-3, 5, 8-” creates three files. “8-” means page 8 to the end, and “5-2” puts pages 5 to 2 in reverse order."],
           ["Will the quality change?", "No. Pages are copied as they are, without re-compressing."]],
       },
       "organize-pdf": {
@@ -79,7 +79,7 @@ export const TOOL_CONTENT = {
       "pdf-to-jpg": {
         title: "PDF to JPG – convert PDF pages to images free",
         desc: "Convert every page of a PDF to JPG or PNG at up to 300 dpi. Pick pages, download a ZIP. Free, fast and private — no upload.",
-        steps: ["Choose your PDF.", "Pick JPG or PNG, the resolution and (optionally) pages.", "Click “Convert to images” and download the ZIP."],
+        steps: ["Choose your PDF.", "Pick JPG or PNG, the resolution and (optionally) pages.", "Click “Convert to images” and download: one image, or a ZIP when there are several pages."],
         faq: [["Which resolution should I choose?", "150 dpi is good for screens and sharing; 300 dpi for printing."],
           ["JPG or PNG?", "JPG gives smaller files for photos; PNG is lossless and best for text and diagrams."]],
       },
@@ -137,13 +137,13 @@ export const TOOL_CONTENT = {
       "add-page-numbers": {
         title: "PDF 加頁碼線上免費",
         desc: "幫 PDF 加上頁碼：選格式、位置、起始號碼，可跳過封面。免費、不上傳，任何瀏覽器都能用。",
-        steps: ["選擇 PDF 檔。", "選擇格式（1、1 / N、Page 1 of N…）與位置。", "按「加上頁碼」並下載。"],
+        steps: ["選擇 PDF 檔。", "選擇格式（1、1 / N、第 1 頁，共 N 頁…）與位置。", "按「加上頁碼」並下載。"],
         faq: [["可以從 1 以外的數字開始嗎？", "可以，設定起始號碼；有封面時勾選「第一頁不加」。"],
           ["旋轉過的頁面頁碼會正確嗎？", "會，頁碼依頁面在畫面上看到的方向放置。"]],
       },
       "merge-pdf": {
         title: "合併 PDF 線上免費 – 多個 PDF 合成一個，不上傳",
-        desc: "幾秒內把多個 PDF 合併成一個檔案，可拖曳排序、保留書籤、不限檔案數。免費又安全，檔案不離開你的裝置。",
+        desc: "幾秒內把多個 PDF 合併成一個檔案，可拖曳排序、文件內的連結照樣能用、不限檔案數。免費又安全，檔案不離開你的裝置。",
         steps: ["選擇兩個以上的 PDF 檔。", "拖曳調整檔案順序。", "按「合併 PDF」並下載合併後的檔案。"],
         faq: [["檔案數量有限制嗎？", "沒有固定上限，只受裝置記憶體限制；電腦上每個檔案最大 200 MB。"],
           ["書籤和連結會保留嗎？", "會保留第一個檔案的書籤，各文件內的連結也能正常使用。"]],
@@ -151,8 +151,8 @@ export const TOOL_CONTENT = {
       "split-pdf": {
         title: "分割 PDF 線上免費 – 擷取頁面或每頁分開",
         desc: "依頁面範圍分割 PDF，或每一頁各存一個檔，結果可打包成 ZIP 下載。免費、不上傳。",
-        steps: ["選擇 PDF 檔。", "輸入頁面範圍（例如 1-3, 5, 8-）或選「每一頁各存一個檔」。", "按「分割 PDF」並下載檔案或 ZIP。"],
-        faq: [["頁面範圍怎麼寫？", "用逗號分隔每個檔案：「1-3, 5, 8-」會產生三個檔，「8-」表示第 8 頁到最後。"],
+        steps: ["選擇 PDF 檔。", "輸入頁面範圍（例如 1-3, 5, 8-）或選「每一頁各存一個檔」。", "按「分割 PDF」並下載：只有一個檔就直接下載 PDF，多個檔會打包成 ZIP。"],
+        faq: [["頁面範圍怎麼寫？", "每個用逗號隔開的範圍會成為一個檔案：「1-3, 5, 8-」會產生三個檔。「8-」表示第 8 頁到最後，「5-2」會把第 5 到 2 頁倒過來排。"],
           ["畫質會變差嗎？", "不會，頁面原樣複製，不會重新壓縮。"]],
       },
       "organize-pdf": {
@@ -160,7 +160,7 @@ export const TOOL_CONTENT = {
         desc: "用拖曳重新排列 PDF 頁面，也能旋轉或刪除頁面後儲存。大檔案縮圖也很快。免費、不上傳。",
         steps: ["選擇 PDF 檔。", "拖曳縮圖調整順序，用按鈕旋轉或刪除頁面。", "按「儲存 PDF」並下載。"],
         faq: [["刪錯頁可以復原嗎？", "可以，儲存前再按一次刪除鈕就會復原。"],
-          ["幾百頁的檔案也可以嗎？", "可以，縮圖捲到才會畫，不會卡。"]],
+          ["幾百頁的檔案也可以嗎？", "可以。縮圖只在捲動到時才繪製，大檔案也不會卡頓。"]],
       },
       "rotate-pdf": {
         title: "旋轉 PDF 頁面線上免費 – 永久儲存",
@@ -186,7 +186,7 @@ export const TOOL_CONTENT = {
       "pdf-to-jpg": {
         title: "PDF 轉 JPG – PDF 頁面轉圖片免費",
         desc: "把 PDF 每一頁轉成 JPG 或 PNG，最高 300 dpi，可指定頁面、打包 ZIP 下載。免費、快速、不上傳。",
-        steps: ["選擇 PDF 檔。", "選 JPG 或 PNG、解析度，也可以指定頁面。", "按「轉成圖片」並下載 ZIP。"],
+        steps: ["選擇 PDF 檔。", "選 JPG 或 PNG、解析度，也可以指定頁面。", "按「轉成圖片」並下載：單頁直接下載圖片，多頁會打包成 ZIP。"],
         faq: [["解析度要選多少？", "在螢幕上看或分享用 150 dpi 就夠；要列印選 300 dpi。"],
           ["JPG 還是 PNG？", "照片類用 JPG 檔案較小；文字與圖表用 PNG 無損最清楚。"]],
       },
@@ -244,13 +244,13 @@ export const TOOL_CONTENT = {
       "add-page-numbers": {
         title: "PDF 添加页码在线免费",
         desc: "给 PDF 添加页码：选择格式、位置、起始页码，可跳过封面。免费、不上传，任何浏览器都能用。",
-        steps: ["选择 PDF 文件。", "选择格式（1、1 / N、Page 1 of N…）和位置。", "点击“添加页码”并下载。"],
+        steps: ["选择 PDF 文件。", "选择格式（1、1 / N、第 1 页，共 N 页…）和位置。", "点击“添加页码”并下载。"],
         faq: [["可以从 1 以外的数字开始吗？", "可以，设置起始页码；有封面时勾选“第一页不加”。"],
           ["旋转过的页面页码会正确吗？", "会，页码按页面在屏幕上看到的方向放置。"]],
       },
       "merge-pdf": {
         title: "合并 PDF 在线免费 – 多个 PDF 合成一个，不上传",
-        desc: "几秒内把多个 PDF 合并成一个文件，可拖动排序、保留书签、不限文件数。免费又安全，文件不离开你的设备。",
+        desc: "几秒内把多个 PDF 合并成一个文件，可拖动排序、文档内的链接照样能用、不限文件数。免费又安全，文件不离开你的设备。",
         steps: ["选择两个以上的 PDF 文件。", "拖动调整文件顺序。", "点击“合并 PDF”并下载合并后的文件。"],
         faq: [["文件数量有限制吗？", "没有固定上限，只受设备内存限制；电脑上每个文件最大 200 MB。"],
           ["书签和链接会保留吗？", "会保留第一个文件的书签，各文档内的链接也能正常使用。"]],
@@ -258,8 +258,8 @@ export const TOOL_CONTENT = {
       "split-pdf": {
         title: "拆分 PDF 在线免费 – 提取页面或每页分开",
         desc: "按页面范围拆分 PDF，或每一页各存一个文件，结果可打包成 ZIP 下载。免费、不上传。",
-        steps: ["选择 PDF 文件。", "输入页面范围（例如 1-3, 5, 8-）或选择“每一页各存一个文件”。", "点击“拆分 PDF”并下载文件或 ZIP。"],
-        faq: [["页面范围怎么写？", "用逗号分隔每个文件：“1-3, 5, 8-”会生成三个文件，“8-”表示第 8 页到最后。"],
+        steps: ["选择 PDF 文件。", "输入页面范围（例如 1-3, 5, 8-）或选择“每一页各存一个文件”。", "点击“拆分 PDF”并下载：只有一个文件时直接下载 PDF，多个文件会打包成 ZIP。"],
+        faq: [["页面范围怎么写？", "每个用逗号隔开的范围会成为一个文件：“1-3, 5, 8-”会生成三个文件。“8-”表示第 8 页到最后，“5-2”会把第 5 到 2 页倒过来排。"],
           ["画质会变差吗？", "不会，页面原样复制，不会重新压缩。"]],
       },
       "organize-pdf": {
@@ -293,7 +293,7 @@ export const TOOL_CONTENT = {
       "pdf-to-jpg": {
         title: "PDF 转 JPG – PDF 页面转图片免费",
         desc: "把 PDF 每一页转换成 JPG 或 PNG，最高 300 dpi，可指定页面、打包 ZIP 下载。免费、快速、不上传。",
-        steps: ["选择 PDF 文件。", "选择 JPG 或 PNG、分辨率，也可以指定页面。", "点击“转换为图片”并下载 ZIP。"],
+        steps: ["选择 PDF 文件。", "选择 JPG 或 PNG、分辨率，也可以指定页面。", "点击“转换为图片”并下载：单页直接下载图片，多页会打包成 ZIP。"],
         faq: [["分辨率选多少？", "屏幕查看或分享用 150 dpi 就够；打印请选 300 dpi。"],
           ["JPG 还是 PNG？", "照片类用 JPG 文件更小；文字和图表用 PNG 无损最清晰。"]],
       },

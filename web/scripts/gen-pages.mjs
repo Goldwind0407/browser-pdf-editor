@@ -27,6 +27,16 @@ const SITE = (process.env.SITE_URL || (process.env.CF_PAGES || process.env.WORKE
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // 去掉 HTML 標籤；區塊結尾補空白，避免標題和內文黏在一起
 const strip = (s) => s.replace(/<\/(h\d|p|li)>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+/**
+ * 隱私權、使用條款頁的頁面描述：取第一段內文（不含小標題），太長就在詞或標點處截斷加「…」，不從單字中間切開
+ */
+function docDesc(body, max = 155) {
+  const t = strip(/<p[^>]*>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? body);
+  if (t.length <= max) return t;
+  const head = t.slice(0, max);
+  const cut = Math.max(head.lastIndexOf(" "), ...["。", "，", "、", "；", ".", ",", ";"].map(c => head.lastIndexOf(c) + 1));
+  return (cut > max * 0.6 ? head.slice(0, cut) : head).replace(/[\s,，、;；]+$/, "") + "…";
+}
 const READY = TOOLS.filter(t => t.ready);
 // AdSense（scripts/ads.config.mjs）：沒設定發布商 ID 時完全不輸出任何廣告相關內容
 if (ADSENSE_CLIENT && !/^ca-pub-\d{16}$/.test(ADSENSE_CLIENT)) throw new Error(`ADSENSE_CLIENT 格式不對：${ADSENSE_CLIENT}（應為 ca-pub- 加 16 位數字）`);
@@ -266,7 +276,7 @@ function docPage(loc, page) {
   const c = CONTENT[loc.code];
   const title = page === "privacy" ? c.privacy : c.terms;
   const body = page === "privacy" ? privacyText(loc, c.privacyBody) : c.termsBody;
-  return `${head(loc, page, `${title} – ${SHELL[loc.code].site}`, strip(body).slice(0, 150))}
+  return `${head(loc, page, `${title} – ${SHELL[loc.code].site}`, docDesc(body))}
   <body class="page-doc">
 ${header(loc, page)}
     <main class="wrap doc">

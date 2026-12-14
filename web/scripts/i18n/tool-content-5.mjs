@@ -124,14 +124,13 @@ export const TOOL_CONTENT_5 = {
       title: "Repair PDF online – fix damaged or corrupt files",
       desc: "Repair a damaged PDF that won’t open, shows blank pages or reports errors. Rebuilds the file structure and saves a clean copy. Free, no upload.",
       steps: ["Choose the damaged PDF.", "Click “Repair PDF”.", "Download the repaired file."],
-      faq: [["Can every PDF be repaired?", "Not always. Broken file structures can usually be rebuilt, but content that is missing from the file can’t be brought back."],
-        ["Is my damaged file uploaded?", "No. The repair runs in your browser, like every tool on this site."]],
+      faq: [["Can every PDF be repaired?", "Not always. Broken file structures can usually be rebuilt, but content that is missing from the file can’t be brought back."], ["What if repair doesn’t help?", "Open the original in another PDF viewer, export it again from the app that made it, or download it again in case the download was cut off."]]
     },
     "digital-sign-pdf": {
       title: "Digitally sign PDF with a certificate – free, no upload",
-      desc: "Sign a PDF with your own .p12 / .pfx certificate. Anyone can verify who signed it and that it hasn’t changed since. Runs in your browser; your key stays with you.",
+      desc: "Sign a PDF with your own .p12 / .pfx certificate. PDF readers show who signed it and warn if it changed afterwards. Runs in your browser; your key stays with you.",
       steps: ["Choose your PDF.", "Pick your .p12 / .pfx certificate file and enter its password.", "Click “Sign digitally” and download the signed PDF."],
-      faq: [["How is this different from Sign PDF?", "Sign PDF places a picture of your signature. A digital signature uses your certificate to seal the file: PDF readers show who signed it and warn if anything changed afterwards."], ["Can I use a smart-card certificate?", "Not directly: web pages can’t read smart cards or USB tokens. Use a certificate you can export as a .p12 / .pfx file. Your certificate and password are never uploaded."]],
+      faq: [["How is this different from Sign PDF?", "Sign PDF places a picture of your signature. A digital signature uses your certificate to seal the file: PDF readers show who signed it and warn if anything changed afterwards."], ["Can I use a smart-card certificate?", "Not directly: web pages can’t read smart cards or USB tokens. Use a certificate you can export as a .p12 / .pfx file. Your certificate and password are never uploaded."], ["Why does my PDF reader say the signature isn’t trusted?", "The signature is valid, but the reader doesn’t know your certificate yet. Self-signed certificates and ones from unknown authorities show as not trusted until the recipient chooses to trust them; certificates from a recognized authority are trusted automatically."]],
     },
   },
   "zh-TW": {
@@ -258,14 +257,13 @@ export const TOOL_CONTENT_5 = {
       title: "線上修復 PDF：修好損壞、打不開的檔案",
       desc: "修復打不開、頁面空白或一直顯示錯誤的 PDF：重建檔案結構，另存一份乾淨的檔案。免費、不上傳。",
       steps: ["選擇損壞的 PDF。", "按「修復 PDF」。", "下載修好的檔案。"],
-      faq: [["每個 PDF 都修得好嗎？", "不一定。結構損壞通常可以重建，但檔案裡本來就遺失的內容無法找回。"],
-        ["損壞的檔案會上傳嗎？", "不會。和本站所有工具一樣，修復在你的瀏覽器裡完成。"]],
+      faq: [["每個 PDF 都修得好嗎？", "不一定。結構損壞通常可以重建，但檔案裡本來就遺失的內容無法找回。"], ["修復後還是打不開怎麼辦？", "可以換一個 PDF 閱讀器開原檔、從產生它的軟體重新匯出，或是重新下載一次（下載可能中途中斷了）。"]]
     },
     "digital-sign-pdf": {
       title: "PDF 數位憑證簽章：用 .p12／.pfx 憑證線上簽署，不上傳",
-      desc: "用你自己的 .p12／.pfx 憑證數位簽署 PDF，別人可以驗證是誰簽的、簽後有沒有被改過。全程在瀏覽器裡完成，私鑰不會離開你的電腦。",
+      desc: "用你自己的 .p12／.pfx 憑證數位簽署 PDF，閱讀器會顯示是誰簽的，簽後被改過也會警告。全程在瀏覽器裡完成，私鑰不會離開你的電腦。",
       steps: ["選擇要簽署的 PDF。", "選擇 .p12／.pfx 憑證檔並輸入密碼。", "按「數位簽署」，下載簽好的 PDF。"],
-      faq: [["這和「簽署 PDF」有什麼不同？", "「簽署 PDF」是把簽名圖片放到頁面上；數位簽章是用憑證把整份檔案封存起來，閱讀器會顯示簽署者，簽後只要被改過就會出現警告。"], ["可以用自然人憑證嗎？", "不行：自然人憑證、工商憑證是 IC 卡，網頁無法直接讀取。請使用可以匯出成 .p12／.pfx 檔的憑證。憑證和密碼都不會上傳。"]],
+      faq: [["這和「簽署 PDF」有什麼不同？", "「簽署 PDF」是把簽名圖片放到頁面上；數位簽章是用憑證把整份檔案封存起來，閱讀器會顯示簽署者，簽後只要被改過就會出現警告。"], ["可以用自然人憑證嗎？", "不行：自然人憑證、工商憑證是 IC 卡，網頁無法直接讀取。請使用可以匯出成 .p12／.pfx 檔的憑證。憑證和密碼都不會上傳。"], ["為什麼閱讀器顯示簽章「未受信任」？", "簽章本身有效，只是閱讀器還不認得你的憑證。自簽憑證或不知名機構發的憑證，要收件人手動信任後才會顯示為受信任；公認憑證機構發的憑證會自動受信任。"]],
     },
   },
   "zh-CN": {
@@ -280,7 +278,7 @@ export const TOOL_CONTENT_5 = {
           "faq": [
                 [
                       "没有框线的表格也能转吗？",
-                      "可以。栏位会根据文字的对齐方式判断，会计软件打印的日记账、分类账通常都能分到正确的栏。"
+                      "可以。分列会根据文字的对齐方式判断，会计软件打印的日记账、分类账通常都能分到正确的列。"
                 ],
                 [
                       "扫描件可以转吗？",
@@ -392,14 +390,13 @@ export const TOOL_CONTENT_5 = {
       title: "在线修复 PDF：修好损坏、打不开的文件",
       desc: "修复打不开、页面空白或一直报错的 PDF：重建文件结构，另存一份干净的文件。免费、不上传。",
       steps: ["选择损坏的 PDF。", "点击“修复 PDF”。", "下载修好的文件。"],
-      faq: [["每个 PDF 都能修好吗？", "不一定。结构损坏通常可以重建，但文件里本来就丢失的内容无法找回。"],
-        ["损坏的文件会上传吗？", "不会。和本站所有工具一样，修复在你的浏览器里完成。"]],
+      faq: [["每个 PDF 都能修好吗？", "不一定。结构损坏通常可以重建，但文件里本来就丢失的内容无法找回。"], ["修复后还是打不开怎么办？", "可以换一个 PDF 阅读器打开原文件、从生成它的软件重新导出，或者重新下载一次（下载可能中途中断了）。"]]
     },
     "digital-sign-pdf": {
       title: "PDF 数字签名：用 .p12／.pfx 证书在线签名，不上传",
-      desc: "用你自己的 .p12／.pfx 证书为 PDF 做数字签名，别人可以验证是谁签的、签后有没有被改过。全程在浏览器里完成，私钥不会离开你的电脑。",
+      desc: "用你自己的 .p12／.pfx 证书为 PDF 做数字签名，阅读器会显示是谁签的，签后被改过也会警告。全程在浏览器里完成，私钥不会离开你的电脑。",
       steps: ["选择要签名的 PDF。", "选择 .p12／.pfx 证书文件并输入密码。", "点“数字签名”，下载签好的 PDF。"],
-      faq: [["这和“签署 PDF”有什么不同？", "“签署 PDF”是把签名图片放到页面上；数字签名是用证书把整个文件封存起来，阅读器会显示签名者，签后只要被改过就会出现警告。"], ["可以用 U 盾、智能卡证书吗？", "不行：网页无法直接读取硬件证书。请使用可以导出为 .p12／.pfx 文件的证书。证书和密码都不会上传。"]],
+      faq: [["这和“签署 PDF”有什么不同？", "“签署 PDF”是把签名图片放到页面上；数字签名是用证书把整个文件封存起来，阅读器会显示签名者，签后只要被改过就会出现警告。"], ["可以用 U 盾、智能卡证书吗？", "不行：网页无法直接读取硬件证书。请使用可以导出为 .p12／.pfx 文件的证书。证书和密码都不会上传。"], ["为什么阅读器显示签名“不受信任”？", "签名本身有效，只是阅读器还不认识你的证书。自签证书或不知名机构颁发的证书，需要收件人手动信任后才会显示为受信任；公认证书机构颁发的证书会自动受信任。"]],
     },
   },
   ja: {
@@ -526,14 +523,13 @@ export const TOOL_CONTENT_5 = {
       title: "PDF 修復｜壊れた・開けない PDF を直す",
       desc: "開けない、ページが真っ白、エラーが出る PDF を修復。ファイル構造を作り直し、きれいなコピーを保存します。無料・アップロード不要。",
       steps: ["壊れた PDF を選びます。", "「PDF を修復」を押します。", "修復したファイルをダウンロードします。"],
-      faq: [["どんな PDF でも直せますか？", "必ずではありません。壊れた構造はたいてい作り直せますが、もともとファイルから失われた内容は戻せません。"],
-        ["壊れたファイルはアップロードされますか？", "されません。このサイトのすべてのツールと同じく、修復はブラウザ内で行われます。"]],
+      faq: [["どんな PDF でも直せますか？", "必ずではありません。壊れた構造はたいてい作り直せますが、もともとファイルから失われた内容は戻せません。"], ["修復しても開けない場合は？", "別の PDF ビューアで元のファイルを開くか、作成したアプリから書き出し直すか、もう一度ダウンロードしてください（途中で切れている可能性があります）。"]]
     },
     "digital-sign-pdf": {
       title: "PDF にデジタル署名：.p12／.pfx 証明書で署名、アップロード不要",
-      desc: "自分の .p12／.pfx 証明書で PDF にデジタル署名します。誰が署名したか、署名後に変更されていないかを誰でも確認できます。ブラウザ内で処理し、秘密鍵は外に出ません。",
+      desc: "自分の .p12／.pfx 証明書で PDF にデジタル署名します。PDF リーダーに署名者が表示され、署名後に変更されると警告が出ます。ブラウザ内で処理し、秘密鍵は外に出ません。",
       steps: ["署名する PDF を選びます。", ".p12／.pfx 証明書ファイルを選んでパスワードを入力します。", "「デジタル署名する」を押して、署名済みの PDF をダウンロードします。"],
-      faq: [["「PDF に署名」とどう違いますか？", "「PDF に署名」は署名の画像を貼り付けます。デジタル署名は証明書でファイル全体を封印し、閲覧ソフトが署名者を表示し、署名後に変更があれば警告します。"], ["IC カードの証明書は使えますか？", "直接は使えません。ウェブページは IC カードや USB トークンを読めないため、.p12／.pfx として書き出せる証明書を使ってください。証明書とパスワードはアップロードされません。"]],
+      faq: [["「PDF に署名」とどう違いますか？", "「PDF に署名」は署名の画像を貼り付けます。デジタル署名は証明書でファイル全体を封印し、閲覧ソフトが署名者を表示し、署名後に変更があれば警告します。"], ["IC カードの証明書は使えますか？", "直接は使えません。ウェブページは IC カードや USB トークンを読めないため、.p12／.pfx として書き出せる証明書を使ってください。証明書とパスワードはアップロードされません。"], ["PDF リーダーで「信頼されていない」と表示されるのはなぜですか？", "署名自体は有効ですが、リーダーがまだあなたの証明書を知らないためです。自己署名証明書や無名の認証局の証明書は、受け取った人が信頼するまでそう表示されます。公的な認証局の証明書は自動的に信頼されます。"]],
     },
   },
   ko: {
@@ -647,7 +643,7 @@ export const TOOL_CONTENT_5 = {
       desc: "PDF의 민감한 텍스트, 이미지, 선을 검게 가립니다. 아래 내용까지 삭제하므로 복사하거나 복구할 수 없습니다. 무료, 업로드 없음.",
       steps: ["PDF를 선택합니다.", "지울 영역을 드래그해 상자를 만듭니다.", "가린 PDF를 내려받습니다."],
       faq: [["정말 삭제되나요, 검은 상자만 덮나요?", "정말 삭제됩니다. 상자 아래의 텍스트, 이미지 픽셀, 선이 파일에서 제거되고 검은 상자만 남습니다. 상자에 닿은 선은 선 전체가 제거되므로 지나가는 표 테두리도 사라집니다."],
-        ["되돌릴 수 있나요?", "내려받기 전에는 ‘실행 취소’로 되돌릴 수 있습니다. 저장한 뒤에는 지운 내용을 되찾을 수 없습니다."]],
+        ["되돌릴 수 있나요?", "다운로드하기 전에는 ‘실행 취소’로 되돌릴 수 있습니다. 저장한 뒤에는 지운 내용을 되찾을 수 없습니다."]],
     },
     "pdf-metadata": {
       title: "PDF 메타데이터 수정·삭제 – 무료, 업로드 없음",
@@ -660,14 +656,13 @@ export const TOOL_CONTENT_5 = {
       title: "PDF 복구 – 손상되거나 열리지 않는 파일 고치기",
       desc: "열리지 않거나, 페이지가 비어 보이거나, 오류가 나는 PDF를 복구합니다. 파일 구조를 다시 만들고 깨끗한 사본을 저장합니다. 무료, 업로드 없음.",
       steps: ["손상된 PDF를 선택합니다.", "‘PDF 복구’를 누릅니다.", "복구된 파일을 내려받습니다."],
-      faq: [["모든 PDF를 복구할 수 있나요?", "항상 그렇지는 않습니다. 망가진 구조는 대개 다시 만들 수 있지만, 파일에서 이미 사라진 내용은 되살릴 수 없습니다."],
-        ["손상된 파일이 업로드되나요?", "아니요. 이 사이트의 모든 도구처럼 복구도 브라우저 안에서 처리됩니다."]],
+      faq: [["모든 PDF를 복구할 수 있나요?", "항상 그렇지는 않습니다. 망가진 구조는 대개 다시 만들 수 있지만, 파일에서 이미 사라진 내용은 되살릴 수 없습니다."], ["복구해도 열리지 않으면 어떻게 하나요?", "다른 PDF 뷰어로 원본을 열어 보거나, 만든 프로그램에서 다시 내보내거나, 다운로드가 중간에 끊겼을 수 있으니 다시 받아 보세요."]]
     },
     "digital-sign-pdf": {
       title: "PDF 디지털 서명: .p12/.pfx 인증서로 온라인 서명, 업로드 없음",
-      desc: "내 .p12/.pfx 인증서로 PDF에 디지털 서명합니다. 누가 서명했는지, 서명 후 바뀌지 않았는지 누구나 확인할 수 있습니다. 브라우저에서 처리되어 개인 키가 밖으로 나가지 않습니다.",
+      desc: "내 .p12/.pfx 인증서로 PDF에 디지털 서명합니다. PDF 뷰어에 서명자가 표시되고, 서명 후 바뀌면 경고가 나타납니다. 브라우저에서 처리되어 개인 키가 밖으로 나가지 않습니다.",
       steps: ["서명할 PDF를 고릅니다.", ".p12/.pfx 인증서 파일을 고르고 비밀번호를 입력합니다.", "‘디지털 서명’을 눌러 서명된 PDF를 내려받습니다."],
-      faq: [["‘PDF 서명’과 무엇이 다른가요?", "‘PDF 서명’은 서명 이미지를 붙입니다. 디지털 서명은 인증서로 파일 전체를 봉인해, 뷰어가 서명자를 보여 주고 서명 후 바뀌면 경고합니다."], ["보안 토큰이나 IC 카드 인증서도 되나요?", "직접은 안 됩니다. 웹 페이지는 보안 토큰·IC 카드를 읽을 수 없으니 .p12/.pfx 파일로 내보낼 수 있는 인증서를 쓰세요. 인증서와 비밀번호는 업로드되지 않습니다."]],
+      faq: [["‘PDF 서명’과 무엇이 다른가요?", "‘PDF 서명’은 서명 이미지를 붙입니다. 디지털 서명은 인증서로 파일 전체를 봉인해, 뷰어가 서명자를 보여 주고 서명 후 바뀌면 경고합니다."], ["보안 토큰이나 IC 카드 인증서도 되나요?", "직접은 안 됩니다. 웹 페이지는 보안 토큰·IC 카드를 읽을 수 없으니 .p12/.pfx 파일로 내보낼 수 있는 인증서를 쓰세요. 인증서와 비밀번호는 업로드되지 않습니다."], ["PDF 뷰어에 서명이 ‘신뢰할 수 없음’으로 표시되는 이유는?", "서명 자체는 유효하지만 뷰어가 아직 내 인증서를 모르기 때문입니다. 자체 서명 인증서나 잘 알려지지 않은 기관의 인증서는 받는 사람이 신뢰하기 전까지 그렇게 표시되고, 공인 인증 기관의 인증서는 자동으로 신뢰됩니다."]],
     },
   },
   es: {
@@ -690,7 +685,7 @@ export const TOOL_CONTENT_5 = {
                 ],
                 [
                       "¿Los importes quedan como números?",
-                      "Sí. Valores como 1,234.50 o (3,500) pasan a ser números que puedes sumar; los códigos con ceros a la izquierda, como 0001, se mantienen como texto."
+                      "Sí. Valores como 1.234,50 o (3.500,00) pasan a ser números que puedes sumar; los códigos con ceros a la izquierda, como 0001, se mantienen como texto."
                 ]
           ]
     },
@@ -794,14 +789,13 @@ export const TOOL_CONTENT_5 = {
       title: "Reparar PDF online – arreglar archivos dañados",
       desc: "Repara un PDF dañado que no abre, muestra páginas en blanco o da errores. Reconstruye la estructura del archivo y guarda una copia limpia. Gratis, sin subir archivos.",
       steps: ["Elige el PDF dañado.", "Haz clic en «Reparar PDF».", "Descarga el archivo reparado."],
-      faq: [["¿Se puede reparar cualquier PDF?", "No siempre. Las estructuras rotas suelen poder reconstruirse, pero el contenido que ya falta en el archivo no se puede recuperar."],
-        ["¿Se sube mi archivo dañado?", "No. La reparación se hace en tu navegador, como todas las herramientas de este sitio."]],
+      faq: [["¿Se puede reparar cualquier PDF?", "No siempre. Las estructuras rotas suelen poder reconstruirse, pero el contenido que ya falta en el archivo no se puede recuperar."], ["¿Y si la reparación no funciona?", "Abre el original en otro lector de PDF, vuelve a exportarlo desde la aplicación que lo creó o descárgalo de nuevo por si la descarga se cortó."]]
     },
     "digital-sign-pdf": {
       title: "Firmar PDF con certificado digital – gratis, sin subir archivos",
-      desc: "Firma un PDF con tu propio certificado .p12 / .pfx. Cualquiera puede comprobar quién lo firmó y que no ha cambiado desde entonces. Todo ocurre en tu navegador.",
+      desc: "Firma un PDF con tu propio certificado .p12 / .pfx. Los lectores de PDF muestran quién lo firmó y avisan si cambió después. Todo ocurre en tu navegador.",
       steps: ["Elige tu PDF.", "Elige tu archivo de certificado .p12 / .pfx e introduce la contraseña.", "Pulsa «Firmar digitalmente» y descarga el PDF firmado."],
-      faq: [["¿En qué se diferencia de «Firmar PDF»?", "«Firmar PDF» coloca una imagen de tu firma. La firma digital sella el archivo con tu certificado: los lectores muestran quién firmó y avisan si algo cambió después."], ["¿Puedo usar un certificado en tarjeta inteligente?", "No directamente: una página web no puede leer tarjetas ni tokens USB. Usa un certificado exportable como archivo .p12 / .pfx. El certificado y la contraseña nunca se suben."]],
+      faq: [["¿En qué se diferencia de «Firmar PDF»?", "«Firmar PDF» coloca una imagen de tu firma. La firma digital sella el archivo con tu certificado: los lectores muestran quién firmó y avisan si algo cambió después."], ["¿Puedo usar un certificado en tarjeta inteligente?", "No directamente: una página web no puede leer tarjetas ni tokens USB. Usa un certificado exportable como archivo .p12 / .pfx. El certificado y la contraseña nunca se suben."], ["¿Por qué mi lector de PDF dice que la firma no es de confianza?", "La firma es válida, pero el lector aún no conoce tu certificado. Los certificados autofirmados o de autoridades desconocidas aparecen como no confiables hasta que el destinatario decide confiar en ellos; los de una autoridad reconocida se aceptan automáticamente."]],
     },
   },
   "pt-BR": {
@@ -824,7 +818,7 @@ export const TOOL_CONTENT_5 = {
                 ],
                 [
                       "Os valores ficam como números?",
-                      "Sim. Valores como 1,234.50 ou (3,500) viram números que você pode somar; códigos com zeros à esquerda, como 0001, continuam como texto."
+                      "Sim. Valores como 1.234,50 ou (3.500,00) viram números que você pode somar; códigos com zeros à esquerda, como 0001, continuam como texto."
                 ]
           ]
     },
@@ -897,8 +891,8 @@ export const TOOL_CONTENT_5 = {
         ["Posso cortar só algumas páginas?", "Sim. Digite intervalos como 1-3, 8 no campo Páginas."]],
     },
     "resize-pdf": {
-      title: "Redimensionar PDF para A4, Carta ou tamanho próprio",
-      desc: "Mude o tamanho das páginas de um PDF para A4, A3, Carta, Ofício ou um tamanho próprio. O conteúdo é ajustado e centralizado. Grátis, no navegador, sem upload.",
+      title: "Redimensionar PDF para A4, Carta ou tamanho personalizado",
+      desc: "Mude o tamanho das páginas de um PDF para A4, A3, Carta, Ofício ou um tamanho personalizado. O conteúdo é ajustado e centralizado. Grátis, no navegador, sem upload.",
       steps: ["Escolha seu PDF.", "Escolha o tamanho do papel e a orientação.", "Clique em “Alterar tamanho” e baixe."],
       faq: [["O texto fica borrado?", "Não. Texto e gráficos vetoriais são redimensionados sem virar imagem, então continuam nítidos."],
         ["E as páginas em paisagem?", "Com “Igual a cada página”, as páginas em paisagem usam a versão paisagem do novo tamanho."]],
@@ -907,7 +901,7 @@ export const TOOL_CONTENT_5 = {
       title: "Extrair páginas de PDF – salvar páginas escolhidas",
       desc: "Escolha pelas miniaturas as páginas que precisa e salve como um novo PDF, ou cada uma separada. Grátis, rápido e privado: os arquivos não saem do seu dispositivo.",
       steps: ["Escolha seu PDF.", "Clique nas páginas que quer manter.", "Clique em “Extrair páginas” e baixe."],
-      faq: [["Qual a diferença para Dividir PDF?", "Dividir corta o PDF por intervalos. Extrair permite escolher qualquer página, mesmo salteadas, e juntá-las."],
+      faq: [["Qual a diferença para Dividir PDF?", "Dividir corta o PDF por intervalos. Extrair permite escolher qualquer página, mesmo que não sejam seguidas, e juntá-las."],
         ["O original é alterado?", "Não. Você recebe um arquivo novo; o original continua igual."]],
     },
     "redact-pdf": {
@@ -928,14 +922,13 @@ export const TOOL_CONTENT_5 = {
       title: "Reparar PDF online – consertar arquivos danificados",
       desc: "Repare um PDF danificado que não abre, mostra páginas em branco ou dá erro. Reconstrói a estrutura do arquivo e salva uma cópia limpa. Grátis, sem upload.",
       steps: ["Escolha o PDF danificado.", "Clique em “Reparar PDF”.", "Baixe o arquivo reparado."],
-      faq: [["Qualquer PDF pode ser reparado?", "Nem sempre. Estruturas quebradas geralmente podem ser reconstruídas, mas o conteúdo que já falta no arquivo não volta."],
-        ["Meu arquivo danificado é enviado?", "Não. O reparo acontece no seu navegador, como em todas as ferramentas deste site."]],
+      faq: [["Qualquer PDF pode ser reparado?", "Nem sempre. Estruturas quebradas geralmente podem ser reconstruídas, mas o conteúdo que já falta no arquivo não volta."], ["E se o reparo não resolver?", "Abra o original em outro leitor de PDF, exporte de novo no programa que o criou ou baixe outra vez, caso o download tenha sido interrompido."]]
     },
     "digital-sign-pdf": {
       title: "Assinar PDF com certificado digital – grátis, sem upload",
-      desc: "Assine um PDF com seu próprio certificado .p12 / .pfx. Qualquer pessoa pode verificar quem assinou e que nada mudou depois. Tudo acontece no seu navegador.",
+      desc: "Assine um PDF com seu próprio certificado .p12 / .pfx. Os leitores de PDF mostram quem assinou e avisam se algo mudou depois. Tudo acontece no seu navegador.",
       steps: ["Escolha o PDF.", "Escolha o arquivo de certificado .p12 / .pfx e digite a senha.", "Clique em “Assinar digitalmente” e baixe o PDF assinado."],
-      faq: [["Qual a diferença para “Assinar PDF”?", "“Assinar PDF” coloca uma imagem da sua assinatura. A assinatura digital lacra o arquivo com seu certificado: os leitores mostram quem assinou e avisam se algo mudou depois."], ["Posso usar certificado A3 (token ou cartão)?", "Não diretamente: páginas web não leem tokens nem cartões. Use um certificado exportável em arquivo .p12 / .pfx (A1). O certificado e a senha nunca são enviados."]],
+      faq: [["Qual a diferença para “Assinar PDF”?", "“Assinar PDF” coloca uma imagem da sua assinatura. A assinatura digital lacra o arquivo com seu certificado: os leitores mostram quem assinou e avisam se algo mudou depois."], ["Posso usar certificado A3 (token ou cartão)?", "Não diretamente: páginas web não leem tokens nem cartões. Use um certificado exportável em arquivo .p12 / .pfx (A1). O certificado e a senha nunca são enviados."], ["Por que o leitor de PDF diz que a assinatura não é confiável?", "A assinatura é válida, mas o leitor ainda não conhece seu certificado. Certificados autoassinados ou de autoridades desconhecidas aparecem como não confiáveis até que o destinatário confie neles; os de uma autoridade reconhecida são aceitos automaticamente."]],
     },
   },
   de: {
@@ -958,7 +951,7 @@ export const TOOL_CONTENT_5 = {
                 ],
                 [
                       "Werden Beträge als Zahlen übernommen?",
-                      "Ja. Werte wie 1,234.50 oder (3,500) werden zu Zahlen, die sich summieren lassen; Codes mit führenden Nullen wie 0001 bleiben Text."
+                      "Ja. Werte wie 1.234,50 oder (3.500,00) werden zu Zahlen, die sich summieren lassen; Codes mit führenden Nullen wie 0001 bleiben Text."
                 ]
           ]
     },
@@ -1062,14 +1055,13 @@ export const TOOL_CONTENT_5 = {
       title: "PDF reparieren – beschädigte Dateien online retten",
       desc: "Repariere ein PDF, das nicht öffnet, leere Seiten zeigt oder Fehler meldet: Die Dateistruktur wird neu aufgebaut, eine saubere Kopie gespeichert. Kostenlos, ohne Upload.",
       steps: ["Das beschädigte PDF auswählen.", "„PDF reparieren“ klicken.", "Die reparierte Datei herunterladen."],
-      faq: [["Lässt sich jedes PDF reparieren?", "Nicht immer. Kaputte Strukturen lassen sich meist neu aufbauen, aber Inhalte, die in der Datei fehlen, kommen nicht zurück."],
-        ["Wird meine beschädigte Datei hochgeladen?", "Nein. Die Reparatur läuft in deinem Browser, wie alle Werkzeuge dieser Website."]],
+      faq: [["Lässt sich jedes PDF reparieren?", "Nicht immer. Kaputte Strukturen lassen sich meist neu aufbauen, aber Inhalte, die in der Datei fehlen, kommen nicht zurück."], ["Was, wenn die Reparatur nicht hilft?", "Öffne das Original in einem anderen PDF-Reader, exportiere es erneut aus dem Programm, das es erstellt hat, oder lade es noch einmal herunter, falls der Download abgebrochen ist."]]
     },
     "digital-sign-pdf": {
       title: "PDF digital signieren mit Zertifikat – kostenlos, ohne Upload",
-      desc: "Signiere ein PDF mit deinem eigenen .p12- / .pfx-Zertifikat. Jeder kann prüfen, wer signiert hat und dass sich seitdem nichts geändert hat. Alles läuft im Browser.",
+      desc: "Signiere ein PDF mit deinem eigenen .p12- / .pfx-Zertifikat. PDF-Reader zeigen, wer signiert hat, und warnen bei späteren Änderungen. Alles läuft im Browser.",
       steps: ["PDF auswählen.", ".p12- / .pfx-Zertifikatsdatei wählen und Passwort eingeben.", "Auf „Digital signieren“ klicken und das signierte PDF herunterladen."],
-      faq: [["Was ist der Unterschied zu „PDF unterschreiben“?", "„PDF unterschreiben“ setzt ein Bild deiner Unterschrift ein. Eine digitale Signatur versiegelt die Datei mit deinem Zertifikat: PDF-Reader zeigen den Unterzeichner und warnen bei späteren Änderungen."], ["Kann ich ein Chipkarten-Zertifikat verwenden?", "Nicht direkt: Webseiten können keine Chipkarten oder USB-Token lesen. Verwende ein als .p12 / .pfx exportierbares Zertifikat. Zertifikat und Passwort werden nie hochgeladen."]],
+      faq: [["Was ist der Unterschied zu „PDF unterschreiben“?", "„PDF unterschreiben“ setzt ein Bild deiner Unterschrift ein. Eine digitale Signatur versiegelt die Datei mit deinem Zertifikat: PDF-Reader zeigen den Unterzeichner und warnen bei späteren Änderungen."], ["Kann ich ein Chipkarten-Zertifikat verwenden?", "Nicht direkt: Webseiten können keine Chipkarten oder USB-Token lesen. Verwende ein als .p12 / .pfx exportierbares Zertifikat. Zertifikat und Passwort werden nie hochgeladen."], ["Warum zeigt mein PDF-Reader die Signatur als nicht vertrauenswürdig an?", "Die Signatur ist gültig, aber der Reader kennt dein Zertifikat noch nicht. Selbst signierte Zertifikate und solche von unbekannten Stellen gelten als nicht vertrauenswürdig, bis der Empfänger ihnen vertraut; Zertifikate einer anerkannten Zertifizierungsstelle werden automatisch akzeptiert."]],
     },
   },
   fr: {
@@ -1083,7 +1075,7 @@ export const TOOL_CONTENT_5 = {
           ],
           "faq": [
                 [
-                      "Ça marche avec les tableaux sans bordures ?",
+                      "Cela fonctionne-t-il avec les tableaux sans bordures ?",
                       "Oui. Les colonnes sont détectées d’après l’alignement du texte : les états imprimés par les logiciels de comptabilité tombent généralement dans les bonnes colonnes."
                 ],
                 [
@@ -1092,7 +1084,7 @@ export const TOOL_CONTENT_5 = {
                 ],
                 [
                       "Les montants sont-ils des nombres ?",
-                      "Oui. Des valeurs comme 1,234.50 ou (3,500) deviennent des nombres additionnables ; les codes commençant par des zéros, comme 0001, restent du texte."
+                      "Oui. Des valeurs comme 1 234,50 ou (3 500,00) deviennent des nombres additionnables ; les codes commençant par des zéros, comme 0001, restent du texte."
                 ]
           ]
     },
@@ -1129,7 +1121,7 @@ export const TOOL_CONTENT_5 = {
                       "Le texte, mot par mot (chinois, japonais et coréen caractère par caractère). Les changements uniquement dans les images ou la mise en page ne sont pas détectés."
                 ],
                 [
-                      "Ça marche si les pages ont bougé ?",
+                      "Cela fonctionne-t-il si les pages ont bougé ?",
                       "Oui. Tout le document est comparé : un contenu déplacé sur une autre page n’est pas compté comme modifié."
                 ]
           ]
@@ -1196,14 +1188,13 @@ export const TOOL_CONTENT_5 = {
       title: "Réparer un PDF en ligne – fichiers endommagés",
       desc: "Réparez un PDF qui ne s’ouvre pas, affiche des pages blanches ou des erreurs : la structure est reconstruite et une copie propre enregistrée. Gratuit, sans envoi.",
       steps: ["Choisissez le PDF endommagé.", "Cliquez sur « Réparer le PDF ».", "Téléchargez le fichier réparé."],
-      faq: [["Tous les PDF peuvent-ils être réparés ?", "Pas toujours. Une structure cassée peut généralement être reconstruite, mais un contenu déjà absent du fichier ne revient pas."],
-        ["Mon fichier endommagé est-il envoyé ?", "Non. La réparation se fait dans votre navigateur, comme pour tous les outils de ce site."]],
+      faq: [["Tous les PDF peuvent-ils être réparés ?", "Pas toujours. Une structure cassée peut généralement être reconstruite, mais un contenu déjà absent du fichier ne revient pas."], ["Et si la réparation ne suffit pas ?", "Ouvrez l’original dans un autre lecteur PDF, exportez-le à nouveau depuis l’application qui l’a créé, ou retéléchargez-le si le téléchargement a pu être interrompu."]]
     },
     "digital-sign-pdf": {
       title: "Signer un PDF avec un certificat numérique – gratuit, sans envoi",
-      desc: "Signez un PDF avec votre propre certificat .p12 / .pfx. Chacun peut vérifier qui l’a signé et qu’il n’a pas changé depuis. Tout se passe dans votre navigateur.",
+      desc: "Signez un PDF avec votre propre certificat .p12 / .pfx. Les lecteurs PDF affichent le signataire et signalent toute modification. Tout se passe dans votre navigateur.",
       steps: ["Choisissez votre PDF.", "Choisissez votre fichier de certificat .p12 / .pfx et saisissez le mot de passe.", "Cliquez sur « Signer numériquement » et téléchargez le PDF signé."],
-      faq: [["Quelle différence avec « Signer un PDF » ?", "« Signer un PDF » place une image de votre signature. La signature numérique scelle le fichier avec votre certificat : les lecteurs affichent le signataire et alertent en cas de modification."], ["Puis-je utiliser un certificat sur carte à puce ?", "Pas directement : une page web ne peut pas lire les cartes ni les jetons USB. Utilisez un certificat exportable en fichier .p12 / .pfx. Le certificat et le mot de passe ne sont jamais envoyés."]],
+      faq: [["Quelle différence avec « Signer un PDF » ?", "« Signer un PDF » place une image de votre signature. La signature numérique scelle le fichier avec votre certificat : les lecteurs affichent le signataire et alertent en cas de modification."], ["Puis-je utiliser un certificat sur carte à puce ?", "Pas directement : une page web ne peut pas lire les cartes ni les jetons USB. Utilisez un certificat exportable en fichier .p12 / .pfx. Le certificat et le mot de passe ne sont jamais envoyés."], ["Pourquoi mon lecteur PDF indique-t-il que la signature n’est pas approuvée ?", "La signature est valide, mais le lecteur ne connaît pas encore votre certificat. Les certificats auto-signés ou émis par une autorité inconnue apparaissent comme non approuvés tant que le destinataire ne leur fait pas confiance ; ceux d’une autorité reconnue sont acceptés automatiquement."]],
     },
   },
 };

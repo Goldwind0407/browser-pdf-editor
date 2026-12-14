@@ -103,8 +103,8 @@ const MODE_ICONS: Record<Mode, string> = {
   redact: ico('<rect x="4" y="6" width="16" height="12" rx="1" fill="currentColor"/>'),
 };
 const MODE_ORDER: Mode[] = ["edit", "text", "image", "sign", "highlight", "draw", "shape", "whiteout", "redact"];
-/** 「黑體（粗）」「Serif (bold)」：中日韓介面用全形括號 */
-const paren = (a: string, b: string) => (/^(zh|ja|ko)/.test(document.documentElement.dataset.locale ?? "") ? `${a}（${b}）` : `${a} (${b})`);
+/** 「黑體（粗）」「Serif (bold)」：中文、日文介面用全形括號；韓文和西方語言一樣用半形 */
+const paren = (a: string, b: string) => (/^(zh|ja)/.test(document.documentElement.dataset.locale ?? "") ? `${a}（${b}）` : `${a} (${b})`);
 /** 掃描頁辨識文字的語言（tesseract 語言碼） */
 const SCAN_LANGS: [string, string][] = [["chi_tra+eng", "繁體中文 + English"], ["chi_sim+eng", "简体中文 + English"], ["jpn+eng", "日本語 + English"], ["kor+eng", "한국어 + English"],
   ["eng", "English"], ["spa", "Español"], ["por", "Português"], ["deu", "Deutsch"], ["fra", "Français"]];
@@ -2055,12 +2055,14 @@ async function searchLayers(): Promise<{ page: number; lines: LinesLayer }[]> {
   return out;
 }
 const saveAll = async () => engine.save(await searchLayers());
+/** 下載檔名：塗黑工具存成 _redacted、簽署工具存成 _signed，其他用 _edited */
+const outFileName = () => fileName.replace(/\.pdf$/i, "") + ({ "redact-pdf": "_redacted", "sign-pdf": "_signed" }[app.dataset.tool ?? ""] ?? "_edited") + ".pdf";
 async function download() {
   await settle();
   await withBusy(t.generating, async () => {
     const bytes = await saveAll();
     const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
-    const a = h("a", { href: URL.createObjectURL(blob), download: fileName.replace(/\.pdf$/i, "") + "_edited.pdf" }) as HTMLAnchorElement;
+    const a = h("a", { href: URL.createObjectURL(blob), download: outFileName() }) as HTMLAnchorElement;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     await refreshState();
@@ -2092,7 +2094,7 @@ function showNextBar() {
       await settle();
       const bytes = await withBusy(t.generating, saveAll);
       dirty = false; // 檔案已帶到下一個工具，離開時不再提醒未存
-      const name = fileName.replace(/\.pdf$/i, "") + "_edited.pdf";
+      const name = outFileName();
       goWithFiles(chip.href, [new File([bytes as Uint8Array<ArrayBuffer>], name, { type: "application/pdf" })]);
     });
     bar.append(chip);

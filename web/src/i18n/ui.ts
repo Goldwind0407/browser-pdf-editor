@@ -526,7 +526,7 @@ const de: UIStrings = {
 };
 
 const fr: UIStrings = {
-  title: "Modifier le texte d’un PDF", tagline: "Gratuit · Sans envoi de fichier · Police d’origine conservée",
+  title: "Modifier le texte d’un PDF", tagline: "Gratuit · Aucun envoi de fichier · Police d’origine conservée",
   dropTitle: "Déposez un PDF ici, ou", choose: "Choisir un PDF", dropNote: n => `Votre fichier est traité uniquement dans votre navigateur et n’est jamais envoyé. ${n} Mo maximum.`,
   openOther: "Ouvrir un autre fichier", download: "Télécharger le PDF", undo: "Annuler", redo: "Rétablir", prevPage: "Page précédente", nextPage: "Page suivante", pageLabel: "Page",
   zoomIn: "Zoom avant", zoomOut: "Zoom arrière", fitWidth: "Ajuster à la largeur (Ctrl+0)", pgRotL: "Pivoter à gauche", pgRotR: "Pivoter à droite", pgInsert: "Insérer une page blanche après celle-ci", pgDelete: "Supprimer la page", pgMoveHint: "Faites glisser les miniatures pour réordonner les pages", pgLastPage: "Un PDF doit contenir au moins une page.",
