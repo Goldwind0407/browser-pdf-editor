@@ -1,5 +1,7 @@
 import { createEngineClient, EngineCallError } from "../core/client";
-import { tessLines, tidyOcrText, type OcrBlocks } from "../core/tess-lines";
+import { tessLines, tidyOcrText, type OcrBlocks, type OcrImage } from "../core/tess-lines";
+import { grayImage, recognizeTurned, TESS_LOW } from "../core/tess-orient";
+import type { Turn } from "../core/paddle-ocr";
 import type { Span, Rect, RGB, NewObject, ShapeKind, TextBlock, ScanLook, ScanEditRequest, EditRequest, EditPreview } from "../core/engine";
 import { ANNOT_UI, type Mode } from "../i18n/annot-ui";
 import { readImage, trimCanvas } from "./img-util";
@@ -272,6 +274,8 @@ const SCAN_ID = 100000;
 /** 每一頁辨識出的行；ops 是辨識當時的頁面管理次數（之後旋轉、搬移過就作廢重來） */
 /** lang：辨識時選的語言（只有漢字的行用它決定字形地區） */
 const scanPages = new Map<number, { ops: number; lines: ScanLine[]; lang?: string }>();
+/** 辨識時自動轉正過的頁（這份檔案）：使用者復原後不要再自動辨識、又轉回去 */
+const autoTurned = new Set<number>();
 /** 這一頁是掃描頁、還沒辨識 */
 let scanPending = false;
 /** 使用者辨識過一頁 → 換到其他還沒辨識的掃描頁時自動辨識 */
@@ -325,7 +329,7 @@ async function openFile(file: File) {
   // 上一份檔案還沒放上去的文字框：丟掉（不能寫進新檔案）
   if (textBox) { textBox.el.remove(); textBox = null; }
   docFontList = null; opts.textFont = ""; opts.textFontTouched = false;
-  scanPages.clear(); scanAuto = false; scanAutoMixed = false; scanPending = false; scanMixed = false;
+  scanPages.clear(); autoTurned.clear(); scanAuto = false; scanAutoMixed = false; scanPending = false; scanMixed = false;
   scanAsked = false; hideScanAsk();
   if (file.size > MAX_BYTES) { status(t.tooLarge(mb(file.size), MAX_MB), "error"); return; }
   try {
@@ -423,7 +427,8 @@ async function loadPage() {
   // 這一頁有圖片裡的字、還沒決定要不要辨識：問一次（先讓使用者看到頁面）
   if (scanPending && !scanAsked && !(scanMixed ? scanAutoMixed : scanAuto) && mode === "edit") showScanAsk();
   // 辨識過一頁之後，換到其他還沒辨識的掃描頁就自動辨識
-  if (scanPending && (scanMixed ? scanAutoMixed : scanAuto) && !scanRunning && mode === "edit") void recognizePage();
+  // 自動轉正過、又被使用者復原的頁：不再自動辨識（否則又轉回去）；要辨識就自己按
+  if (scanPending && (scanMixed ? scanAutoMixed : scanAuto) && !scanRunning && mode === "edit" && !autoTurned.has(pageIndex)) void recognizePage();
 }
 
 // ---------------- 掃描頁 ----------------
@@ -506,14 +511,14 @@ function updateScanBox() {
 /** 這份檔案問過了（按了「好」、「先不用」，或自己按了辨識）：之後只有點到圖片裡才再問 */
 let scanAsked = false;
 /** 第一次要下載多少 MB（PaddleOCR 的模型）；已經載入過，或這個語言用 tesseract（很小）就不提 */
-/** Tesseract（韓文等）第一次要下載的語言資料（MB，壓縮後，public/ocr/lang）；核心另外約 4 MB */
-const TESS_LANG_MB: Record<string, number> = { chi_sim: 1.7, chi_tra: 1.7, deu: 0.9, eng: 2, fra: 0.6, jpn: 1.5, kor: 1.1, por: 1, spa: 1.1 };
+/** Tesseract（韓文）第一次要下載的語言資料（MB，壓縮後，public/ocr/lang-best）；核心另外約 4.5 MB */
+const TESS_LANG_MB: Record<string, number> = { chi_sim: 11.4, chi_tra: 11.4, deu: 7.3, eng: 12.2, fra: 3.2, jpn: 12.4, kor: 11, por: 6.6, spa: 11.4 };
 function scanAskMb(): number | null {
   if (paddle) return null;
   const codes = $<HTMLSelectElement>("#scanLang").value.split("+");
   if (codes.every(l => PADDLE_LANGS.includes(l))) return 26;
   if (ocrWorker) return null;
-  return Math.max(1, Math.round(3.9 + codes.reduce((n, l) => n + (TESS_LANG_MB[l] ?? 1.5), 0)));
+  return Math.max(1, Math.round(4.5 + codes.reduce((n, l) => n + (TESS_LANG_MB[l] ?? 10), 0)));
 }
 function showScanAsk() {
   if (document.getElementById("scanAsk")) return;
@@ -548,10 +553,10 @@ async function ensureLook(s: ScanSpan) {
     l.lookBase = l.oid === undefined;
   } catch (err) { status(errText(err), "error"); }
 }
-/** tesseract 的結果 → 每一行（頁面座標）；同一行裡空很大的地方拆開（core/tess-lines.ts） */
-function ocrLines(data: OcrBlocks, scale: number): ScanLine[] {
+/** tesseract 的結果 → 每一行（頁面座標）；同一行裡空很大的地方拆開、韓文拆開的詞接回去（core/tess-lines.ts） */
+function ocrLines(data: OcrBlocks, scale: number, gray?: OcrImage): ScanLine[] {
   const out: ScanLine[] = [];
-  for (const l of tessLines(data)) {
+  for (const l of tessLines(data, gray)) {
     const bb: Rect = [l.box[0] / scale, l.box[1] / scale, l.box[2] / scale, l.box[3] / scale];
     if (bb[3] - bb[1] < 3 || bb[2] - bb[0] < 2) continue;
     out.push({ bbox: bb, text: l.text, current: l.text });
@@ -559,16 +564,20 @@ function ocrLines(data: OcrBlocks, scale: number): ScanLine[] {
   return out;
 }
 let scanRunning = false;
-type OcrWorker = { setParameters(p: Record<string, string>): Promise<unknown>; recognize(img: Blob, o: object, out: object): Promise<{ data: OcrBlocks }>; terminate(): Promise<unknown> };
+type OcrWorker = { setParameters(p: Record<string, string>): Promise<unknown>; recognize(img: Blob, o: object, out: object): Promise<{ data: OcrBlocks & { text: string; confidence: number } }>; terminate(): Promise<unknown> };
 let ocrWorker: { langs: string; job: Promise<OcrWorker> } | null = null;
-/** 辨識引擎（同一種語言重複用；語言資料由本站提供，不連外部） */
+/**
+ * 辨識引擎（同一種語言重複用；語言資料由本站提供，不連外部）。只有韓文走這裡（其他語言用 PaddleOCR），
+ * 用精準模型（tessdata_best）：快速模型對照片、收據只認得出數字（實測韓文收據 6 行 vs 29 行）。
+ * 精準模型是浮點數模型，要用一般完整版核心（精簡版、SIMD 版缺 DotProductSSE 會中止）
+ */
 function getOcrWorker(langs: string): Promise<OcrWorker> {
   if (ocrWorker?.langs === langs) return ocrWorker.job;
   if (ocrWorker) { const old = ocrWorker.job; ocrWorker = null; old.then(w => w.terminate()).catch(() => {}); }
   const job = (async () => {
     const { createWorker, OEM } = await import("tesseract.js");
     return (await createWorker(langs.split("+"), OEM.LSTM_ONLY, {
-      workerPath: "/ocr/worker.min.js", corePath: "/ocr/core", langPath: "/ocr/lang", gzip: true, cacheMethod: "none", workerBlobURL: false,
+      workerPath: "/ocr/worker.min.js", corePath: "/ocr/core/tesseract-core.wasm.js", langPath: "/ocr/lang-best", gzip: true, cacheMethod: "none", workerBlobURL: false,
       logger: (m: { status: string; progress: number }) => { if (m.status === "recognizing text") status(t.scanProgress(Math.round(m.progress * 100))); },
     })) as unknown as OcrWorker;
   })();
@@ -602,6 +611,9 @@ async function recognizePage() {
   const langs = $<HTMLSelectElement>("#scanLang").value;
   try {
     let lines: ScanLine[] = [];
+    // 頁面倒著或橫躺：辨識時轉過來了（lines 是轉正後的座標），之後把這一頁也轉正
+    let turn: Turn = 0;
+    let low = false;
     await withBusy(t.scanLoading, async () => {
       // 300 dpi（大頁面降低，長邊最多約 3500 像素，免得手機記憶體不夠）
       const dpi = Math.min(300, Math.floor(3500 / Math.max(pageW, pageH) * 72));
@@ -617,17 +629,38 @@ async function recognizePage() {
         const traditional = codes.some(l => l === "chi_tra" || l === "jpn") && !codes.includes("chi_sim");
         const found = await paddle.recognize({ data: img.data, width: img.width, height: img.height, channels: 3 },
           p => status(t.scanProgress(Math.round(p * 100))), { traditional });
-        lines = paddleLines(found, img.width / pageW);
+        turn = found.turn;
+        low = found.quality < 0.8;
+        lines = paddleLines(found.lines, scale);
         return;
       }
       const worker = await getOcrWorker(langs);
       const png = await engine.renderPNG(page, scale);
+      // 版面分析兩種都試，取認到比較多（信心 × 字數）的：
       // 單欄模式（PSM 4）：自動版面分析常把表格格子、框起來的字當成圖片漏掉；並排的格子之後依間距拆開
-      await worker.setParameters({ user_defined_dpi: String(dpi), tessedit_pageseg_mode: "4" });
+      // 單一區塊（PSM 6，OCR 工具用的 tesseract.js 預設）：照片、收據這類版面單欄模式（和自動 PSM 3）只切得出幾行
+      // （實測韓文收據 6 行 vs 28 行）
+      const score = (d: { text: string; confidence: number }) => d.text.replace(/\s/g, "").length * d.confidence;
+      const both = async (img: Uint8Array) => {
+        const blob = new Blob([img as Uint8Array<ArrayBuffer>], { type: "image/png" });
+        await worker.setParameters({ user_defined_dpi: String(dpi), tessedit_pageseg_mode: "4" });
+        const a = await worker.recognize(blob, {}, { blocks: true, text: true });
+        await worker.setParameters({ tessedit_pageseg_mode: "6" });
+        const b = await worker.recognize(blob, {}, { blocks: true, text: true });
+        return score(b.data) > score(a.data) ? b : a;
+      };
       status(t.scanProgress(0));
-      const r = await worker.recognize(new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" }), {}, { blocks: true, text: false });
-      lines = ocrLines(r.data, scale);
+      const found = await recognizeTurned(png, both);
+      turn = found.turn;
+      low = found.result.data.confidence < TESS_LOW && !!found.result.data.text.trim();
+      // 韓文：照圖上真正的空白把拆開的詞接回去
+      lines = ocrLines(found.result.data, scale, /[가-힯]/.test(found.result.data.text) ? await grayImage(found.png) : undefined);
     });
+    if (turn) {
+      // 轉正這一頁（可以復原），辨識結果的座標就是轉正後的方向
+      autoTurned.add(page);
+      await doPageOp({ type: "rotate", page, deg: turn }, pageIndex);
+    }
     // 有文字的頁（混合頁）：只留圖片裡的行；和看得見的文字重疊的是原本就能改的字，不要重複
     const mixed = scanMixed && page === pageIndex;
     if (mixed) {
@@ -641,7 +674,10 @@ async function recognizePage() {
     // 使用者要改圖片裡的字：這份檔案其他有圖片字的頁（掃描頁、混合頁）換過去時都自動辨識
     scanAuto = scanAutoMixed = true;
     if (page === pageIndex) await loadPage();
-    status(lines.length ? t.scanDone(lines.length) : t.scanNone, lines.length ? "ok" : "error");
+    const note = [lines.length ? t.scanDone(lines.length) : t.scanNone];
+    if (turn && lines.length) note.unshift(t.scanTurned);
+    if (low && lines.length) note.push(t.scanLow);
+    status(note.join(/^(zh|ja)/.test(locale) ? "" : " "), !lines.length ? "error" : low ? "info" : "ok");
   } catch {
     status(t.scanFailed, "error");
   } finally { scanRunning = false; }

@@ -46,7 +46,7 @@ export interface UIStrings {
   /** 整段自動重排 */
   paraMode: string; paraModeHint: string; paraInline: string;
   scanPrompt: string; scanLang: string; scanRun: string; scanMixedPrompt: string; scanMixedRun: string; scanLoading: string; scanProgress: (pct: number) => string; scanDone: (n: number) => string;
-  scanNone: string; scanFailed: string; scanNote: (style: string) => string; scanSame: string; scanSimilar: (chars: string) => string; scanNoteLocal: (name: string) => string; scanStyleLocal: string;
+  scanNone: string; scanTurned: string; scanLow: string; scanFailed: string; scanNote: (style: string) => string; scanSame: string; scanSimilar: (chars: string) => string; scanNoteLocal: (name: string) => string; scanStyleLocal: string;
   scanAsk: (mb: number | null) => string; scanAskYes: string; scanAskNo: string; scanStyle: string; scanStyleAuto: string;
   scanStyles: { sans: string; serif: string; kai: string }; scanBold: string; scanApplied: string; scanInline: string;
   inlineHint: string; resizeHint: string; moveHint: string; moving: string; moved: string;
@@ -97,7 +97,7 @@ const en: UIStrings = {
   scanPrompt: "This page is a scanned image with no text. Recognize the text first, then click any line on the page to change it.", scanLang: "Language", scanRun: "Recognize text on this page", scanMixedPrompt: "This page has images. Text inside them (such as tables saved as pictures) can be changed too: recognize it first, then click a line to edit it.", scanMixedRun: "Recognize text in images",
   scanLoading: "Loading text recognition (first time takes a little longer)…", scanProgress: (pct) => `Recognizing text… ${pct}%`,
   scanDone: (n) => `Found ${n} line${n === 1 ? "" : "s"}. Click a line to change it. Recognition can make mistakes, so check the text before you edit.`,
-  scanNone: "No text was found on this page.", scanFailed: "Text recognition failed. Please try again.",
+  scanNone: "No text was found on this page.", scanTurned: "This page was upside down or on its side, so it was turned upright (undo puts it back).", scanLow: "The text was hard to read (a photo, small print or a poor scan), so expect mistakes.", scanFailed: "Text recognition failed. Please try again.",
   scanNote: (style) => `New text uses a similar font (${style}). Size, position and color follow the original letters.`,
   scanSame: "The new text will look just like the original.", scanSimilar: (c) => `“${c}” will use a similar font. Everything else looks just like the original.`,
   scanNoteLocal: (n) => `New text uses “${n}” from this computer. Size, position and color follow the original letters.`, scanStyleLocal: "A font on this computer…",
@@ -156,7 +156,7 @@ const zhTW: UIStrings = {
   scanPrompt: "這一頁是掃描的圖片，沒有文字。先辨識文字，之後點頁面上任何一行就能直接改。", scanLang: "辨識語言", scanRun: "辨識這一頁的文字", scanMixedPrompt: "這一頁有圖片。圖片裡的字（例如做成圖片的表格）也能改：先辨識，之後點那一行就能直接改。", scanMixedRun: "辨識圖片裡的文字",
   scanLoading: "正在載入文字辨識（第一次比較久）…", scanProgress: (pct) => `正在辨識文字…${pct}%`,
   scanDone: (n) => `辨識到 ${n} 行。點任何一行就能改；辨識可能有錯字，改之前請先核對。`,
-  scanNone: "這一頁沒有辨識到文字。", scanFailed: "文字辨識失敗，請再試一次。",
+  scanNone: "這一頁沒有辨識到文字。", scanTurned: "這一頁原本是倒著或橫躺的，已自動轉正（按復原可以轉回去）。", scanLow: "這一頁的字不容易認（照片、字太小或掃描不清楚），錯字可能比較多。", scanFailed: "文字辨識失敗，請再試一次。",
   scanNote: (style) => `新字用相近的字型寫（${style}），大小、位置、顏色照原字。`,
   scanSame: "改好後看起來和原本的字一樣。", scanSimilar: (c) => `「${c}」會用相近的字型寫，其他字和原本一樣。`,
   scanNoteLocal: (n) => `新字用你電腦上的「${n}」寫，大小、位置、顏色照原字。`, scanStyleLocal: "電腦上的字型…",
@@ -215,7 +215,7 @@ const zhCN: UIStrings = {
   scanPrompt: "这一页是扫描的图片，没有文字。先识别文字，之后点页面上任意一行就能直接改。", scanLang: "识别语言", scanRun: "识别这一页的文字", scanMixedPrompt: "这一页有图片。图片里的字（例如做成图片的表格）也能改：先识别，之后点那一行就能直接改。", scanMixedRun: "识别图片里的文字",
   scanLoading: "正在加载文字识别（第一次比较久）…", scanProgress: (pct) => `正在识别文字…${pct}%`,
   scanDone: (n) => `识别到 ${n} 行。点任意一行就能改；识别可能有错字，改之前请先核对。`,
-  scanNone: "这一页没有识别到文字。", scanFailed: "文字识别失败，请再试一次。",
+  scanNone: "这一页没有识别到文字。", scanTurned: "这一页原本是倒着或横躺的，已自动转正（按撤销可以转回去）。", scanLow: "这一页的字不容易认（照片、字太小或扫描不清楚），错字可能比较多。", scanFailed: "文字识别失败，请再试一次。",
   scanNote: (style) => `新字用相近的字体写（${style}），大小、位置、颜色照原字。`,
   scanSame: "改好后看起来和原来的字一样。", scanSimilar: (c) => `“${c}”会用相近的字体写，其他字和原来一样。`,
   scanNoteLocal: (n) => `新字用你电脑上的“${n}”写，大小、位置、颜色照原字。`, scanStyleLocal: "电脑上的字体…",
@@ -274,7 +274,7 @@ const ja: UIStrings = {
   scanPrompt: "このページはスキャン画像で、テキストがありません。文字を認識すると、ページ上の行をクリックして直接編集できます。", scanLang: "認識する言語", scanRun: "このページの文字を認識", scanMixedPrompt: "このページには画像があります。画像の中の文字（画像になった表など）も編集できます。先に認識すると、その行をクリックして直接編集できます。", scanMixedRun: "画像の中の文字を認識",
   scanLoading: "文字認識を読み込み中（初回は少し時間がかかります）…", scanProgress: (pct) => `文字を認識中… ${pct}%`,
   scanDone: (n) => `${n} 行を認識しました。行をクリックすると編集できます。誤認識があるかもしれないので、編集前に確認してください。`,
-  scanNone: "このページでは文字が見つかりませんでした。", scanFailed: "文字認識に失敗しました。もう一度お試しください。",
+  scanNone: "このページでは文字が見つかりませんでした。", scanTurned: "このページは逆さまか横向きだったため、自動で正しい向きにしました（元に戻すで戻せます）。", scanLow: "このページの文字は読み取りにくい（写真、小さな文字、不鮮明なスキャン）ため、誤認識が多いかもしれません。", scanFailed: "文字認識に失敗しました。もう一度お試しください。",
   scanNote: (style) => `新しい文字は近いフォント（${style}）で書きます。大きさ・位置・色は元の文字に合わせます。`,
   scanSame: "元の文字と同じ見た目で書き換えます。", scanSimilar: (c) => `「${c}」は近いフォントで書きます。ほかの文字は元のままの見た目です。`,
   scanNoteLocal: (n) => `新しい文字はこのパソコンの「${n}」で書きます。大きさ・位置・色は元の文字に合わせます。`, scanStyleLocal: "このパソコンのフォント…",
@@ -333,7 +333,7 @@ const ko: UIStrings = {
   scanPrompt: "이 페이지는 텍스트가 없는 스캔 이미지입니다. 먼저 텍스트를 인식하면 페이지의 줄을 클릭해 바로 고칠 수 있습니다.", scanLang: "인식 언어", scanRun: "이 페이지 텍스트 인식", scanMixedPrompt: "이 페이지에는 이미지가 있습니다. 이미지 안의 글자(이미지로 된 표 등)도 고칠 수 있습니다. 먼저 인식한 다음 그 줄을 클릭해 바로 고치세요.", scanMixedRun: "이미지 속 텍스트 인식",
   scanLoading: "텍스트 인식을 불러오는 중(처음에는 조금 걸립니다)…", scanProgress: (pct) => `텍스트 인식 중… ${pct}%`,
   scanDone: (n) => `${n}줄을 인식했습니다. 줄을 클릭하면 고칠 수 있습니다. 인식이 틀릴 수 있으니 고치기 전에 확인하세요.`,
-  scanNone: "이 페이지에서 텍스트를 찾지 못했습니다.", scanFailed: "텍스트 인식에 실패했습니다. 다시 시도하세요.",
+  scanNone: "이 페이지에서 텍스트를 찾지 못했습니다.", scanTurned: "이 페이지는 거꾸로 되었거나 옆으로 누워 있어 자동으로 바로 세웠습니다(실행 취소로 되돌릴 수 있습니다).", scanLow: "이 페이지의 글자는 알아보기 어려워(사진, 작은 글자, 흐린 스캔) 오류가 많을 수 있습니다.", scanFailed: "텍스트 인식에 실패했습니다. 다시 시도하세요.",
   scanNote: (style) => `새 글자는 비슷한 글꼴(${style})로 씁니다. 크기·위치·색은 원래 글자를 따릅니다.`,
   scanSame: "고친 뒤에도 원래 글자와 똑같이 보입니다.", scanSimilar: (c) => `‘${c}’은(는) 비슷한 글꼴로 씁니다. 나머지 글자는 원래 모습 그대로입니다.`,
   scanNoteLocal: (n) => `새 글자는 이 컴퓨터의 ‘${n}’(으)로 씁니다. 크기·위치·색은 원래 글자를 따릅니다.`, scanStyleLocal: "이 컴퓨터의 글꼴…",
@@ -392,7 +392,7 @@ const es: UIStrings = {
   scanPrompt: "Esta página es una imagen escaneada sin texto. Reconoce el texto primero y luego haz clic en cualquier línea para cambiarla.", scanLang: "Idioma", scanRun: "Reconocer el texto de esta página", scanMixedPrompt: "Esta página tiene imágenes. El texto dentro de ellas (como tablas guardadas como imagen) también se puede cambiar: reconócelo primero y luego haz clic en una línea para editarla.", scanMixedRun: "Reconocer el texto de las imágenes",
   scanLoading: "Cargando el reconocimiento de texto (la primera vez tarda un poco más)…", scanProgress: (pct) => `Reconociendo texto… ${pct}%`,
   scanDone: (n) => `Se encontraron ${n} línea${n === 1 ? "" : "s"}. Haz clic en una línea para cambiarla. El reconocimiento puede tener errores: revisa el texto antes de editar.`,
-  scanNone: "No se encontró texto en esta página.", scanFailed: "Falló el reconocimiento de texto. Inténtalo de nuevo.",
+  scanNone: "No se encontró texto en esta página.", scanTurned: "Esta página estaba al revés o de lado, así que se enderezó (puedes deshacerlo).", scanLow: "El texto era difícil de leer (foto, letra pequeña o mal escaneado), así que puede haber errores.", scanFailed: "Falló el reconocimiento de texto. Inténtalo de nuevo.",
   scanNote: (style) => `El texto nuevo usa una fuente parecida (${style}). Tamaño, posición y color siguen las letras originales.`,
   scanSame: "El texto nuevo se verá igual que el original.", scanSimilar: (c) => `«${c}» usará una fuente parecida. Lo demás se ve igual que el original.`,
   scanNoteLocal: (n) => `El texto nuevo usa «${n}» de este equipo. Tamaño, posición y color siguen las letras originales.`, scanStyleLocal: "Una fuente de este equipo…",
@@ -451,7 +451,7 @@ const ptBR: UIStrings = {
   scanPrompt: "Esta página é uma imagem digitalizada sem texto. Reconheça o texto primeiro e depois clique em qualquer linha para alterá-la.", scanLang: "Idioma", scanRun: "Reconhecer o texto desta página", scanMixedPrompt: "Esta página tem imagens. O texto dentro delas (como tabelas salvas como imagem) também pode ser alterado: reconheça-o primeiro e depois clique em uma linha para editá-la.", scanMixedRun: "Reconhecer o texto das imagens",
   scanLoading: "Carregando o reconhecimento de texto (a primeira vez demora um pouco mais)…", scanProgress: (pct) => `Reconhecendo texto… ${pct}%`,
   scanDone: (n) => `${n} linha${n === 1 ? "" : "s"} encontrada${n === 1 ? "" : "s"}. Clique em uma linha para alterá-la. O reconhecimento pode errar: confira o texto antes de editar.`,
-  scanNone: "Nenhum texto foi encontrado nesta página.", scanFailed: "O reconhecimento de texto falhou. Tente novamente.",
+  scanNone: "Nenhum texto foi encontrado nesta página.", scanTurned: "Esta página estava de cabeça para baixo ou deitada, então foi endireitada (dá para desfazer).", scanLow: "O texto estava difícil de ler (foto, letra pequena ou digitalização ruim), então pode haver erros.", scanFailed: "O reconhecimento de texto falhou. Tente novamente.",
   scanNote: (style) => `O texto novo usa uma fonte parecida (${style}). Tamanho, posição e cor seguem as letras originais.`,
   scanSame: "O texto novo vai ficar igual ao original.", scanSimilar: (c) => `“${c}” vai usar uma fonte parecida. O resto fica igual ao original.`,
   scanNoteLocal: (n) => `O texto novo usa “${n}” deste computador. Tamanho, posição e cor seguem as letras originais.`, scanStyleLocal: "Uma fonte deste computador…",
@@ -510,7 +510,7 @@ const de: UIStrings = {
   scanPrompt: "Diese Seite ist ein gescanntes Bild ohne Text. Erkenne zuerst den Text, dann kannst du jede Zeile anklicken und ändern.", scanLang: "Sprache", scanRun: "Text auf dieser Seite erkennen", scanMixedPrompt: "Diese Seite enthält Bilder. Auch Text in Bildern (z. B. als Bild gespeicherte Tabellen) lässt sich ändern: Erkenne ihn zuerst und klicke dann auf eine Zeile.", scanMixedRun: "Text in Bildern erkennen",
   scanLoading: "Texterkennung wird geladen (beim ersten Mal dauert es etwas länger)…", scanProgress: (pct) => `Text wird erkannt … ${pct} %`,
   scanDone: (n) => `${n} Zeile${n === 1 ? "" : "n"} erkannt. Klicke auf eine Zeile, um sie zu ändern. Die Erkennung kann Fehler machen – prüfe den Text vor dem Bearbeiten.`,
-  scanNone: "Auf dieser Seite wurde kein Text gefunden.", scanFailed: "Die Texterkennung ist fehlgeschlagen. Bitte versuche es erneut.",
+  scanNone: "Auf dieser Seite wurde kein Text gefunden.", scanTurned: "Diese Seite stand auf dem Kopf oder lag quer und wurde automatisch gedreht (mit Rückgängig wieder zurück).", scanLow: "Der Text war schwer lesbar (Foto, kleine Schrift oder schlechter Scan), rechne mit Fehlern.", scanFailed: "Die Texterkennung ist fehlgeschlagen. Bitte versuche es erneut.",
   scanNote: (style) => `Neuer Text verwendet eine ähnliche Schrift (${style}). Größe, Position und Farbe folgen den Originalbuchstaben.`,
   scanSame: "Der neue Text sieht genauso aus wie das Original.", scanSimilar: (c) => `„${c}“ wird in einer ähnlichen Schrift geschrieben. Alles andere sieht aus wie das Original.`,
   scanNoteLocal: (n) => `Neuer Text verwendet „${n}“ von diesem Computer. Größe, Position und Farbe folgen den Originalbuchstaben.`, scanStyleLocal: "Eine Schrift auf diesem Computer…",
@@ -569,7 +569,7 @@ const fr: UIStrings = {
   scanPrompt: "Cette page est une image scannée sans texte. Reconnaissez d’abord le texte, puis cliquez sur n’importe quelle ligne pour la modifier.", scanLang: "Langue", scanRun: "Reconnaître le texte de cette page", scanMixedPrompt: "Cette page contient des images. Le texte qu’elles contiennent (par exemple des tableaux enregistrés en image) peut aussi être modifié : reconnaissez-le d’abord, puis cliquez sur une ligne pour la modifier.", scanMixedRun: "Reconnaître le texte des images",
   scanLoading: "Chargement de la reconnaissance de texte (un peu plus long la première fois)…", scanProgress: (pct) => `Reconnaissance du texte… ${pct} %`,
   scanDone: (n) => `${n} ligne${n === 1 ? "" : "s"} trouvée${n === 1 ? "" : "s"}. Cliquez sur une ligne pour la modifier. La reconnaissance peut se tromper : vérifiez le texte avant de modifier.`,
-  scanNone: "Aucun texte trouvé sur cette page.", scanFailed: "La reconnaissance de texte a échoué. Veuillez réessayer.",
+  scanNone: "Aucun texte trouvé sur cette page.", scanTurned: "Cette page était à l’envers ou couchée : elle a été redressée (Annuler la remet comme avant).", scanLow: "Le texte était difficile à lire (photo, petits caractères ou numérisation floue) : attendez-vous à des erreurs.", scanFailed: "La reconnaissance de texte a échoué. Veuillez réessayer.",
   scanNote: (style) => `Le nouveau texte utilise une police proche (${style}). Taille, position et couleur suivent les lettres d’origine.`,
   scanSame: "Le nouveau texte aura exactement l’aspect de l’original.", scanSimilar: (c) => `« ${c} » utilisera une police proche. Le reste garde l’aspect de l’original.`,
   scanNoteLocal: (n) => `Le nouveau texte utilise « ${n} » de cet ordinateur. Taille, position et couleur suivent les lettres d’origine.`, scanStyleLocal: "Une police de cet ordinateur…",

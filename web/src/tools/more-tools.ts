@@ -1,5 +1,6 @@
 // 第三批工具：裁切、調整頁面尺寸、擷取頁面、文件資訊與隱藏資訊、修復。
-import { tessLines, tessText, type OcrBlocks, type OcrImage } from "../core/tess-lines";
+import { tessLines, tessText, type OcrBlocks } from "../core/tess-lines";
+import { grayImage, recognizeTurned, TESS_LOW } from "../core/tess-orient";
 import { fileSize, app, c as convertText, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { MORE_UI } from "../i18n/more-ui";
 import { EngineCallError } from "../core/client";
@@ -612,30 +613,14 @@ const OCR_DPI = { fast: 200, best: 300 } as const;
 /** 中日文：字與字之間不插空白（Tesseract 預設把每個字當一個詞、中間補空白，存出的文字檔就搜尋不到「公司」這種詞） */
 const OCR_NO_SPACE = ["chi_tra", "chi_sim", "jpn"];
 const HANGUL_TEXT = /[가-힯]/;
-/** PNG → 灰階像素（量韓文字與字之間的空白用）；解不開就不用 */
-async function grayImage(png: Uint8Array): Promise<OcrImage | undefined> {
-  try {
-    const bmp = await createImageBitmap(new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" }));
-    try {
-      const cv = document.createElement("canvas");
-      cv.width = bmp.width; cv.height = bmp.height;
-      const ctx = cv.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return undefined;
-      ctx.drawImage(bmp, 0, 0);
-      const d = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
-      const gray = new Uint8Array(bmp.width * bmp.height);
-      for (let i = 0; i < gray.length; i++) gray[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
-      cv.width = cv.height = 0; // 大圖的畫布記憶體立刻放掉
-      return { width: bmp.width, height: bmp.height, gray };
-    } finally { bmp.close(); }
-  } catch { return undefined; }
-}
 /**
  * 精準模式改用 PaddleOCR（PP-OCRv6 small）：實測送貨單掃描檔準確 98%（Tesseract 精準 89%）。
  * 它的字典沒有韓文：選了韓文就仍用 Tesseract 精準模式。不分語言，一套模型認得中（繁簡）、英、日、歐洲語言。
  */
 const PADDLE_LANGS = ["eng", "chi_tra", "chi_sim", "jpn", "spa", "por", "deu", "fra"];
 const PADDLE_DPI = 300;
+/** 精準模式每個字的平均信心低於這個：結果多半不可靠（照片、字太小），完成時提醒 */
+const PADDLE_LOW = 0.8;
 
 export function ocrTool() {
   singleFile((file, restart) => {
@@ -683,6 +668,8 @@ export function ocrTool() {
       status(m.ocrLoading);
       const layers: OcrLayer[] = [];
       const texts: string[] = [];
+      // 自動轉正的頁、辨識信心低的頁（照片、字太小）：完成時說明，不打綠勾
+      const turnedPages: number[] = [], lowPages: number[] = [];
       if (quality.value === "best" && langs.every(l => PADDLE_LANGS.includes(l))) {
         // 精準模式：PaddleOCR（另一個 Worker；取消就直接停掉它）
         const paddle = startPaddle();
@@ -701,8 +688,10 @@ export function ocrTool() {
             const dpi = Math.min(PADDLE_DPI, Math.floor(3500 / Math.max(sz.width, sz.height) * 72));
             const img = await ops.renderPixels(key, p, dpi);
             if (cancelled) break;
-            const lines = await paddle.recognize({ ...img, channels: 3 }, f => { if (!cancelled) status(m.ocrProgress(k + 1, pages.length, Math.round(f * 100))); }, { traditional });
-            if (lines.length) { layers.push({ page: p, lines: { width: img.width, height: img.height, lines } }); texts.push(linesToText(lines)); }
+            const r = await paddle.recognize({ ...img, channels: 3 }, f => { if (!cancelled) status(m.ocrProgress(k + 1, pages.length, Math.round(f * 100))); }, { traditional });
+            if (r.turn) turnedPages.push(p);
+            if (r.quality < PADDLE_LOW) lowPages.push(p);
+            if (r.lines.length) { layers.push({ page: p, turn: r.turn, lines: { width: r.width, height: r.height, lines: r.lines } }); texts.push(linesToText(r.lines)); }
           }
         } catch (e) {
           if (!cancelled) { if (!loaded) { status(m.ocrFailed, "error"); return; } throw e; }
@@ -753,20 +742,27 @@ export function ocrTool() {
             if (cancelled) break;
             if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(dpi) });
             if (cancelled) break;
-            const job = worker.recognize(new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: "image/png" }), {}, { blocks: true, text: true });
-            job.catch(() => {}); // 取消時輸給 cancelP、之後才失敗的那一頁：不要變成未處理的錯誤
-            const r = await Promise.race([job, cancelP]);
+            const rec = (png: Uint8Array) => {
+              if (cancelled) return Promise.reject(new Error("cancelled"));
+              const job = worker.recognize(new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" }), {}, { blocks: true, text: true });
+              job.catch(() => {}); // 取消時輸給 cancelP、之後才失敗的那一頁：不要變成未處理的錯誤
+              return Promise.race([job, cancelP]);
+            };
+            // 方向不對（倒著、橫躺）的頁：信心很低，轉過來再試（tess-orient.ts）
+            const { result: r, turn, png } = await recognizeTurned(img.bytes, rec, () => cancelled);
             if (cancelled) break;
+            if (turn) turnedPages.push(p);
+            if (r.data.confidence < TESS_LOW && r.data.text.trim()) lowPages.push(p);
             if (dpi !== baseDpi) await worker.setParameters({ user_defined_dpi: String(baseDpi) });
             // 文字層一行寫成一段（和精準模式一樣）：Tesseract 自己的 PDF 每個詞各放一處，
             // 別的閱讀器抽文字時中文字之間會多出空白、順序亂掉，整句搜尋不到
             // 韓文：照圖上真正的空白把 Tesseract 拆開的詞接回去（要看圖的像素）
-            const gray = HANGUL_TEXT.test(r.data.text) ? await grayImage(img.bytes) : undefined;
+            const gray = HANGUL_TEXT.test(r.data.text) ? await grayImage(png) : undefined;
             if (cancelled) break;
             const lines = tessLines(r.data as unknown as OcrBlocks, gray);
             if (r.data.text.trim() && lines.length) {
-              const dv = new DataView(img.bytes.buffer, img.bytes.byteOffset); // PNG 的 IHDR：寬、高
-              layers.push({ page: p, lines: { width: dv.getUint32(16), height: dv.getUint32(20), lines } });
+              const dv = new DataView(png.buffer, png.byteOffset); // PNG 的 IHDR：寬、高
+              layers.push({ page: p, turn, lines: { width: dv.getUint32(16), height: dv.getUint32(20), lines } });
               texts.push(tessText(r.data as unknown as OcrBlocks, gray));
             }
           }
@@ -780,7 +776,14 @@ export function ocrTool() {
       const bytes = await ops.ocrApply(key, layers);
       const outputs: Output[] = [{ name: outName(file.name, "_ocr"), bytes }];
       if (saveTxt.input.checked) outputs.push({ name: file.name.replace(/\.pdf$/i, "") + "_ocr.txt", bytes: new TextEncoder().encode(texts.join("\n\n\f")), type: "text/plain" });
-      showResult(outputs, m.ocrDone(layers.length), restart, file.name.replace(/\.pdf$/i, "") + "_ocr.zip");
+      const cjk = /^(zh|ja)/.test(locale);
+      const pageList = (ps: number[]) => ps.map(p => p + 1).join(cjk ? "、" : ", ");
+      const notes = [m.ocrDone(layers.length)];
+      if (turnedPages.length) notes.push(m.ocrTurned(pageList(turnedPages), turnedPages.length));
+      if (lowPages.length) notes.push(m.ocrLowQuality(pageList(lowPages), lowPages.length));
+      if (lowPages.length && quality.value === "fast") notes.push(m.ocrTryBest);
+      // 中日文句子之間不加空格
+      showResult(outputs, notes.join(cjk ? "" : " "), restart, file.name.replace(/\.pdf$/i, "") + "_ocr.zip", lowPages.length ? { title: m.ocrLowTitle } : undefined);
       } finally { if (tempKey !== null) ops.drop(tempKey); }
       } finally { cancelBtn.hidden = true; stop = null; }
     }));

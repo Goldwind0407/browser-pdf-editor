@@ -190,13 +190,29 @@ export function addLinesLayer(doc: mupdf.PDFDocument, pageIndex: number, layer: 
   return true;
 }
 
-/** 一頁的文字層：Tesseract 的單頁 PDF，或精準模式的每一行 */
-export type OcrLayer = { page: number; pdf: Uint8Array } | { page: number; lines: LinesLayer };
+/**
+ * 一頁的文字層：Tesseract 的單頁 PDF，或辨識出的每一行。
+ * turn：頁面原本倒著或橫躺，辨識時順時針轉了幾度；存檔時頁面也轉正（/Rotate），lines 的座標就是轉正後看到的方向
+ */
+export type OcrLayer = { page: number; pdf: Uint8Array } | { page: number; lines: LinesLayer; turn?: number };
+
+/** 頁面順時針多轉 turn 度（顯示方向；內容不變） */
+function turnPage(doc: mupdf.PDFDocument, pageIndex: number, turn: number) {
+  const obj = (doc.loadPage(pageIndex) as mupdf.PDFPage).getObject();
+  const old = Number(obj.getInheritable("Rotate")?.valueOf() ?? 0) || 0;
+  obj.put("Rotate", (((old + turn) % 360) + 360) % 360);
+}
 
 /** 一次處理整份（Node 測試、或已拿到每頁文字層時用） */
 export function applyLayers(bytes: Uint8Array, layers: OcrLayer[]): Uint8Array {
   const doc = openPdf(bytes);
-  try { for (const l of layers) { if ("pdf" in l) addTextLayer(doc, l.page, l.pdf); else addLinesLayer(doc, l.page, l.lines); } }
+  try {
+    for (const l of layers) {
+      if ("pdf" in l) { addTextLayer(doc, l.page, l.pdf); continue; }
+      if (l.turn) turnPage(doc, l.page, l.turn);
+      addLinesLayer(doc, l.page, l.lines);
+    }
+  }
   catch (e) { doc.destroy(); throw e; }
   return finish(doc);
 }

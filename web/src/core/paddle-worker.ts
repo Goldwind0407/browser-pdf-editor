@@ -28,8 +28,8 @@ self.onmessage = async (ev: MessageEvent<{ id: number; type: "init" } | { id: nu
     // 載入失敗（例如斷線）：下次重新下載
     const ocr = await engine.catch(e => { engine = null; throw e; });
     if (msg.type === "init") { self.postMessage({ id: msg.id, ok: true }); return; }
-    const lines = await ocr.recognize(msg.img, p => self.postMessage({ id: msg.id, progress: p }), { traditional: msg.traditional });
-    self.postMessage({ id: msg.id, ok: true, lines: lines.map(l => ({ text: l.text, box: l.box })) });
+    const r = await ocr.recognizePage(msg.img, p => self.postMessage({ id: msg.id, progress: p }), { traditional: msg.traditional });
+    self.postMessage({ id: msg.id, ok: true, page: { ...r, lines: r.lines.map(l => ({ text: l.text, box: l.box })) } });
   } catch (err) {
     self.postMessage({ id: msg.id, ok: false, message: err instanceof Error ? err.message : String(err) });
   }

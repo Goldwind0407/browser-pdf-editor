@@ -13,6 +13,13 @@ import { SIMPLIFIED_ONLY } from "./hanzi-fix-data";
 
 /** 一行辨識結果（原圖像素座標） */
 export interface OcrLine { text: string; score: number; box: [number, number, number, number] }
+/** 頁面方向：要順時針轉幾度字才是正的 */
+export type Turn = 0 | 90 | 180 | 270;
+/**
+ * 一頁的結果：turn 不是 0 時，lines 的座標是「轉正後」的圖（width×height）上的位置。
+ * quality：每個字的平均信心（0–1，含被丟掉的低分行），低於 0.8 多半是照片、字太小或方向不對
+ */
+export interface PageResult { lines: OcrLine[]; turn: Turn; width: number; height: number; quality: number }
 /** RGB 或 RGBA 的影像 */
 export interface Img { data: Uint8Array | Uint8ClampedArray; width: number; height: number; channels: 3 | 4 }
 
@@ -20,6 +27,20 @@ const DET_MAX = 1600;
 const DET_THRESH = 0.3, BOX_THRESH = 0.5, UNCLIP = 1.6;
 const REC_H = 48, REC_MIN_W = 320, REC_MAX_W = REC_H * 40;
 const MIN_SCORE = 0.5;
+/** 平均信心到這裡就不再試別的方向（正常的掃描約 0.95 以上；倒過來的頁約 0.65） */
+const GOOD_QUALITY = 0.85;
+
+/** 每個字的平均信心 */
+function qualityOf(lines: { text: string; score: number }[]): number {
+  let n = 0, s = 0;
+  for (const l of lines) { const k = [...l.text.trim()].length; n += k; s += l.score * k; }
+  return n ? s / n : 0;
+}
+/** 直的框（寬的 1.5 倍高）佔多少：大多是直的，頁面多半橫躺（或是直書） */
+function verticalShare(lines: { box: [number, number, number, number] }[]): number {
+  if (!lines.length) return 0;
+  return lines.filter(l => (l.box[3] - l.box[1]) / Math.max(1, l.box[2] - l.box[0]) >= 1.5).length / lines.length;
+}
 
 /** 縮放成 w×h 的 BGR 平面浮點數（NCHW），同時正規化。縮小用區域平均，放大用雙線性 */
 export function toTensorBGR(img: Img, x0: number, y0: number, sw: number, sh: number, w: number, h: number, padW = w): Float32Array {
@@ -165,6 +186,40 @@ export class PaddleOcr {
    * traditional：文件是繁體中文或日文（沒有簡體中文）：只在簡體出現的字改成繁體／日文寫法。
    */
   async recognize(src: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean } = {}): Promise<OcrLine[]> {
+    const r = await this.recognizePage(src, onProgress, opts);
+    if (!r.turn) return r.lines;
+    const { back } = rotate90(src, r.turn);
+    return readingOrder(r.lines.map(l => ({ ...l, box: back(l.box) })));
+  }
+
+  /**
+   * 辨識一頁，順便判斷方向：框大多是直的（橫躺的頁）就轉 90°／270° 再試；信心低（倒過來的頁，
+   * 或橫躺的字小到偵測不到框）就依序試 180°、90°、270°，夠好就停。取信心最高的方向。正常的頁面只辨識一次。
+   */
+  async recognizePage(src: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean } = {}): Promise<PageResult> {
+    const first = await this.recognizeStraight(src, onProgress, opts);
+    let best = { all: first, turn: 0 as Turn, img: src, q: qualityOf(first) };
+    const vertical = verticalShare(first.filter(l => l.score >= MIN_SCORE)) >= 0.5;
+    if (best.q >= GOOD_QUALITY && !vertical) return this.result(best);
+    for (const turn of (vertical ? [90, 270] : [180, 90, 270]) as Turn[]) {
+      const img = rotate90(src, turn).img;
+      const all = await this.recognizeStraight(img, onProgress, opts);
+      const q = qualityOf(all);
+      // 橫躺的頁：轉過來之後一樣好就用轉正的（每行是橫的，存出的文字層和畫面都比較好用）；直書轉了會變差，不會選到
+      // 倒過來的頁：要明顯比原本好才算
+      const better = vertical ? q >= Math.max(GOOD_QUALITY, best.q - 0.02) && (best.turn === 0 || q > best.q) : q > best.q + 0.05;
+      if (better) best = { all, turn, img, q };
+      if (best.turn && best.q >= GOOD_QUALITY) break; // 第一個方向就對了，不用再試另一邊
+    }
+    return this.result(best);
+  }
+
+  private result(b: { all: OcrLine[]; turn: Turn; img: Img; q: number }): PageResult {
+    return { lines: b.all.filter(l => l.text.trim() && l.score >= MIN_SCORE), turn: b.turn, width: b.img.width, height: b.img.height, quality: b.q };
+  }
+
+  /** 轉正傾斜後辨識（回傳每一框，含低分的；呼叫端再篩） */
+  private async recognizeStraight(src: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean } = {}): Promise<OcrLine[]> {
     // 傾斜的掃描（例如歪 3 度）：偵測只畫水平的框，相鄰兩行的框會黏成一塊、整塊辨識失敗而漏行。先轉正再辨識，框再轉回原圖座標
     const skew = estimateSkew(src);
     const turned = Math.abs(skew) >= 0.4 ? rotateImg(src, skew) : null;
@@ -208,7 +263,7 @@ export class PaddleOcr {
       const [, steps, classes] = t.dims as number[];
       const r = ctcDecode(t.data as Float32Array, steps, classes, this.chars, fix);
       recIn.dispose(); t.dispose();
-      if (r.text.trim() && r.score >= MIN_SCORE) lines.push({ text: r.text, score: r.score, box });
+      if (r.text.trim()) lines.push({ text: r.text, score: r.score, box });
     }
     return readingOrder(lines);
   }
@@ -264,6 +319,27 @@ function rotateImg(img: Img, deg: number): { img: Img; back: (b: [number, number
     return [Math.max(0, Math.round(Math.min(...px))), Math.max(0, Math.round(Math.min(...py))), Math.min(W, Math.round(Math.max(...px))), Math.min(H, Math.round(Math.max(...py)))];
   };
   return { img: { data: out, width: W, height: H, channels: ch }, back };
+}
+
+/**
+ * 整張圖順時針轉 turn 度（90 的倍數，像素對像素）；back：轉過的圖上的框換回原圖座標
+ */
+export function rotate90(img: Img, turn: Turn): { img: Img; back: (b: [number, number, number, number]) => [number, number, number, number] } {
+  const { width: W, height: H, channels: ch } = img;
+  if (!turn) return { img, back: b => b };
+  const swap = turn !== 180;
+  const w2 = swap ? H : W, h2 = swap ? W : H;
+  const out = new Uint8Array(w2 * h2 * ch);
+  for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) {
+    // 新圖的 (x, y) 來自原圖哪一點
+    const sx = turn === 90 ? y : turn === 180 ? W - 1 - x : W - 1 - y;
+    const sy = turn === 90 ? H - 1 - x : turn === 180 ? H - 1 - y : x;
+    const s = (sy * W + sx) * ch, d = (y * w2 + x) * ch;
+    for (let c = 0; c < ch; c++) out[d + c] = img.data[s + c];
+  }
+  const back = ([x0, y0, x1, y1]: [number, number, number, number]): [number, number, number, number] =>
+    turn === 90 ? [y0, H - x1, y1, H - x0] : turn === 180 ? [W - x1, H - y1, W - x0, H - y0] : [W - y1, x0, W - y0, x1];
+  return { img: { data: out, width: w2, height: h2, channels: ch }, back };
 }
 
 /** 切出一塊並順時針轉 90°（直書的框） */

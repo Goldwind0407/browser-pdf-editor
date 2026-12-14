@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import * as mupdf from "mupdf";
-import { boxesFromProb, ctcDecode, estimateSkew, findMetadata, PaddleOcr, simplifiedFix, toTensorBGR } from "../src/core/paddle-ocr";
+import { boxesFromProb, ctcDecode, estimateSkew, findMetadata, PaddleOcr, rotate90, simplifiedFix, toTensorBGR } from "../src/core/paddle-ocr";
 import { linesToText, readingOrder } from "../src/core/paddle-text";
 import { applyLayers, type OcrLayer } from "../src/core/ocr";
 import { openPdf } from "../src/core/ops";
@@ -139,4 +139,76 @@ describe("傾斜的掃描：先估角度轉正（B2、S2）", () => {
     expect(Math.abs(estimateSkew(skewedPage(-2)) + 2)).toBeLessThan(0.3);
     expect(estimateSkew(skewedPage(0))).toBe(0);
   });
+});
+
+describe("頁面方向：倒著、橫躺的掃描自動轉正（12/14 報告 B7）", () => {
+  it("整張圖轉 90°／180°／270°：像素位置正確，框換回原圖座標", () => {
+    // 3×2 的圖，每個像素的 R 是編號
+    const img = { data: new Uint8Array([0, 0, 0, 1, 0, 0, 2, 0, 0, 3, 0, 0, 4, 0, 0, 5, 0, 0]), width: 3, height: 2, channels: 3 as const };
+    const r = (t: 90 | 180 | 270) => { const o = rotate90(img, t); return { w: o.img.width, h: o.img.height, px: [...o.img.data].filter((_, k) => k % 3 === 0), back: o.back }; };
+    // 順時針 90°：左下角（3）到左上
+    expect(r(90)).toMatchObject({ w: 2, h: 3, px: [3, 0, 4, 1, 5, 2] });
+    expect(r(180).px).toEqual([5, 4, 3, 2, 1, 0]);
+    expect(r(270)).toMatchObject({ w: 2, h: 3, px: [2, 5, 1, 4, 0, 3] });
+    // 轉 90° 後左上角 1×1 的框（像素 3）在原圖的左下角
+    expect(r(90).back([0, 0, 1, 1])).toEqual([0, 1, 1, 2]);
+    expect(r(180).back([0, 0, 1, 1])).toEqual([2, 1, 3, 2]);
+    expect(r(270).back([0, 0, 1, 1])).toEqual([2, 0, 3, 1]);
+  });
+
+  it("倒著（180°）、橫躺（90°）的掃描頁：判斷出方向、文字正確；存檔時頁面轉正，文字層對得上", async () => {
+    const MODELS = path.join(__dirname, "../public/ocr/paddle");
+    const model = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(MODELS, n))));
+    const wasm = new Uint8Array(fs.readFileSync(path.join(__dirname, "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm")));
+    const engine = await PaddleOcr.create(model("PP-OCRv6_det_small.onnx.gz"), model("PP-OCRv6_rec_small.onnx.gz"), { binary: wasm });
+    const src = openPdf(new Uint8Array(fs.readFileSync(path.join(__dirname, "fixtures", "ocr.pdf"))));
+    // 掃描檔：第 1 頁的畫面轉 deg 度後當成一張圖放進新的 PDF
+    const doc = new mupdf.PDFDocument();
+    for (const deg of [180, 90]) {
+      const pix = src.loadPage(0).toPixmap(mupdf.Matrix.concat(mupdf.Matrix.scale(150 / 72, 150 / 72), mupdf.Matrix.rotate(deg)), mupdf.ColorSpace.DeviceRGB, false);
+      const w = (pix.getWidth() * 72) / 150, hgt = (pix.getHeight() * 72) / 150;
+      const res = doc.newDictionary(), xo = doc.newDictionary();
+      xo.put("Im0", doc.addImage(new mupdf.Image(pix)));
+      res.put("XObject", xo);
+      doc.insertPage(-1, doc.addPage([0, 0, w, hgt], 0, res, `q ${w} 0 0 ${hgt} 0 0 cm /Im0 Do Q`));
+    }
+    const scan = Uint8Array.from(doc.saveToBuffer("").asUint8Array());
+    const layers: OcrLayer[] = [];
+    for (const [p, turns] of [[0, [180]], [1, [90, 270]]] as [number, number[]][]) {
+      const pix = openPdf(scan).loadPage(p).toPixmap(mupdf.Matrix.scale(300 / 72, 300 / 72), mupdf.ColorSpace.DeviceRGB, false);
+      const r = await engine.recognizePage({ data: new Uint8Array(pix.getPixels()), width: pix.getWidth(), height: pix.getHeight(), channels: 3 });
+      expect(turns).toContain(r.turn);
+      expect(r.quality).toBeGreaterThan(0.85);
+      expect(linesToText(r.lines)).toContain("Invoice number 2024-117");
+      layers.push({ page: p, turn: r.turn, lines: { width: r.width, height: r.height, lines: r.lines } });
+    }
+    await engine.release();
+    const d = mupdf.Document.openDocument(applyLayers(scan, layers), "application/pdf") as mupdf.PDFDocument;
+    for (const p of [0, 1]) {
+      const page = d.loadPage(p) as mupdf.PDFPage;
+      expect(Number(page.getObject().getInheritable("Rotate"))).toBe(p === 0 ? 180 : 270);
+      // 轉正後「Invoice」在畫面左上方、是橫的（和原本正的頁面一樣）
+      const q = page.search("Invoice")[0][0];
+      const xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]];
+      expect(Math.min(...xs)).toBeGreaterThan(55); expect(Math.min(...xs)).toBeLessThan(90);
+      expect(Math.min(...ys)).toBeGreaterThan(80); expect(Math.min(...ys)).toBeLessThan(125);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(Math.max(...ys) - Math.min(...ys));
+    }
+  }, 180_000);
+
+  it("正的頁面只辨識一次（不多花時間試別的方向）", async () => {
+    const MODELS = path.join(__dirname, "../public/ocr/paddle");
+    const model = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(MODELS, n))));
+    const wasm = new Uint8Array(fs.readFileSync(path.join(__dirname, "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm")));
+    const engine = await PaddleOcr.create(model("PP-OCRv6_det_small.onnx.gz"), model("PP-OCRv6_rec_small.onnx.gz"), { binary: wasm });
+    const pix = openPdf(new Uint8Array(fs.readFileSync(path.join(__dirname, "fixtures", "ocr.pdf")))).loadPage(0).toPixmap(mupdf.Matrix.scale(300 / 72, 300 / 72), mupdf.ColorSpace.DeviceRGB, false);
+    let detections = 0;
+    const det = (engine as unknown as { det: { run: (...a: unknown[]) => unknown } }).det;
+    const run = det.run.bind(det);
+    det.run = (...a: unknown[]) => { detections++; return run(...a); };
+    const r = await engine.recognizePage({ data: new Uint8Array(pix.getPixels()), width: pix.getWidth(), height: pix.getHeight(), channels: 3 });
+    await engine.release();
+    expect(r.turn).toBe(0);
+    expect(detections).toBe(1);
+  }, 120_000);
 });
