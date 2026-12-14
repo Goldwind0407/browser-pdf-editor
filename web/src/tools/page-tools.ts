@@ -88,6 +88,15 @@ export function split() {
     const modes = h("div", { class: "choices" }, mode("ranges", t.splitByRanges, true), mode("every", t.splitEvery));
     modes.addEventListener("change", () => { rangesBox.hidden = (modes.querySelector("input:checked") as HTMLInputElement).value !== "ranges"; });
     const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, t.runSplit) as HTMLButtonElement;
+    // 倒序範圍（5-2）是刻意支援的：打出來時在欄位下說明，不會以為打錯
+    const note = h("p", { class: "field-note", id: "rangesNote", hidden: "" });
+    const checkReverse = () => {
+      const m = [...ranges.value.matchAll(/(\d+)\s*[-–~]\s*(\d+)/g)].find(x => Number(x[1]) > Number(x[2]));
+      note.textContent = m ? t.reverseRange(m[0].replace(/\s+/g, ""), Number(m[1]), Number(m[2])) : "";
+      note.hidden = !m;
+    };
+    ranges.addEventListener("input", checkReverse);
+    ranges.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); runBtn.click(); } });
     runBtn.addEventListener("click", () => run(runBtn, async () => {
       const every = (modes.querySelector("input:checked") as HTMLInputElement).value === "every";
       let outputs: Output[];
@@ -108,7 +117,7 @@ export function split() {
       }
       showResult(outputs, t.resultFiles(outputs.length), restart, file.name.replace(/\.pdf$/i, "") + ".zip");
     }));
-    return { main: grid.el, side: [h("h2", {}, t.runSplit), modes, rangesBox, runBtn], grid };
+    return { main: grid.el, side: [h("h2", {}, t.runSplit), modes, rangesBox, note, runBtn], grid };
   });
 }
 

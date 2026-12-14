@@ -22,7 +22,10 @@ export function imagesToPdf() {
   const size = select("pageSize", c.pageSize, [["fit", c.sizeFit], ["a4", c.sizeA4], ["letter", c.sizeLetter]], "fit");
   const orient = select("orient", c.orientation, [["auto", c.orientAuto], ["portrait", c.orientPortrait], ["landscape", c.orientLandscape]], "auto");
   const margin = select("margin", c.margin, [["0", c.marginNone], ["20", c.marginSmall], ["40", c.marginBig]], "0");
-  const syncOrient = () => { orient.el.disabled = size.el.value === "fit"; };
+  // 「與圖片相同」時方向欄變灰：在下方說明為什麼
+  const orientNote = h("span", { class: "field-note", id: "orientNote" }, c.orientFitNote);
+  orient.box.append(orientNote);
+  const syncOrient = () => { orient.el.disabled = size.el.value === "fit"; orientNote.hidden = !orient.el.disabled; };
   size.el.addEventListener("change", syncOrient);
   syncOrient();
 
@@ -134,6 +137,9 @@ export function pdfToImages() {
   });
 }
 
+/** 掃描檔（沒有文字）轉 Word／Excel：不打綠勾，主要按鈕換成「先用 OCR 辨識文字」（帶著同一個 PDF 過去） */
+const SCAN_WARN = () => ({ title: t.noTextTitle, action: { label: t.ocrFirst, slug: "ocr-pdf" } });
+
 // ---------- PDF 轉 Word ----------
 export function pdfToWord() {
   singleFile((file, restart) => {
@@ -144,7 +150,7 @@ export function pdfToWord() {
       const base = file.name.replace(/\.pdf$/i, "");
       const r = await ops.pdfToDocx(file.key, base);
       showResult([{ name: `${base}.docx`, bytes: r.bytes, type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }],
-        r.chars ? c.resultWord(r.pages) : c.warnNoText, restart);
+        r.chars ? c.resultWord(r.pages) : c.warnNoText, restart, undefined, r.chars ? undefined : SCAN_WARN());
     }));
     return { main: h("div", { class: "preview-box" }, first), side: [h("h2", {}, c.runToWord), h("p", { class: "callout", id: "wordNote", role: "note" }, c.wordNote), runBtn] };
   });
@@ -169,7 +175,7 @@ export function pdfToExcel() {
       const mode = (modes.querySelector("input:checked") as HTMLInputElement).value as "single" | "perPage";
       const r = await ops.pdfToXlsx(file.key, { mode, pageName: c.pageSheet, sheetName: base });
       showResult([{ name: `${base}.xlsx`, bytes: r.bytes, type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }],
-        r.chars ? c.resultExcel(r.pages, r.rows) : c.warnNoTextExcel, restart);
+        r.chars ? c.resultExcel(r.pages, r.rows) : c.warnNoTextExcel, restart, undefined, r.chars ? undefined : SCAN_WARN());
     }));
     return {
       main: h("div", { class: "preview-box" }, first),

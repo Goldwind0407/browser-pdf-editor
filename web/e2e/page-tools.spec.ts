@@ -81,10 +81,10 @@ test("分割：自訂範圍與每頁一檔（ZIP）", async ({ page }, info) => 
   await page.setInputFiles("#file", pdf("multipage.pdf"));
   await page.fill("#ranges", "1-30");
   await page.click("#run");
-  await expect(page.locator("#status")).toContainText("「1-30」超出頁數（這份檔案共 20 頁）");
+  await expect(page.locator("#rangesError")).toContainText("「1-30」超出頁數（這份檔案共 20 頁）"); // 錯誤固定在欄位下方
   await page.fill("#ranges", "1-x");
   await page.click("#run");
-  await expect(page.locator("#status")).toContainText("頁面範圍看不懂");
+  await expect(page.locator("#rangesError")).toContainText("頁面範圍看不懂");
 
   await page.locator("label.choice", { hasText: "每一頁" }).click();
   await expect(page.locator("#ranges")).toBeHidden();

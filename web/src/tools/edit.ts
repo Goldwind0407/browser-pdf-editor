@@ -2162,7 +2162,8 @@ async function setMode(m: Mode) {
   updateScanBox();
   modePanel.hidden = m === "edit";
   renderModePanel();
-  status(a.hints[m]);
+  // 這一頁沒有文字（掃描檔、空白頁）：不說「點任何文字就能修改」（點不到），掃描檔由辨識提示框說明
+  status(m === "edit" && !spans.some(sp => sp.text.trim()) ? (scanPending ? "" : t.noTextHint) : a.hints[m]);
   if (m === "text") loadDocFonts();
 }
 
@@ -2834,7 +2835,10 @@ $("#resetRange").addEventListener("click", () => { if (selected) { setRange(sele
 let planTimer = 0;
 // 側邊文字框按 Esc：放棄還沒套用的修改（文字、字級回到原本的樣子）
 $("#eText").addEventListener("keydown", (e) => {
-  if ((e as KeyboardEvent).key !== "Escape" || !selected) return;
+  const k = e as KeyboardEvent;
+  // Ctrl+Enter：和頁面上的編輯框一樣直接套用
+  if (k.key === "Enter" && (k.ctrlKey || k.metaKey) && selected) { e.preventDefault(); $<HTMLFormElement>("#editForm").requestSubmit(); return; }
+  if (k.key !== "Escape" || !selected) return;
   e.preventDefault();
   if (sizeTouched) { $<HTMLInputElement>("#eSize").value = String(round1(selected.size)); sizeTouched = false; }
   $("#editError").textContent = "";

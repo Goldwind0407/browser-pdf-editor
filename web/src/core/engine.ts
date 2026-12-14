@@ -548,6 +548,10 @@ function allMixed(plans: EditPlan[]): true | undefined {
 /** 子集字型沒有空白字形時（Word、「Microsoft Print to PDF」很常見），空白改用位移表示 */
 const GAP = Symbol("gap");
 /** 估計空白寬度（em）：中日韓字型的空白通常是半形寬 0.5em，其他字型約 0.25em */
+/** 寫過中日韓文字的字型是一般文字字型（符號字型的 ToUnicode 不會對到漢字、假名、韓文） */
+const cjk = (t: string) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(t);
+/** 數字（兩位以上，可帶小數點、千分位、%、貨幣符號、日期分隔）：被標成 Symbolic 的字型寫數字，是一般文字字型 */
+const numeric = (t: string) => /\d\D*\d/.test(t) && /^[\d\s.,%$€£¥+\-−()\/:]+$/.test(t.trim());
 /** 有真正的英文單字（3 個字母以上、至少 3 種不同字母）：用來分辨「被標成 Symbolic 的一般文字字型」與真正的符號字型 */
 const wordy = (t: string) => (t.match(/[A-Za-z]{3,}/g) ?? []).some(w => new Set(w.toLowerCase()).size >= 3);
 
@@ -913,7 +917,7 @@ export class PdfEditorEngine {
     // 有些產生器（字型名 CIDFont+F1、F2…）把每個字型都標成 Symbolic，連內文的 Times New Roman 也是：
     // 這一頁用這個字型寫出真正的英文單字（3 個字母以上、至少 3 種不同字母）就是一般文字字型，不當符號。
     // 真正的符號字型（根號、分數線）在 PDF 裡只會是 a、l、llll 這種
-    const textFonts = new Set(spans.filter(s => wordy(s.text)).map(s => s.fontName));
+    const textFonts = new Set(spans.filter(s => wordy(s.text) || numeric(s.text) || cjk(s.text)).map(s => s.fontName));
     spans.forEach((s, k) => {
       if (!s.text.trim()) return;
       const { lastRight: _drop, lastLo: _lo, lastWide: _w, keys: _keys, ...clean } = s as Span & { lastRight: number; lastLo: number; lastWide: boolean; keys: string[] };
@@ -927,7 +931,8 @@ export class PdfEditorEngine {
       }
       clean.baseFont = info ? info.baseFont : s.fontName;
       if (info?.realName && fontKey(info.realName) !== fontKey(info.baseFont)) clean.realName = info.realName;
-      if (info?.symbolic && /^[\x20-\x7e]+$/.test(s.text) && !textFonts.has(s.fontName)) clean.symbol = true;
+      // 純數字（81.0%、$1,234、2026/12/13）不當符號：符號字型畫的是單一的 a、l、1，不會寫出兩位以上的數字
+      if (info?.symbolic && /^[\x20-\x7e]+$/.test(s.text) && !textFonts.has(s.fontName) && !numeric(s.text)) clean.symbol = true;
       if (info?.kind) clean.kind = info.kind;
       // 粗細：字型資訊看不出來時，stext 回報粗體就當 700
       clean.weight = info?.weight ?? (s.bold ? 700 : 400);
@@ -1541,7 +1546,7 @@ export class PdfEditorEngine {
     const [x, y] = mid(s.bbox);
     const best = new Map<string, { c: SubsetCandidate; d: number }>();
     // 標成 Symbolic 但這一頁寫過真正單字的字型，也是一般文字字型
-    const textFonts = new Set(spans.filter(o => wordy(o.text)).map(o => o.fontName));
+    const textFonts = new Set(spans.filter(o => wordy(o.text) || numeric(o.text) || cjk(o.text)).map(o => o.fontName));
     spans.forEach((o, k) => {
       if (o.symbol || k === spanId) return;
       const info = this.matchPdfFont(pf, o.fontName);

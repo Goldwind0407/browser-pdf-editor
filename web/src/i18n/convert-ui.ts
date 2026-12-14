@@ -3,7 +3,7 @@ import type { LocaleCode } from "./ui";
 
 export interface ConvertStrings {
   chooseImages: string; dropImages: string; imageNote: string;
-  pageSize: string; sizeFit: string; sizeA4: string; sizeLetter: string;
+  pageSize: string; orientFitNote: string; sizeFit: string; sizeA4: string; sizeLetter: string;
   orientation: string; orientAuto: string; orientPortrait: string; orientLandscape: string;
   margin: string; marginNone: string; marginSmall: string; marginBig: string;
   runToPdf: string; errNotImage: (name: string) => string;
@@ -16,6 +16,7 @@ export interface ConvertStrings {
 
 export const CONVERT_UI: Record<LocaleCode, ConvertStrings> = {
   en: {
+    orientFitNote: "Each page takes the shape of its image, so the orientation follows the image.",
     chooseImages: "Choose images", dropImages: "or drop JPG, PNG or other images here", imageNote: "JPG photos are placed as-is, with no quality loss.",
     pageSize: "Page size", sizeFit: "Same as image", sizeA4: "A4", sizeLetter: "US Letter",
     orientation: "Orientation", orientAuto: "Automatic", orientPortrait: "Portrait", orientLandscape: "Landscape",
@@ -27,6 +28,7 @@ export const CONVERT_UI: Record<LocaleCode, ConvertStrings> = {
     runToExcel: "Convert to Excel", excelNote: "Works best with text-based PDFs such as reports, statements and ledgers. Columns are found from ruled lines or from how the text lines up; amounts become real numbers you can add up.", sheetMode: "Worksheets", sheetSingle: "All pages in one sheet", sheetPerPage: "One sheet per page", pageSheet: "Page {n}", resultExcel: (p, r) => `Converted ${p} page${p === 1 ? "" : "s"} to Excel (${r} rows).`, warnNoTextExcel: "No text was found — this looks like a scanned PDF. Run OCR on it first, then convert it to Excel.",
   },
   "zh-TW": {
+    orientFitNote: "每一頁都照圖片的形狀，方向跟著圖片，不用另外選。",
     chooseImages: "選擇圖片", dropImages: "或把 JPG、PNG 等圖片拖到這裡", imageNote: "JPG 照片原封不動放進 PDF，畫質不會變差。",
     pageSize: "頁面大小", sizeFit: "與圖片相同", sizeA4: "A4", sizeLetter: "Letter（美規）",
     orientation: "方向", orientAuto: "自動", orientPortrait: "直式", orientLandscape: "橫式",
@@ -38,6 +40,7 @@ export const CONVERT_UI: Record<LocaleCode, ConvertStrings> = {
     runToExcel: "轉成 Excel", excelNote: "最適合文字型 PDF，例如報表、對帳單、日記帳、分類帳。欄位依框線或文字的對齊方式判斷；金額會轉成數字，可以直接加總。", sheetMode: "工作表", sheetSingle: "全部頁面放同一個工作表", sheetPerPage: "每頁一個工作表", pageSheet: "第 {n} 頁", resultExcel: (p, r) => `已把 ${p} 頁轉成 Excel（共 ${r} 列）。`, warnNoTextExcel: "找不到文字，這看起來是掃描檔。請先用「OCR 文字辨識」辨識文字，再轉成 Excel。",
   },
   "zh-CN": {
+    orientFitNote: "每一页都按图片的形状，方向跟随图片，不用另外选择。",
     chooseImages: "选择图片", dropImages: "或把 JPG、PNG 等图片拖到这里", imageNote: "JPG 照片原样放入 PDF，画质不会变差。",
     pageSize: "页面大小", sizeFit: "与图片相同", sizeA4: "A4", sizeLetter: "Letter（美规）",
     orientation: "方向", orientAuto: "自动", orientPortrait: "纵向", orientLandscape: "横向",
@@ -49,6 +52,7 @@ export const CONVERT_UI: Record<LocaleCode, ConvertStrings> = {
     runToExcel: "转换为 Excel", excelNote: "最适合文字型 PDF，例如报表、对账单、日记账、分类账。分列根据框线或文字的对齐方式判断；金额会转成数字，可以直接求和。", sheetMode: "工作表", sheetSingle: "所有页面放在同一个工作表", sheetPerPage: "每页一个工作表", pageSheet: "第 {n} 页", resultExcel: (p, r) => `已把 ${p} 页转换为 Excel（共 ${r} 行）。`, warnNoTextExcel: "找不到文字，这看起来是扫描件。请先用“OCR 文字识别”识别文字，再转换为 Excel。",
   },
   ja: {
+    orientFitNote: "各ページは画像と同じ形になるので、向きは画像に合わせます。",
     chooseImages: "画像を選択", dropImages: "または JPG・PNG などの画像をここにドロップ", imageNote: "JPG 写真はそのまま PDF に入るので画質は落ちません。",
     pageSize: "ページサイズ", sizeFit: "画像と同じ", sizeA4: "A4", sizeLetter: "レター",
     orientation: "向き", orientAuto: "自動", orientPortrait: "縦", orientLandscape: "横",
@@ -60,6 +64,7 @@ export const CONVERT_UI: Record<LocaleCode, ConvertStrings> = {
     runToExcel: "Excel に変換", excelNote: "帳票、明細書、仕訳帳、元帳などテキスト形式の PDF に最適です。列は罫線または文字の並びから判断し、金額は数値になるのでそのまま合計できます。", sheetMode: "シート", sheetSingle: "全ページを 1 つのシートに", sheetPerPage: "1 ページごとに 1 シート", pageSheet: "{n} ページ", resultExcel: (p, r) => `${p} ページを Excel に変換しました（${r} 行）。`, warnNoTextExcel: "文字が見つかりません。スキャンした PDF のようです。先に「PDF の OCR」で文字を認識してから Excel に変換してください。",
   },
   ko: {
+    orientFitNote: "각 페이지가 이미지 모양을 따르므로 방향도 이미지에 맞춰집니다.",
     chooseImages: "이미지 선택", dropImages: "또는 JPG, PNG 등 이미지를 여기에 끌어다 놓기", imageNote: "JPG 사진은 그대로 PDF에 들어가 화질이 떨어지지 않습니다.",
     pageSize: "페이지 크기", sizeFit: "이미지와 동일", sizeA4: "A4", sizeLetter: "레터",
     orientation: "방향", orientAuto: "자동", orientPortrait: "세로", orientLandscape: "가로",
@@ -71,6 +76,7 @@ export const CONVERT_UI: Record<LocaleCode, ConvertStrings> = {
     runToExcel: "Excel로 변환", excelNote: "보고서, 명세서, 분개장, 원장 같은 텍스트 기반 PDF에 가장 적합합니다. 열은 테두리선이나 글자 정렬로 판단하고, 금액은 숫자로 바뀌어 바로 합계를 낼 수 있습니다.", sheetMode: "워크시트", sheetSingle: "모든 페이지를 한 시트에", sheetPerPage: "페이지마다 한 시트", pageSheet: "{n}페이지", resultExcel: (p, r) => `${p}페이지를 Excel로 변환했습니다(${r}행).`, warnNoTextExcel: "텍스트를 찾을 수 없습니다. 스캔한 PDF로 보입니다. 먼저 ‘PDF OCR’로 글자를 인식한 뒤 Excel로 변환하세요.",
   },
   es: {
+    orientFitNote: "Cada página toma la forma de su imagen, así que la orientación sigue a la imagen.",
     chooseImages: "Elegir imágenes", dropImages: "o suelta aquí imágenes JPG, PNG u otras", imageNote: "Las fotos JPG se insertan tal cual, sin perder calidad.",
     pageSize: "Tamaño de página", sizeFit: "Igual que la imagen", sizeA4: "A4", sizeLetter: "Carta (EE. UU.)",
     orientation: "Orientación", orientAuto: "Automática", orientPortrait: "Vertical", orientLandscape: "Horizontal",
@@ -82,6 +88,7 @@ export const CONVERT_UI: Record<LocaleCode, ConvertStrings> = {
     runToExcel: "Convertir a Excel", excelNote: "Funciona mejor con PDF de texto, como informes, extractos y libros contables. Las columnas se detectan por los bordes o por la alineación del texto; los importes pasan a ser números que puedes sumar.", sheetMode: "Hojas", sheetSingle: "Todas las páginas en una hoja", sheetPerPage: "Una hoja por página", pageSheet: "Página {n}", resultExcel: (p, r) => `${p === 1 ? "1 página convertida" : `${p} páginas convertidas`} a Excel (${r} filas).`, warnNoTextExcel: "No se encontró texto: parece un PDF escaneado. Aplícale primero el OCR y luego conviértelo a Excel.",
   },
   "pt-BR": {
+    orientFitNote: "Cada página fica com o formato da imagem, então a orientação acompanha a imagem.",
     chooseImages: "Escolher imagens", dropImages: "ou solte aqui imagens JPG, PNG e outras", imageNote: "Fotos JPG são inseridas como estão, sem perder qualidade.",
     pageSize: "Tamanho da página", sizeFit: "Igual à imagem", sizeA4: "A4", sizeLetter: "Carta (EUA)",
     orientation: "Orientação", orientAuto: "Automática", orientPortrait: "Retrato", orientLandscape: "Paisagem",
@@ -93,6 +100,7 @@ export const CONVERT_UI: Record<LocaleCode, ConvertStrings> = {
     runToExcel: "Converter para Excel", excelNote: "Funciona melhor com PDFs de texto, como relatórios, extratos e livros contábeis. As colunas são detectadas pelas bordas ou pelo alinhamento do texto; os valores viram números que você pode somar.", sheetMode: "Planilhas", sheetSingle: "Todas as páginas em uma planilha", sheetPerPage: "Uma planilha por página", pageSheet: "Página {n}", resultExcel: (p, r) => `${p === 1 ? "1 página convertida" : `${p} páginas convertidas`} para Excel (${r} linhas).`, warnNoTextExcel: "Nenhum texto encontrado: parece um PDF digitalizado. Faça o OCR primeiro e depois converta para Excel.",
   },
   de: {
+    orientFitNote: "Jede Seite übernimmt die Form ihres Bildes, die Ausrichtung folgt also dem Bild.",
     chooseImages: "Bilder auswählen", dropImages: "oder JPG-, PNG- und andere Bilder hier ablegen", imageNote: "JPG-Fotos werden unverändert eingefügt – ohne Qualitätsverlust.",
     pageSize: "Seitengröße", sizeFit: "Wie das Bild", sizeA4: "A4", sizeLetter: "US Letter",
     orientation: "Ausrichtung", orientAuto: "Automatisch", orientPortrait: "Hochformat", orientLandscape: "Querformat",
@@ -104,6 +112,7 @@ export const CONVERT_UI: Record<LocaleCode, ConvertStrings> = {
     runToExcel: "In Excel umwandeln", excelNote: "Am besten für textbasierte PDFs wie Berichte, Kontoauszüge und Journale. Spalten werden anhand von Rahmenlinien oder der Textausrichtung erkannt; Beträge werden zu echten Zahlen, die sich summieren lassen.", sheetMode: "Tabellenblätter", sheetSingle: "Alle Seiten in einem Blatt", sheetPerPage: "Ein Blatt pro Seite", pageSheet: "Seite {n}", resultExcel: (p, r) => `${p} ${p === 1 ? "Seite" : "Seiten"} in Excel umgewandelt (${r} Zeilen).`, warnNoTextExcel: "Kein Text gefunden – das scheint ein gescanntes PDF zu sein. Führe zuerst die Texterkennung (OCR) aus und wandle es dann in Excel um.",
   },
   fr: {
+    orientFitNote: "Chaque page prend la forme de son image : l’orientation suit donc l’image.",
     chooseImages: "Choisir des images", dropImages: "ou déposez ici des images JPG, PNG ou autres", imageNote: "Les photos JPG sont insérées telles quelles, sans perte de qualité.",
     pageSize: "Format de page", sizeFit: "Identique à l’image", sizeA4: "A4", sizeLetter: "Lettre US",
     orientation: "Orientation", orientAuto: "Automatique", orientPortrait: "Portrait", orientLandscape: "Paysage",

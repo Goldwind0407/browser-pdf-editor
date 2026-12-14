@@ -60,10 +60,16 @@ export function errMessage(err: unknown): string {
 }
 
 /** 狀態提示（畫面下方） */
-export function status(msg: string, kind: "info" | "ok" | "error" = "info") {
+export function status(msg: string, kind: "info" | "ok" | "error" = "info", action?: { label: string; run: () => void }) {
   let el = document.getElementById("status");
   if (!el) { el = h("div", { id: "status", class: "status", role: "status", "aria-live": "polite" }); document.body.append(el); }
   el.textContent = msg;
+  // 例如加密檔：「前往解除密碼」（提示本身不擋點擊，只有按鈕可以按）
+  if (action && msg) {
+    const b = h("button", { type: "button", class: "btn small status-act" }, action.label);
+    b.addEventListener("click", action.run);
+    el.append(b);
+  }
   el.className = `status ${kind}${msg ? " show" : ""}`;
   // 「完成」類的提示幾秒後淡出（文字留著給螢幕閱讀器），不一直擋住手機下方的畫面；錯誤和進度會一直顯示
   clearTimeout(statusTimer);
@@ -73,20 +79,33 @@ let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
 export interface Loaded { key: number; name: string; size: number; pages: number; sizes: { width: number; height: number; rotate: number }[] }
 
+/** 同語言的另一個工具頁網址（/zh-tw/merge-pdf/ → /zh-tw/unlock-pdf/） */
+export const toolHref = (slug: string) => new URL(`../${slug}/`, location.href).pathname;
+/** 最近一次選的原始檔：結果不是 PDF（Word、Excel、圖片）時，「接著處理」改帶這個檔 */
+let lastSource: File | null = null;
+
 /** 讀檔並放進 Worker（超過上限、不是 PDF、有密碼都顯示錯誤並略過） */
 export async function loadFiles(files: File[]): Promise<Loaded[]> {
   const out: Loaded[] = [];
+  const errors: string[] = [];
+  const locked: File[] = [];
   for (const f of files) {
-    if (f.size > MAX_MB * 1048576) { status(ui.tooLarge(mb(f.size), MAX_MB), "error"); continue; }
+    if (f.size > MAX_MB * 1048576) { errors.push(ui.tooLarge(mb(f.size), MAX_MB)); continue; }
     try {
       status(t.loading);
       const r = await ops.put(new Uint8Array(await f.arrayBuffer()), f.name);
       out.push({ key: r.key, name: f.name, size: f.size, pages: r.pages, sizes: r.sizes });
     } catch (err) {
-      status(errMessage(err), "error");
+      errors.push(errMessage(err));
+      if (err instanceof EngineCallError && err.code === "encrypted") locked.push(f);
     }
   }
-  if (out.length) status("");
+  // 讀不了的檔最後一起說（原本下一個檔的「讀取中…」會把錯誤蓋掉，看起來一閃就沒了）；
+  // 有密碼的檔附「前往解除密碼」，點了把那個檔帶到解除密碼工具
+  if (errors.length) status(errors.join(" "), "error", locked.length && !/\/unlock-pdf\/$/.test(location.pathname)
+    ? { label: t.goUnlock, run: () => goWithFiles(toolHref("unlock-pdf"), locked.slice(0, 1)) } : undefined);
+  else if (out.length) status("");
+  if (out.length) lastSource = files.find(f => f.name === out[0].name) ?? lastSource;
   return out;
 }
 
@@ -94,7 +113,11 @@ export async function loadFiles(files: File[]): Promise<Loaded[]> {
  * 從首頁或上一個工具帶過來的檔案：頁面上第一個選檔區自動收下（多檔的區全部收、單檔的區收一個，
  * 剩下的給下一個選檔區，例如「比較 PDF」的原始版、新版本）。
  */
-let handoffQueue: Promise<File[]> | null = arrivedWithHandoff() ? takeHandoff().then(f => f ?? []) : null;
+let handoffQueue: Promise<File[]> | null = arrivedWithHandoff() ? takeHandoff().then(f => {
+  // 帶不過來（瀏覽器不讓暫存、等太久過期）：說一聲，不要只留一個空的選檔區
+  if (!f?.length) setTimeout(() => status(t.handoffLost, "error"), 0);
+  return f ?? [];
+}) : null;
 function claimHandoff(multiple: boolean): Promise<File[]> | null {
   if (!handoffQueue) return null;
   const q = handoffQueue;
@@ -125,6 +148,35 @@ export function dropZone(opts: { multiple: boolean; accept?: string; label?: str
   });
   claimHandoff(opts.multiple)?.then(files => { if (files.length) opts.onFiles(files); });
   return zone;
+}
+
+/**
+ * 欄位旁的錯誤（例如頁面範圍）：一直顯示到使用者改了欄位，不用畫面下方會被蓋掉的提示。
+ * msg 空字串＝清掉
+ */
+export function fieldError(input: HTMLInputElement, msg: string) {
+  const id = `${input.id}Error`;
+  let el = document.getElementById(id);
+  if (!el && msg) {
+    el = h("p", { class: "field-error", id, role: "alert" });
+    (input.closest("label") ?? input).after(el);
+  }
+  if (el) { el.textContent = msg; el.hidden = !msg; }
+  if (msg) {
+    input.setAttribute("aria-invalid", "true"); input.setAttribute("aria-describedby", id); input.focus();
+    input.addEventListener("input", () => fieldError(input, ""), { once: true });
+  }
+  else { input.removeAttribute("aria-invalid"); input.removeAttribute("aria-describedby"); }
+}
+
+/** 頁面範圍打錯：工具頁上有範圍欄位（#ranges、#pages）就把錯誤放在欄位下方 */
+function rangeFieldError(err: unknown): boolean {
+  if (!(err instanceof EngineCallError && err.code === "bad-range")) return false;
+  const input = app.querySelector<HTMLInputElement>("input#ranges, input#pages");
+  if (!input || !input.getClientRects().length) return false;
+  status("");
+  fieldError(input, errMessage(err));
+  return true;
 }
 
 /** 把 RGBA 縮圖畫到 canvas */
@@ -278,11 +330,16 @@ function downloadLabel(name: string): string {
   const kind = KINDS[(/\.([a-z0-9]+)$/i.exec(name)?.[1] ?? "").toLowerCase()];
   return kind ? t.downloadAs(kind) : t.download;
 }
-export function resultPanel(outputs: Output[], summary: string, onRestart: () => void, zipName = "files.zip"): HTMLElement {
-  const panel = h("section", { class: "result" });
+/** 結果有問題（例如掃描檔轉 Excel 找不到文字）：不打綠勾，改成警告標題，主要按鈕換成建議的下一步 */
+export interface ResultWarn { title: string; action?: { label: string; slug: string } }
+export function resultPanel(outputs: Output[], summary: string, onRestart: () => void, zipName = "files.zip", warn?: ResultWarn): HTMLElement {
+  const panel = h("section", { class: warn ? "result warn" : "result" });
   const check = h("div", { class: "result-check", "aria-hidden": "true" });
-  check.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
-  const main = h("button", { type: "button", class: "btn primary big", id: "downloadResult" }, outputs.length === 1 ? downloadLabel(outputs[0].name) : t.downloadZip(outputs.length));
+  check.innerHTML = warn
+    ? '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg>'
+    : '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+  const main = h("button", { type: "button", class: warn?.action ? "btn big" : "btn primary big", id: "downloadResult" },
+    warn?.action ? t.downloadAnyway : outputs.length === 1 ? downloadLabel(outputs[0].name) : t.downloadZip(outputs.length));
   main.addEventListener("click", () => {
     if (outputs.length === 1) save(outputs[0].name, outputs[0].bytes, outputs[0].type ?? "application/pdf");
     else save(zipName, zipSync(Object.fromEntries(outputs.map(o => [o.name, o.bytes])), { level: 0 }), "application/zip");
@@ -291,7 +348,18 @@ export function resultPanel(outputs: Output[], summary: string, onRestart: () =>
   again.addEventListener("click", onRestart);
   // 結果不如預期時可以直接回饋（shell.ts 會攔下 data-feedback 打開回饋視窗）
   const fb = h("a", { class: "result-feedback", href: "mailto:feedback@samefontpdf.com?subject=SameFontPDF", "data-feedback": "" }, ui.fbOpen);
-  panel.append(check, h("h2", {}, t.done), h("p", { class: "result-sub" }, summary), h("div", { class: "result-actions" }, main, again), fb);
+  const actions = h("div", { class: "result-actions" }, main, again);
+  if (warn?.action) {
+    // 例如「先用 OCR 辨識文字」：帶著原始的 PDF 過去
+    const go = h("a", { class: "btn primary big", id: "resultAction", href: toolHref(warn.action.slug) }, warn.action.label) as HTMLAnchorElement;
+    go.addEventListener("click", (e) => {
+      if (!lastSource || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      goWithFiles(go.href, [lastSource]);
+    });
+    actions.prepend(go);
+  }
+  panel.append(check, h("h2", {}, warn?.title ?? t.done), h("p", { class: "result-sub" }, summary), actions, fb);
   // 接著處理：頁面上有 <template id="next-tools"> 就放到結果下方
   const next = document.getElementById("next-tools") as HTMLTemplateElement | null;
   if (next) queueMicrotask(() => panel.append(next.content.cloneNode(true)));
@@ -299,10 +367,17 @@ export function resultPanel(outputs: Output[], summary: string, onRestart: () =>
   panel.addEventListener("click", (e) => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>(".next-tools a");
     if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    // 帶什麼過去：結果是 PDF 就帶結果；結果是圖片而下一個工具是「圖片轉 PDF」就帶圖片；
+    // 其他（Word、Excel、圖片給 PDF 工具）帶原本選的 PDF（原本這幾種什麼都沒帶，進去是空的選檔區）
     const pdfs = outputs.filter(o => /\.pdf$/i.test(o.name));
-    if (!pdfs.length) return;
+    const images = outputs.filter(o => /\.(jpe?g|png)$/i.test(o.name));
+    const toImages = /\/jpg-to-pdf\/$/.test(new URL(a.href, location.href).pathname);
+    const files = pdfs.length ? pdfs.map(o => new File([o.bytes as Uint8Array<ArrayBuffer>], o.name, { type: "application/pdf" }))
+      : toImages && images.length ? images.map(o => new File([o.bytes as Uint8Array<ArrayBuffer>], o.name, { type: o.type ?? "image/jpeg" }))
+      : lastSource ? [lastSource] : [];
+    if (!files.length) return;
     e.preventDefault();
-    goWithFiles(a.href, pdfs.map(o => new File([o.bytes as Uint8Array<ArrayBuffer>], o.name, { type: "application/pdf" })));
+    goWithFiles(a.href, files);
   });
   if (outputs.length > 1) {
     const list = h("ul", { class: "result-files" });
@@ -320,13 +395,13 @@ export function resultPanel(outputs: Output[], summary: string, onRestart: () =>
 export const outName = (name: string, suffix: string) => `${name.replace(/\.pdf$/i, "")}${suffix}.pdf`;
 
 /** 執行一個步驟：按鈕變成處理中、錯誤顯示在狀態列 */
-export async function run<T>(button: HTMLButtonElement, fn: () => Promise<T>): Promise<T | undefined> {
+export async function run<T>(button: HTMLButtonElement, fn: () => Promise<T>, onError?: (err: unknown) => boolean): Promise<T | undefined> {
   const label = button.textContent;
   button.disabled = true;
   button.textContent = t.processing;
   document.body.classList.add("busy");
   try { return await fn(); }
-  catch (err) { status(errMessage(err), "error"); return undefined; }
+  catch (err) { if (!onError?.(err) && !rangeFieldError(err)) status(errMessage(err), "error"); return undefined; }
   finally { button.disabled = false; button.textContent = label; document.body.classList.remove("busy"); }
 }
 
@@ -369,8 +444,9 @@ function fitSide(aside: HTMLElement) {
   requestAnimationFrame(update);
 }
 
-export function showResult(outputs: Output[], summary: string, restart: () => void, zipName?: string) {
-  app.replaceChildren(resultPanel(outputs, summary, restart, zipName));
+export function showResult(outputs: Output[], summary: string, restart: () => void, zipName?: string, warn?: ResultWarn) {
+  app.replaceChildren(resultPanel(outputs, summary, restart, zipName, warn));
+  if (warn) { status(""); return; } // 有問題時不說「完成！」
   status(t.done, "ok");
   setTimeout(() => status(""), 2500);
 }

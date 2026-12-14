@@ -10,7 +10,7 @@ export interface MoreStrings {
   paper: string; custom: string; width: string; height: string; orientation: string; oriAuto: string; portrait: string; landscape: string;
   scaleFit: string; runResize: string; resultResized: (n: number, paper: string) => string;
   // 擷取頁面
-  extractHint: string; selected: (n: number, total: number) => string; selectAll: string; selectNone: string;
+  extractHint: string; noScaleNote: string; selected: (n: number, total: number) => string; selectAll: string; selectNone: string;
   separate: string; runExtract: string; errPickPages: string;
   // 文件資訊
   fTitle: string; fAuthor: string; fSubject: string; fKeywords: string; fCreator: string; fProducer: string; created: string; modified: string;
@@ -44,6 +44,7 @@ export interface MoreStrings {
 
 export const MORE_UI: Record<LocaleCode, MoreStrings> = {
   en: {
+    noScaleNote: "Content keeps its size; anything that doesn’t fit on the new page is cut off.",
     cropModeMargins: "Same margins on every page", cropModeAuto: "Trim white margins automatically", top: "Top", right: "Right", bottom: "Bottom", left: "Left", unitMm: "mm",
     detect: "Detect from this page", padding: "Keep a border of (mm)", previewPage: "Preview page", runCrop: "Crop PDF",
     cropNote: "Cropping hides the area outside the box; it isn’t deleted. To remove content for good, use Redact PDF.",
@@ -71,6 +72,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     ocrQuality: "Recognition quality", ocrFast: "Fast (smaller download)", ocrBest: "Accurate (slower, about 30 MB the first time)", ocrQualityHint: "Accurate uses PaddleOCR, which makes far fewer mistakes on Chinese, Japanese, forms and poor scans. The download happens once; after that it loads from your browser cache. With Korean selected, Accurate uses Tesseract instead (3–12 MB per language).", previewLoading: "Loading preview…", ocrRotate: "Turn pages upright first", rotNone: "Already upright", rotRight: "Rotate right 90°", rot180: "Rotate 180°", rotLeft: "Rotate left 90°", ocrRotateHint: "Check the preview: the text should read normally. The saved PDF keeps the new rotation.",
   },
   "zh-TW": {
+    noScaleNote: "內容維持原本大小，超出新頁面的部分會被切掉。",
     cropModeMargins: "每頁裁掉相同的邊距", cropModeAuto: "自動裁掉每頁的白邊", top: "上", right: "右", bottom: "下", left: "左", unitMm: "公釐",
     detect: "從這一頁偵測", padding: "保留邊框（公釐）", previewPage: "預覽頁面", runCrop: "裁切 PDF",
     cropNote: "裁切只是隱藏框外的範圍，內容並沒有刪除。要永久刪除內容，請用「塗黑 PDF」。",
@@ -98,6 +100,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     ocrQuality: "辨識品質", ocrFast: "快速（下載小）", ocrBest: "精準（較慢，第一次約下載 30 MB）", ocrQualityHint: "精準模式用 PaddleOCR 辨識，中日文、表單、掃描品質差的文件錯字少很多。只有第一次要下載，之後從瀏覽器快取讀取。選了韓文時改用 Tesseract（每種語言 3–12 MB）。", previewLoading: "預覽載入中…", ocrRotate: "先把頁面轉正", rotNone: "已經是正的", rotRight: "向右轉 90°", rot180: "轉 180°", rotLeft: "向左轉 90°", ocrRotateHint: "看預覽確認文字是正的再開始；存出的 PDF 也會是轉正後的方向。",
   },
   "zh-CN": {
+    noScaleNote: "内容保持原来大小，超出新页面的部分会被裁掉。",
     cropModeMargins: "每页裁掉相同的边距", cropModeAuto: "自动裁掉每页的白边", top: "上", right: "右", bottom: "下", left: "左", unitMm: "毫米",
     detect: "从这一页检测", padding: "保留边框（毫米）", previewPage: "预览页面", runCrop: "裁剪 PDF",
     cropNote: "裁剪只是隐藏框外的范围，内容并没有删除。要永久删除内容，请用“涂黑 PDF”。",
@@ -125,6 +128,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     ocrQuality: "识别质量", ocrFast: "快速（下载小）", ocrBest: "精准（较慢，第一次约下载 30 MB）", ocrQualityHint: "精准模式用 PaddleOCR 识别，中日文、表单、扫描质量差的文件错字少很多。只有第一次需要下载，之后从浏览器缓存读取。选了韩文时改用 Tesseract（每种语言 3–12 MB）。", previewLoading: "预览加载中…", ocrRotate: "先把页面转正", rotNone: "已经是正的", rotRight: "向右转 90°", rot180: "转 180°", rotLeft: "向左转 90°", ocrRotateHint: "看预览确认文字是正的再开始；保存的 PDF 也会是转正后的方向。",
   },
   ja: {
+    noScaleNote: "内容は元のサイズのままです。新しいページに収まらない部分は切れます。",
     cropModeMargins: "全ページ同じ余白を切り取る", cropModeAuto: "各ページの白い余白を自動で切り取る", top: "上", right: "右", bottom: "下", left: "左", unitMm: "mm",
     detect: "このページから検出", padding: "残す余白（mm）", previewPage: "プレビューするページ", runCrop: "PDF をトリミング",
     cropNote: "トリミングは枠の外を非表示にするだけで、内容は削除されません。完全に消すには「PDF の墨消し」を使ってください。",
@@ -152,6 +156,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     ocrQuality: "認識の品質", ocrFast: "高速（ダウンロード小）", ocrBest: "高精度（遅め、初回のみ約 30 MB）", ocrQualityHint: "高精度は PaddleOCR で認識し、日本語・中国語、帳票、品質の悪いスキャンでも誤認識が大きく減ります。ダウンロードは初回だけで、以降はブラウザのキャッシュから読み込みます。韓国語を選んだ場合は Tesseract（言語ごとに 3–12 MB）を使います。", previewLoading: "プレビューを読み込み中…", ocrRotate: "先にページの向きを直す", rotNone: "そのままで正しい向き", rotRight: "右に 90° 回転", rot180: "180° 回転", rotLeft: "左に 90° 回転", ocrRotateHint: "プレビューで文字が正しい向きか確認してから始めてください。保存される PDF も回転後の向きになります。",
   },
   ko: {
+    noScaleNote: "내용은 원래 크기를 유지하며, 새 페이지를 벗어나는 부분은 잘립니다.",
     cropModeMargins: "모든 페이지에서 같은 여백 자르기", cropModeAuto: "페이지마다 흰 여백 자동으로 자르기", top: "위", right: "오른쪽", bottom: "아래", left: "왼쪽", unitMm: "mm",
     detect: "이 페이지에서 감지", padding: "남길 여백(mm)", previewPage: "미리 볼 페이지", runCrop: "PDF 자르기",
     cropNote: "자르기는 상자 밖을 숨길 뿐 내용을 지우지 않습니다. 내용을 완전히 지우려면 ‘PDF 가리기’를 사용하세요.",
@@ -179,6 +184,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     ocrQuality: "인식 품질", ocrFast: "빠름(다운로드 작음)", ocrBest: "정확(느림, 처음에 약 30 MB)", ocrQualityHint: "‘정확’은 PaddleOCR로 인식해 중국어·일본어, 서식, 품질이 나쁜 스캔에서 오인식이 크게 줄어듭니다. 다운로드는 처음 한 번뿐이고 이후에는 브라우저 캐시에서 불러옵니다. 한국어를 고르면 Tesseract(언어당 3–12 MB)를 사용합니다.", previewLoading: "미리보기 불러오는 중…", ocrRotate: "먼저 페이지 방향 바로잡기", rotNone: "이미 바른 방향", rotRight: "오른쪽으로 90° 회전", rot180: "180° 회전", rotLeft: "왼쪽으로 90° 회전", ocrRotateHint: "미리보기에서 글자가 바로 보이는지 확인한 뒤 시작하세요. 저장되는 PDF도 회전된 방향으로 저장됩니다.",
   },
   es: {
+    noScaleNote: "El contenido mantiene su tamaño; lo que no quepa en la nueva página se recorta.",
     cropModeMargins: "Mismos márgenes en todas las páginas", cropModeAuto: "Recortar márgenes blancos automáticamente", top: "Arriba", right: "Derecha", bottom: "Abajo", left: "Izquierda", unitMm: "mm",
     detect: "Detectar en esta página", padding: "Dejar un borde de (mm)", previewPage: "Página de vista previa", runCrop: "Recortar PDF",
     cropNote: "Recortar oculta lo que queda fuera del marco; no lo borra. Para eliminar contenido definitivamente, usa Censurar PDF.",
@@ -206,6 +212,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     ocrQuality: "Calidad del reconocimiento", ocrFast: "Rápido (descarga pequeña)", ocrBest: "Preciso (más lento, unos 30 MB la primera vez)", ocrQualityHint: "Preciso usa PaddleOCR, que comete muchos menos errores en chino, japonés, formularios y escaneos de mala calidad. Se descarga una sola vez; después se carga desde la caché del navegador. Si eliges coreano, Preciso usa Tesseract (3–12 MB por idioma).", previewLoading: "Cargando la vista previa…", ocrRotate: "Poner las páginas derechas primero", rotNone: "Ya están derechas", rotRight: "Girar 90° a la derecha", rot180: "Girar 180°", rotLeft: "Girar 90° a la izquierda", ocrRotateHint: "Comprueba en la vista previa que el texto se lee bien. El PDF guardado conserva el nuevo giro.",
   },
   "pt-BR": {
+    noScaleNote: "O conteúdo mantém o tamanho; o que não couber na nova página é cortado.",
     cropModeMargins: "Mesmas margens em todas as páginas", cropModeAuto: "Cortar margens brancas automaticamente", top: "Superior", right: "Direita", bottom: "Inferior", left: "Esquerda", unitMm: "mm",
     detect: "Detectar nesta página", padding: "Manter uma borda de (mm)", previewPage: "Página de visualização", runCrop: "Cortar PDF",
     cropNote: "Cortar esconde o que fica fora da área; não apaga. Para remover conteúdo de vez, use Tarjar PDF.",
@@ -233,6 +240,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     ocrQuality: "Qualidade do reconhecimento", ocrFast: "Rápido (download menor)", ocrBest: "Preciso (mais lento, cerca de 30 MB na primeira vez)", ocrQualityHint: "Preciso usa o PaddleOCR, que erra muito menos em chinês, japonês, formulários e digitalizações ruins. O download acontece uma vez só; depois carrega do cache do navegador. Com coreano selecionado, Preciso usa o Tesseract (3–12 MB por idioma).", previewLoading: "Carregando a prévia…", ocrRotate: "Endireitar as páginas primeiro", rotNone: "Já estão na posição certa", rotRight: "Girar 90° para a direita", rot180: "Girar 180°", rotLeft: "Girar 90° para a esquerda", ocrRotateHint: "Confira na prévia se o texto está na posição normal. O PDF salvo mantém a nova rotação.",
   },
   de: {
+    noScaleNote: "Der Inhalt behält seine Größe; was nicht auf die neue Seite passt, wird abgeschnitten.",
     cropModeMargins: "Gleiche Ränder auf allen Seiten", cropModeAuto: "Weiße Ränder automatisch entfernen", top: "Oben", right: "Rechts", bottom: "Unten", left: "Links", unitMm: "mm",
     detect: "Auf dieser Seite erkennen", padding: "Rand stehen lassen (mm)", previewPage: "Vorschauseite", runCrop: "PDF zuschneiden",
     cropNote: "Zuschneiden blendet den Bereich außerhalb aus, löscht ihn aber nicht. Zum endgültigen Entfernen „PDF schwärzen“ verwenden.",
@@ -260,6 +268,7 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     ocrQuality: "Erkennungsqualität", ocrFast: "Schnell (kleiner Download)", ocrBest: "Genau (langsamer, beim ersten Mal ca. 30 MB)", ocrQualityHint: "„Genau“ erkennt mit PaddleOCR und macht bei Chinesisch, Japanisch, Formularen und schlechten Scans deutlich weniger Fehler. Der Download erfolgt nur einmal, danach lädt der Browser aus dem Cache. Ist Koreanisch gewählt, nutzt „Genau“ Tesseract (3–12 MB pro Sprache).", previewLoading: "Vorschau wird geladen…", ocrRotate: "Seiten zuerst gerade drehen", rotNone: "Bereits richtig herum", rotRight: "90° nach rechts drehen", rot180: "180° drehen", rotLeft: "90° nach links drehen", ocrRotateHint: "Prüfe in der Vorschau, ob der Text richtig herum steht. Das gespeicherte PDF behält die neue Drehung.",
   },
   fr: {
+    noScaleNote: "Le contenu garde sa taille ; ce qui dépasse de la nouvelle page est coupé.",
     cropModeMargins: "Mêmes marges sur toutes les pages", cropModeAuto: "Rogner les marges blanches automatiquement", top: "Haut", right: "Droite", bottom: "Bas", left: "Gauche", unitMm: "mm",
     detect: "Détecter sur cette page", padding: "Garder une bordure de (mm)", previewPage: "Page d’aperçu", runCrop: "Rogner le PDF",
     cropNote: "Le rognage masque la zone hors du cadre, sans la supprimer. Pour effacer définitivement, utilisez Caviarder un PDF.",

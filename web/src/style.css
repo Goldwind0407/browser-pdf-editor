@@ -773,3 +773,15 @@ body.moving-text, body.moving-text * { cursor: move !important; user-select: non
 
 /* 韓文：照詞斷行，不在一個詞中間斷開（標題「고칩／니다」） */
 html:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
+
+/* ============ 第三階段：動作按鈕、欄位錯誤、結果警告 ============ */
+.status .status-act { pointer-events: auto; margin-left: 10px; background: #fff; color: var(--danger); border-color: transparent; }
+.field-error { margin: 4px 0 0; color: var(--danger); font-size: 14px; }
+.field-note { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.field[aria-invalid="true"] { border-color: var(--danger); }
+.result.warn .result-check { background: var(--warn); color: var(--bg); }
+/* 側欄的兩個按鈕（「全部向左／全部向右」）：長語言放不下就換行，不出現水平捲軸 */
+.tool-side .row { flex-wrap: wrap; }
+.tool-side .row .btn { flex: 1 1 auto; min-width: 0; white-space: normal; }
+.callout.error { border-color: color-mix(in srgb, var(--danger) 55%, transparent); background: color-mix(in srgb, var(--danger) 10%, var(--surface)); }
+span.field-note:not([hidden]) { display: block; font-weight: normal; }

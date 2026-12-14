@@ -184,7 +184,7 @@ test("修復：損壞的檔案修好；正常檔案顯示沒有損壞", async ({
   await page.click("text=重新開始");
   await page.setInputFiles("#file", { name: "junk.pdf", mimeType: "application/pdf", buffer: Buffer.from("hello") });
   await page.click("#run");
-  await expect(page.locator("#status")).toContainText("無法修復");
+  await expect(page.locator("#repairError")).toContainText("無法修復"); // 固定在面板上
   done();
 });
 

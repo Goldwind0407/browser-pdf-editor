@@ -45,7 +45,8 @@ function moreErr(err: unknown) {
   return errMessage(err);
 }
 const runMore = (btn: HTMLButtonElement, fn: () => Promise<void>) =>
-  run(btn, async () => { try { await fn(); } catch (e) { status(moreErr(e), "error"); } });
+  // 頁面範圍打錯交給共用的處理（錯誤放在欄位下方）
+  run(btn, fn, (e) => { if (e instanceof EngineCallError && e.code === "bad-range") return false; status(moreErr(e), "error"); return true; });
 /** 「頁面（留白＝全部）」欄位名稱沿用轉檔工具的文字 */
 const pagesLabel = () => convertText.pagesLabel;
 
@@ -153,6 +154,9 @@ export function resizeTool() {
     paper.addEventListener("change", () => { customBox.hidden = paper.value !== "custom"; });
     const ori = radios("ori", [["auto", m.oriAuto], ["portrait", m.portrait], ["landscape", m.landscape]], "auto");
     const fit = check("scaleFit", m.scaleFit, true);
+    // 不縮放：超出新紙張的內容會被切掉，取消勾選時說一聲
+    const noScale = h("p", { class: "field-note", id: "noScaleNote", hidden: "" }, m.noScaleNote);
+    fit.input.addEventListener("change", () => { noScale.hidden = fit.input.checked; });
     const pagesIn = pagesField(file);
     const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.runResize) as HTMLButtonElement;
     runBtn.addEventListener("click", () => runMore(runBtn, async () => {
@@ -172,7 +176,7 @@ export function resizeTool() {
     return {
       main: h("div", { class: "preview-box" }, first),
       side: [h("h2", {}, m.runResize), h("p", { class: "doc-facts" }, `${toMm(sz.width)} × ${toMm(sz.height)} mm`),
-        field(m.paper, paper), customBox, h("div", { class: "lbl" }, m.orientation, ori.el), fit.el, field(pagesLabel(), pagesIn), runBtn],
+        field(m.paper, paper), customBox, h("div", { class: "lbl" }, m.orientation, ori.el), fit.el, noScale, field(pagesLabel(), pagesIn), runBtn],
     };
   });
 }
@@ -289,8 +293,10 @@ export function repairTool() {
           try { r = await ops.repair(bytes.slice(), f.name); }
           catch (e) {
             const code = e instanceof EngineCallError ? e.code : "";
-            status(code === "encrypted" ? errMessage(e) : m.errRepair, "error");
-            again.hidden = false; // 修不好：可以換一個檔案
+            // 修不好：錯誤固定顯示在面板上（不用畫面下方會消失的提示），可以換一個檔案
+            failed.textContent = code === "encrypted" ? errMessage(e) : m.errRepair;
+            failed.hidden = false;
+            again.hidden = false;
             return;
           }
           let summary = r.repaired ? m.resultRepaired(r.pages) : m.resultHealthy(r.pages);
@@ -299,8 +305,9 @@ export function repairTool() {
         }));
         const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${fileSize(f.size)}`));
         const again = h("button", { type: "button", class: "btn wide", id: "startOver", hidden: "" }, t.startOver);
+        const failed = h("p", { class: "callout error", id: "repairError", role: "alert", hidden: "" });
         again.addEventListener("click", () => { status(""); start(); });
-        app.replaceChildren(workspace(h("div", {}, head, h("p", { class: "hint" }, m.repairIntro)), [h("h2", {}, m.runRepair), runBtn, again]));
+        app.replaceChildren(workspace(h("div", {}, head, h("p", { class: "hint" }, m.repairIntro)), [h("h2", {}, m.runRepair), failed, runBtn, again]));
       },
     }));
   };

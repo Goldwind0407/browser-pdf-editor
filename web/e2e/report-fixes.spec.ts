@@ -49,7 +49,7 @@ test("修復：選了圖片當下就說不是 PDF；修不好時可以重新選�
   await expect(page.locator("#run")).toHaveCount(0);
   await page.setInputFiles("#file", { name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("hello, not really a pdf") });
   await page.click("#run");
-  await expect(page.locator("#status.error")).toBeVisible();
+  await expect(page.locator("#repairError")).toBeVisible(); // 錯誤固定顯示在面板上
   await page.click("#startOver");
   await expect(page.locator("#file")).toBeAttached();
 });
@@ -59,7 +59,7 @@ test("頁碼範圍超出頁數：說超出頁數，不說看不懂", async ({ pa
   await page.setInputFiles("#file", pdf("basic.pdf"));
   await page.fill("#ranges", "99-100");
   await page.click("#run");
-  await expect(page.locator("#status")).toContainText("超出頁數");
+  await expect(page.locator("#rangesError")).toContainText("超出頁數");
 });
 
 test("壓縮：顯示進度、可以取消（不產生檔案），取消後可以再壓一次", async ({ page }) => {

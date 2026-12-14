@@ -15,10 +15,13 @@ export interface ToolStrings {
   splitByRanges: string; splitEvery: string; rangesLabel: string; rangesHint: (n: number) => string;
   rotateLeft: string; rotateRight: string; rotateAllLeft: string; rotateAllRight: string;
   deletePage: string; restorePage: string; wasPage: (n: number) => string; deleteHint: string; deletingCount: (n: number, total: number) => string;
+  /** 第三階段：加密檔的動作、帶檔失敗、掃描檔沒有文字、倒序範圍 */
+  goUnlock: string; handoffLost: string; noTextTitle: string; ocrFirst: string; downloadAnyway: string; reverseRange: (part: string, a: number, b: number) => string;
   keepOne: string; resultMerged: (pages: number) => string; resultFiles: (n: number) => string; resultPages: (pages: number) => string;
 }
 
 const en: ToolStrings = {
+  goUnlock: "Remove the password", handoffLost: "The file couldn’t be brought over from the last page. Please choose it again.", noTextTitle: "No text found", ocrFirst: "Recognize text with OCR", downloadAnyway: "Download anyway", reverseRange: (p, a, b) => `“${p}” gives pages ${a} to ${b} in reverse order.`,
   chooseFiles: "Choose PDF files", chooseFile: "Choose PDF file", dropFiles: "or drop PDFs here", dropFile: "or drop a PDF here", addMore: "Add more files", remove: "Remove",
   pdfCount: n => `${n} PDF${n === 1 ? "" : "s"}`, pages: n => `${n} page${n === 1 ? "" : "s"}`, processing: "Working…", loading: "Reading file…", done: "Done!", download: "Download PDF", downloadAs: k => `Download ${k}`,
   downloadZip: n => `Download ${n} files (ZIP)`, startOver: "Start over", dragHint: "Drag to reorder.",
@@ -33,6 +36,7 @@ const en: ToolStrings = {
 };
 
 const zhTW: ToolStrings = {
+  goUnlock: "前往解除密碼", handoffLost: "上一頁的檔案沒能帶過來，請重新選擇檔案。", noTextTitle: "找不到文字", ocrFirst: "先用 OCR 辨識文字", downloadAnyway: "仍要下載", reverseRange: (p, a, b) => `「${p}」會把第 ${a} 到 ${b} 頁倒過來排。`,
   chooseFiles: "選擇 PDF 檔案", chooseFile: "選擇 PDF 檔案", dropFiles: "或把多個 PDF 拖到這裡", dropFile: "或把 PDF 拖到這裡", addMore: "加入更多檔案", remove: "移除",
   pdfCount: n => `${n} 個 PDF`, pages: n => `${n} 頁`, processing: "處理中…", loading: "讀取檔案中…", done: "完成！", download: "下載 PDF", downloadAs: k => `下載 ${k}`,
   downloadZip: n => `下載 ${n} 個檔案（ZIP）`, startOver: "重新開始", dragHint: "拖曳可以調整順序。",
@@ -47,6 +51,7 @@ const zhTW: ToolStrings = {
 };
 
 const zhCN: ToolStrings = {
+  goUnlock: "前往解除密码", handoffLost: "上一页的文件没能带过来，请重新选择文件。", noTextTitle: "找不到文字", ocrFirst: "先用 OCR 识别文字", downloadAnyway: "仍要下载", reverseRange: (p, a, b) => `“${p}”会把第 ${a} 到 ${b} 页倒过来排。`,
   chooseFiles: "选择 PDF 文件", chooseFile: "选择 PDF 文件", dropFiles: "或把多个 PDF 拖到这里", dropFile: "或把 PDF 拖到这里", addMore: "添加更多文件", remove: "移除",
   pdfCount: n => `${n} 个 PDF`, pages: n => `${n} 页`, processing: "处理中…", loading: "读取文件中…", done: "完成！", download: "下载 PDF", downloadAs: k => `下载 ${k}`,
   downloadZip: n => `下载 ${n} 个文件（ZIP）`, startOver: "重新开始", dragHint: "拖动可以调整顺序。",
@@ -61,6 +66,7 @@ const zhCN: ToolStrings = {
 };
 
 const ja: ToolStrings = {
+  goUnlock: "パスワードを解除する", handoffLost: "前のページのファイルを引き継げませんでした。もう一度選んでください。", noTextTitle: "文字が見つかりません", ocrFirst: "先に OCR で文字を認識", downloadAnyway: "このままダウンロード", reverseRange: (p, a, b) => `「${p}」は ${a}〜${b} ページを逆順に並べます。`,
   chooseFiles: "PDF ファイルを選択", chooseFile: "PDF ファイルを選択", dropFiles: "または複数の PDF をここにドロップ", dropFile: "または PDF をここにドロップ", addMore: "ファイルを追加", remove: "削除",
   pdfCount: n => `${n} 個の PDF`, pages: n => `${n} ページ`, processing: "処理中…", loading: "ファイルを読み込み中…", done: "完了！", download: "PDF をダウンロード", downloadAs: k => `${k} をダウンロード`,
   downloadZip: n => `${n} 個のファイルをダウンロード（ZIP）`, startOver: "最初からやり直す", dragHint: "ドラッグで順番を変更できます。",
@@ -75,6 +81,7 @@ const ja: ToolStrings = {
 };
 
 const ko: ToolStrings = {
+  goUnlock: "암호 해제하러 가기", handoffLost: "이전 페이지의 파일을 가져오지 못했습니다. 파일을 다시 선택하세요.", noTextTitle: "텍스트를 찾을 수 없음", ocrFirst: "먼저 OCR로 글자 인식", downloadAnyway: "그래도 다운로드", reverseRange: (p, a, b) => `‘${p}’는 ${a}~${b}페이지를 거꾸로 배열합니다.`,
   chooseFiles: "PDF 파일 선택", chooseFile: "PDF 파일 선택", dropFiles: "또는 여러 PDF를 여기에 끌어다 놓기", dropFile: "또는 PDF를 여기에 끌어다 놓기", addMore: "파일 추가", remove: "제거",
   pdfCount: n => `PDF ${n}개`, pages: n => `${n}페이지`, processing: "처리 중…", loading: "파일 읽는 중…", done: "완료!", download: "PDF 다운로드", downloadAs: k => `${k} 다운로드`,
   downloadZip: n => `파일 ${n}개 다운로드(ZIP)`, startOver: "처음부터 다시", dragHint: "끌어서 순서를 바꿀 수 있습니다.",
@@ -89,6 +96,7 @@ const ko: ToolStrings = {
 };
 
 const es: ToolStrings = {
+  goUnlock: "Quitar la contraseña", handoffLost: "No se pudo traer el archivo de la página anterior. Vuelve a elegirlo.", noTextTitle: "No se encontró texto", ocrFirst: "Reconocer el texto con OCR", downloadAnyway: "Descargar igualmente", reverseRange: (p, a, b) => `«${p}» pone las páginas ${a} a ${b} en orden inverso.`,
   chooseFiles: "Elegir archivos PDF", chooseFile: "Elegir archivo PDF", dropFiles: "o arrastra los PDF aquí", dropFile: "o arrastra un PDF aquí", addMore: "Añadir más archivos", remove: "Quitar",
   pdfCount: n => `${n} PDF`, pages: n => `${n} página${n === 1 ? "" : "s"}`, processing: "Procesando…", loading: "Leyendo archivo…", done: "¡Listo!", download: "Descargar PDF", downloadAs: k => `Descargar ${k}`,
   downloadZip: n => `Descargar ${n} archivos (ZIP)`, startOver: "Empezar de nuevo", dragHint: "Arrastra para cambiar el orden.",
@@ -103,6 +111,7 @@ const es: ToolStrings = {
 };
 
 const ptBR: ToolStrings = {
+  goUnlock: "Remover a senha", handoffLost: "Não foi possível trazer o arquivo da página anterior. Escolha-o de novo.", noTextTitle: "Nenhum texto encontrado", ocrFirst: "Reconhecer o texto com OCR", downloadAnyway: "Baixar mesmo assim", reverseRange: (p, a, b) => `“${p}” coloca as páginas ${a} a ${b} em ordem inversa.`,
   chooseFiles: "Escolher arquivos PDF", chooseFile: "Escolher arquivo PDF", dropFiles: "ou arraste os PDFs para cá", dropFile: "ou arraste um PDF para cá", addMore: "Adicionar mais arquivos", remove: "Remover",
   pdfCount: n => `${n} PDF${n === 1 ? "" : "s"}`, pages: n => `${n} página${n === 1 ? "" : "s"}`, processing: "Processando…", loading: "Lendo arquivo…", done: "Pronto!", download: "Baixar PDF", downloadAs: k => `Baixar ${k}`,
   downloadZip: n => `Baixar ${n} arquivos (ZIP)`, startOver: "Começar de novo", dragHint: "Arraste para mudar a ordem.",
@@ -117,6 +126,7 @@ const ptBR: ToolStrings = {
 };
 
 const de: ToolStrings = {
+  goUnlock: "Passwort entfernen", handoffLost: "Die Datei konnte nicht von der vorigen Seite übernommen werden. Bitte wähle sie noch einmal aus.", noTextTitle: "Kein Text gefunden", ocrFirst: "Text zuerst per OCR erkennen", downloadAnyway: "Trotzdem herunterladen", reverseRange: (p, a, b) => `„${p}“ ordnet die Seiten ${a} bis ${b} rückwärts an.`,
   chooseFiles: "PDF-Dateien auswählen", chooseFile: "PDF-Datei auswählen", dropFiles: "oder PDFs hierher ziehen", dropFile: "oder PDF hierher ziehen", addMore: "Weitere Dateien hinzufügen", remove: "Entfernen",
   pdfCount: n => `${n} PDF${n === 1 ? "" : "s"}`, pages: n => `${n} Seite${n === 1 ? "" : "n"}`, processing: "Wird verarbeitet…", loading: "Datei wird gelesen…", done: "Fertig!", download: "PDF herunterladen", downloadAs: k => `${k} herunterladen`,
   downloadZip: n => `${n} Dateien herunterladen (ZIP)`, startOver: "Neu beginnen", dragHint: "Zum Sortieren ziehen.",
@@ -131,6 +141,7 @@ const de: ToolStrings = {
 };
 
 const fr: ToolStrings = {
+  goUnlock: "Retirer le mot de passe", handoffLost: "Le fichier n’a pas pu être repris de la page précédente. Choisissez-le à nouveau.", noTextTitle: "Aucun texte trouvé", ocrFirst: "Reconnaître le texte avec l’OCR", downloadAnyway: "Télécharger quand même", reverseRange: (p, a, b) => `« ${p} » met les pages ${a} à ${b} dans l’ordre inverse.`,
   chooseFiles: "Choisir des fichiers PDF", chooseFile: "Choisir un fichier PDF", dropFiles: "ou déposez des PDF ici", dropFile: "ou déposez un PDF ici", addMore: "Ajouter des fichiers", remove: "Retirer",
   pdfCount: n => `${n} PDF`, pages: n => `${n} page${n === 1 ? "" : "s"}`, processing: "Traitement…", loading: "Lecture du fichier…", done: "Terminé !", download: "Télécharger le PDF", downloadAs: k => `Télécharger le fichier ${k}`,
   downloadZip: n => `Télécharger ${n} fichiers (ZIP)`, startOver: "Recommencer", dragHint: "Faites glisser pour changer l’ordre.",
