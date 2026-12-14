@@ -573,3 +573,11 @@
   - 表單（B14）：單選按鈕報讀名稱加上這個選項的名稱（按鈕右邊頁面上的字；看不出來用外觀狀態名稱；全組都一樣時用「1 / 3」）；日期欄（格式化腳本 AFDate 或欄位說明「YYYY-MM-DD」）顯示格式提示，填了不存在的日期時標紅、說明格式，不產生檔案（`src/core/date-format.ts`，9 語言）。
   - 沒改、說明：表單填完變 1.6 MB（M9）用測試者的 form-fields.pdf 在 Node 與瀏覽器都重現不了（填中日韓名字 2–44 KB）；韓文收據照片（彩色背景、透視變形）Tesseract 只認出數字，這次不處理；Canva 弧形字每個字母各自一段（B9）還沒處理。
   - 測試：單元 `tests/report5.test.ts`、`tests/excel.test.ts`、`tests/compare.test.ts`、`tests/pagebox.test.ts`、`tests/forms.test.ts`、`tests/paddle-ocr.test.ts`、`tests/date-format.test.ts`；e2e `e2e/report6.spec.ts`（3 項）。
+- [x] 2026-12-14 兩份複查報告（Duet〈QA round3〉、Muse〈複查與深入測試〉；報告、測試檔與 Muse 的回歸測試包不進版本庫）第一組：會讓資料不見或結果錯的問題（都用測試者的檔案在本機重現）
+  - 壓縮把掃描頁變成空白（Duet B1，scan-contract 470 KB → 6.7 KB 全白）：壓縮時對圖片物件呼叫 `resolve()` 讀屬性，之後用 garbage=3 以上存檔，MuPDF 會丟掉這張圖的資料。照片重新壓縮後被換掉所以沒事；掃描圖重壓沒變小、保留原圖，反而不見。改成直接對參照 get／put（不 resolve）；引擎裡碰得到串流的兩處（`safeRef` 的存在檢查、掃 Form XObject）一起改掉（引擎存檔前會先不加 garbage 存一次再重開，原本沒中招）。
+  - Word 匯出的英文段落加長、往下推被擋（Muse B1「假成功」）：Word 的子集字型只有 ff／fi／fl 連字字形，沒有單獨的 f，下方 staff、Confidential 這幾行被判成原字型不能重寫。ToUnicode 的連字對應另外記成 Unicode 連字字元（ﬀ ﬁ ﬂ ﬃ ﬄ），原字型缺單獨的字時改用連字字形（`useLigatures`），抽出來的文字不變。
+  - PowerPoint 改一行刪掉下一行（Muse B2；連改成同樣長度都會）：PowerPoint 的行框上下重疊幾 pt，刪字（redaction）會把碰到範圍的下一行一起刪掉、補底色也蓋到它的上緣。刪字與底色範圍碰到別行（基線在原範圍外）的字就往內縮（`clearOfNeighbours`），但一定涵蓋這次要改的行（包括改短後不要的舊行）。
+  - Canva 陰影字縮小字級後「陰影不見、留下碎片」（Duet B6）：下載的檔案其實正確；是套用後重新選回時，字級欄顯示四捨五入的 45.3、實際 45.25，被當成改過字級，蓋上沒有陰影的預覽。比較時改用四捨五入後的字級。
+  - 縮小字級要按兩次（Duet 第 1 項）：同一行右邊沿圓弧斜放的字母被當成「接在後面、可以一起往右推」，第一次給的可用寬度太大。斜放、旋轉的字不跟著推。
+  - LibreOffice Writer 段落往下推被擋（Duet B4）：用 Duet 的檔案（韓文介面、插入韓文句子）現在可以套用，重現不了。
+  - 測試：單元 `tests/process.test.ts`（掃描檔壓縮 3 項）、`tests/report6.test.ts`（連字、行框重疊、圓弧字母 6 項）；e2e `e2e/report7.spec.ts`（套用後不蓋預覽）。每項都確認拿掉修正會失敗。

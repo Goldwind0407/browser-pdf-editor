@@ -324,6 +324,26 @@ function winAnsiMap(): Map<string, string> {
 }
 
 /** 解析 ToUnicode CMap：文字 → 字碼 hex（大寫） */
+/** 拉丁連字：抽出來的文字 → Unicode 連字字元（長的在前，比對時先試） */
+export const LIGATURES: Record<string, string> = { ffi: "\uFB03", ffl: "\uFB04", ff: "\uFB00", fi: "\uFB01", fl: "\uFB02" };
+/**
+ * 原字型缺單獨的字（例如子集裡只有 ff 連字、沒有 f）時，把這幾個字換成連字字元；
+ * 寫出去的是連字字形，ToUnicode 仍對應回原本的字，抽出來的文字不變。有單獨的字就不換。
+ */
+export function useLigatures(chars: string[], has: (ch: string) => boolean): string[] {
+  if (!chars.includes("f")) return chars;
+  const out: string[] = [];
+  for (let k = 0; k < chars.length;) {
+    let hit = "";
+    if (chars[k] === "f") for (const seq of Object.keys(LIGATURES)) {
+      const part = chars.slice(k, k + seq.length);
+      if (part.join("") !== seq || part.every(has) || !has(LIGATURES[seq])) continue;
+      hit = seq; break;
+    }
+    if (hit) { out.push(LIGATURES[hit]); k += hit.length; } else out.push(chars[k++]);
+  }
+  return out;
+}
 export function parseToUnicode(txt: string): Map<string, string> {
   const map = new Map<string, string>();
   const uni = (h: string) => {
@@ -348,6 +368,11 @@ export function parseToUnicode(txt: string): Map<string, string> {
       for (let k = 0; k <= hi - lo && k < 65536; k++) put(String.fromCodePoint(d + k), (lo + k).toString(16).padStart(a.length, "0"));
     }
   }
+  // 連字（Word 匯出的英文常用）：ToUnicode 把一個字形對應成「ff」「fi」…，子集裡可能根本沒有單獨的 f。
+  // 用對應的 Unicode 連字字元（ﬀ ﬁ ﬂ ﬃ ﬄ）當索引，寫字時才找得到（見 useLigatures）
+  const ligOf = new Map(Object.entries(LIGATURES));
+  for (const [, body] of txt.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))
+    for (const [, src, dst] of body.matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) { const lig = ligOf.get(uni(dst)); if (lig) put(lig, src); }
   // Word 匯出的日文／中文 PDF 常把 人 力 自 這類字對應成康熙部首（⼈ U+2F08）或相容表意字；
   // 抽出來的文字是一般的字，所以也用一般的字當索引，否則會誤判原字型缺字
   for (const [text, code] of [...map]) {
@@ -1029,7 +1054,7 @@ export class PdfEditorEngine {
       xo.forEach((ref) => {
         try {
           if (ref.isIndirect()) { if (seenRes.has(ref.asIndirect())) return; seenRes.add(ref.asIndirect()); }
-          const x = ref.resolve();
+          const x = ref; // 不用 resolve()：XObject 是串流，理由同 safeRef
           if (x.get("Subtype").isName() && x.get("Subtype").asName() === "Form") collect(x.get("Resources"), depth + 1);
         } catch { /* 損壞的物件：略過 */ }
       });
@@ -1318,7 +1343,8 @@ export class PdfEditorEngine {
    */
   private safeRef(make: (d: mupdf.PDFDocument) => mupdf.PDFObject): mupdf.PDFObject {
     const doc = this.requireDoc();
-    const alive = (r: mupdf.PDFObject) => { try { const o = r.resolve(); return !!o && !o.isNull(); } catch { return false; } };
+    // 不用 r.resolve()：對圖片串流 resolve() 之後用 garbage=3 以上存檔，MuPDF 會丟掉圖的資料（isStream／isDictionary 會自己找到物件）
+    const alive = (r: mupdf.PDFObject) => { try { return r.isStream() || r.isDictionary(); } catch { return false; } };
     const ref = make(doc);
     if (alive(ref)) return ref;
     const tmp = new mupdf.PDFDocument();
@@ -1477,7 +1503,7 @@ export class PdfEditorEngine {
     const own = this.matchPdfFont(this.pageFonts(i), s.fontName);
     const cands: SubsetCandidate[] = [];
     if (own && own.embedded) cands.push({ info: own, font: fonts[spanId] });
-    const chars = [...text];
+    const chars = useLigatures([...text], ch => cands.some(c => this.subsetHas(c, ch)));
     // 符號字型（根號、分數線…，PDF 裡記成 a、l 這種字母）：原本就有的字照原樣留著（還是那個符號），
     // 新打的字不能用符號字型寫（會變成別的符號或缺字），改用這一頁附近一般文字的字型（例如講義裡的 Times New Roman 斜體）
     let isNew: boolean[] | null = null;
@@ -1811,6 +1837,24 @@ export class PdfEditorEngine {
    * 共用的寫入：檢查寬高 → redaction 刪除舊字 → 補底色 → 每行一個文字矩陣，每段各自的字型、字級、顏色。
    * 放不下時丟 overflow / overflow-height，不會改動文件。
    */
+  /**
+   * 範圍上下緣碰到別行的字（基線在 [firstBase, lastBase] 之外、左右有重疊）時往內縮到那行字的邊緣，
+   * 但不越過要改的行的基線（自己的字一定要刪得到）。只處理橫排；on=false 時原樣回傳。
+   */
+  private clearOfNeighbours(i: number, r: Rect, orig: Rect, firstBase: number, lastBase: number, on: boolean): Rect {
+    if (!on) return r;
+    const out: Rect = [...r] as Rect;
+    const across = (s: Span) => !!s.text.trim() && s.bbox[2] > out[0] + 0.5 && s.bbox[0] < out[2] - 0.5;
+    const spans = this.loadSpans(i).spans.filter(across);
+    // 基線在原本範圍內的是這次要改的字（包括改短後不要的舊行）：一定要刪得到
+    for (const s of spans) if (s.origin[1] >= orig[1] && s.origin[1] <= orig[3]) { firstBase = Math.min(firstBase, s.origin[1]); lastBase = Math.max(lastBase, s.origin[1]); }
+    for (const s of spans) {
+      const base = s.origin[1];
+      if (base > orig[3] && base > lastBase + 0.5 && s.bbox[1] < out[3]) out[3] = Math.max(s.bbox[1] - 0.1, lastBase + 0.5);
+      else if (base < orig[1] && base < firstBase - 0.5 && s.bbox[3] > out[1]) out[1] = Math.min(s.bbox[3] + 0.1, firstBase - 0.5);
+    }
+    return out;
+  }
   private writeLines(i: number, g: {
     origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; lineHeight: number; maxSize: number; push?: boolean; shift?: [number, number];
     /** 段落重排：每一行起點相對 origin 沿文字方向的位移（首行縮排）、每一行的字距（Tc，左右對齊用） */
@@ -1925,7 +1969,10 @@ export class PdfEditorEngine {
     // 1. redaction：真正刪除範圍內的舊文字（不動圖片與線條）
     const annot = page.createAnnotation("Redact");
     // 刪除範圍 = 使用者調整的範圍 ∪ 原始偵測範圍：就算使用者把框縮小，原文字也一定清乾淨（沿用 Python 版做法）
-    annot.setRect([Math.min(bbox[0], g.orig[0]), Math.min(bbox[1], g.orig[1]), Math.max(bbox[2], g.orig[2]), Math.max(bbox[3], g.orig[3])]);
+    // 範圍上下碰到別行的字（PowerPoint 匯出的行框常上下重疊幾 pt）時往內縮，否則 MuPDF 會連那一行一起刪掉
+    const lastBase = origin[1] + (lines.length - 1) * lineHeight;
+    const erase = this.clearOfNeighbours(i, [Math.min(bbox[0], g.orig[0]), Math.min(bbox[1], g.orig[1]), Math.max(bbox[2], g.orig[2]), Math.max(bbox[3], g.orig[3])], g.orig, origin[1], lastBase, horizontal && !moved);
+    annot.setRect(erase);
     this.protectTextStrokeWidths(page);
     page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
 
@@ -1947,7 +1994,8 @@ export class PdfEditorEngine {
     // 3. 內容串流：舊內容包在 q/Q，接著補底色、寫字（座標換回 PDF 空間）
     const inv = mupdf.Matrix.invert(page.getTransform());
     const tp = (p: [number, number]): [number, number] => [p[0] * inv[0] + p[1] * inv[2] + inv[4], p[0] * inv[1] + p[1] * inv[3] + inv[5]];
-    const paint = g.shadow ? shiftRect(bbox, g.shadow) : bbox;
+    const painted = this.clearOfNeighbours(i, bbox, g.orig, origin[1], lastBase, horizontal && !moved);
+    const paint = g.shadow ? shiftRect(painted, g.shadow) : painted;
     const [ax, ay] = tp([paint[0], paint[3]]), [bx, by] = tp([paint[2], paint[1]]);
     // 文字方向換到 PDF 座標（只取線性部分），組成文字矩陣
     let dx = dir[0] * inv[0] + dir[1] * inv[2], dy = dir[0] * inv[1] + dir[1] * inv[3];
@@ -2495,7 +2543,8 @@ export class PdfEditorEngine {
     });
     try { page.runPageContents(dev, mupdf.Matrix.identity); } finally { dev.close(); }
     const spans = this.loadSpans(i).spans;
-    for (const s of spans) if (near(s.bbox)) items.push({ box: s.bbox, ok: inLine(s.bbox), span: s });
+    // 斜放、旋轉的字（Canva 沿圓弧排的字母）不是同一行接在後面的字：擋住，不跟著往右推
+    for (const s of spans) if (near(s.bbox)) items.push({ box: s.bbox, ok: inLine(s.bbox) && Math.abs(s.dir[1]) < 0.01 && s.dir[0] > 0, span: s });
     items.sort((a, b) => a.box[0] - b.box[0]);
 
     // 從原範圍右緣開始，一個接一個靠得很近的就是要一起移的；遇到大空隙或不能移的東西就停

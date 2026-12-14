@@ -1005,7 +1005,8 @@ function renderOverlay() {
     // 沒改（或剛套用完）時不蓋預覽：頁面上就是實際結果（原字型）；預覽是瀏覽器字型的近似，蓋上去反而像字型跑掉了。
     // 改了字、字級或顏色才蓋；段落依段落寬度、行距、首行縮排排出近似的樣子
     const p = isPara(selected) ? selected.para! : null;
-    const changed = value !== selected.text || Math.abs(size - selected.size) > 0.01 || (!!fg && toHex(fg) !== toHex(selected.color));
+    // 字級欄顯示到小數一位：和四捨五入後的原字級比（套用後重新選回，45.25 pt 顯示成 45.3 不算改過，否則預覽會蓋住實際結果，例如陰影）
+    const changed = value !== selected.text || Math.abs(size - round1(selected.size)) > 0.01 || (!!fg && toHex(fg) !== toHex(selected.color));
     const showText = !inlineEl && changed && !truePreview;
     Object.assign(pv.style, {
       left: `${r[0] * scale}px`, top: `${r[1] * scale}px`, width: `${(r[2] - r[0]) * scale}px`, height: `${(r[3] - r[1]) * scale}px`,
@@ -1352,7 +1353,7 @@ async function previewRequest(sel: Span): Promise<EditRequest | null> {
   const bg = fromHex($<HTMLInputElement>("#eBg").value);
   const r = readRange();
   if (!text.trim() || !(size > 0) || !color || !bg || !r) return null;
-  const changed = text !== sel.text || Math.abs(size - sel.size) > 0.01 || toHex(color) !== toHex(sel.color);
+  const changed = text !== sel.text || Math.abs(size - round1(sel.size)) > 0.01 || toHex(color) !== toHex(sel.color);
   if (!changed) return null;
   let bbox: Rect = r;
   if (inline && !isPara(sel)) {

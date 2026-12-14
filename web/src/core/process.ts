@@ -45,7 +45,9 @@ export function compress(bytes: Uint8Array, level: CompressLevel, onProgress?: (
       if (masks.has(i)) continue;
       const obj = doc.newIndirect(i);
       if (!obj.isStream()) continue;
-      const dict = obj.resolve();
+      // 不要用 obj.resolve()：對圖片串流呼叫 resolve() 之後再用 garbage=3 以上存檔，MuPDF 會丟掉這張圖的資料
+      // （沒被換掉的掃描圖整頁變白）。get／put 直接對參照用就好，MuPDF 會自己找到物件。
+      const dict = obj;
       if (dict.get("Subtype").asName?.() !== "Image") continue;
       if (dict.get("ImageMask").asBoolean?.() || dict.get("BitsPerComponent").asNumber() === 1) continue;
       const w = dict.get("Width").asNumber(), h = dict.get("Height").asNumber();

@@ -209,3 +209,35 @@ it("viewFrame：旋轉 90 度的頁面寬高對調", () => {
   expect(Math.round(f.width)).toBe(Math.round(b[2] - b[0]));
   expect(Math.round(f.height)).toBe(Math.round(b[3] - b[1]));
 });
+
+describe("壓縮：掃描檔不能變白（12/14 Duet B1）", () => {
+  /** 近乎全白、已經是低品質 JPEG 的掃描頁：重新壓縮不會更小，原圖要原樣保留 */
+  function scanPdf() {
+    const w = 1240, h = 1754;
+    const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, w, h], false);
+    pix.clear(250);
+    const px = pix.getPixels();
+    // 幾行「字」：深色細橫條
+    for (let line = 0; line < 20; line++) for (let y = 200 + line * 60; y < 214 + line * 60; y++) for (let x = 150; x < 1050; x++) if ((x >> 3) % 3) { const o = (y * w + x) * 3; px[o] = px[o + 1] = px[o + 2] = 20; }
+    const jpg = pix.asJPEG(30).slice(); pix.destroy();
+    const doc = new mupdf.PDFDocument();
+    const res = doc.newDictionary(), xo = doc.newDictionary();
+    xo.put("Im0", doc.addImage(new mupdf.Image(jpg)));
+    res.put("XObject", xo);
+    doc.insertPage(-1, doc.addPage([0, 0, 595, 842], 0, res, "q 595 0 0 842 0 0 cm /Im0 Do Q"));
+    return doc.saveToBuffer("").asUint8Array().slice();
+  }
+  const darkPixels = (bytes: Uint8Array) => {
+    const pm = openPdf(bytes).loadPage(0).toPixmap(mupdf.Matrix.scale(0.5, 0.5), mupdf.ColorSpace.DeviceGray, false);
+    let n = 0; for (const v of pm.getPixels()) if (v < 128) n++;
+    return n;
+  };
+  it.each(["low", "medium", "high"] as const)("%s：頁面內容還在", level => {
+    const src = scanPdf();
+    const before = darkPixels(src);
+    expect(before).toBeGreaterThan(1000);
+    const r = compress(src, level);
+    expect(darkPixels(r.bytes)).toBeGreaterThan(before * 0.8);
+    expect(r.after).toBeGreaterThan(src.length * 0.3);
+  });
+});
