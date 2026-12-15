@@ -155,6 +155,11 @@ function toolCard(loc, t) {
   return `<a class="tool-card cat-${t.cat}" data-slug="${t.slug}" href="${url(loc, t.slug)}"><span class="tool-ico">${icon(t.icon)}</span><span class="tool-name">${tt.name}</span><span class="tool-desc">${tt.desc}</span></a>`;
 }
 
+// 搜尋引擎網站管理工具的擁有權驗證（只看首頁）
+const SITE_VERIFY = [
+  '<meta name="naver-site-verification" content="82627f60e64f36ae379ff020f438651a4c295358" />', // Naver Search Advisor
+];
+
 function homePage(loc) {
   const s = SHELL[loc.code];
   const ld = { "@context": "https://schema.org", "@type": "WebSite", name: s.site, description: s.metaDesc, inLanguage: loc.html };
@@ -163,7 +168,7 @@ function homePage(loc) {
     if (!items.length) return "";
     return `      <section class="tool-group"><h2>${s.cats[cat]}</h2><div class="tool-grid">${items.map(t => toolCard(loc, t)).join("")}</div></section>`;
   }).join("\n");
-  return `${head(loc, "index", s.metaTitle, s.metaDesc, `    <script type="application/ld+json">${JSON.stringify(ld)}</script>\n`)}
+  return `${head(loc, "index", s.metaTitle, s.metaDesc, `${SITE_VERIFY.map(m => `    ${m}\n`).join("")}    <script type="application/ld+json">${JSON.stringify(ld)}</script>\n`)}
   <body class="page-home">
 ${header(loc, "index")}
     <main>
