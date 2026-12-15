@@ -6,6 +6,7 @@
 import * as mupdf from "mupdf";
 import { addImage } from "./pdf-image";
 import { isOutOfMemory } from "./mupdf-patch";
+import { fillMissingPages } from "./pdf-fix";
 export { jpegOrientation } from "./exif";
 
 export class OpsError extends Error {
@@ -30,6 +31,8 @@ export function openPdf(bytes: Uint8Array, name = ""): mupdf.PDFDocument {
   if (!pdf) throw new OpsError("not-pdf", "這不是 PDF 檔", { name });
   if (pdf.needsPassword()) throw new OpsError("encrypted", "這份 PDF 有密碼保護", { name });
   if (pdf.countPages() === 0) throw new OpsError("no-pages", "這份 PDF 沒有任何頁面", { name });
+  // 被截斷的檔：缺的頁補成同尺寸的空白頁，不然讀頁、存檔都會丟出「not a dict」這類原始錯誤
+  fillMissingPages(pdf);
   return pdf;
 }
 

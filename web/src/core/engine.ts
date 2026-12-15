@@ -486,6 +486,8 @@ interface PdfFontInfo {
   noCmap?: boolean;
   /** 字型檔是 Type1（FontFile）：有字形名稱，依 Unicode 查得到字形就有、查不到就是子集裡沒有這個字 */
   type1File?: boolean;
+  /** Type1：字型說明列出的字形名稱（CharSet）與 /Differences 的字碼 → 字形名稱。兩個都有時，以這個判斷子集裡有沒有某個字 */
+  type1Names?: { charSet: Set<string>; byCode: Map<number, string> };
   /** 風格（黑體／明體／楷書／圓體）與粗細（100–900）；看不出來時為 null／undefined */
   kind?: FontKind | null;
   weight?: number;
@@ -679,6 +681,23 @@ function concat(a: mupdf.Matrix, b: mupdf.Matrix): mupdf.Matrix {
 
 /** 文件裡某個字型子集：PDF 字型物件＋MuPDF 載入的字型 */
 interface SubsetCandidate { info: PdfFontInfo; font: mupdf.Font }
+
+/** Type1 字型：CharSet（字形名稱清單）與 /Encoding /Differences（字碼 → 字形名稱）；缺任何一個就回傳 undefined */
+function type1NamesOf(fd: mupdf.PDFObject, font: mupdf.PDFObject): { charSet: Set<string>; byCode: Map<number, string> } | undefined {
+  const cs = fd.get("CharSet");
+  if (!cs.isString()) return undefined;
+  const charSet = new Set(cs.asString().split("/").map(n => n.trim()).filter(Boolean));
+  const diff = font.get("Encoding").get("Differences");
+  if (!charSet.size || !diff.isArray()) return undefined;
+  const byCode = new Map<number, string>();
+  let code = 0;
+  for (let k = 0; k < diff.length; k++) {
+    const v = diff.get(k);
+    if (v.isNumber()) code = v.asNumber();
+    else if (v.isName()) byCode.set(code++, v.asName());
+  }
+  return byCode.size ? { charSet, byCode } : undefined;
+}
 
 export class PdfEditorEngine {
   private doc: mupdf.PDFDocument | null = null;
@@ -1086,6 +1105,7 @@ export class PdfEditorEngine {
       const realName = embedded ? this.embeddedFontName(fd.resolve()) : undefined;
       const noCmap = !type0 && !type3 && !fd.isNull() && (!fd.resolve().get("FontFile").isNull() || !fd.resolve().get("FontFile3").isNull());
       const type1File = !type0 && !type3 && !fd.isNull() && !fd.resolve().get("FontFile").isNull();
+      const type1Names = type1File ? type1NamesOf(fd.resolve(), obj) : undefined;
       const flags = fd.isNull() ? 0 : (fd.resolve().get("Flags").isNumber() ? fd.resolve().get("Flags").asNumber() : 0);
       const symbolic = (flags & 4) !== 0 && (flags & 32) === 0;
       // 風格與粗細：原字型不能用時，挑風格、粗細最接近的替代字型
@@ -1146,7 +1166,7 @@ export class PdfEditorEngine {
       // 要複製一份：asUint8Array() 只是 WASM 記憶體上的檢視，緩衝區被回收後內容會變（瀏覽器裡會讀到錯的字形編號）
       const c2gBytes = c2g && c2g.isStream() ? streamBytes(c2g) : null;
       list.push({
-        ref, baseFont: baseName, realName, embedded, type0, type3: type3 || undefined, toUnicode, widths, tuFromPdf, symbolic, noCmap: noCmap || undefined, type1File: type1File || undefined, kind, weight,
+        ref, baseFont: baseName, realName, embedded, type0, type3: type3 || undefined, toUnicode, widths, tuFromPdf, symbolic, noCmap: noCmap || undefined, type1File: type1File || undefined, type1Names, kind, weight,
         gidOf: (code) => {
           const cid = parseInt(code, 16);
           // 超出 CIDToGIDMap 範圍的 CID 沒有字形（回傳 0＝.notdef）
@@ -1422,6 +1442,10 @@ export class PdfEditorEngine {
     // 依字形名稱查不到、或查到但沒筆畫，就是真的沒有（不能照 /Widths 當成有，會寫出空白）
     // 引擎拿到的字型用的是字型內建的編碼（字碼 → 字形），不一定是 Unicode：重音「´」的 Unicode 查不到、字碼 0x13 才查得到
     if (c.info.type1File) {
+      // 字型內建的編碼常常是 StandardEncoding（沒有 é），PDF 靠 /Differences 指到 eacute：
+      // 以 PDF 的字碼 → 字形名稱、再看 CharSet 有沒有這個名稱為準（LaTeX 的 Times：é É ô）
+      const name = c.info.type1Names?.byCode.get(parseInt(code, 16));
+      if (name) return c.info.type1Names!.charSet.has(name);
       const byCode = c.font.encodeCharacter(parseInt(code, 16));
       return byCode > 0 && this.hasInk(c.font, byCode);
     }
@@ -1891,6 +1915,23 @@ export class PdfEditorEngine {
       }
     }
     if (!quads.length) return null;
+    // 底色不能蓋到別段的字（Canva 的「HOT」貼在「-50%」正下方）：上下兩邊收到別段字框外，
+    // 但不收過自己的基線（下緣）和字的上半（上緣）
+    const ownSpans = [...own].map(id => spans[id]).filter(Boolean);
+    const baseMin = Math.min(...ownSpans.map(sp => across(sp.origin))), baseMax = Math.max(...ownSpans.map(sp => across(sp.origin)));
+    const sizeMax = Math.max(...ownSpans.map(sp => sp.size));
+    const floor = baseMax + (nLines - 1) * lineHeight + sizeMax * 0.02, ceil = baseMin - sizeMax * 0.6;
+    spans.forEach((sp, id) => {
+      if (own.has(id) || !sp.text.trim()) return;
+      for (const q of all[id] ?? []) {
+        const pts: [number, number][] = [[q[0], q[1]], [q[2], q[3]], [q[4], q[5]], [q[6], q[7]]];
+        const lo = Math.min(...pts.map(along)), hi = Math.max(...pts.map(along));
+        if (hi <= a0 || lo >= a1) continue;
+        const top = Math.min(...pts.map(across)), bot = Math.max(...pts.map(across));
+        if (top >= floor && top < c1) c1 = Math.max(floor, top - 0.3);
+        else if (bot <= ceil && bot > c0) c0 = Math.min(ceil, bot + 0.3);
+      }
+    });
     // 陰影偏移的部分也要蓋到：沿文字方向、垂直方向各自撐大
     if (shadow) {
       const da = shadow.dx * dir[0] + shadow.dy * dir[1], dc = shadow.dx * down[0] + shadow.dy * down[1];
@@ -2160,7 +2201,12 @@ export class PdfEditorEngine {
         const v = c.length === 1 || c.length === 4 ? c : toRGB(c);
         return `${v.map(f).join(" ")} ${stroke ? op.toUpperCase() : op}`;
       };
-      keepOps = `q ${f(Math.min(ax, bx))} ${f(Math.min(ay, by))} ${f(Math.abs(bx - ax))} ${f(Math.abs(by - ay))} re W n\n` +
+      // 斜排的字：裁切範圍和底色一樣用跟著文字轉的四邊形。用軸對齊的外框的話，重畫的背景（Canva 的紅色圓）
+      // 會蓋到外框角落裡別段的字（「HOT」的 H）
+      const clip = tilted
+        ? `${tilted.hull.map((c, k) => { const [x, y] = tp(c); return `${f(x)} ${f(y)} ${k ? "l" : "m"}`; }).join(" ")} h W n\n`
+        : `${f(Math.min(ax, bx))} ${f(Math.min(ay, by))} ${f(Math.abs(bx - ax))} ${f(Math.abs(by - ay))} re W n\n`;
+      keepOps = `q ${clip}` +
         keep.map(p => p.fill
           ? `q ${toPdf0(p.ctm)} cm ${col0(p.color, false)} ${p.ops}${p.evenOdd ? "f*" : "f"} Q`
           : `q ${toPdf0(p.ctm)} cm ${col0(p.color, true)} ${f(p.width)} w ${p.cap} J ${p.join} j ${f(p.miter)} M [${p.dashes.map(f).join(" ")}] ${f(p.phase)} d ${p.ops}S Q`).join("\n") +
@@ -4363,6 +4409,8 @@ ${shapeOps(obj, f)} Q`;
   private rebuild(n: number) {
     this.doc?.destroy();
     this.doc = mupdf.Document.openDocument(this.original!, "application/pdf").asPDF()!;
+    // 和 open() 一樣補上缺的頁：重開原檔時漏掉的話，存檔會把缺頁寫成 null（cycle in page tree）
+    fillMissingPages(this.doc);
     this.doc.enableJournal();
     this.invalidate();
     this.replaying = true;

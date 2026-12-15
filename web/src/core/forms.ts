@@ -109,7 +109,8 @@ export function listFields(bytes: Uint8Array): FormField[] {
         };
         if (type === "text") {
           f.multiline = w.isMultiline(); const ml = w.getMaxLen(); if (ml > 0) f.maxLen = ml;
-          const js = w.getObject().get("AA").get("F").get("JS");
+          // 格式腳本可能寫在上層欄位（欄位元件是 Kids 裡的一個）：往上找
+          const js = w.getObject().getInheritable("AA").get("F").get("JS");
           let script = "";
           if (js.isString()) script = js.asString();
           else if (js.isStream()) { const buf = js.readStream(); try { script = buf.asString(); } finally { buf.destroy(); } }
@@ -174,6 +175,44 @@ const hasAppearance = (w: mupdf.PDFWidget) => {
  * 清單（listbox）的外觀：MuPDF 只列出全部選項，看不出選了哪些。
  * 在選到的那幾列後面加上淡藍底（和 Acrobat 的選取顏色一樣），印出來也看得出選了什麼。
  */
+/**
+ * 清單（listbox）要畫得出來：MuPDF 產生清單外觀時，
+ * - 表單的預設資源（AcroForm /DR）裡找不到 DA 指定的字型（pymupdf 等產生的表單常常沒有 DR），或
+ * - 字級是「自動」（DA 寫 0 Tf）
+ * 畫出來的清單就是空的：選了什麼都看不到，任何閱讀器開都一樣。
+ * - 選項清單（Opt）寫在上層欄位、不在欄位元件上（MuPDF 只看元件自己的 Opt）
+ * 缺字型時補上 Helvetica；自動字級改成依欄位高度讓全部選項排得下的字級（6–12 pt），寫在這個欄位元件自己的 DA 上；
+ * Opt 暫時複製到元件上（記在 borrowed，畫好外觀後拿掉）
+ */
+function fixListAppearance(doc: mupdf.PDFDocument, w: mupdf.PDFWidget, borrowed: mupdf.PDFObject[]) {
+  if (w.getFieldType() !== "listbox") return;
+  const obj = w.getObject();
+  if (obj.get("Opt").isNull() && obj.getInheritable("Opt").isArray()) { obj.put("Opt", obj.getInheritable("Opt")); borrowed.push(obj); }
+  const da = obj.getInheritable("DA");
+  if (!da.isString()) return;
+  const src = da.asString();
+  const m = /\/([^\s/]+)\s+([\d.]+)\s+Tf/.exec(src);
+  if (!m) return;
+  const acro = doc.getTrailer().get("Root").get("AcroForm");
+  if (acro.isDictionary()) {
+    let dr = acro.get("DR");
+    if (!dr.isDictionary()) { dr = doc.newDictionary(); acro.put("DR", dr); }
+    let fonts = dr.get("Font");
+    if (!fonts.isDictionary()) { fonts = doc.newDictionary(); dr.put("Font", fonts); }
+    if (fonts.get(m[1]).isNull()) {
+      const helv = doc.newDictionary();
+      helv.put("Type", doc.newName("Font")); helv.put("Subtype", doc.newName("Type1"));
+      helv.put("BaseFont", doc.newName("Helvetica")); helv.put("Encoding", doc.newName("WinAnsiEncoding"));
+      fonts.put(m[1], doc.addObject(helv));
+    }
+  }
+  if (Number(m[2]) > 0) return;
+  const r = w.getRect();
+  const rows = Math.max(1, w.getOptions().length);
+  const size = Math.max(6, Math.min(12, (r[3] - r[1] - 4) / rows / 1.16));
+  obj.put("DA", doc.newString(src.replace(m[0], `/${m[1]} ${size.toFixed(1)} Tf`)));
+}
+
 function highlightListRows(w: mupdf.PDFWidget, picked: number[]) {
   const ap = w.getObject().get("AP").get("N");
   if (ap.isNull() || !ap.isStream() || !picked.some(i => i >= 0)) return;
@@ -258,6 +297,7 @@ export function fill(bytes: Uint8Array, opt: FillOptions): Uint8Array {
     let found = 0, embedded = false, missing = 0;
     const fonts = (opt.fonts ?? []).map((b, i) => new mupdf.Font(`FormFont${i}`, b));
     const refs = new Map<mupdf.Font, mupdf.PDFObject>();
+    const borrowed: mupdf.PDFObject[] = [];
     for (let p = 0; p < doc.countPages(); p++) {
       const page = doc.loadPage(p) as mupdf.PDFPage;
       const widgets = page.getWidgets();
@@ -268,8 +308,8 @@ export function fill(bytes: Uint8Array, opt: FillOptions): Uint8Array {
         if (w.isReadOnly()) return;
         const type = typeOf(w);
         if (type === "text") w.setTextValue(String(v));
-        else if (type === "choice" && Array.isArray(v)) w.setChoiceValue(v[0] ?? "");
-        else if (type === "choice") w.setChoiceValue(String(v));
+        else if (type === "choice" && Array.isArray(v)) { fixListAppearance(doc, w, borrowed); w.setChoiceValue(v[0] ?? ""); }
+        else if (type === "choice") { fixListAppearance(doc, w, borrowed); w.setChoiceValue(String(v)); }
         else if (type === "checkbox") { if (Boolean(v) !== isOn(w)) w.toggle(); }
         else if (type === "radio") { if (v === true && !isOn(w)) w.toggle(); }
         else return;
@@ -288,13 +328,14 @@ export function fill(bytes: Uint8Array, opt: FillOptions): Uint8Array {
         const val = w.getValue();
         if (!val) continue;
         try {
-          if (type === "text") w.setTextValue(val); else w.setChoiceValue(val);
+          if (type === "text") w.setTextValue(val); else { fixListAppearance(doc, w, borrowed); w.setChoiceValue(val); }
           w.update();
           if (fonts.length && needsFormFont(val) && embedAppearanceFont(doc, w, fonts, refs)) embedded = true;
         } catch { /* 畫不出來就留給閱讀器 */ }
         if (!hasAppearance(w)) missing++;
       }
     }
+    for (const o of borrowed) o.delete("Opt");
     // 每個有內容的欄位都有我們畫好的外觀了：拿掉 NeedAppearances。
     // 留著的話，閱讀器（Poppler、部分手機閱讀器）會用表單預設的 Helvetica 重畫，中日韓字變成問號、清單變亂碼
     const acro = doc.getTrailer().get("Root").get("AcroForm");

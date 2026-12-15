@@ -2991,13 +2991,24 @@ function fitLines() {
   }
   checkOverlap();
 }
-/** 範圍裡有其他文字區塊 → 警告那些字會被刪除 */
+/**
+ * 範圍裡有其他文字區塊 → 警告那些字會被刪除。和引擎實際刪的一致（clearOfNeighbours）：
+ * 上下別行的字只是字框碰到範圍時，刪除範圍會收回去、不會刪；只有基線落在要改的這幾行之間的字才會被刪
+ * （引擎的行距照文件實際行距，可能比這裡估的大：最後一行再往下放寬半個字級）。
+ * 斜著排的字（Canva 貼紙）每個字只刪自己的字形，旁邊的字不會被刪
+ */
 function checkOverlap() {
   const note = $("#overlapNote");
   const r = readRange();
   if (!selected || !r) { note.textContent = ""; return; }
-  const hit = spans.filter(s => s.id !== selected!.id &&
-    Math.min(r[2], s.bbox[2]) - Math.max(r[0], s.bbox[0]) > 1 && Math.min(r[3], s.bbox[3]) - Math.max(r[1], s.bbox[1]) > 1);
+  const sel = selected;
+  if (Math.abs(sel.dir[1]) > 0.01 || sel.dir[0] < 0) { note.textContent = ""; return; }
+  const nLines = $<HTMLTextAreaElement>("#eText").value.split("\n").length;
+  const size = Number($<HTMLInputElement>("#eSize").value) || sel.size;
+  const firstBase = sel.origin[1], lastBase = sel.origin[1] + (nLines - 1) * size * LINE_HEIGHT;
+  const hit = spans.filter(s => s.id !== sel.id &&
+    Math.min(r[2], s.bbox[2]) - Math.max(r[0], s.bbox[0]) > 1 && Math.min(r[3], s.bbox[3]) - Math.max(r[1], s.bbox[1]) > 1 &&
+    s.origin[1] >= firstBase - 0.5 && s.origin[1] <= lastBase + size * 0.5);
   const names = hit.map(s => s.text.trim()).join("、");
   note.textContent = hit.length ? t.overlapWarn(names.length > 30 ? names.slice(0, 30) + "…" : names) : "";
 }

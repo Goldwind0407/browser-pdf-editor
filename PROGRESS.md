@@ -636,3 +636,12 @@
   - 不是問題：paragraph-table 表格那一欄差幾十個像素（塗銷重寫內容串流，字偏零點幾 pt）；canva-deck 標題的筆畫超出行框。
   - 已知限制、沒改：直書（ja-vertical-word）裡橫排的「12」和隔壁欄的粗體「令」被分成同一行，「令」的字框位置也不對；改那一行時「令」會一起被改（沒有少字）。
   - 測試：`tests/report7.test.ts`（斜排貼紙、頁面物件不見的檔案：編輯器下載與修復都 3 頁打得開）。
+- [x] 2026-12-15 Duet QA round4、Muse 再複查報告，第一階段（會讓內容出錯的問題，都先用測試者的檔案重現）
+  - 被截斷的檔加簽名、移動後下載，檔案打不開（「cycle in page tree」，Duet H-1）：每次修改／復原會重開原檔重做（rebuild），上一輪補空白頁只放在 open()，rebuild 漏掉。rebuild 也補；工具共用的 openPdf 也補，壓縮等工具處理截斷檔不再丟「not a dict (null)」（Duet M-1）。
+  - 表單多選清單輸出是空的（Duet H-2）：值其實有存（Muse 用 pikepdf 看是對的），是外觀畫不出來。pymupdf 產生的表單選項（Opt）寫在上層欄位、元件在 Kids 裡，MuPDF 畫清單外觀只看元件自己的 Opt；AcroForm 也沒有 DR、字級是自動（0）。畫外觀前把 Opt 暫時借到元件上（畫完拿掉）、缺字型補 Helvetica、自動字級改成依欄位高度算。
+  - 日期格式腳本（AFDate_FormatEx）寫在上層欄位時讀不到（Duet M-4）：改往上找。
+  - 斜排「-50%」改字切掉 HOT 的 H 上半（Muse canva-flyer-v2）：範圍內原有的線條（紅色圓）重畫時用軸對齊外框裁切，蓋到外框角落裡的 H。斜排時裁切改用跟著文字轉的四邊形；底色四邊形也收到別段字框外。
+  - 「HOT 會被刪除」誤報（兩人都回報；Muse 的 PowerPoint 也是）：警告改成和引擎實際刪的一致——斜排只刪自己的字形，不警告；水平的只有基線落在要改的這幾行之間的字才警告。
+  - LaTeX 的 é É ô 誤判缺字（Duet M-3，上一輪 Type1 檢查造成的退步）：Type1 字型內建編碼常是 StandardEncoding，PDF 用 /Differences 指到 eacute。有 CharSet 和 /Differences 時，改用「字碼 → 字形名稱 → CharSet 有沒有」判斷。
+  - 不是問題：word-en-proposal 的「S」（整份沒用過大寫 S，子集真的沒有）；Muse 說段落重排後「殘留矩形框線」，同一份檔重排後只有原本的表格框線。直書的「第」屬於直書限制（LibreOffice 直書字寬寫成負數），第二階段做直書整行編輯時一起處理。
+  - 測試：`tests/report8.test.ts`（截斷檔移動簽名後合併、壓縮截斷檔、Kids 結構的多選清單外觀與日期格式、Type1 CharSet、紅色圓上的斜排字），拿掉修正 6 項都失敗。
