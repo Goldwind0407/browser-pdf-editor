@@ -681,3 +681,8 @@
   - 欄位、getter 集中在 class 最上面；原本的 `private` 拿掉（其他模組要讀）。
   - 模組：types、text、glyph、geom、settle、scan-style、shapes（工具函式）；render、spans、pdf-fonts、fonts、runs、background、spacing、write、preview、push、lines、vertical、blocks、objects、scan-edit、history、pages（引擎方法）。
   - 檢查：每一段都比對過「搬移前後的程式行完全相同」（只差縮排、export、this 參數）；tsc、單元測試（含測試者檔案的不變性檢查）、四個瀏覽器的 e2e。
+- [x] 2026-12-15 重構 edit.ts（分支 refactor-edit，只搬不改）
+  - edit.ts 從 3685 行拆成 `src/tools/edit/` 底下 17 個模組（ui、state、file、scan、side、inline、preview、panel、fonts、apply、annot、sign、textbox、objects、keys、find、move），最大 467 行；edit.ts 剩 415 行，只放開頁時執行的程式（事件綁定），順序和原本一樣，事件處理的先後不變。
+  - 函式、常數、型別照原樣搬；畫面骨架（app.innerHTML）放在 ui.ts，比其他模組先執行，各模組查 DOM 時元素已經在。
+  - 會被好幾個模組改到的變數（38 個，例如 dirty、pageIndex、selected）集中到 state.ts 的 `S` 物件，用到的地方改成 `S.xxx`（用 TypeScript 編譯器依作用域找出每個引用，同名的區域變數不受影響）；只在自己模組裡改的變數照舊是 let。
+  - 檢查：搬移前後的程式行比對（`S.` 換回原名後一致）；模擬模組執行順序，確認沒有模組在另一個模組執行前就讀它的常數；tsc、單元測試、四個瀏覽器的 e2e（752 passed；chromium redact:51 失敗一次，重跑 3 次都過）。
