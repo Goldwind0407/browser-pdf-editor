@@ -65,9 +65,8 @@ test("換語言：編輯中的檔案和還沒下載的修改一起帶過去", as
   await page.waitForURL(/\/de\/edit-pdf\/$/);
   await expect(page.locator("#editor")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".span-item", { hasText: "Total: 999 USD" })).toHaveCount(1);
-  // 修改還沒下載：離開前照樣提醒
-  const dirty = await page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
-  expect(dirty).toBe(true);
+  // 修改還沒下載：離開前照樣提醒（檔案開好之後才記回「有修改」：WebKit 比較慢，等一下）
+  await expect.poll(() => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })).toBe(true);
 });
 
 test("換語言：沒開檔案時照常換頁", async ({ page }) => {

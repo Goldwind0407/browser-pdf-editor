@@ -110,6 +110,11 @@ export interface TextLine extends Span {
   spanIds: number[];
   /** 每個字來自哪個區塊（兩段之間補的空白算前一段） */
   chars: { ch: string; span: number; sep?: true }[];
+  /**
+   * 直書的一行：字一個個由上往下疊（LibreOffice、Word 匯出的直書，每個字各自定位、字本身是正的）。
+   * step＝相鄰兩字的基線間距；cx＝這一行的中線 x
+   */
+  vertical?: { step: number; cx: number };
 }
 
 /**
@@ -699,6 +704,15 @@ function type1NamesOf(fd: mupdf.PDFObject, font: mupdf.PDFObject): { charSet: Se
   return byCode.size ? { charSet, byCode } : undefined;
 }
 
+/** 字框的「右」邊（字框依序是左上、右上、左下、右下）在左邊的前面：翻到起點之後，寬度不變 */
+function flipBackwardQuad(q: mupdf.Quad, dir: [number, number]): mupdf.Quad {
+  const along = (x: number, y: number) => x * dir[0] + y * dir[1];
+  const d = along(q[0], q[1]) - along(q[2], q[3]);
+  if (!(d > 0.01)) return q;
+  const [ux, uy] = [dir[0] * d, dir[1] * d];
+  return [q[0], q[1], q[0] + ux, q[1] + uy, q[4], q[5], q[4] + ux, q[5] + uy];
+}
+
 export class PdfEditorEngine {
   private doc: mupdf.PDFDocument | null = null;
   private bgCache = new Map<number, { w: number; h: number; stride: number; n: number; px: Uint8Array }>();
@@ -909,8 +923,11 @@ export class PdfEditorEngine {
         const len = Math.hypot(direction[0], direction[1]) || 1;
         lineDir = [direction[0] / len, direction[1] / len];
       },
-      onChar(c0, origin, font, size, quad, color) {
+      onChar(c0, origin, font, size, quad0, color) {
         const c = shownChar(c0);
+        // 字寬是負的（LibreOffice 匯出直書：/Widths 寫 -1000）：MuPDF 的字框往回畫，但字形其實畫在起點之後。
+        // 字框翻到起點之後，刪字、補底色、排版才對得到字實際的位置
+        const quad = flipBackwardQuad(quad0, lineDir);
         const xs = [quad[0], quad[2], quad[4], quad[6]], ys = [quad[1], quad[3], quad[5], quad[7]];
         const box: Rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
         const rgb = toRGB([...color]);
@@ -1159,7 +1176,8 @@ export class PdfEditorEngine {
       // （FirstChar＝LastChar＝32），照編碼表當成全都寫得出來的話，其他字寬度都是 0、疊成一團（也沒有字形）
       if (!type0 && widths) {
         const ok = new Map<string, string>();
-        for (const [ch, code] of toUnicode) if ((widths.get(parseInt(code, 16)) ?? 0) > 0) ok.set(ch, code);
+        // 直書（LibreOffice）的字寬是負的（-1000）：一樣算寫得出來
+        for (const [ch, code] of toUnicode) if (Math.abs(widths.get(parseInt(code, 16)) ?? 0) > 0) ok.set(ch, code);
         toUnicode = ok;
       }
       const c2g = type0 ? descendant.get("CIDToGIDMap") : null;
@@ -1421,7 +1439,8 @@ export class PdfEditorEngine {
   private charWidth(c: SubsetCandidate, code: string, ch: string, size: number): number {
     if (!c.info.type0) {
       const w = c.info.widths?.get(parseInt(code, 16));
-      if (w !== undefined) return (w / 1000) * size;
+      // 負的字寬（LibreOffice 直書）：字形還是往前畫，寬度取絕對值
+      if (w !== undefined) return (Math.abs(w) / 1000) * size;
     }
     return c.font.advanceGlyph(this.gidFor(c, code, ch)) * size;
   }
@@ -1435,7 +1454,7 @@ export class PdfEditorEngine {
     // Type3：ToUnicode 來自 PDF、而且有寬度就表示有這個字形
     if (c.info.type3) return !!c.info.tuFromPdf && (c.info.widths?.get(parseInt(code, 16)) ?? 0) > 0;
     // 簡單字型：找得到字形就檢查筆畫；找不到（CFF 子集）時，ToUnicode 來自 PDF 且 /Widths 有寬度就表示子集裡有這個字
-    const fromPdf = !!c.info.tuFromPdf && (c.info.widths?.get(parseInt(code, 16)) ?? 0) > 0;
+    const fromPdf = !!c.info.tuFromPdf && Math.abs(c.info.widths?.get(parseInt(code, 16)) ?? 0) > 0;
     const gid = this.simpleGid(c, code, ch);
     if (gid !== null && this.hasInk(c.font, gid)) return true;
     // Type1（LaTeX 的 CMR、CMTI…）：/Widths 和 ToUnicode 列出整個字碼範圍，子集卻只留用到的字形。
@@ -1852,6 +1871,51 @@ export class PdfEditorEngine {
     return { color: rgb(best), spread: 0 };
   }
 
+  /**
+   * 原字的字距：水平的一段、至少 3 個字，每兩個字之間多出來的空隙都差不多（±0.5 pt）而且明顯（> 0.05 個字級）
+   * → 回傳那個空隙（pt），沒有就 0。Word、LibreOffice「字元間距加寬」的標題（每個字後面多 12 pt）
+   */
+  private letterSpacing(i: number, ids: number[]): number {
+    const { spans, boxes } = this.loadSpans(i);
+    const own = ids.map(id => spans[id]).filter(Boolean);
+    if (!own.length || own.some(s => Math.abs(s.dir[1]) > 0.01 || s.dir[0] < 0)) return 0;
+    const bs = ids.flatMap(id => (boxes[id] ?? []).filter(b => b[2] > b[0])).sort((a, b) => a[0] - b[0]);
+    if (bs.length < 3) return 0;
+    const gaps = bs.slice(1).map((b, k) => b[0] - bs[k][2]);
+    const sorted = [...gaps].sort((a, b) => a - b), med = sorted[sorted.length >> 1];
+    const size = Math.max(...own.map(s => s.size));
+    if (med <= Math.max(0.5, size * 0.05) || gaps.some(g => Math.abs(g - med) > 0.5)) return 0;
+    return med;
+  }
+  /**
+   * 這一行是置中排的嗎：上下有別的行和它中心相同（±1.5 pt）、起點不同（論文的作者、單位一組組置中），
+   * 而且沒有別的行和它起點相同（段落的行左邊對齊、起點相同）。
+   * 回傳中心與新字可以排到的左右界：頁面正文的左右邊，且不碰到同一條基線上的別段字
+   */
+  private centerOf(i: number, bbox: Rect, ids: number[]): { mid: number; min: number; max: number } | undefined {
+    const { spans } = this.loadSpans(i);
+    const own = new Set(ids);
+    const base = spans[ids[0]]?.origin[1];
+    if (base === undefined) return undefined;
+    const body = spans.filter(s => s.text.trim() && Math.abs(s.dir[1]) < 0.01 && s.dir[0] > 0);
+    const others = body.filter(s => !own.has(s.id) && Math.abs(s.origin[1] - base) > 1);
+    const cx = (bbox[0] + bbox[2]) / 2;
+    if (others.some(s => Math.abs(s.bbox[0] - bbox[0]) < 1)) return undefined;
+    if (!others.some(s => Math.abs((s.bbox[0] + s.bbox[2]) / 2 - cx) < 1.5 && Math.abs(s.bbox[0] - bbox[0]) > 2 && Math.abs(s.origin[1] - base) < 60)) return undefined;
+    let min = Math.min(...body.map(s => s.bbox[0])), max = Math.max(...body.map(s => s.bbox[2]));
+    for (const s of body) {
+      if (own.has(s.id) || Math.abs(s.origin[1] - base) > 1) continue;
+      if (s.bbox[2] <= bbox[0] + 0.5) min = Math.max(min, s.bbox[2] + 2);
+      else if (s.bbox[0] >= bbox[2] - 0.5) max = Math.min(max, s.bbox[0] - 2);
+    }
+    return { mid: cx, min, max };
+  }
+  /** 改字時沿用原字距：字級改了就照比例 */
+  private letterFor(i: number, ids: number[], text: string, ratio: number): { tc: number; counts: number[] } | undefined {
+    const tc = this.letterSpacing(i, ids) * ratio;
+    return tc > 0 ? { tc, counts: text.split(/\r?\n/).map(l => [...l].length) } : undefined;
+  }
+
   /** 套用修改（單一區塊）。回傳實際用的字型來源；放不下時丟 overflow，不寫入 */
   applyEdit(i: number, spanId: number, req: EditRequest): EditPlan {
     const { spans } = this.loadSpans(i);
@@ -1864,7 +1928,9 @@ export class PdfEditorEngine {
     this.requireFonts(plan);
     const styled = lines.map(runs => runs.map(r => ({ ...r, size: size * (r.scale ?? 1), color })));
     const origS = { text: s.text, bbox: [...s.bbox] as Rect };
-    this.writeLines(i, { origin: req.origin ?? s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow: s.shadow, own: [s.id] }, styled);
+    const letter = this.letterFor(i, [s.id], req.text, size / s.size);
+    const center = req.origin || req.bbox && Math.abs(req.bbox[0] - s.bbox[0]) > 0.5 ? undefined : this.centerOf(i, s.bbox, [s.id]);
+    this.writeLines(i, { origin: req.origin ?? s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow: s.shadow, own: [s.id], letter, center }, styled);
     this.record(false, i, spanId, req, origS);
     return plan;
   }
@@ -1977,6 +2043,8 @@ export class PdfEditorEngine {
     origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; lineHeight: number; maxSize: number; push?: boolean; shift?: [number, number];
     /** 段落重排：每一行起點相對 origin 沿文字方向的位移（首行縮排）、每一行的字距（Tc，左右對齊用） */
     xs?: number[]; tc?: number[];
+    /** 每一行基線相對 origin 往下的距離（省略＝lineHeight × 行號）：直書保留原本的字距（數字前後多留的空） */
+    ys?: number[];
     /** 比原本多出幾行（決定要不要往下推、推多少）；省略 = 行數 − 1（原本是一行） */
     added?: number;
     /** 寬度已經排好（段落重排）：稍微超出就壓縮，不丟 overflow */
@@ -1987,9 +2055,14 @@ export class PdfEditorEngine {
     shadow?: { dx: number; dy: number; color: RGB };
     /** 這次要改的是哪幾格（span id）：其他格的字就算疊在範圍裡也不刪（clearOfNeighbours） */
     own?: number[];
+    /** 原字有固定的字距（標題拉開字距）：每個字後面多 tc pt；counts＝每一行幾個字（算寬度用：最後一個字後面的不算） */
+    letter?: { tc: number; counts: number[] };
+    /** 置中的一行：mid＝中心 x，min／max＝新字可以排到的左右界（頁面正文的左右邊） */
+    center?: { mid: number; min: number; max: number };
   }, lines: StyledRun[][]) {
     const doc = this.requireDoc();
-    const { origin, dir, lineHeight } = g;
+    const { dir, lineHeight } = g;
+    let origin = g.origin;
     const shiftRect = (r: Rect, d: { dx: number; dy: number }): Rect => [Math.min(r[0], r[0] + d.dx), Math.min(r[1], r[1] + d.dy), Math.max(r[2], r[2] + d.dx), Math.max(r[3], r[3] + d.dy)];
     if (g.shadow) g = { ...g, orig: shiftRect(g.orig, g.shadow) };
     let bbox = g.bbox;
@@ -1997,8 +2070,24 @@ export class PdfEditorEngine {
     // 同一行往右推：新字比原本的位置寬（壓縮 6% 也放不下），而且後面緊接著別的東西 → 那些東西右移，範圍延伸到新字的右端
     let right: MovedRight | null = null;
     const horizontal = Math.abs(dir[0] - 1) < 0.01 && Math.abs(dir[1]) < 0.01;
-    if (g.pushRight && lines.length === 1 && !g.shift && !g.fit && horizontal) {
-      const w = lines[0].reduce((s, r) => s + r.width + (r.pre ?? 0), 0) + (g.xs?.[0] ?? 0);
+    // 置中的一行（論文標題下的作者、單位）：新字照原本的中心排，變長變短都還是置中，不往右延伸
+    let centered = false;
+    if (g.center && lines.length === 1 && !g.shift && !g.fit && horizontal) {
+      const w = lines[0].reduce((s, r) => s + r.width + (r.pre ?? 0), 0) + (g.letter ? g.letter.tc * Math.max(0, g.letter.counts[0] - 1) : 0);
+      const x0 = g.center.mid - w / 2;
+      if (x0 >= g.center.min - 0.5 && x0 + w <= g.center.max + 0.5) {
+        origin = [x0, origin[1]];
+        bbox = [Math.min(bbox[0], x0), bbox[1], Math.max(bbox[2], x0 + w + 0.5), bbox[3]];
+        centered = true;
+      } else {
+        // 置中放不下：不改成往右延伸（整行偏到右邊、超出正文的右邊界），照置中能用的寬度說放不下，
+        // 縮小字級的建議照這個寬度算，一次就放得下
+        const avail = 2 * Math.min(g.center.mid - g.center.min, g.center.max - g.center.mid);
+        throw new EngineError("overflow", `新文字寬 ${w.toFixed(1)} pt，置中只能排 ${avail.toFixed(1)} pt`, { width: Math.round(w * 10) / 10, available: Math.floor(avail * 10) / 10 });
+      }
+    }
+    if (g.pushRight && !centered && lines.length === 1 && !g.shift && !g.fit && horizontal) {
+      const w = lines[0].reduce((s, r) => s + r.width + (r.pre ?? 0), 0) + (g.xs?.[0] ?? 0) + (g.letter ? g.letter.tc * Math.max(0, g.letter.counts[0] - 1) : 0);
       if (w > (g.orig[2] - origin[0]) * SQUEEZE + 0.5) {
         right = this.captureRight(i, g.orig, origin[0] + w - g.orig[2], g.maxSize, w, origin[0]);
         if (right) bbox = [bbox[0], bbox[1], Math.max(g.orig[2], origin[0] + w + 0.5), bbox[3]];
@@ -2017,7 +2106,7 @@ export class PdfEditorEngine {
     const proj = (p: [number, number], v: [number, number]) => p[0] * v[0] + p[1] * v[1];
     const available = Math.max(...corners.map(c => proj(c, dir))) - proj(origin, dir);
     const off = (k: number) => g.xs?.[k] ?? 0;
-    const lineWidths = lines.map(runs => runs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0));
+    const lineWidths = lines.map((runs, k) => runs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0) + (g.letter ? g.letter.tc * Math.max(0, (g.letter.counts[k] ?? 0) - 1) : 0));
     // 每一行的右端（相對 origin）：首行縮排的行可用寬度比較少
     const width = Math.max(...lineWidths.map((w, k) => w + off(k)));
     // 原檔常把字距壓得比字型寬度略窄（Word、「列印成 PDF」），照字型寬度算會多出 1–4%：
@@ -2132,8 +2221,9 @@ export class PdfEditorEngine {
     const lineOps = (extra: [number, number], color?: RGB) => lines.map((runs, k) => {
       if (!runs.length) return "";
       const sx = (g.shift?.[0] ?? 0) + extra[0], sy = (g.shift?.[1] ?? 0) + extra[1];
-      const tc = g.tc?.[k] ?? 0;
-      const start: [number, number] = [origin[0] + down[0] * lineHeight * k + dir[0] * off(k) + sx, origin[1] + down[1] * lineHeight * k + dir[1] * off(k) + sy];
+      const tc = g.tc?.[k] ?? g.letter?.tc ?? 0;
+      const dk = g.ys?.[k] ?? lineHeight * k;
+      const start: [number, number] = [origin[0] + down[0] * dk + dir[0] * off(k) + sx, origin[1] + down[1] * dk + dir[1] * off(k) + sy];
       const show = (r: StyledRun, j: number) => {
         const c = (color ?? r.color).map(f).join(" ");
         // 段落左右對齊：這段前面多空一點（TJ 的數字是千分之一字級，負的往右）
@@ -2742,14 +2832,35 @@ export class PdfEditorEngine {
     const cached = this.lineCache.get(i);
     if (cached) return cached;
     const { spans } = this.loadSpans(i);
-    const groups: Span[][] = [];
+    // 直書的字先挑出來（各自一欄、由上往下疊），其餘照順序併成橫排的行：同一高度、隔壁欄的字不會被併成一行
+    const runs = this.verticalRuns(spans);
+    const runOf = new Map<number, Span[]>();
+    for (const g of runs) for (const s of g) runOf.set(s.id, g);
+    const groups: { members: Span[]; vertical?: true }[] = [];
     for (const s of spans) {
+      const run = runOf.get(s.id);
+      if (run) {
+        if (run[0] === s || !groups.some(g => g.members === run)) {
+          if (!groups.some(g => g.members === run)) groups.push({ members: run, vertical: true });
+        }
+        continue;
+      }
       const g = groups.at(-1);
-      const last = g?.at(-1);
-      if (g && last && this.sameLine(last, s)) g.push(s);
-      else groups.push([s]);
+      const last = g && !g.vertical ? g.members.at(-1) : undefined;
+      if (g && last && this.sameLine(last, s)) g.members.push(s);
+      else groups.push({ members: [s] });
     }
-    const lines = groups.map((members, id): TextLine => {
+    const out = groups.map(({ members, vertical }, id): TextLine => {
+      if (vertical) {
+        const first = members[0];
+        const steps = members.slice(1).map((x, k) => x.origin[1] - members[k].origin[1]).sort((p, q) => p - q);
+        const bbox: Rect = [Math.min(...members.map(x => x.bbox[0])), Math.min(...members.map(x => x.bbox[1])), Math.max(...members.map(x => x.bbox[2])), Math.max(...members.map(x => x.bbox[3]))];
+        const chars = members.flatMap(m => [...m.text].filter(ch => ch.trim()).map(ch => ({ ch, span: m.id })));
+        return {
+          ...first, id, text: chars.map(c => c.ch).join(""), bbox, chars, spanIds: members.map(m => m.id),
+          vertical: { step: steps[steps.length >> 1], cx: (bbox[0] + bbox[2]) / 2 }, symbol: undefined,
+        };
+      }
       const first = members[0];
       const chars: { ch: string; span: number; sep?: true }[] = [];
       members.forEach((m, k) => {
@@ -2773,8 +2884,52 @@ export class PdfEditorEngine {
       const look = { fontName: main.fontName, baseFont: main.baseFont, realName: main.realName, bold: main.bold, italic: main.italic, kind: main.kind, weight: main.weight, color: main.color };
       return { ...first, ...look, id, text: chars.map(c => c.ch).join(""), bbox, spanIds: members.map(m => m.id), chars, symbol: members.every(m => m.symbol) ? true : undefined };
     });
-    this.lineCache.set(i, lines);
-    return lines;
+    this.lineCache.set(i, out);
+    return out;
+  }
+
+  /**
+   * 直書：每個字（或直書裡橫排的兩位數字「12」）各自是一行、由上往下疊在同一條中線上（MuPDF 依位置排序，
+   * 同一直行的字在清單裡不相鄰，所以照位置分組）。寬不超過 1.6 個字級、中線差不到 0.3 個字級、字級相同、
+   * 基線一格一格往下（0.85–1.3 個字級，間距一致）、大多是中日韓文字 → 合成一行直書（至少 3 個字）
+   */
+  private verticalRuns(spans: Span[]): Span[][] {
+    // 一格：一個字，或直書裡橫排的數字（「12」「204」，最多 3 位）
+    const cell = (l: Span) => Math.abs(l.dir[0] - 1) < 0.01 && Math.abs(l.dir[1]) < 0.01 && !!l.text.trim() &&
+      ([...l.text.trim()].length <= 2 || /^[0-9A-Za-z]{3}$/.test(l.text.trim())) && l.bbox[2] - l.bbox[0] <= l.size * 1.6;
+    const cx = (l: Span) => (l.bbox[0] + l.bbox[2]) / 2;
+    // 欄的中線用目前成員的平均（有注音假名的字，本字會往旁邊讓一點）
+    const cols: { mid: number; size: number; n: number; members: Span[] }[] = [];
+    for (const l of spans) {
+      if (!cell(l)) continue;
+      const c = cols.find(g => Math.abs(g.size - l.size) <= 0.1 * l.size && Math.abs(g.mid - cx(l)) < 0.3 * l.size);
+      if (c) { c.mid = (c.mid * c.n + cx(l)) / (c.n + 1); c.n++; c.members.push(l); }
+      else cols.push({ mid: cx(l), size: l.size, n: 1, members: [l] });
+    }
+    const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
+    const runs: Span[][] = [];
+    for (const { members: c } of cols) {
+      c.sort((a, b) => a.origin[1] - b.origin[1]);
+      let g: Span[] = [];
+      const flush = () => {
+        // 直書是中日韓文字：表格裡一格一個數字、上下排得很密的欄不算
+        const text = [...g.map(l => l.text.trim()).join("")];
+        if (g.length >= 3 && text.filter(ch => CJK.test(ch)).length >= 0.6 * text.length) runs.push(g);
+        g = [];
+      };
+      for (const l of c) {
+        const prev = g.at(-1);
+        if (prev) {
+          const d = l.origin[1] - prev.origin[1], d0 = g.length >= 2 ? g[1].origin[1] - g[0].origin[1] : d;
+          // 直書裡的數字（「12」「6」），前後多留約 0.2 字級的空
+          const latin = !CJK.test(l.text.trim()) || !CJK.test(prev.text.trim());
+          if (!(d > 0.85 * l.size && d < 1.3 * l.size && Math.abs(d - d0) <= Math.max(0.6, 0.08 * d0, latin ? 0.25 * l.size : 0))) flush();
+        }
+        g.push(l);
+      }
+      flush();
+    }
+    return runs;
   }
   private lineCache = new Map<number, TextLine[]>();
 
@@ -2911,6 +3066,7 @@ export class PdfEditorEngine {
       if (!b) throw new EngineError("no-span", "找不到這一段");
       return b.para ? text : this.wrapText(i, b.lineIds[0], text, width, { size: opts.size, line: true });
     }
+    if (opts.line && this.getLines(i)[id]?.vertical) return text; // 直書：一個字一格往下排，不換行
     const measure = (t: string): number => {
       if (!t) return 0;
       if (opts.line) return this.resolveLineGroup(i, id, t, { size: opts.size }).visual[0].reduce((w, r) => w + r.width, 0);
@@ -2946,6 +3102,103 @@ export class PdfEditorEngine {
     return out.join("\n");
   }
 
+  /**
+   * 直書的一行：新字一個個由上往下疊在原本的中線上（每個字當成一「行」交給 writeLines，行距＝字距、各自置中）。
+   * 往下排到下一段字或頁面正文底邊為止；放不下丟 overflow（介面會建議縮小字級：字距跟著字級縮）
+   */
+  private applyVerticalEdit(i: number, lineId: number, req: EditRequest): EditPlan {
+    const line = this.getLines(i)[lineId];
+    const v = line.vertical!;
+    const { spans } = this.loadSpans(i);
+    const cells = line.spanIds.map(id => spans[id]);
+    const nw = [...req.text.replace(/\s/g, "")];
+    const old = line.chars.map(c => c.ch);
+    const size = req.size ?? line.size;
+    const ratio = size / line.size, step = v.step * ratio;
+    // 只重寫改到的字起到這一行結尾：前面沒改的字留在原位；後面沒改的字照原本的格子（「12」兩個數字一格、數字前後多留的空）往上或往下移
+    let p = 0, q = 0;
+    if (req.size === undefined && req.color === undefined) {
+      while (p < old.length && p < nw.length && old[p] === nw[p]) p++;
+      while (q < old.length - p && q < nw.length - p && old[old.length - 1 - q] === nw[nw.length - 1 - q]) q++;
+    }
+    // 對齊到格子的邊界（不拆開「12」這種一格兩個字）
+    const cellStart: number[] = [];
+    { let k = 0; for (const c of cells) { cellStart.push(k); k += [...c.text].filter(ch => ch.trim()).length; } }
+    let firstCell = cells.length;
+    for (let k = 0; k < cells.length; k++) if (cellStart[k + 1] === undefined ? p < old.length : p < cellStart[k + 1]) { firstCell = k; break; }
+    p = firstCell < cells.length ? cellStart[firstCell] : old.length;
+    let tailCell = cells.length;
+    for (let k = cells.length - 1; k >= firstCell; k--) { if (cellStart[k] >= old.length - q) tailCell = k; else break; }
+    q = tailCell < cells.length ? old.length - cellStart[tailCell] : 0;
+    if (p + q > old.length) q = old.length - p;
+    const mid = nw.slice(p, nw.length - q);
+    let tail = cells.slice(tailCell);
+    // 換掉的字數和格子數一樣（後面的字不用移）：後面的字不動
+    if (ratio === 1 && tail.length && mid.length === tailCell - firstCell && cells.slice(firstCell, tailCell).every(c => [...c.text].filter(ch => ch.trim()).length === 1)) {
+      const at = firstCell < cells.length ? cells[firstCell].origin[1] : 0;
+      if (Math.abs((tail[0].origin[1] - at) - mid.length * v.step) < 0.3) tail = [];
+    }
+    const rewrite = cells.slice(firstCell, tail.length ? cells.length : tailCell);
+    if (!mid.length && !tail.length && !rewrite.length) return { source: "original", exact: true, missing: [] };
+    // 每一格的文字與基線（相對第一個重寫的格子）
+    const firstBase = firstCell < cells.length
+      ? cells[firstCell].origin[1]
+      : cells[cells.length - 1].origin[1] + v.step;
+    const scale = (y: number) => firstBase + (y - firstBase) * ratio;
+    const texts: string[] = mid.slice();
+    const ys: number[] = mid.map((_, k) => k * step);
+    const tailStart = mid.length * step;
+    for (const c of tail) {
+      texts.push([...c.text].filter(ch => ch.trim()).join(""));
+      ys.push(tailStart + (scale(c.origin[1]) - scale(tail[0].origin[1])));
+    }
+    const top = firstCell < cells.length ? Math.min(...rewrite.map(c => c.bbox[1])) : cells[cells.length - 1].bbox[3];
+    const origRect: Rect = rewrite.length
+      ? [Math.min(...rewrite.map(c => c.bbox[0])), top, Math.max(...rewrite.map(c => c.bbox[2])), Math.max(...rewrite.map(c => c.bbox[3]))]
+      : [line.bbox[0], top, line.bbox[2], top];
+    const ref = cells[Math.min(firstCell, cells.length - 1)];
+    const base0 = firstCell < cells.length ? top + (ref.origin[1] - ref.bbox[1]) * ratio : firstBase;
+    if (!texts.length) {
+      // 刪到行尾：只擦掉
+      this.writeLines(i, { origin: [v.cx, base0], dir: line.dir, bbox: origRect, orig: origRect, bg: req.bg, lineHeight: step, maxSize: size, push: false, pushRight: false, own: rewrite.map(c => c.id), added: 0 }, []);
+      this.record(true, i, lineId, req, { text: line.text, bbox: [...line.bbox] as Rect });
+      return { source: "original", exact: true, missing: [] };
+    }
+    const { plan, visual } = this.resolveLineGroup(i, lineId, texts.join("\n"), { size: req.size, color: req.color });
+    this.requireFonts(plan);
+    // 往下可以排到哪裡：同一欄下方別段字的上緣，或頁面正文的底邊（至少到原本的底）
+    const own = new Set(line.spanIds);
+    const body = spans.filter(sp => sp.text.trim());
+    let limit = Math.max(line.bbox[3], ...body.map(sp => sp.bbox[3]));
+    for (const sp of body) {
+      if (own.has(sp.id) || sp.bbox[1] < top - 0.5) continue;
+      // 擋在下面：和這一行左右重疊超過這一行寬度的 4 成（旁邊一欄稍微凸過來的字不算；
+      // 注音假名往下加長，碰到旁邊本文的字就算）
+      const w = line.bbox[2] - line.bbox[0];
+      const over = Math.min(sp.bbox[2], line.bbox[2]) - Math.max(sp.bbox[0], line.bbox[0]);
+      if (over > w * 0.4) limit = Math.min(limit, sp.bbox[1] - 0.5);
+    }
+    const descent = (line.bbox[3] - cells[cells.length - 1].origin[1]) * ratio;
+    const bottom = base0 + ys[ys.length - 1] + descent;
+    const lineTop = line.bbox[1];
+    if (bottom > limit + 0.5) {
+      // 整行的長度（從這一行的頂端算），縮小字級的建議照這個比例
+      const need = bottom - lineTop, avail = limit - lineTop;
+      throw new EngineError("overflow", `新文字長 ${need.toFixed(1)} pt，超過這一行能用的 ${avail.toFixed(1)} pt`, { width: Math.round(need * 10) / 10, available: Math.round(avail * 10) / 10 });
+    }
+    const widths = visual.map(runs => runs.reduce((w, r) => w + r.width, 0));
+    const half = Math.max((origRect[2] - origRect[0]) / 2, ...widths.map(w => w / 2));
+    const bbox: Rect = [v.cx - half, top, v.cx + half + 0.5, Math.max(origRect[3], bottom)];
+    const origL = { text: line.text, bbox: [...line.bbox] as Rect };
+    const n = visual.length;
+    this.writeLines(i, {
+      origin: [v.cx, base0], dir: line.dir, bbox, orig: origRect, bg: req.bg, lineHeight: n > 1 ? ys[n - 1] / (n - 1) : step, ys, maxSize: size,
+      push: false, pushRight: false, own: rewrite.length ? rewrite.map(c => c.id) : line.spanIds, xs: widths.map(w => -w / 2), added: 0,
+    }, visual);
+    this.record(true, i, lineId, req, origL);
+    return plan;
+  }
+
   planLineEdit(i: number, lineId: number, text: string): EditPlan {
     const single = this.singleSpanEdit(i, lineId, { text });
     if (single) { const p = this.planEdit(i, single.spanId, single.text); if (p.exact) return p; }
@@ -2965,6 +3218,8 @@ export class PdfEditorEngine {
     if (!line || line.spanIds.length < 2) return null;
     const old = line.chars, nw = [...req.text];
     if (old.map(c => c.ch).join("") === req.text) return null;
+    // 直書：只有字數不變（換掉某一格的字）才能只重寫那一格；字數變了整行往下重排
+    if (line.vertical && nw.length !== old.length) return null;
     let p = 0;
     while (p < old.length && p < nw.length && old[p].ch === nw[p]) p++;
     let so = old.length, sn = nw.length;
@@ -3014,6 +3269,12 @@ export class PdfEditorEngine {
     const single = this.singleSpanEdit(i, lineId, req);
     if (single && this.planEdit(i, single.spanId, single.text).exact) return this.applyEdit(i, single.spanId, { ...req, text: single.text, bbox: single.bbox, origin: single.origin });
     if (needsShaping(req.text, this.getLines(i)[lineId]?.text ?? "")) throw scriptError();
+    if (this.getLines(i)[lineId]?.vertical) return this.applyVerticalEdit(i, lineId, req);
+    // 字距拉開的標題（「早 鳥 票」）：字之間的空白是看間距補上的，不是真的空白字元。照原字距寫的時候拿掉，
+    // 不然空白也算一格、再加一次字距，字距變兩倍
+    const ln = this.getLines(i)[lineId];
+    if (ln && ln.chars.some(c => c.sep) && !ln.chars.some(c => !c.sep && /\s/.test(c.ch)) && this.letterSpacing(i, ln.spanIds) > 0)
+      req = { ...req, text: req.text.replace(/(\S) (?=\S)/g, "$1") };
     const { line, plan, visual } = this.resolveLineGroup(i, lineId, req.text, { size: req.size, color: req.color });
     this.requireFonts(plan);
     const maxSize = Math.max(...visual.flat().map(r => r.size), line.size);
@@ -3022,7 +3283,9 @@ export class PdfEditorEngine {
     const lineSpans = line.spanIds.map(id => this.loadSpans(i).spans[id]);
     const sh = lineSpans[0]?.shadow;
     const shadow = sh && lineSpans.every(o => o.shadow && o.shadow.dx === sh.dx && o.shadow.dy === sh.dy) ? sh : undefined;
-    this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow, own: line.spanIds }, visual);
+    const letter = this.letterFor(i, line.spanIds, req.text, req.size ? req.size / line.size : 1);
+    const center = req.bbox && Math.abs(req.bbox[0] - line.bbox[0]) > 0.5 ? undefined : this.centerOf(i, line.bbox, line.spanIds);
+    this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow, own: line.spanIds, letter, center }, visual);
     this.record(true, i, lineId, req, origL);
     return plan;
   }
@@ -3077,7 +3340,7 @@ export class PdfEditorEngine {
   private continuesPara(i: number, g: TextLine[], l: TextLine): boolean {
     const prev = g[g.length - 1];
     const horiz = (x: TextLine) => Math.abs(x.dir[0] - 1) < 0.01 && Math.abs(x.dir[1]) < 0.01;
-    if (!horiz(prev) || !horiz(l) || !l.text.trim() || !prev.text.trim()) return false;
+    if (!horiz(prev) || !horiz(l) || prev.vertical || l.vertical || !l.text.trim() || !prev.text.trim()) return false;
     const size = Math.max(prev.size, l.size);
     if (Math.abs(prev.size - l.size) > 0.12 * size) return false;
     const d = l.origin[1] - prev.origin[1];

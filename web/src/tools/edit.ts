@@ -65,8 +65,9 @@ function fitSize(err: unknown, size: number): number | null {
  * 訊息叫使用者取消「下方內容往下推」時，那個選項要看得到：在頁面上直接改、自動換行成多行時，
  * 面板裡的文字只有一行，選項原本是藏起來的
  */
+let pushOffered = false;
 function showPushToggleFor(err: unknown) {
-  if (err instanceof EngineCallError && (err.code === "push-unsupported" || err.code === "push-overflow")) $("#pushWrap").hidden = false;
+  if (err instanceof EngineCallError && (err.code === "push-unsupported" || err.code === "push-overflow")) { pushOffered = true; $("#pushWrap").hidden = false; }
 }
 function errText(err: unknown): string {
   if (err instanceof EngineCallError) {
@@ -676,7 +677,8 @@ async function recognizePage() {
     if (page === pageIndex) await loadPage();
     const note = [lines.length ? t.scanDone(lines.length) : t.scanNone];
     if (turn && lines.length) note.unshift(t.scanTurned);
-    if (low && lines.length) note.push(t.scanLow);
+    // 認不好常常是選錯語言（介面是繁中、頁面是韓文）：提醒可以換辨識語言
+    if (low && lines.length) note.push(t.scanLow, t.scanLowLang);
     status(note.join(/^(zh|ja)/.test(locale) ? "" : " "), !lines.length ? "error" : low ? "info" : "ok");
   } catch {
     status(t.scanFailed, "error");
@@ -1092,7 +1094,8 @@ function renderList() {
     if (q && !s.text.toLowerCase().includes(q)) continue;
     const li = h("li");
     const b = h("button", { class: "span-item" + (selected?.id === s.id ? " selected" : "") }, s.text);
-    b.addEventListener("click", () => activate(s, undefined, true));
+    // 在「加文字」等其他工具時點清單：先切回改文字，不然兩個面板疊在一起
+    b.addEventListener("click", async () => { if (mode !== "edit") await setMode("edit"); activate(s, undefined, true); });
     li.append(b);
     list.append(li);
   }
@@ -1612,6 +1615,7 @@ function showEditor(s: Span | null) {
   setRange(s.bbox);
   $("#overlapNote").textContent = "";
   $("#pushWrap").hidden = true;
+  pushOffered = false;
   sizeTouched = colorTouched = false;
   // 掃描行：沒有背景色、範圍可調（擦的是原字的像素），改成選字型風格
   const scan = isScan(s);
@@ -1698,7 +1702,8 @@ async function updatePlan() {
   }
   // 點到符號（根號等）還沒打新字：先說明框裡的字母其實是符號
   if (selected.symbol && p.exact && !p.nearby) msg = "ⓘ " + t.symbolBox;
-  if (emoji) { msg += " " + a.willSkip.replace("{chars}", emoji); if (cls === "plan ok") cls = "plan warn"; }
+  // 表情符號會略過：另起一行、用警告色，不和「✓ 完全一致」混在同一句（字型本身沒問題）
+  const skipLine = emoji ? a.willSkip.replace("{chars}", emoji) : "";
   // 半形標點、英數字原字型沒有，但有全形的（中文字型的子集常見，例如原文是「！」、使用者打了「!」）→ 提議改用全形
   let fw: { text: string; chars: string } | null = null;
   const halves = p.missing.filter(ch => /^[\x21-\x7e]$/.test(ch));
@@ -1710,11 +1715,12 @@ async function updatePlan() {
     if (ok.length) fw = { text: [...text].map(ch => (ok.includes(ch) ? full(ch) : ch)).join(""), chars: ok.map(full).join("") };
   }
   // 內容沒變就不要重建：重建會換掉「選擇字型檔」的 <input>，Safari 在 input 被移除後就讀不到已選的檔案
-  const key = [cls, msg, p.exact, baseFont, label, localFontTried.get(baseFont) ?? "", fw?.text ?? ""].join("|");
+  const key = [cls, msg, skipLine, p.exact, baseFont, label, localFontTried.get(baseFont) ?? "", fw?.text ?? ""].join("|");
   if (note.dataset.key === key) return;
   note.dataset.key = key;
   note.className = cls;
   note.textContent = msg;
+  if (skipLine) note.append(h("span", { class: "plan-skip" }, skipLine));
   if (fw) {
     const use = fw;
     const b = h("button", { type: "button", class: "btn small fw-offer", id: "useFullWidth" }, t.fullWidthOffer(use.chars));
@@ -2133,7 +2139,8 @@ async function download() {
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     await refreshState();
-    status(t.downloaded, "ok");
+    status(justApplied ? `${t.appliedFirst} ${t.downloaded}` : t.downloaded, "ok");
+    justApplied = false;
     showNextBar();
   });
 }
@@ -2527,16 +2534,17 @@ function updateTextFontNote() {
     const { text: typed, skipped: emoji } = stripEmoji(textBox?.el.value.trim() ?? "");
     const f = typed.trim() ? await pickTextFont(typed) : currentDocFont();
     const text = typed.trim() || f?.sample || "";
-    const skipNote = emoji ? " " + a.willSkip.replace("{chars}", emoji) : "";
-    if (!f || !text) { note.textContent = skipNote.trim(); note.className = emoji ? "plan warn" : "plan"; return; }
+    // 表情符號會略過：另起一行（不和「✓ 完全一致」混在同一句）
+    const addSkip = () => { if (emoji) note.append(h("span", { class: "plan-skip" }, a.willSkip.replace("{chars}", emoji))); };
+    if (!f || !text) { note.textContent = ""; note.className = "plan"; addSkip(); return; }
     const p = await engine.planTextBox(text, false, f.name, pageIndex);
-    if (emoji && p.exact) { note.className = "plan warn"; note.textContent = a.fontExact.replace("{font}", f.label) + skipNote; }
-    else if (p.exact) { note.className = "plan ok"; note.textContent = a.fontExact.replace("{font}", f.label); }
+    if (p.exact) { note.className = "plan ok"; note.textContent = a.fontExact.replace("{font}", f.label); }
     else if (p.substitute || p.missing) {
       note.className = "plan warn";
       note.textContent = a.fontSubst.replace("{font}", f.label).replace("{missing}", p.substitute?.missing ?? p.missing ?? "")
-        .replace("{sub}", fallbackDisplayName(p.substitute?.name || "Noto Sans")) + skipNote;
+        .replace("{sub}", fallbackDisplayName(p.substitute?.name || "Noto Sans"));
     } else { note.textContent = ""; note.className = "plan"; }
+    addSkip();
   }, 250);
 }
 function styleTextBox() {
@@ -2970,7 +2978,8 @@ function fitLines() {
   const lines = para ? 2 : $<HTMLTextAreaElement>("#eText").value.split(/\r?\n/).length;
   const size = parseFloat($<HTMLInputElement>("#eSize").value) || selected.size;
   const r = readRange();
-  $("#pushWrap").hidden = lines < 2;
+  // 訊息提過這個選項（頁面上直接改、自動換行成多行）：面板的文字只有一行也留著，不然使用者找不到
+  $("#pushWrap").hidden = lines < 2 && !pushOffered;
   if (para && !pushDown) { $("#overlapNote").textContent = ""; return; }
   if (lines > 1 && pushDown) {
     // 往下推：新行放進騰出來的空間，範圍不延伸（延伸會把下一行刪掉）
@@ -3034,10 +3043,18 @@ function sidePanelChanged() {
  * 下載、帶到下一個工具之前：還有沒套用的修改（側邊面板、或頁面上套用不了的編輯框）就先問，
  * 不然下載的檔案裡沒有這個修改，使用者卻以為改好了。回傳 true＝照常繼續
  */
+/** 下載前剛自動套用了頁面上編輯框的修改：下載完成的訊息補一句 */
+let justApplied = false;
 async function okToLeaveUnapplied(): Promise<boolean> {
+  // 頁面上的編輯框：按下載、接著處理時（點框外）就會套用。套用成功就說一聲，使用者知道下載的檔案裡有這個修改
+  const wasInline = !!committing || (!!inlineEl && inlineEl.value !== inlineOriginal);
+  if (inlineEl && !committing) await commitInline();
   await settle();
+  justApplied = wasInline && !inlineEl;
   return !(inlineEl || sidePanelChanged()) || confirm(t.unappliedLeave);
 }
+/** 還有沒套用的修改（側邊面板改了、頁面上的編輯框改了）或已套用但沒下載：離開前要問 */
+const hasPendingWork = () => dirty || sidePanelChanged() || (!!inlineEl && inlineEl.value !== inlineOriginal);
 /**
  * 換「整行編輯」「整段自動重排」會重新載入、取消選取。頁面上的編輯框開著時，點核取方塊就像點別的地方，
  * 修改已經在套用：先等它做完。套用不了（例如放不下）、或只在側邊面板改了還沒套用時，先問要不要捨棄
@@ -3071,7 +3088,7 @@ for (const id of ["eColor", "eBg"]) {
 // 瀏覽器自己的離開提醒（beforeunload）要使用者在這一頁操作過才會出現：換語言帶過來、還沒點過頁面時不會跳出來
 let leaving = 0;
 document.addEventListener("click", (e) => {
-  if (!dirty || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  if (!hasPendingWork() || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
   if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
   const u = new URL(a.href, location.href);
@@ -3079,7 +3096,7 @@ document.addEventListener("click", (e) => {
   if (!confirm(t.leaveUnsaved)) { e.preventDefault(); return; }
   leaving = Date.now(); // 問過了：瀏覽器的提醒不要再跳一次
 });
-window.addEventListener("beforeunload", (e) => { if (dirty && Date.now() - leaving > 3000) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", (e) => { if (hasPendingWork() && Date.now() - leaving > 3000) { e.preventDefault(); e.returnValue = ""; } });
 let resizeTimer = 0;
 window.addEventListener("resize", () => { if (!pageCount) return; clearTimeout(resizeTimer); resizeTimer = window.setTimeout(() => loadPage(), 300); });
 // ---------------- 快捷鍵 ----------------
@@ -3333,7 +3350,8 @@ async function stepHit(d: number) {
 }
 function openFind(focusReplace = false) {
   findBar.hidden = false;
-  const el = focusReplace ? replaceInput : findInput;
+  // Ctrl+H：還沒有要找的字時先停在「尋找」，填好了才跳到「取代為」
+  const el = focusReplace && findInput.value ? replaceInput : findInput;
   el.focus(); el.select();
   if (findInput.value && (findDirty || findInput.value !== findQuery)) runSearch();
   else renderHits();
