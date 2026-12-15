@@ -8,6 +8,7 @@
  *   3. 原字型就是 PDF 標準字型（Helvetica/Times/Courier）且文字是 Latin-1 → 完全一致
  *   4. 呼叫端註冊的備援字型（思源黑體）→ 不一致，exact=false，UI 必須提示
  */
+import { fillMissingPages } from "./pdf-fix";
 import * as mupdf from "mupdf";
 import { addImage } from "./pdf-image";
 import { isOutOfMemory, noCopy } from "./mupdf-patch";
@@ -483,6 +484,8 @@ interface PdfFontInfo {
   symbolic?: boolean;
   /** 簡單字型的字型檔是 Type1 或 CFF（FontFile／FontFile3）：字形靠名稱對應、沒有自己的 cmap，MuPDF 依 Unicode 找到的字形編號不一定是 PDF 畫的那一個 */
   noCmap?: boolean;
+  /** 字型檔是 Type1（FontFile）：有字形名稱，依 Unicode 查得到字形就有、查不到就是子集裡沒有這個字 */
+  type1File?: boolean;
   /** 風格（黑體／明體／楷書／圓體）與粗細（100–900）；看不出來時為 null／undefined */
   kind?: FontKind | null;
   weight?: number;
@@ -680,7 +683,8 @@ interface SubsetCandidate { info: PdfFontInfo; font: mupdf.Font }
 export class PdfEditorEngine {
   private doc: mupdf.PDFDocument | null = null;
   private bgCache = new Map<number, { w: number; h: number; stride: number; n: number; px: Uint8Array }>();
-  private spanCache = new Map<number, { spans: Span[]; fonts: mupdf.Font[]; boxes: Rect[][] }>();
+  /** boxes：每個字的軸對齊字框；quads：每個字的四角形（左上、右上、左下、右下，斜著排的字刪除範圍用） */
+  private spanCache = new Map<number, { spans: Span[]; fonts: mupdf.Font[]; boxes: Rect[][]; quads: mupdf.Quad[][] }>();
   private fonts: RegisteredFont[] = [];
   /** 已註冊同名字型的 PDF 字型名稱（normalize 後） */
   hasExactFontFor(pdfFontName: string) { return this.fonts.some(f => f.exactFor === normalizeFontName(stripSubset(pdfFontName))); }
@@ -705,6 +709,7 @@ export class PdfEditorEngine {
       if (pdf.needsPassword()) throw new EngineError("encrypted", "這份 PDF 有密碼保護，無法編輯");
       pageCount = pdf.countPages();
       if (pageCount === 0) throw new EngineError("no-pages", "這份 PDF 沒有任何頁面");
+      fillMissingPages(pdf);
     } catch (e) {
       d?.destroy();
       buf?.destroy();
@@ -873,7 +878,7 @@ export class PdfEditorEngine {
     const page = this.requireDoc().loadPage(i);
     const spans: Span[] = [];
     const fonts: mupdf.Font[] = [];
-    let cur: (Span & { lastRight: number; lastLo: number; lastWide: boolean; keys: string[]; boxes: Rect[] }) | null = null;
+    let cur: (Span & { lastRight: number; lastLo: number; lastWide: boolean; keys: string[]; boxes: Rect[]; quads: mupdf.Quad[] }) | null = null;
     // 每個字的位置（找符號字型的精確範圍用）
     const charKey = (c: string, o: mupdf.Point) => `${c}@${o[0].toFixed(2)},${o[1].toFixed(2)}`;
     let lineDir: [number, number] = [1, 0];
@@ -917,6 +922,7 @@ export class PdfEditorEngine {
           cur.text += c;
           cur.keys.push(charKey(c, origin));
           cur.boxes.push(box);
+          cur.quads.push([...quad] as mupdf.Quad);
           cur.bbox = [Math.min(cur.bbox[0], box[0]), Math.min(cur.bbox[1], box[1]), Math.max(cur.bbox[2], box[2]), Math.max(cur.bbox[3], box[3])];
           cur.lastRight = hi;
           cur.lastLo = lo; cur.lastWide = wideQuote;
@@ -926,7 +932,7 @@ export class PdfEditorEngine {
             id: spans.length, text: c, bbox: box, fontName: name, baseFont: name, size, color: rgb,
             origin: [origin[0], origin[1]], dir: [...lineDir], bold: font.isBold(), italic: font.isItalic(), lastRight: hi,
             lastLo: lo, lastWide: wideQuote,
-            inkOrigin: c.trim() ? [origin[0], origin[1]] : undefined, keys: [charKey(c, origin)], boxes: [box],
+            inkOrigin: c.trim() ? [origin[0], origin[1]] : undefined, keys: [charKey(c, origin)], boxes: [box], quads: [[...quad] as mupdf.Quad],
             ...(lean > 0.05 ? { slant: lean } : {}),
           };
           spans.push(cur);
@@ -940,6 +946,7 @@ export class PdfEditorEngine {
     const outFonts: mupdf.Font[] = [];
     const keysOf: string[][] = [];
     const boxesOf: Rect[][] = [];
+    const quadsOf: mupdf.Quad[][] = [];
     // 有些產生器（字型名 CIDFont+F1、F2…）把每個字型都標成 Symbolic，連內文的 Times New Roman 也是：
     // 這一頁用這個字型寫出真正的英文單字（3 個字母以上、至少 3 種不同字母）就是一般文字字型，不當符號。
     // 真正的符號字型（根號、分數線）在 PDF 裡只會是 a、l、llll 這種
@@ -973,7 +980,7 @@ export class PdfEditorEngine {
     }
     spans.forEach((s, k) => {
       if (!s.text.trim() || isShadow.has(k)) return;
-      const { lastRight: _drop, lastLo: _lo, lastWide: _w, keys: _keys, boxes: _boxes, ...clean } = s as Span & { lastRight: number; lastLo: number; lastWide: boolean; keys: string[]; boxes: Rect[] };
+      const { lastRight: _drop, lastLo: _lo, lastWide: _w, keys: _keys, boxes: _boxes, quads: _quads, ...clean } = s as Span & { lastRight: number; lastLo: number; lastWide: boolean; keys: string[]; boxes: Rect[]; quads: mupdf.Quad[] };
       const info = this.matchPdfFont(pdfFonts, s.fontName);
       // MuPDF 讀 Type3 等簡單字型時，ToUnicode 對到 BMP 以外的字（📖 U+1F4D6）只留下低 16 位元（U+F4D6，私用區、顯示成方框）：
       // 字型的 ToUnicode 裡有低位相同的 BMP 以外的字，就換回那個字
@@ -996,6 +1003,7 @@ export class PdfEditorEngine {
       outFonts.push(fonts[k]);
       keysOf.push((s as Span & { keys: string[] }).keys);
       boxesOf.push((s as Span & { boxes: Rect[] }).boxes);
+      quadsOf.push((s as Span & { quads: mupdf.Quad[] }).quads);
     });
     // 符號字型的字框是依字型設定算的，常比畫出來的符號高很多（12 pt 的根號框高 31 pt，會蓋到上一行的分子）：
     // 改用實際筆畫的範圍，框才對得上、改字時也不會把旁邊的字一起刪掉
@@ -1023,7 +1031,7 @@ export class PdfEditorEngine {
       return sameLine ? A[0] - B[0] : A[1] - B[1];
     });
     const sorted = order.map((k, id) => ({ ...out[k], id }));
-    const result = { spans: sorted, fonts: order.map(k => outFonts[k]), boxes: order.map(k => boxesOf[k]) };
+    const result = { spans: sorted, fonts: order.map(k => outFonts[k]), boxes: order.map(k => boxesOf[k]), quads: order.map(k => quadsOf[k]) };
     this.spanCache.set(i, result);
     return result;
   }
@@ -1077,6 +1085,7 @@ export class PdfEditorEngine {
       const embedded = type3 || (!fd.isNull() && ["FontFile", "FontFile2", "FontFile3"].some(k => !fd.resolve().get(k).isNull()));
       const realName = embedded ? this.embeddedFontName(fd.resolve()) : undefined;
       const noCmap = !type0 && !type3 && !fd.isNull() && (!fd.resolve().get("FontFile").isNull() || !fd.resolve().get("FontFile3").isNull());
+      const type1File = !type0 && !type3 && !fd.isNull() && !fd.resolve().get("FontFile").isNull();
       const flags = fd.isNull() ? 0 : (fd.resolve().get("Flags").isNumber() ? fd.resolve().get("Flags").asNumber() : 0);
       const symbolic = (flags & 4) !== 0 && (flags & 32) === 0;
       // 風格與粗細：原字型不能用時，挑風格、粗細最接近的替代字型
@@ -1137,7 +1146,7 @@ export class PdfEditorEngine {
       // 要複製一份：asUint8Array() 只是 WASM 記憶體上的檢視，緩衝區被回收後內容會變（瀏覽器裡會讀到錯的字形編號）
       const c2gBytes = c2g && c2g.isStream() ? streamBytes(c2g) : null;
       list.push({
-        ref, baseFont: baseName, realName, embedded, type0, type3: type3 || undefined, toUnicode, widths, tuFromPdf, symbolic, noCmap: noCmap || undefined, kind, weight,
+        ref, baseFont: baseName, realName, embedded, type0, type3: type3 || undefined, toUnicode, widths, tuFromPdf, symbolic, noCmap: noCmap || undefined, type1File: type1File || undefined, kind, weight,
         gidOf: (code) => {
           const cid = parseInt(code, 16);
           // 超出 CIDToGIDMap 範圍的 CID 沒有字形（回傳 0＝.notdef）
@@ -1409,6 +1418,13 @@ export class PdfEditorEngine {
     const fromPdf = !!c.info.tuFromPdf && (c.info.widths?.get(parseInt(code, 16)) ?? 0) > 0;
     const gid = this.simpleGid(c, code, ch);
     if (gid !== null && this.hasInk(c.font, gid)) return true;
+    // Type1（LaTeX 的 CMR、CMTI…）：/Widths 和 ToUnicode 列出整個字碼範圍，子集卻只留用到的字形。
+    // 依字形名稱查不到、或查到但沒筆畫，就是真的沒有（不能照 /Widths 當成有，會寫出空白）
+    // 引擎拿到的字型用的是字型內建的編碼（字碼 → 字形），不一定是 Unicode：重音「´」的 Unicode 查不到、字碼 0x13 才查得到
+    if (c.info.type1File) {
+      const byCode = c.font.encodeCharacter(parseInt(code, 16));
+      return byCode > 0 && this.hasInk(c.font, byCode);
+    }
     // Type1／CFF 字型檔沒有 cmap：MuPDF 依 Unicode 找到的編號不一定是 PDF 畫的字形（LibreOffice 匯出的思源黑體：
     // 「d」→ 100，剛好是空字形）。這時以 ToUnicode 與 /Widths 為準
     if (gid !== null && !c.info.noCmap) return false;
@@ -1824,7 +1840,7 @@ export class PdfEditorEngine {
     this.requireFonts(plan);
     const styled = lines.map(runs => runs.map(r => ({ ...r, size: size * (r.scale ?? 1), color })));
     const origS = { text: s.text, bbox: [...s.bbox] as Rect };
-    this.writeLines(i, { origin: req.origin ?? s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow: s.shadow }, styled);
+    this.writeLines(i, { origin: req.origin ?? s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow: s.shadow, own: [s.id] }, styled);
     this.record(false, i, spanId, req, origS);
     return plan;
   }
@@ -1841,17 +1857,78 @@ export class PdfEditorEngine {
    * 範圍上下緣碰到別行的字（基線在 [firstBase, lastBase] 之外、左右有重疊）時往內縮到那行字的邊緣，
    * 但不越過要改的行的基線（自己的字一定要刪得到）。只處理橫排；on=false 時原樣回傳。
    */
-  private clearOfNeighbours(i: number, r: Rect, orig: Rect, firstBase: number, lastBase: number, on: boolean): Rect {
+  /**
+   * 斜著排的字要刪、要補底色的範圍。
+   * 刪字：MuPDF 只要字的整個字型字框（含上伸、下伸，Noto 上緣到 1.07 個字級）碰到範圍就刪，
+   * 上一段 40 pt 的大字往下伸 12 pt 就會碰到。所以每個字只給一條貼著基線、跟著文字轉的窄帶
+   * （基線上 0.3 個字級內）：自己的字框一定涵蓋它，上下別段的字框碰不到。
+   * 底色：沿文字方向包住舊字和新字的四邊形（用字實際的範圍）
+   */
+  private tiltedArea(i: number, own: Set<number>, origin: [number, number], dir: [number, number], minOff: number, width: number, nLines: number, lineHeight: number, shadow?: { dx: number; dy: number }) {
+    const { spans, quads: all } = this.loadSpans(i);
+    const down: [number, number] = [-dir[1], dir[0]];
+    const along = (p: [number, number]) => (p[0] - origin[0]) * dir[0] + (p[1] - origin[1]) * dir[1];
+    const across = (p: [number, number]) => (p[0] - origin[0]) * down[0] + (p[1] - origin[1]) * down[1];
+    const at = (a: number, c: number): [number, number] => [origin[0] + dir[0] * a + down[0] * c, origin[1] + dir[1] * a + down[1] * c];
+    // 陰影（同樣的字偏一點畫在下面）不是獨立的一段：照偏移一起刪、一起蓋
+    const shifts = shadow ? [[0, 0], [shadow.dx, shadow.dy]] : [[0, 0]];
+    const quads: mupdf.Quad[] = [];
+    let a0 = minOff, a1 = width, c0 = 0, c1 = (nLines - 1) * lineHeight;
+    for (const id of own) {
+      const sp = spans[id];
+      if (!sp) continue;
+      const base = across(sp.origin);
+      for (const q of all[id] ?? []) {
+        const pts: [number, number][] = [[q[0], q[1]], [q[2], q[3]], [q[4], q[5]], [q[6], q[7]]];
+        const lo = Math.min(...pts.map(along)) - 0.3, hi = Math.max(...pts.map(along)) + 0.3;
+        const top = Math.max(Math.min(...pts.map(across)), base - sp.size * 0.8), bot = Math.min(Math.max(...pts.map(across)), base + sp.size * 0.25);
+        a0 = Math.min(a0, lo); a1 = Math.max(a1, hi); c0 = Math.min(c0, top); c1 = Math.max(c1, bot);
+        const bandTop = base - sp.size * 0.3, bandBot = base;
+        for (const [sx, sy] of shifts) {
+          const [p0, p1, p2, p3] = [at(lo, bandTop), at(hi, bandTop), at(lo, bandBot), at(hi, bandBot)].map(p => [p[0] + sx, p[1] + sy]);
+          quads.push([p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]]);
+        }
+      }
+    }
+    if (!quads.length) return null;
+    // 陰影偏移的部分也要蓋到：沿文字方向、垂直方向各自撐大
+    if (shadow) {
+      const da = shadow.dx * dir[0] + shadow.dy * dir[1], dc = shadow.dx * down[0] + shadow.dy * down[1];
+      a0 = Math.min(a0, a0 + da); a1 = Math.max(a1, a1 + da); c0 = Math.min(c0, c0 + dc); c1 = Math.max(c1, c1 + dc);
+    }
+    const hull: [number, number][] = [at(a0, c0), at(a1, c0), at(a1, c1), at(a0, c1)];
+    return { quads, hull };
+  }
+  private clearOfNeighbours(i: number, r: Rect, orig: Rect, firstBase: number, lastBase: number, on: boolean, own?: Set<number>): Rect {
     if (!on) return r;
     const out: Rect = [...r] as Rect;
     const across = (s: Span) => !!s.text.trim() && s.bbox[2] > out[0] + 0.5 && s.bbox[0] < out[2] - 0.5;
     const spans = this.loadSpans(i).spans.filter(across);
-    // 基線在原本範圍內的是這次要改的字（包括改短後不要的舊行）：一定要刪得到
-    for (const s of spans) if (s.origin[1] >= orig[1] && s.origin[1] <= orig[3]) { firstBase = Math.min(firstBase, s.origin[1]); lastBase = Math.max(lastBase, s.origin[1]); }
+    // 這次要改的字（包括改短後不要的舊行）：一定要刪得到。知道是哪幾格（own）就照它；
+    // 不知道時用「基線在原本範圍內」猜——但疊在一起的設計（Canva 的「HOT」貼紙壓在「-50%」上）別人的基線也會落在範圍內
+    const isOwn = (s: Span) => own ? own.has(s.id) : s.origin[1] >= orig[1] && s.origin[1] <= orig[3];
+    for (const s of spans) if (isOwn(s)) { firstBase = Math.min(firstBase, s.origin[1]); lastBase = Math.max(lastBase, s.origin[1]); }
+    // 左右兩邊直放、斜放的字（論文左邊直排的 arXiv 編號）字框伸進範圍：那一側收回到它的字框外，
+    // 但不收過自己的字（自己的字框只要還碰到範圍就會被刪）
+    const { spans: all, boxes } = this.loadSpans(i);
+    const ownBoxes = all.filter(isOwn).flatMap(s => boxes[s.id] ?? []).filter(b => b[2] > b[0]);
+    if (ownBoxes.length) {
+      // 收到自己第一個字的右緣、最後一個字的左緣為止：範圍只要還碰到那個字的字框就刪得到
+      const firstR = Math.min(...ownBoxes.map(b => b[2])) - 0.3, lastL = Math.max(...ownBoxes.map(b => b[0])) + 0.3;
+      const ownL = Math.min(...ownBoxes.map(b => b[0])), ownR = Math.max(...ownBoxes.map(b => b[2]));
+      for (const s of all) {
+        if (isOwn(s) || !s.text.trim() || (Math.abs(s.dir[1]) < 0.01 && s.dir[0] > 0)) continue;
+        if (Math.min(s.bbox[3], out[3]) - Math.max(s.bbox[1], out[1]) <= 0) continue;
+        const cx = (s.bbox[0] + s.bbox[2]) / 2;
+        if (cx < ownL && s.bbox[2] > out[0] && s.bbox[2] + 0.1 < firstR) out[0] = s.bbox[2] + 0.1;
+        else if (cx > ownR && s.bbox[0] < out[2] && s.bbox[0] - 0.1 > lastL) out[2] = s.bbox[0] - 0.1;
+      }
+    }
     for (const s of spans) {
+      if (isOwn(s)) continue;
       const base = s.origin[1];
-      if (base > orig[3] && base > lastBase + 0.5 && s.bbox[1] < out[3]) out[3] = Math.max(s.bbox[1] - 0.1, lastBase + 0.5);
-      else if (base < orig[1] && base < firstBase - 0.5 && s.bbox[3] > out[1]) out[1] = Math.min(s.bbox[3] + 0.1, firstBase - 0.5);
+      if ((own || base > orig[3]) && base > lastBase + 0.5 && s.bbox[1] < out[3]) out[3] = Math.max(s.bbox[1] - 0.1, lastBase + 0.5);
+      else if ((own || base < orig[1]) && base < firstBase - 0.5 && s.bbox[3] > out[1]) out[1] = Math.min(s.bbox[3] + 0.1, firstBase - 0.5);
     }
     return out;
   }
@@ -1867,6 +1944,8 @@ export class PdfEditorEngine {
     pushRight?: boolean;
     /** 原字有陰影（Span.shadow）：同樣的字照偏移與顏色先寫一層在下面；刪字與底色範圍涵蓋陰影 */
     shadow?: { dx: number; dy: number; color: RGB };
+    /** 這次要改的是哪幾格（span id）：其他格的字就算疊在範圍裡也不刪（clearOfNeighbours） */
+    own?: number[];
   }, lines: StyledRun[][]) {
     const doc = this.requireDoc();
     const { origin, dir, lineHeight } = g;
@@ -1968,11 +2047,16 @@ export class PdfEditorEngine {
     }
     // 1. redaction：真正刪除範圍內的舊文字（不動圖片與線條）
     const annot = page.createAnnotation("Redact");
+    const ownSet = g.own ? new Set(g.own) : undefined;
+    // 斜著排的字（Canva 貼紙轉 12°）：軸對齊的外框比字本身大很多，四個角會壓到旁邊的字（「-50%」的框蓋到「HOT」的 H）。
+    // 知道是哪幾格時，改用每個字自己的字框刪、底色畫成跟著文字轉的四邊形
+    const tilted = !horizontal && !moved && ownSet ? this.tiltedArea(i, ownSet, origin, dir, minOff, width, lines.length, lineHeight, g.shadow) : null;
     // 刪除範圍 = 使用者調整的範圍 ∪ 原始偵測範圍：就算使用者把框縮小，原文字也一定清乾淨（沿用 Python 版做法）
     // 範圍上下碰到別行的字（PowerPoint 匯出的行框常上下重疊幾 pt）時往內縮，否則 MuPDF 會連那一行一起刪掉
     const lastBase = origin[1] + (lines.length - 1) * lineHeight;
-    const erase = this.clearOfNeighbours(i, [Math.min(bbox[0], g.orig[0]), Math.min(bbox[1], g.orig[1]), Math.max(bbox[2], g.orig[2]), Math.max(bbox[3], g.orig[3])], g.orig, origin[1], lastBase, horizontal && !moved);
+    const erase = this.clearOfNeighbours(i, [Math.min(bbox[0], g.orig[0]), Math.min(bbox[1], g.orig[1]), Math.max(bbox[2], g.orig[2]), Math.max(bbox[3], g.orig[3])], g.orig, origin[1], lastBase, horizontal && !moved, ownSet);
     annot.setRect(erase);
+    if (tilted) annot.setQuadPoints(tilted.quads);
     this.protectTextStrokeWidths(page);
     page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
 
@@ -1994,7 +2078,7 @@ export class PdfEditorEngine {
     // 3. 內容串流：舊內容包在 q/Q，接著補底色、寫字（座標換回 PDF 空間）
     const inv = mupdf.Matrix.invert(page.getTransform());
     const tp = (p: [number, number]): [number, number] => [p[0] * inv[0] + p[1] * inv[2] + inv[4], p[0] * inv[1] + p[1] * inv[3] + inv[5]];
-    const painted = this.clearOfNeighbours(i, bbox, g.orig, origin[1], lastBase, horizontal && !moved);
+    const painted = this.clearOfNeighbours(i, bbox, g.orig, origin[1], lastBase, horizontal && !moved, ownSet);
     const paint = g.shadow ? shiftRect(painted, g.shadow) : painted;
     const [ax, ay] = tp([paint[0], paint[3]]), [bx, by] = tp([paint[2], paint[1]]);
     // 文字方向換到 PDF 座標（只取線性部分），組成文字矩陣
@@ -2083,7 +2167,9 @@ export class PdfEditorEngine {
         "\nQ\n";
     }
     const ops =
-      (fillBg ? `Q\nq ${bg.map(f).join(" ")} rg ${f(Math.min(ax, bx))} ${f(Math.min(ay, by))} ${f(Math.abs(bx - ax))} ${f(Math.abs(by - ay))} re f Q\n` : "Q\n") +
+      (!fillBg ? "Q\n"
+        : tilted ? `Q\nq ${bg.map(f).join(" ")} rg ${tilted.hull.map((c, k) => { const [x, y] = tp(c); return `${f(x)} ${f(y)} ${k ? "l" : "m"}`; }).join(" ")} h f Q\n`
+        : `Q\nq ${bg.map(f).join(" ")} rg ${f(Math.min(ax, bx))} ${f(Math.min(ay, by))} ${f(Math.abs(bx - ax))} ${f(Math.abs(by - ay))} re f Q\n`) +
       keepOps + artOps + `BT\n${textOps.filter(Boolean).join("\n")}\nET\n`;
     const old = pageObj.get("Contents");
     const arr = doc.newArray();
@@ -2544,7 +2630,11 @@ export class PdfEditorEngine {
     try { page.runPageContents(dev, mupdf.Matrix.identity); } finally { dev.close(); }
     const spans = this.loadSpans(i).spans;
     // 斜放、旋轉的字（Canva 沿圓弧排的字母）不是同一行接在後面的字：擋住，不跟著往右推
-    for (const s of spans) if (near(s.bbox)) items.push({ box: s.bbox, ok: inLine(s.bbox) && Math.abs(s.dir[1]) < 0.01 && s.dir[0] > 0, span: s });
+    // 字也算從這一行裡面開始、延伸到右緣之外的（LaTeX 的「Universit´e」：重音符號是獨立的字、疊在後面那段的 e 上，
+    // 後面那段的開頭落在這一行的範圍裡）——沒算進來的話會以為右邊是空的，新字直接寫過去把它刪掉。
+    // 這一行自己的字都在範圍內（範圍就是它們的聯集），不會被當成後面的字
+    const nearText = (b: Rect) => near(b) || (b[2] > orig[2] + 0.5 && b[0] > orig[0] + 0.5 && Math.min(b[3], bot) - Math.max(b[1], top) > 0.2);
+    for (const s of spans) if (nearText(s.bbox)) items.push({ box: s.bbox, ok: inLine(s.bbox) && Math.abs(s.dir[1]) < 0.01 && s.dir[0] > 0, span: s });
     items.sort((a, b) => a.box[0] - b.box[0]);
 
     // 從原範圍右緣開始，一個接一個靠得很近的就是要一起移的；遇到大空隙或不能移的東西就停
@@ -2886,7 +2976,7 @@ export class PdfEditorEngine {
     const lineSpans = line.spanIds.map(id => this.loadSpans(i).spans[id]);
     const sh = lineSpans[0]?.shadow;
     const shadow = sh && lineSpans.every(o => o.shadow && o.shadow.dx === sh.dx && o.shadow.dy === sh.dy) ? sh : undefined;
-    this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow }, visual);
+    this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow, own: line.spanIds }, visual);
     this.record(true, i, lineId, req, origL);
     return plan;
   }
@@ -3298,6 +3388,7 @@ export class PdfEditorEngine {
     this.writeLines(i, {
       origin: L.origin, dir: b.dir, bbox, orig: L.region, bg: req.bg, lineHeight: L.lh, maxSize: L.maxSize,
       push, shift: req.offset, xs: L.xs, tc: L.tc, added: L.added, fit: true,
+      own: b.lineIds.flatMap(id => this.getLines(i)[id]?.spanIds ?? []),
     }, L.lines);
     this.record(true, i, blockId, req, origB, true);
     return L.plan;
