@@ -675,3 +675,9 @@
   - 翻譯：日文統一「ブラウザ」；葡文「está protegido」、「Usa a fonte de mesmo nome」（英文同改「a font with the same name」）；德文壓縮副標不再重複 verkleinern、「PDF entsperren」和工具名一致；韓文句號後補空格。
   - 沒處理：黑色提示蓋住 OCR 詢問框、日期錯誤框蓋住下一列（版面重疊，需要實機看）；西文「Editar líneas completas」換行；日文「パスワードを解除／解除する」。簡中「已下載」：程式裡是「已下载」，重現不了。
   - 測試：`e2e/report11.spec.ts`（9 項，在舊程式上全部失敗）、`tests/ocr-noise.test.ts`。
+- [x] 2026-12-15 重構 engine.ts（分支 refactor-engine，只搬不改）
+  - engine.ts 從 4782 行拆成 `src/core/engine/` 底下 24 個模組，engine.ts 剩 204 行（欄位、open／save、把各模組的方法掛回 class）。
+  - 方法寫成 `export function 名稱(this: PdfEditorEngine, …)`，內容一字不改（`this.xxx()` 照舊）；engine.ts 用 `interface PdfEditorEngine extends …` 合併型別、`Object.defineProperty` 掛到 prototype（不可列舉，和寫在 class 裡一樣）。對外 API、worker 介面不變，engine.ts 原本匯出的名稱都照樣匯出。
+  - 欄位、getter 集中在 class 最上面；原本的 `private` 拿掉（其他模組要讀）。
+  - 模組：types、text、glyph、geom、settle、scan-style、shapes（工具函式）；render、spans、pdf-fonts、fonts、runs、background、spacing、write、preview、push、lines、vertical、blocks、objects、scan-edit、history、pages（引擎方法）。
+  - 檢查：每一段都比對過「搬移前後的程式行完全相同」（只差縮排、export、this 參數）；tsc、單元測試（含測試者檔案的不變性檢查）、四個瀏覽器的 e2e。
