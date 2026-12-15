@@ -82,7 +82,7 @@ label.btn:has(> .file-in:focus-visible) { outline: 2px solid var(--primary); out
 .btn.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
 .btn.big { min-height: 52px; padding: 0 28px; font-size: 17px; border-radius: 10px; box-shadow: var(--shadow); }
 .btn.icon { min-width: 38px; padding: 0 8px; font-size: 18px; }
-.btn.wide { width: 100%; }
+.btn.wide { width: 100%; white-space: normal; }
 .btn.small { min-height: 32px; padding: 0 12px; font-size: 13px; white-space: normal; text-align: left; }
 .btn.small.primary { color: var(--primary-ink); }
 .link { border: 0; background: none; color: var(--primary); cursor: pointer; font: inherit; font-size: 12px; padding: 0 4px; }
@@ -261,6 +261,10 @@ textarea.field { resize: vertical; }
 .status.error { background: var(--danger); color: #fff; }
 .status.ok { background: var(--ok); color: #fff; }
 .status-close { pointer-events: auto; margin: -4px -8px -4px 8px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; vertical-align: middle; }
+/* 有 × 時排成一列：文字換行時 × 留在右邊，不掉到第二行（德、葡文的長訊息） */
+.status:has(.status-close) { display: flex; align-items: center; gap: 8px; border-radius: 16px; }
+.status:has(.status-close) .status-close { flex: none; margin: -4px -8px -4px 0; }
+.status:has(.status-close) .status-act { flex: none; margin-left: 0; }
 .status-close:hover, .status-close:focus-visible { background: rgba(255, 255, 255, 0.2); outline: none; }
 /* 放不下時的「縮小到 X pt」：提示本身不擋點擊，只有按鈕可以按 */
 .status .fit-size { pointer-events: auto; margin-left: 10px; background: #fff; color: var(--danger); border-color: transparent; }
@@ -355,6 +359,8 @@ textarea.field { resize: vertical; }
 .tool-side .row .btn { flex: 1; }
 .tool-side .lbl { margin: 0; }
 .file-head { margin: 0 0 12px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 檔名和頁數之間一定隔開（檔名被截斷成「…」時，前面的空白看不出來：「x.pdf3 页」） */
+.file-head .file-name + .hint { margin-left: 6px; }
 .choices { display: flex; flex-direction: column; gap: 6px; }
 .choice { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); cursor: pointer; font-size: 14px; }
 .choice:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
@@ -378,6 +384,8 @@ textarea.field { resize: vertical; }
   border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; font-size: 18px; line-height: 1; padding: 0;
 }
 .pg-btn:hover { border-color: var(--primary); color: var(--primary); }
+.pg-btn[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+.pg-btn[aria-disabled="true"]:hover { border-color: var(--border-strong); color: var(--text); }
 .pg-del:hover, .file-rm:hover { border-color: var(--danger); color: var(--danger); }
 .page-card.deleted .thumb-box { opacity: 0.25; }
 .page-card.deleted::after {

@@ -228,7 +228,8 @@ test("填寫表單：在頁面上的欄位輸入、勾選、選擇，存檔後�
   const done = watch(page);
   await page.goto("/zh-tw/fill-pdf-form/");
   await page.setInputFiles("#file", pdf("form.pdf"));
-  await expect(page.locator("#fieldCount")).toContainText("8 個可填欄位");
+  // name、address、agree、plan（兩個單選按鈕算一個欄位）、country、id、notes
+  await expect(page.locator("#fieldCount")).toContainText("7 個可填欄位");
   await page.fill('[data-name="name"]', "王小明");
   await page.fill('[data-name="address"]', "台北市\n信義路 1 號");
   await page.check('[data-name="agree"]');

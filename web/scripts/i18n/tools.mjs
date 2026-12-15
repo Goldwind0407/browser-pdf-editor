@@ -307,7 +307,7 @@ const T = {
     ["PDF in JPG", "Jede Seite als hochwertiges Bild speichern."],
     ["PDF in Word", "Ein Text-PDF in ein bearbeitbares Word umwandeln."],
     ["PDF in Excel", "Tabellen und Berichte aus einem PDF in Excel umwandeln."],
-    ["PDF komprimieren", "PDFs durch Verkleinern großer Bilder verkleinern."],
+    ["PDF komprimieren", "PDF-Dateien kleiner machen, indem große Bilder verkleinert werden."],
     ["PDF schützen", "Passwort mit AES-256-Verschlüsselung hinzufügen."],
     ["PDF entsperren", "Passwort von einem PDF entfernen, das du öffnen kannst."],
     ["PDF zuschneiden", "Ränder entfernen oder nur den benötigten Bereich behalten."],

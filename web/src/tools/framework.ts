@@ -32,11 +32,16 @@ export const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
  */
 const oneDecimal = (() => { try { return new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }); } catch { return null; } })();
 const dec1 = (v: number) => oneDecimal ? oneDecimal.format(v) : v.toFixed(1);
-export const fileSize = (bytes: number) => {
+export const fileSize = (bytes: number, precise = false) => {
   const [k, m] = locale === "fr" ? ["Ko", "Mo"] : ["KB", "MB"];
   if (bytes >= 1048576) return `${dec1(bytes / 1048576)} ${m}`;
   const kb = bytes / 1024;
-  return kb < 9.95 ? `${dec1(Math.max(0.1, kb))} ${k}` : `${Math.round(kb)} ${k}`;
+  return kb < 9.95 || precise ? `${dec1(Math.max(0.1, kb))} ${k}` : `${Math.round(kb)} ${k}`;
+};
+/** 前後兩個大小：顯示成一樣（19 KB → 19 KB，實際少了 4%）時多帶一位小數 */
+export const sizePair = (a: number, b: number): [string, string] => {
+  const x = fileSize(a), y = fileSize(b);
+  return x === y ? [fileSize(a, true), fileSize(b, true)] : [x, y];
 };
 
 /** 錯誤 → 目前語言的訊息 */
@@ -46,7 +51,8 @@ export function errMessage(err: unknown): string {
     switch (err.code) {
       case "not-pdf": return t.errNotPdf(name);
       case "encrypted": return t.errEncrypted(name);
-      case "no-pages": return t.errNoPages;
+      // 檔案本身沒有頁面（有檔名）≠ 使用者把頁面都刪了
+      case "no-pages": return name ? t.errEmptyPdf(name) : t.errNoPages;
       case "out-of-memory": return t.errOutOfMemory;
       case "need-files": return t.errNeedFiles;
       case "bad-range": return err.detail?.pages ? t.errOutOfRange(String(err.detail.part ?? ""), Number(err.detail.pages)) : t.errBadRange(String(err.detail?.part ?? ""));
@@ -280,7 +286,29 @@ export function announce(msg: string) {
  * 「往前移／往後移」按鈕：拖曳排序以外，只用鍵盤（或螢幕閱讀器）也能調整順序。
  * name：念出來的名稱（例如頁碼、檔名）
  */
+/** 第一個的「往前移」、最後一個的「往後移」標成停用（aria-disabled：焦點留在按鈕上，連按到頭也不會跳走） */
+function syncMoveEnds(parent: Element, itemSelector: string) {
+  const all = [...parent.children].filter(c => c.matches(itemSelector));
+  all.forEach((c, k) => {
+    c.querySelector(".pg-earlier")?.setAttribute("aria-disabled", String(k === 0));
+    c.querySelector(".pg-later")?.setAttribute("aria-disabled", String(k === all.length - 1));
+  });
+}
+const watchedMoveLists = new WeakSet<Element>();
+function watchMoveEnds(item: HTMLElement, itemSelector: string) {
+  // 加進清單之後才知道在哪個容器；拖曳排序、加檔、刪檔都會改變頭尾
+  queueMicrotask(() => {
+    const parent = item.parentElement;
+    if (!parent) return;
+    syncMoveEnds(parent, itemSelector);
+    if (watchedMoveLists.has(parent)) return;
+    watchedMoveLists.add(parent);
+    new MutationObserver(() => syncMoveEnds(parent, itemSelector)).observe(parent, { childList: true });
+  });
+}
+
 export function moveButtons(item: HTMLElement, itemSelector: string, name: string, onReorder: () => void): HTMLButtonElement[] {
+  watchMoveEnds(item, itemSelector);
   const mk = (dir: -1 | 1) => {
     const label = dir < 0 ? t.moveEarlier : t.moveLater;
     const b = h("button", { type: "button", class: `pg-btn pg-move ${dir < 0 ? "pg-earlier" : "pg-later"}`, title: label, "aria-label": `${label} ${name}` }) as HTMLButtonElement;

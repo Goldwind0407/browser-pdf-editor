@@ -8,7 +8,7 @@ export interface ToolStrings {
   chooseFiles: string; chooseFile: string; dropFiles: string; dropFile: string; addMore: string; remove: string;
   pages: (n: number) => string; pdfCount: (n: number) => string; processing: string; loading: string; done: string; download: string; downloadAs: (kind: string) => string;
   downloadZip: (n: number) => string; startOver: string; dragHint: string;
-  errNotPdf: (name: string) => string; errEncrypted: (name: string) => string; errNoPages: string; errOutOfMemory: string;
+  errNotPdf: (name: string) => string; errEmptyPdf: (name: string) => string; errEncrypted: (name: string) => string; errNoPages: string; errOutOfMemory: string;
   errNeedFiles: string; errBadRange: (detail: string) => string; errOutOfRange: (part: string, pages: number) => string; errGeneric: (m: string) => string;
   mergeTotalWarn: (total: string) => string; mergeTotalTooBig: (total: string, limit: number) => string;
   runMerge: string; runSplit: string; runOrganize: string; runRotate: string; runDelete: string;
@@ -25,7 +25,7 @@ const en: ToolStrings = {
   chooseFiles: "Choose PDF files", chooseFile: "Choose PDF file", dropFiles: "or drop PDFs here", dropFile: "or drop a PDF here", addMore: "Add more files", remove: "Remove",
   pdfCount: n => `${n} PDF${n === 1 ? "" : "s"}`, pages: n => `${n} page${n === 1 ? "" : "s"}`, processing: "Working…", loading: "Reading file…", done: "Done!", download: "Download PDF", downloadAs: k => `Download ${k}`,
   downloadZip: n => `Download ${n} files (ZIP)`, startOver: "Start over", dragHint: "Drag to reorder.",
-  errNotPdf: n => `“${n}” isn’t a valid PDF.`, errEncrypted: n => `“${n}” is password-protected. Unlock it first.`, errNoPages: "Keep at least one page.", errOutOfMemory: "Your browser ran out of memory processing this file. Close other tabs, reload the page and try again, or split the file into smaller parts first.",
+  errNotPdf: n => `“${n}” isn’t a valid PDF.`, errEmptyPdf: n => `“${n}” has no pages.`, errEncrypted: n => `“${n}” is password-protected. Unlock it first.`, errNoPages: "Keep at least one page.", errOutOfMemory: "Your browser ran out of memory processing this file. Close other tabs, reload the page and try again, or split the file into smaller parts first.",
   errNeedFiles: "Add at least two PDF files.", errBadRange: d => `Can’t read the page range: ${d}`, errOutOfRange: (d, n) => `“${d}” is beyond the last page (this file has ${n} page${n === 1 ? "" : "s"}).`, errGeneric: m => `Something went wrong: ${m}`,
   mergeTotalWarn: t => `Total ${t} MB. Large merges use a lot of memory; if the browser slows down or crashes, merge in smaller batches.`, mergeTotalTooBig: (t, l) => `Total ${t} MB is more than this device can merge at once (${l} MB). Merge in smaller batches, then merge the results.`,
   runMerge: "Merge PDF", runSplit: "Split PDF", runOrganize: "Save PDF", runRotate: "Rotate PDF", runDelete: "Delete pages",
@@ -40,7 +40,7 @@ const zhTW: ToolStrings = {
   chooseFiles: "選擇 PDF 檔案", chooseFile: "選擇 PDF 檔案", dropFiles: "或把多個 PDF 拖到這裡", dropFile: "或把 PDF 拖到這裡", addMore: "加入更多檔案", remove: "移除",
   pdfCount: n => `${n} 個 PDF`, pages: n => `${n} 頁`, processing: "處理中…", loading: "讀取檔案中…", done: "完成！", download: "下載 PDF", downloadAs: k => `下載 ${k}`,
   downloadZip: n => `下載 ${n} 個檔案（ZIP）`, startOver: "重新開始", dragHint: "拖曳可以調整順序。",
-  errNotPdf: n => `「${n}」不是有效的 PDF 檔。`, errEncrypted: n => `「${n}」有密碼保護，請先解除密碼。`, errNoPages: "至少要保留一頁。", errOutOfMemory: "瀏覽器的記憶體不夠，處理不了這個檔案。請關掉其他分頁、重新整理後再試，或先把檔案分割成幾個小檔。",
+  errNotPdf: n => `「${n}」不是有效的 PDF 檔。`, errEmptyPdf: n => `「${n}」沒有任何頁面。`, errEncrypted: n => `「${n}」有密碼保護，請先解除密碼。`, errNoPages: "至少要保留一頁。", errOutOfMemory: "瀏覽器的記憶體不夠，處理不了這個檔案。請關掉其他分頁、重新整理後再試，或先把檔案分割成幾個小檔。",
   errNeedFiles: "請至少加入兩個 PDF 檔。", errBadRange: d => `頁面範圍看不懂：${d}`, errOutOfRange: (d, n) => `「${d}」超出頁數（這份檔案共 ${n} 頁）。`, errGeneric: m => `發生錯誤：${m}`,
   mergeTotalWarn: t => `合計 ${t} MB。檔案越大越吃記憶體，如果瀏覽器變慢或當掉，請分批合併。`, mergeTotalTooBig: (t, l) => `合計 ${t} MB，超過這台裝置一次能合併的 ${l} MB。請分成幾批合併，再把結果合併起來。`,
   runMerge: "合併 PDF", runSplit: "分割 PDF", runOrganize: "儲存 PDF", runRotate: "旋轉 PDF", runDelete: "刪除頁面",
@@ -55,7 +55,7 @@ const zhCN: ToolStrings = {
   chooseFiles: "选择 PDF 文件", chooseFile: "选择 PDF 文件", dropFiles: "或把多个 PDF 拖到这里", dropFile: "或把 PDF 拖到这里", addMore: "添加更多文件", remove: "移除",
   pdfCount: n => `${n} 个 PDF`, pages: n => `${n} 页`, processing: "处理中…", loading: "读取文件中…", done: "完成！", download: "下载 PDF", downloadAs: k => `下载 ${k}`,
   downloadZip: n => `下载 ${n} 个文件（ZIP）`, startOver: "重新开始", dragHint: "拖动可以调整顺序。",
-  errNotPdf: n => `“${n}”不是有效的 PDF 文件。`, errEncrypted: n => `“${n}”有密码保护，请先解除密码。`, errNoPages: "至少要保留一页。", errOutOfMemory: "浏览器的内存不够，处理不了这个文件。请关闭其他标签页、刷新后再试，或先把文件拆分成几个小文件。",
+  errNotPdf: n => `“${n}”不是有效的 PDF 文件。`, errEmptyPdf: n => `“${n}”没有任何页面。`, errEncrypted: n => `“${n}”有密码保护，请先解除密码。`, errNoPages: "至少要保留一页。", errOutOfMemory: "浏览器的内存不够，处理不了这个文件。请关闭其他标签页、刷新后再试，或先把文件拆分成几个小文件。",
   errNeedFiles: "请至少添加两个 PDF 文件。", errBadRange: d => `无法识别页面范围：${d}`, errOutOfRange: (d, n) => `“${d}”超出页数（这份文件共 ${n} 页）。`, errGeneric: m => `发生错误：${m}`,
   mergeTotalWarn: t => `合计 ${t} MB。文件越大越占内存，如果浏览器变慢或崩溃，请分批合并。`, mergeTotalTooBig: (t, l) => `合计 ${t} MB，超过这台设备一次能合并的 ${l} MB。请分成几批合并，再把结果合并起来。`,
   runMerge: "合并 PDF", runSplit: "拆分 PDF", runOrganize: "保存 PDF", runRotate: "旋转 PDF", runDelete: "删除页面",
@@ -66,11 +66,11 @@ const zhCN: ToolStrings = {
 };
 
 const ja: ToolStrings = {
-  goUnlock: "パスワードを解除する", lockedTitle: (n) => `「${n}」はパスワードで保護されています`, lockedNote: "開くためのパスワードを入力してください。解除はこのブラウザー内だけで行われ、アップロードされません。", cancel: "キャンセル", dismiss: "閉じる", handoffLost: "前のページのファイルを引き継げませんでした。もう一度選んでください。", noTextTitle: "文字が見つかりません", ocrFirst: "先に OCR で文字を認識", downloadAnyway: "このままダウンロード", reverseRange: (p, a, b) => `「${p}」は ${a}〜${b} ページを逆順に並べます。`,
+  goUnlock: "パスワードを解除する", lockedTitle: (n) => `「${n}」はパスワードで保護されています`, lockedNote: "開くためのパスワードを入力してください。解除はこのブラウザ内だけで行われ、アップロードされません。", cancel: "キャンセル", dismiss: "閉じる", handoffLost: "前のページのファイルを引き継げませんでした。もう一度選んでください。", noTextTitle: "文字が見つかりません", ocrFirst: "先に OCR で文字を認識", downloadAnyway: "このままダウンロード", reverseRange: (p, a, b) => `「${p}」は ${a}〜${b} ページを逆順に並べます。`,
   chooseFiles: "PDF ファイルを選択", chooseFile: "PDF ファイルを選択", dropFiles: "または複数の PDF をここにドロップ", dropFile: "または PDF をここにドロップ", addMore: "ファイルを追加", remove: "削除",
   pdfCount: n => `${n} 個の PDF`, pages: n => `${n} ページ`, processing: "処理中…", loading: "ファイルを読み込み中…", done: "完了！", download: "PDF をダウンロード", downloadAs: k => `${k} をダウンロード`,
   downloadZip: n => `${n} 個のファイルをダウンロード（ZIP）`, startOver: "最初からやり直す", dragHint: "ドラッグで順番を変更できます。",
-  errNotPdf: n => `「${n}」は有効な PDF ではありません。`, errEncrypted: n => `「${n}」はパスワードで保護されています。先に解除してください。`, errNoPages: "少なくとも 1 ページは残してください。", errOutOfMemory: "ブラウザのメモリが足りず、このファイルを処理できませんでした。ほかのタブを閉じ、ページを再読み込みしてからもう一度試すか、先にファイルを小さく分割してください。",
+  errNotPdf: n => `「${n}」は有効な PDF ではありません。`, errEmptyPdf: n => `「${n}」にはページがありません。`, errEncrypted: n => `「${n}」はパスワードで保護されています。先に解除してください。`, errNoPages: "少なくとも 1 ページは残してください。", errOutOfMemory: "ブラウザのメモリが足りず、このファイルを処理できませんでした。ほかのタブを閉じ、ページを再読み込みしてからもう一度試すか、先にファイルを小さく分割してください。",
   errNeedFiles: "PDF を 2 つ以上追加してください。", errBadRange: d => `ページ範囲を読み取れません：${d}`, errOutOfRange: (d, n) => `「${d}」はページ数を超えています（このファイルは全 ${n} ページ）。`, errGeneric: m => `エラーが発生しました：${m}`,
   mergeTotalWarn: t => `合計 ${t} MB。大きいほどメモリを多く使います。ブラウザが重くなったり落ちたりする場合は、分けて結合してください。`, mergeTotalTooBig: (t, l) => `合計 ${t} MB は、この端末で一度に結合できる ${l} MB を超えています。何回かに分けて結合し、その結果をさらに結合してください。`,
   runMerge: "PDF を結合", runSplit: "PDF を分割", runOrganize: "PDF を保存", runRotate: "PDF を回転", runDelete: "ページを削除",
@@ -85,7 +85,7 @@ const ko: ToolStrings = {
   chooseFiles: "PDF 파일 선택", chooseFile: "PDF 파일 선택", dropFiles: "또는 여러 PDF를 여기에 끌어다 놓기", dropFile: "또는 PDF를 여기에 끌어다 놓기", addMore: "파일 추가", remove: "제거",
   pdfCount: n => `PDF ${n}개`, pages: n => `${n}페이지`, processing: "처리 중…", loading: "파일 읽는 중…", done: "완료!", download: "PDF 다운로드", downloadAs: k => `${k} 다운로드`,
   downloadZip: n => `파일 ${n}개 다운로드(ZIP)`, startOver: "처음부터 다시", dragHint: "끌어서 순서를 바꿀 수 있습니다.",
-  errNotPdf: n => `“${n}”은(는) 올바른 PDF가 아닙니다.`, errEncrypted: n => `“${n}”은(는) 암호로 보호되어 있습니다. 먼저 암호를 해제하세요.`, errNoPages: "최소 한 페이지는 남겨야 합니다.", errOutOfMemory: "브라우저 메모리가 부족해 이 파일을 처리할 수 없습니다. 다른 탭을 닫고 페이지를 새로 고친 뒤 다시 시도하거나, 먼저 파일을 작게 분할하세요.",
+  errNotPdf: n => `“${n}”은(는) 올바른 PDF가 아닙니다.`, errEmptyPdf: n => `“${n}”에는 페이지가 없습니다.`, errEncrypted: n => `“${n}”은(는) 암호로 보호되어 있습니다. 먼저 암호를 해제하세요.`, errNoPages: "최소 한 페이지는 남겨야 합니다.", errOutOfMemory: "브라우저 메모리가 부족해 이 파일을 처리할 수 없습니다. 다른 탭을 닫고 페이지를 새로 고친 뒤 다시 시도하거나, 먼저 파일을 작게 분할하세요.",
   errNeedFiles: "PDF 파일을 두 개 이상 추가하세요.", errBadRange: d => `페이지 범위를 읽을 수 없습니다: ${d}`, errOutOfRange: (d, n) => `“${d}”은(는) 페이지 수를 넘습니다(이 파일은 총 ${n}페이지).`, errGeneric: m => `오류가 발생했습니다: ${m}`,
   mergeTotalWarn: t => `합계 ${t} MB. 파일이 클수록 메모리를 많이 씁니다. 브라우저가 느려지거나 멈추면 나눠서 병합하세요.`, mergeTotalTooBig: (t, l) => `합계 ${t} MB로, 이 기기에서 한 번에 병합할 수 있는 ${l} MB를 넘습니다. 여러 번 나눠 병합한 뒤 결과를 다시 병합하세요.`,
   runMerge: "PDF 병합", runSplit: "PDF 분할", runOrganize: "PDF 저장", runRotate: "PDF 회전", runDelete: "페이지 삭제",
@@ -100,7 +100,7 @@ const es: ToolStrings = {
   chooseFiles: "Elegir archivos PDF", chooseFile: "Elegir archivo PDF", dropFiles: "o arrastra los PDF aquí", dropFile: "o arrastra un PDF aquí", addMore: "Añadir más archivos", remove: "Quitar",
   pdfCount: n => `${n} PDF`, pages: n => `${n} página${n === 1 ? "" : "s"}`, processing: "Procesando…", loading: "Leyendo archivo…", done: "¡Listo!", download: "Descargar PDF", downloadAs: k => `Descargar ${k}`,
   downloadZip: n => `Descargar ${n} archivos (ZIP)`, startOver: "Empezar de nuevo", dragHint: "Arrastra para cambiar el orden.",
-  errNotPdf: n => `«${n}» no es un PDF válido.`, errEncrypted: n => `«${n}» está protegido con contraseña. Desbloquéalo primero.`, errNoPages: "Deja al menos una página.", errOutOfMemory: "El navegador se quedó sin memoria al procesar este archivo. Cierre otras pestañas, recargue la página y vuelva a intentarlo, o divida antes el archivo en partes más pequeñas.",
+  errNotPdf: n => `«${n}» no es un PDF válido.`, errEmptyPdf: n => `«${n}» no tiene páginas.`, errEncrypted: n => `«${n}» está protegido con contraseña. Desbloquéalo primero.`, errNoPages: "Deja al menos una página.", errOutOfMemory: "El navegador se quedó sin memoria al procesar este archivo. Cierre otras pestañas, recargue la página y vuelva a intentarlo, o divida antes el archivo en partes más pequeñas.",
   errNeedFiles: "Añade al menos dos archivos PDF.", errBadRange: d => `No se entiende el rango de páginas: ${d}`, errOutOfRange: (d, n) => `«${d}» supera el número de páginas (este archivo tiene ${n}).`, errGeneric: m => `Algo salió mal: ${m}`,
   mergeTotalWarn: t => `Total: ${t} MB. Las uniones grandes usan mucha memoria; si el navegador se ralentiza o se cierra, únelos en lotes más pequeños.`, mergeTotalTooBig: (t, l) => `El total (${t} MB) supera lo que este dispositivo puede unir de una vez (${l} MB). Únelos en lotes y luego une los resultados.`,
   runMerge: "Unir PDF", runSplit: "Dividir PDF", runOrganize: "Guardar PDF", runRotate: "Girar PDF", runDelete: "Eliminar páginas",
@@ -115,7 +115,7 @@ const ptBR: ToolStrings = {
   chooseFiles: "Escolher arquivos PDF", chooseFile: "Escolher arquivo PDF", dropFiles: "ou arraste os PDFs para cá", dropFile: "ou arraste um PDF para cá", addMore: "Adicionar mais arquivos", remove: "Remover",
   pdfCount: n => `${n} PDF${n === 1 ? "" : "s"}`, pages: n => `${n} página${n === 1 ? "" : "s"}`, processing: "Processando…", loading: "Lendo arquivo…", done: "Pronto!", download: "Baixar PDF", downloadAs: k => `Baixar ${k}`,
   downloadZip: n => `Baixar ${n} arquivos (ZIP)`, startOver: "Começar de novo", dragHint: "Arraste para mudar a ordem.",
-  errNotPdf: n => `“${n}” não é um PDF válido.`, errEncrypted: n => `“${n}” é protegido por senha. Desbloqueie primeiro.`, errNoPages: "Mantenha pelo menos uma página.", errOutOfMemory: "O navegador ficou sem memória ao processar este arquivo. Feche outras abas, recarregue a página e tente de novo, ou divida o arquivo em partes menores antes.",
+  errNotPdf: n => `“${n}” não é um PDF válido.`, errEmptyPdf: n => `“${n}” não tem páginas.`, errEncrypted: n => `“${n}” está protegido por senha. Desbloqueie primeiro.`, errNoPages: "Mantenha pelo menos uma página.", errOutOfMemory: "O navegador ficou sem memória ao processar este arquivo. Feche outras abas, recarregue a página e tente de novo, ou divida o arquivo em partes menores antes.",
   errNeedFiles: "Adicione pelo menos dois arquivos PDF.", errBadRange: d => `Não foi possível entender o intervalo: ${d}`, errOutOfRange: (d, n) => `“${d}” passa do número de páginas (este arquivo tem ${n}).`, errGeneric: m => `Algo deu errado: ${m}`,
   mergeTotalWarn: t => `Total: ${t} MB. Junções grandes usam muita memória; se o navegador ficar lento ou travar, junte em lotes menores.`, mergeTotalTooBig: (t, l) => `O total (${t} MB) passa do que este dispositivo consegue juntar de uma vez (${l} MB). Junte em lotes e depois junte os resultados.`,
   runMerge: "Juntar PDF", runSplit: "Dividir PDF", runOrganize: "Salvar PDF", runRotate: "Girar PDF", runDelete: "Excluir páginas",
@@ -126,11 +126,11 @@ const ptBR: ToolStrings = {
 };
 
 const de: ToolStrings = {
-  goUnlock: "Passwort entfernen", lockedTitle: (n) => `„${n}“ ist passwortgeschützt`, lockedNote: "Gib das Passwort ein, um sie zu öffnen. Es wird nur in diesem Browser entfernt; nichts wird hochgeladen.", cancel: "Abbrechen", dismiss: "Schließen", handoffLost: "Die Datei konnte nicht von der vorigen Seite übernommen werden. Bitte wähle sie noch einmal aus.", noTextTitle: "Kein Text gefunden", ocrFirst: "Text zuerst per OCR erkennen", downloadAnyway: "Trotzdem herunterladen", reverseRange: (p, a, b) => `„${p}“ ordnet die Seiten ${a} bis ${b} rückwärts an.`,
+  goUnlock: "PDF entsperren", lockedTitle: (n) => `„${n}“ ist passwortgeschützt`, lockedNote: "Gib das Passwort ein, um sie zu öffnen. Es wird nur in diesem Browser entfernt; nichts wird hochgeladen.", cancel: "Abbrechen", dismiss: "Schließen", handoffLost: "Die Datei konnte nicht von der vorigen Seite übernommen werden. Bitte wähle sie noch einmal aus.", noTextTitle: "Kein Text gefunden", ocrFirst: "Text zuerst per OCR erkennen", downloadAnyway: "Trotzdem herunterladen", reverseRange: (p, a, b) => `„${p}“ ordnet die Seiten ${a} bis ${b} rückwärts an.`,
   chooseFiles: "PDF-Dateien auswählen", chooseFile: "PDF-Datei auswählen", dropFiles: "oder PDFs hierher ziehen", dropFile: "oder PDF hierher ziehen", addMore: "Weitere Dateien hinzufügen", remove: "Entfernen",
   pdfCount: n => `${n} PDF${n === 1 ? "" : "s"}`, pages: n => `${n} Seite${n === 1 ? "" : "n"}`, processing: "Wird verarbeitet…", loading: "Datei wird gelesen…", done: "Fertig!", download: "PDF herunterladen", downloadAs: k => `${k} herunterladen`,
   downloadZip: n => `${n} Dateien herunterladen (ZIP)`, startOver: "Neu beginnen", dragHint: "Zum Sortieren ziehen.",
-  errNotPdf: n => `„${n}“ ist keine gültige PDF.`, errEncrypted: n => `„${n}“ ist passwortgeschützt. Zuerst entsperren.`, errNoPages: "Mindestens eine Seite behalten.", errOutOfMemory: "Dem Browser ist beim Verarbeiten dieser Datei der Speicher ausgegangen. Schließe andere Tabs, lade die Seite neu und versuche es erneut, oder teile die Datei vorher in kleinere Teile.",
+  errNotPdf: n => `„${n}“ ist keine gültige PDF.`, errEmptyPdf: n => `„${n}“ hat keine Seiten.`, errEncrypted: n => `„${n}“ ist passwortgeschützt. Zuerst entsperren.`, errNoPages: "Mindestens eine Seite behalten.", errOutOfMemory: "Dem Browser ist beim Verarbeiten dieser Datei der Speicher ausgegangen. Schließe andere Tabs, lade die Seite neu und versuche es erneut, oder teile die Datei vorher in kleinere Teile.",
   errNeedFiles: "Mindestens zwei PDF-Dateien hinzufügen.", errBadRange: d => `Seitenbereich nicht lesbar: ${d}`, errOutOfRange: (d, n) => `„${d}“ liegt außerhalb der Seitenzahl (diese Datei hat ${n} Seite${n === 1 ? "" : "n"}).`, errGeneric: m => `Etwas ist schiefgelaufen: ${m}`,
   mergeTotalWarn: t => `Gesamt ${t} MB. Große Zusammenführungen brauchen viel Speicher; wird der Browser langsam oder stürzt ab, in kleineren Gruppen zusammenführen.`, mergeTotalTooBig: (t, l) => `Gesamt ${t} MB ist mehr, als dieses Gerät auf einmal zusammenführen kann (${l} MB). Bitte in Gruppen zusammenführen und danach die Ergebnisse.`,
   runMerge: "PDF zusammenfügen", runSplit: "PDF teilen", runOrganize: "PDF speichern", runRotate: "PDF drehen", runDelete: "Seiten löschen",
@@ -145,7 +145,7 @@ const fr: ToolStrings = {
   chooseFiles: "Choisir des fichiers PDF", chooseFile: "Choisir un fichier PDF", dropFiles: "ou déposez des PDF ici", dropFile: "ou déposez un PDF ici", addMore: "Ajouter des fichiers", remove: "Retirer",
   pdfCount: n => `${n} PDF`, pages: n => `${n} page${n === 1 ? "" : "s"}`, processing: "Traitement…", loading: "Lecture du fichier…", done: "Terminé !", download: "Télécharger le PDF", downloadAs: k => `Télécharger le fichier ${k}`,
   downloadZip: n => `Télécharger ${n} fichiers (ZIP)`, startOver: "Recommencer", dragHint: "Faites glisser pour changer l’ordre.",
-  errNotPdf: n => `« ${n} » n’est pas un PDF valide.`, errEncrypted: n => `« ${n} » est protégé par un mot de passe. Déverrouillez-le d’abord.`, errNoPages: "Gardez au moins une page.", errOutOfMemory: "Le navigateur manque de mémoire pour traiter ce fichier. Fermez d’autres onglets, rechargez la page et réessayez, ou divisez d’abord le fichier en parties plus petites.",
+  errNotPdf: n => `« ${n} » n’est pas un PDF valide.`, errEmptyPdf: n => `« ${n} » ne contient aucune page.`, errEncrypted: n => `« ${n} » est protégé par un mot de passe. Déverrouillez-le d’abord.`, errNoPages: "Gardez au moins une page.", errOutOfMemory: "Le navigateur manque de mémoire pour traiter ce fichier. Fermez d’autres onglets, rechargez la page et réessayez, ou divisez d’abord le fichier en parties plus petites.",
   errNeedFiles: "Ajoutez au moins deux fichiers PDF.", errBadRange: d => `Plage de pages illisible : ${d}`, errOutOfRange: (d, n) => `« ${d} » dépasse le nombre de pages (ce fichier en a ${n}).`, errGeneric: m => `Une erreur s’est produite : ${m}`,
   mergeTotalWarn: t => `Total : ${t} Mo. Les grosses fusions utilisent beaucoup de mémoire ; si le navigateur ralentit ou plante, fusionnez par lots plus petits.`, mergeTotalTooBig: (t, l) => `Le total (${t} Mo) dépasse ce que cet appareil peut fusionner d’un coup (${l} Mo). Fusionnez par lots, puis fusionnez les résultats.`,
   runMerge: "Fusionner les PDF", runSplit: "Diviser le PDF", runOrganize: "Enregistrer le PDF", runRotate: "Faire pivoter", runDelete: "Supprimer les pages",

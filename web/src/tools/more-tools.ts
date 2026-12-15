@@ -1,5 +1,5 @@
 // 第三批工具：裁切、調整頁面尺寸、擷取頁面、文件資訊與隱藏資訊、修復。
-import { tessLines, tessText, type OcrBlocks } from "../core/tess-lines";
+import { mostlyNoise, tessLines, tessText, type OcrBlocks } from "../core/tess-lines";
 import { grayImage, recognizeTurned, TESS_LOW } from "../core/tess-orient";
 import { fileSize, app, c as convertText, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { MORE_UI } from "../i18n/more-ui";
@@ -301,9 +301,10 @@ export function repairTool() {
             again.hidden = false;
             return;
           }
-          let summary = r.repaired ? m.resultRepaired(r.pages) : m.resultHealthy(r.pages);
+          // 內容已經不在檔案裡的頁：不說「救回」、不打綠勾
+          let summary = r.lost.length ? m.lostPages(r.lost.map(p => p + 1).join(", ")) : r.repaired ? m.resultRepaired(r.pages) : m.resultHealthy(r.pages);
           if (r.badPages.length) summary += " " + m.badPages(r.badPages.map(p => p + 1).join(", "));
-          showResult([{ name: outName(f.name, "_repaired"), bytes: r.bytes }], summary, start);
+          showResult([{ name: outName(f.name, "_repaired"), bytes: r.bytes }], summary, start, undefined, r.lost.length ? { title: m.repairLostTitle } : undefined);
         }));
         const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${fileSize(f.size)}`));
         const again = h("button", { type: "button", class: "btn wide", id: "startOver", hidden: "" }, t.startOver);
@@ -356,7 +357,8 @@ export function fillFormTool() {
         count.textContent = "";
         return;
       }
-      count.textContent = m.formCount(usable.filter(f => f.type !== "signature").length);
+      // 一組單選按鈕（同一個欄位名稱、好幾個選項）算一個欄位
+      count.textContent = m.formCount(new Set(usable.filter(f => f.type !== "signature").map(f => f.name || f.id)).size);
       const pagesWithFields = [...new Set(usable.map(f => f.page))].sort((a, b) => a - b);
       const io = new IntersectionObserver(entries => {
         for (const en of entries) if (en.isIntersecting) {
@@ -688,9 +690,11 @@ export function ocrTool() {
             const dpi = Math.min(PADDLE_DPI, Math.floor(3500 / Math.max(sz.width, sz.height) * 72));
             const img = await ops.renderPixels(key, p, dpi);
             if (cancelled) break;
-            const r = await paddle.recognize({ ...img, channels: 3 }, f => { if (!cancelled) status(m.ocrProgress(k + 1, pages.length, Math.round(f * 100))); }, { traditional });
+            // 方向不對的頁會轉過來再辨識一次：進度只往前走，不從 70% 跳回 0%
+            let shown = 0;
+            const r = await paddle.recognize({ ...img, channels: 3 }, f => { shown = Math.max(shown, Math.round(f * 100)); if (!cancelled) status(m.ocrProgress(k + 1, pages.length, shown)); }, { traditional });
             if (r.turn) turnedPages.push(p);
-            if (r.quality < PADDLE_LOW) lowPages.push(p);
+            if (r.quality < PADDLE_LOW || mostlyNoise(r.lines)) lowPages.push(p);
             if (r.lines.length) { layers.push({ page: p, turn: r.turn, lines: { width: r.width, height: r.height, lines: r.lines } }); texts.push(linesToText(r.lines)); }
           }
         } catch (e) {
@@ -699,7 +703,7 @@ export function ocrTool() {
       } else {
         // 引擎與語言資料都由本站提供（public/ocr/），不連外部 CDN；不存進 IndexedDB，靠瀏覽器 HTTP 快取
         const { createWorker, OEM } = await import("tesseract.js");
-        let current = 0;
+        let current = 0, shown = 0;
         // 取消時立即結束等待（停掉引擎不保證讓進行中的辨識失敗，不能只靠它）
         let abort: () => void = () => {};
         const cancelP = new Promise<never>((_, reject) => { abort = () => reject(new Error("cancelled")); });
@@ -711,7 +715,8 @@ export function ocrTool() {
         const creating = createWorker(langs, OEM.LSTM_ONLY, {
             workerPath: "/ocr/worker.min.js", corePath: quality.value === "best" ? "/ocr/core/tesseract-core.wasm.js" : "/ocr/core", langPath: quality.value === "best" ? "/ocr/lang-best" : "/ocr/lang", gzip: true, cacheMethod: "none", workerBlobURL: false,
             logger: (msg: { status: string; progress: number }) => {
-              if (msg.status === "recognizing text" && current) status(m.ocrProgress(current, pages.length, Math.round(msg.progress * 100)));
+              // 方向不對的頁會轉過來再辨識一次：進度只往前走（以前從 70% 跳回 33%）
+              if (msg.status === "recognizing text" && current) { shown = Math.max(shown, Math.round(msg.progress * 100)); status(m.ocrProgress(current, pages.length, shown)); }
             },
           });
         try {
@@ -732,7 +737,7 @@ export function ocrTool() {
           await worker.setParameters({ user_defined_dpi: String(baseDpi), preserve_interword_spaces: langs.some(l => OCR_NO_SPACE.includes(l)) ? "1" : "0" });
           for (const [k, p] of pages.entries()) {
             if (cancelled) break;
-            current = k + 1;
+            current = k + 1; shown = 0;
             status(m.ocrProgress(current, pages.length, 0));
             // 長邊最多約 3500 像素（A3 以上的大頁面降低解析度，避免手機記憶體不夠）
             const sz = file.sizes[p];
@@ -760,6 +765,7 @@ export function ocrTool() {
             const gray = HANGUL_TEXT.test(r.data.text) ? await grayImage(png) : undefined;
             if (cancelled) break;
             const lines = tessLines(r.data as unknown as OcrBlocks, gray);
+            if (!lowPages.includes(p) && mostlyNoise(lines)) lowPages.push(p);
             if (r.data.text.trim() && lines.length) {
               const dv = new DataView(png.buffer, png.byteOffset); // PNG 的 IHDR：寬、高
               layers.push({ page: p, turn, lines: { width: dv.getUint32(16), height: dv.getUint32(20), lines } });

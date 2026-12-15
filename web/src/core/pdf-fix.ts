@@ -23,3 +23,26 @@ export function fillMissingPages(pdf: mupdf.PDFDocument): number[] {
   }
   return filled;
 }
+
+/**
+ * 內容（Contents）有寫、但指到的資料已經不在檔案裡的頁（被截斷的檔）：開得起來，畫出來卻是空白。
+ * 修復後要說這幾頁的內容救不回來，不能說「救回」。
+ */
+export function pagesWithLostContent(pdf: mupdf.PDFDocument): number[] {
+  const lost: number[] = [];
+  const n = pdf.countPages();
+  for (let p = 0; p < n; p++) {
+    try {
+      const page = pdf.findPage(p);
+      if (!page.isDictionary()) { lost.push(p); continue; }
+      const c = page.get("Contents");
+      if (c.isNull()) continue; // 本來就是空白頁
+      const parts: mupdf.PDFObject[] = [];
+      const r = c.resolve();
+      if (r.isArray()) for (let k = 0; k < r.length; k++) parts.push(r.get(k)); else parts.push(c);
+      // 指到的物件是 null（不在檔案裡）。不用 isStream()：重建交互參照表後的串流，isStream() 也會是 false
+      if (parts.length && parts.every(x => x.resolve().isNull())) lost.push(p);
+    } catch { lost.push(p); }
+  }
+  return lost;
+}

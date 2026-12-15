@@ -2,7 +2,7 @@
  * 文件資訊工具：讀取與修改標題、作者等資訊；移除隱藏資訊（XMP、附件、JavaScript、應用程式私有資料、縮圖）；
  * 修復損壞的 PDF。與介面無關，可在 Worker 或 Node 測試中執行。
  */
-import { fillMissingPages } from "./pdf-fix";
+import { fillMissingPages, pagesWithLostContent } from "./pdf-fix";
 import * as mupdf from "mupdf";
 import { OpsError, openPdf } from "./ops";
 
@@ -168,7 +168,7 @@ function removeAnnots(doc: mupdf.PDFDocument, po: mupdf.PDFObject, drop: (subtyp
   po.put("Annots", arr);
 }
 
-export interface RepairResult { bytes: Uint8Array; repaired: boolean; pages: number; badPages: number[] }
+export interface RepairResult { bytes: Uint8Array; repaired: boolean; pages: number; badPages: number[]; /** 內容已經不在檔案裡、只能留白的頁 */ lost: number[] }
 
 /**
  * 修復：MuPDF 開檔時會自動重建損壞的交互參照表（xref），再整份重寫。
@@ -185,6 +185,8 @@ export function repair(bytes: Uint8Array, name = ""): RepairResult {
     let pages: number;
     try { pages = doc.countPages(); } catch { throw new OpsError("not-pdf", "找不到任何頁面", { name }); }
     if (!pages) throw new OpsError("no-pages", "這份 PDF 沒有任何頁面", { name });
+    // 先記下內容不見的頁（整頁不見的會被補成空白頁，之後就看不出來了）
+    const lost = pagesWithLostContent(doc);
     fillMissingPages(doc);
     const badPages: number[] = [];
     for (let i = 0; i < pages; i++) {
@@ -193,6 +195,6 @@ export function repair(bytes: Uint8Array, name = ""): RepairResult {
     }
     const repaired = doc.wasRepaired();
     const buf = doc.saveToBuffer("garbage=4,compress=yes,clean=yes");
-    try { return { bytes: buf.asUint8Array().slice(), repaired, pages, badPages }; } finally { buf.destroy(); }
+    try { return { bytes: buf.asUint8Array().slice(), repaired, pages, badPages: badPages.filter(p => !lost.includes(p)), lost }; } finally { buf.destroy(); }
   } finally { doc.destroy(); }
 }

@@ -1,5 +1,5 @@
 import { createEngineClient, EngineCallError } from "../core/client";
-import { tessLines, tidyOcrText, type OcrBlocks, type OcrImage } from "../core/tess-lines";
+import { mostlyNoise, tessLines, tidyOcrText, type OcrBlocks, type OcrImage } from "../core/tess-lines";
 import { grayImage, recognizeTurned, TESS_LOW } from "../core/tess-orient";
 import type { Turn } from "../core/paddle-ocr";
 import type { Span, Rect, RGB, NewObject, ShapeKind, TextBlock, ScanLook, ScanEditRequest, EditRequest, EditPreview } from "../core/engine";
@@ -303,6 +303,12 @@ const TOUCH = typeof matchMedia === "function" && matchMedia("(hover: none)").ma
 const status = (msg: string, kind: "info" | "ok" | "error" = "info", hint = false) => {
   const el = $("#status");
   el.textContent = msg;
+  // 錯誤會一直顯示：給一個「×」可以自己關掉（和其他工具一樣）
+  if (kind === "error" && msg) {
+    const x = h("button", { type: "button", class: "status-close", "aria-label": TOOLS_UI[locale].dismiss, title: TOOLS_UI[locale].dismiss }, "×");
+    x.addEventListener("click", () => el.classList.remove("show"));
+    el.append(x);
+  }
   el.className = `status ${kind}${msg ? " show" : ""}`;
   clearTimeout(statusTimer);
   if (msg && (kind === "ok" || (hint && TOUCH))) statusTimer = setTimeout(() => el.classList.remove("show"), hint ? 6000 : 4000);
@@ -361,9 +367,11 @@ async function openFile(file: File) {
       await loadPage();
       // 新檔從第一頁的最上面開始看（頁面在自己的捲動區裡，不會跟著 window 捲回去；以前沿用上一份的位置，開在頁尾）
       $("#canvasWrap").scrollTo({ top: 0, left: 0 });
-      status(info.hasText ? t.opened(file.name, pageCount) : t.scanned, info.hasText ? "ok" : "info");
+      // 沒有文字：有掃描圖片才叫人按右邊的「辨識」；空白頁（或內容遺失的頁）右邊沒有那個按鈕
+      const noText = scanPending ? t.scanned : t.noEditable;
+      status(info.hasText ? t.opened(file.name, pageCount) : noText, info.hasText ? "ok" : "info");
       // 掃描檔的說明：右邊面板已經有「辨識這一頁的文字」，提示幾秒後收起，不一直蓋住畫面下方
-      if (!info.hasText) { const st = $("#status"); setTimeout(() => { if (st.textContent === t.scanned) st.classList.remove("show"); }, 8000); }
+      if (!info.hasText) { const st = $("#status"); setTimeout(() => { if (st.textContent === noText) st.classList.remove("show"); }, 8000); }
       prefetchFallbackFont();
       // 換了檔案：回到「改文字」，不沿用上一份的塗黑、畫筆等工具（避免一點就塗黑新檔案）
       if (mode !== "edit") await setMode("edit");
@@ -375,15 +383,20 @@ async function openFile(file: File) {
     status(err instanceof EngineCallError ? errText(err) : t.errOpen(errText(err)), "error");
     // 打不開的 PDF（損壞）：指引到「修復 PDF」
     if (err instanceof EngineCallError && (err.code === "not-pdf" || err.code === "no-pages") && /\.pdf$/i.test(file.name)) {
-      $("#status").append(" ", h("a", { href: location.pathname.replace(/[^/]+\/?$/, "repair-pdf/"), id: "tryRepair" }, t.tryRepair));
+      statusExtra(h("a", { href: location.pathname.replace(/[^/]+\/?$/, "repair-pdf/"), id: "tryRepair" }, t.tryRepair));
     }
     // 有密碼的 PDF：附「前往解除密碼」，把這個檔帶到解除密碼工具（解除後再回來編輯）
     if (err instanceof EngineCallError && err.code === "encrypted") {
       const b = h("button", { type: "button", class: "btn small status-act", id: "goUnlock" }, TOOLS_UI[locale].goUnlock);
       b.addEventListener("click", () => goWithFiles(location.pathname.replace(/[^/]+\/?$/, "unlock-pdf/"), [file]));
-      $("#status").append(" ", b);
+      statusExtra(b);
     }
   }
+}
+/** 提示後面接的連結或按鈕：放在「×」前面 */
+function statusExtra(node: HTMLElement) {
+  const el = $("#status"), x = el.querySelector(".status-close");
+  if (x) x.before(" ", node); else el.append(" ", node);
 }
 
 // ---------------- 頁面 ----------------
@@ -512,14 +525,17 @@ function updateScanBox() {
 /** 這份檔案問過了（按了「好」、「先不用」，或自己按了辨識）：之後只有點到圖片裡才再問 */
 let scanAsked = false;
 /** 第一次要下載多少 MB（PaddleOCR 的模型）；已經載入過，或這個語言用 tesseract（很小）就不提 */
-/** Tesseract（韓文）第一次要下載的語言資料（MB，壓縮後，public/ocr/lang-best）；核心另外約 4.5 MB */
+/**
+ * Tesseract（韓文）第一次要下載的語言資料（MB，壓縮後，public/ocr/lang-best）；核心（.wasm.js 4.5 MB）
+ * 傳輸時會再壓縮，實際約 3 MB（韓文＋英文測得約 26 MB）
+ */
 const TESS_LANG_MB: Record<string, number> = { chi_sim: 11.4, chi_tra: 11.4, deu: 7.3, eng: 12.2, fra: 3.2, jpn: 12.4, kor: 11, por: 6.6, spa: 11.4 };
 function scanAskMb(): number | null {
   if (paddle) return null;
   const codes = $<HTMLSelectElement>("#scanLang").value.split("+");
   if (codes.every(l => PADDLE_LANGS.includes(l))) return 26;
   if (ocrWorker) return null;
-  return Math.max(1, Math.round(4.5 + codes.reduce((n, l) => n + (TESS_LANG_MB[l] ?? 10), 0)));
+  return Math.max(1, Math.round(3 + codes.reduce((n, l) => n + (TESS_LANG_MB[l] ?? 10), 0)));
 }
 function showScanAsk() {
   if (document.getElementById("scanAsk")) return;
@@ -670,6 +686,8 @@ async function recognizePage() {
       const inside = (b: Rect, r: Rect) => { const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2; return cx >= r[0] && cx <= r[2] && cy >= r[1] && cy <= r[3]; };
       lines = lines.filter(l => imgs.some(r => inside(l.bbox, r)) && !texts.some(b => overlapRatio(l.bbox, b) > 0.3));
     }
+    // 平均信心還可以、但一大堆只有一兩個符號的行（照片背景被認成字）：一樣提醒不準
+    if (!low && mostlyNoise(lines)) low = true;
     const st = await engine.state();
     scanPages.set(page, { ops: st.pageOps, lines, lang: langs });
     // 使用者要改圖片裡的字：這份檔案其他有圖片字的頁（掃描頁、混合頁）換過去時都自動辨識
@@ -1565,7 +1583,7 @@ function offerFit(err: unknown) {
   };
   const errEl = $("#editError");
   if (errEl.textContent) errEl.append(" ", make());
-  if ($("#status").textContent) $("#status").append(make());
+  if ($("#status").textContent) statusExtra(make());
 }
 /** 元素有顯示、而且在畫面範圍內 */
 function onScreen(el: HTMLElement): boolean {
@@ -2357,12 +2375,24 @@ function shapePreviewSvg(kind: ShapeKind, a0: [number, number], b0: [number, num
 // ----- 簽名板 -----
 function renderSignPanel() {
   const tabs = h("div", { class: "seg", role: "tablist" });
-  for (const k of ["draw", "type", "upload", "saved"] as const) {
-    const b = h("button", { type: "button", class: "seg-btn", role: "tab", "aria-selected": String(opts.sigTab === k), id: `sig-${k}` },
+  const SIG_TABS = ["draw", "type", "upload", "saved"] as const;
+  for (const k of SIG_TABS) {
+    const b = h("button", { type: "button", class: "seg-btn", role: "tab", "aria-selected": String(opts.sigTab === k), id: `sig-${k}`, tabindex: opts.sigTab === k ? "0" : "-1" },
       k === "draw" ? a.sigDraw : k === "type" ? a.sigType : k === "upload" ? a.sigUpload : a.sigSaved);
     b.addEventListener("click", () => { opts.sigTab = k; renderModePanel(); });
     tabs.append(b);
   }
+  // 分頁用方向鍵切換（Tab 鍵只停在選到的那一個）
+  tabs.addEventListener("keydown", (e) => {
+    const at = SIG_TABS.indexOf(opts.sigTab as typeof SIG_TABS[number]);
+    const to = e.key === "ArrowRight" ? (at + 1) % SIG_TABS.length : e.key === "ArrowLeft" ? (at + SIG_TABS.length - 1) % SIG_TABS.length
+      : e.key === "Home" ? 0 : e.key === "End" ? SIG_TABS.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault(); e.stopPropagation();
+    opts.sigTab = SIG_TABS[to];
+    renderModePanel();
+    document.getElementById(`sig-${SIG_TABS[to]}`)?.focus();
+  });
   modePanel.append(tabs);
   if (opts.sigTab === "draw") {
     // 簽名板：保留上一次畫的內容
@@ -2444,7 +2474,9 @@ function renderSignPanel() {
     modePanel.append(lbl);
   }
   // 不用滑鼠也能放簽名：放到目前這一頁的右下角，選取後可以用方向鍵移動
-  const place = h("button", { type: "button", class: "btn wide", id: "sigPlace" }, a.sigPlaceHere);
+  // 括號裡的說明（之後可用方向鍵移動）放在按鈕下面一行：整句放在按鈕上，韓、葡、法文會超出面板
+  const pm = a.sigPlaceHere.match(/^(.*?)\s*[（(](.*)[）)]\s*$/);
+  const place = h("button", { type: "button", class: "btn wide", id: "sigPlace", ...(pm ? { "aria-describedby": "sigPlaceHint" } : {}) }, pm ? pm[1] : a.sigPlaceHere);
   place.addEventListener("click", async () => {
     const img = await signatureImage();
     if (!img) { status(a.needSignature, "error"); return; }
@@ -2456,6 +2488,7 @@ function renderSignPanel() {
     document.querySelector<HTMLElement>(".obj-box.selected")?.focus();
   });
   modePanel.append(place);
+  if (pm) modePanel.append(h("p", { class: "hint small", id: "sigPlaceHint" }, pm[2]));
 }
 
 // ----- 已儲存的簽名：只存在這個瀏覽器（localStorage），不會上傳 -----

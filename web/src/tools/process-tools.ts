@@ -1,6 +1,6 @@
 // 處理工具：壓縮、浮水印、頁碼、加密、解除密碼。
 import { createOpsClient } from "../core/client";
-import { fileSize, app, c, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pr, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
+import { fileSize, sizePair, app, c, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pr, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { nativeFormat, toPng } from "./img-util";
 import { MORE_UI } from "../i18n/more-ui";
 import { rotatedBox, wmCenters, type WmPlacement, type WmPosition } from "../core/wm-layout";
@@ -110,9 +110,12 @@ export function compress() {
     } finally { worker.terminate(); worker = null; cancelBtn.hidden = true; }
     if (cancelled) { status(pr.compressCancelled); return; }
     const pct = Math.round((1 - after / before) * 100);
-    const summary = files.length > 1 ? m.resultBatch(files.length, fileSize(before), fileSize(after), Math.max(0, pct))
-      : after < before ? pr.resultCompressed(fileSize(before), fileSize(after), pct) : pr.resultNoGain;
-    showResult(outputs, summary, start, "compressed.zip");
+    // 小到四捨五入是 −0%：不說「縮小到」、不打綠勾
+    const gained = after < before && pct >= 1;
+    const [sb, sa] = sizePair(before, after);
+    const summary = files.length > 1 ? m.resultBatch(files.length, sb, sa, Math.max(0, pct))
+      : gained ? pr.resultCompressed(sb, sa, pct) : pr.resultNoGain;
+    showResult(outputs, summary, start, "compressed.zip", gained ? undefined : { title: pr.noGainTitle });
   }).then(() => { if (files.length > 1) runBtn.textContent = m.runCompressAll(files.length); }));
   start();
 }

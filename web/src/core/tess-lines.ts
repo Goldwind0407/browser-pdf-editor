@@ -130,3 +130,13 @@ export function tessText(data: OcrBlocks, img?: OcrImage): string {
   }
   return paras.join("\n\n");
 }
+
+/**
+ * 一頁裡雜訊行多不多：只有一兩個符號或單字的行（照片的背景花紋、陰影被認成「|」「ㅣ」「.」）。
+ * 整頁平均信心還可以、但有一大堆這種行時，結果一樣不可靠（韓文收據照片：28 行裡 12 行是雜訊）
+ */
+export function mostlyNoise(lines: { text: string }[]): boolean {
+  if (lines.length < 8) return false;
+  const junk = lines.filter(l => { const c = l.text.replace(/\s/g, ""); return c.length <= 2 && !/[\p{L}\p{N}]{2}/u.test(c); }).length;
+  return junk >= Math.max(5, lines.length * 0.25);
+}
