@@ -35,6 +35,8 @@ export async function openFile(file: File) {
   scanPages.clear(); autoTurned.clear(); S.scanAuto = false; S.scanAutoMixed = false; S.scanPending = false; S.scanMixed = false;
   S.scanAsked = false; hideScanAsk();
   if (file.size > MAX_BYTES) { status(t.tooLarge(mb(file.size), MAX_MB), "error"); return; }
+  // 開檔途中（編輯器已經顯示、頁面還在載入）使用者自己選了工具：開完不要把它切回「改文字」
+  const modeBefore = mode;
   try {
     await withBusy(t.opening(file.name), async () => {
       await engine.ready;
@@ -70,7 +72,8 @@ export async function openFile(file: File) {
       if (!info.hasText) { const st = $("#status"); setTimeout(() => { if (st.textContent === noText) st.classList.remove("show"); }, 8000); }
       prefetchFallbackFont();
       // 換了檔案：回到「改文字」，不沿用上一份的塗黑、畫筆等工具（避免一點就塗黑新檔案）
-      if (mode !== "edit") await setMode("edit");
+      const picked = mode !== modeBefore;
+      if (mode !== "edit" && !picked) await setMode("edit");
       // 「簽署 PDF」「塗黑 PDF」頁：開檔後直接進對應的模式
       if (app.dataset.tool === "sign-pdf" && mode === "edit") await setMode("sign");
       if (app.dataset.tool === "redact-pdf" && mode === "edit") await setMode("redact");

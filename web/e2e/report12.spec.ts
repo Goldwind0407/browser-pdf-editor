@@ -58,7 +58,7 @@ test("直書：頁面上的編輯框直著寫；太長時「縮小到 X pt」按
 });
 
 test("打字簽名：預覽框和放到頁面上的簽名用同一份字型清單（沒有手寫字型的電腦兩邊才會一樣）", async ({ page }) => {
-  await page.goto("/ja/edit-pdf/");
+  await page.goto("/zh-tw/edit-pdf/");
   await page.setInputFiles("#file", path.join(FIX, "basic.pdf"));
   await page.click('#modebar [data-mode="sign"]');
   await page.click("#sig-type");
@@ -116,6 +116,8 @@ test("頁面上打的字比頁面寬、自動換成兩行：套用後的訊息�
   const ed = page.locator(".inline-edit");
   await expect(ed).toBeVisible();
   await ed.fill(text.replace("Jürgen Größmann", "Hans-Jürgen Weißenbäcker (Leitung Vertrieb Süd, Niederlassung München-Schwabing und Augsburg)"));
+  // 等字型載好、預覽畫出來（字型還在下載時套用，量不到字寬就不會換行）
+  await expect(page.locator(".true-preview")).toBeVisible({ timeout: 20_000 });
   await expect(ed).toHaveClass(/wrapping/);
   await ed.press("Control+Enter");
   await expect(page.locator("#status")).toContainText("auf 2 Zeilen umbrochen", { timeout: 10_000 });
