@@ -26,11 +26,13 @@ export type NewObject =
       /** 哪些字已經用原圖字形畫在補丁上（文字只寫看不見的一層，給搜尋、複製） */
       drawn?: boolean[] };
 
-export type LogEntry =
+/** group：同一個動作拆成好幾筆（全部取代）時共用的編號，上一步／下一步一次處理整組 */
+export type LogEntry = (
   | { kind: "edit"; line: boolean; para?: true; page: number; id: number; req: EditRequest; orig?: { text: string; bbox: Rect } }
   | { kind: "add"; obj: NewObject; page: number; oid: number }
   | { kind: "change"; page: number; oid: number; obj: NewObject | null }
-  | { kind: "page"; op: PageOp };
+  | { kind: "page"; op: PageOp }
+) & { group?: number };
 
 /** 編輯器裡的頁面管理（旋轉、刪除、插入空白頁、搬移），和改字一樣記在修改清單裡，可以上一步／下一步 */
 export type ShapeKind = "line" | "arrow" | "rect" | "ellipse";
@@ -171,6 +173,8 @@ export interface EditPlan {
   fauxBold?: true;
   /** 只有原字型缺的那幾個字用備援字型，其他字仍是原字型 */
   mixed?: true;
+  /** 整行大致是原字型、但有幾個字之前已經用替代字型（已登記的字型）寫過，這次照舊：哪幾個字、那個字型的名稱 */
+  kept?: { chars: string; name: string };
   /** 結果最不一致的那一段原本用的字型（整行編輯時可能不是第一段） */
   font?: { baseFont: string; realName?: string; kind?: FontKind; weight?: number };
   /** 原內嵌字型缺的字（source 不是 original 時才有） */

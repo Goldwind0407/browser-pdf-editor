@@ -11,6 +11,7 @@ const engine = new PdfEditorEngine();
 
 const methods = {
   open: (bytes: Uint8Array) => engine.open(bytes),
+  check: (bytes: Uint8Array) => engine.check(bytes),
   pageSize: (i: number) => engine.pageSize(i),
   render: (i: number, scale: number) => engine.renderRGBA(i, scale),
   getSpans: (i: number) => engine.getSpans(i),
@@ -50,6 +51,8 @@ const methods = {
   applyScan: (i: number, req: ScanEditRequest, replace?: number) => engine.applyScan(i, req, replace),
   scanEdits: (i: number) => engine.scanEdits(i),
   undo: () => engine.undo(),
+  beginGroup: () => engine.beginGroup(),
+  endGroup: () => engine.endGroup(),
   redo: () => engine.redo(),
   state: () => ({ canUndo: engine.canUndo, canRedo: engine.canRedo, dirty: engine.dirty, hasFallbackFont: engine.hasFallbackFont, pages: engine.pageCount, pageOps: engine.pageOpCount }),
   /** 編輯器裡的頁面管理；回傳新的總頁數 */

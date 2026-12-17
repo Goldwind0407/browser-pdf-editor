@@ -1,8 +1,9 @@
 /** 編輯器：左側頁面縮圖與文字清單、頁面上的文字框 */
 import { EngineCallError } from "../../core/client";
 import { mode, setMode } from "./annot";
-import { refreshState } from "./apply";
+import { markThumbsFresh, refreshState } from "./apply";
 import { displayScale, loadPage } from "./file";
+import { refreshFind } from "./find";
 import { activate, closeInline, inlineEl, settle } from "./inline";
 import { enableBoxMove, moveJustEnded } from "./move";
 import { readRange } from "./panel";
@@ -26,13 +27,16 @@ function revealThumb() {
   const box = $("#thumbs");
   const item = box.querySelector<HTMLElement>(".thumb-item.current");
   if (!item || box.hidden) return;
-  box.scrollTo({ top: item.offsetTop - (box.clientHeight - item.offsetHeight) / 2, left: item.offsetLeft - (box.clientWidth - item.offsetWidth) / 2 });
+  // 用畫面上的位置算：縮圖包在 position: relative 的格子裡，offsetTop 是相對格子（幾乎是 0），清單不會捲到那一頁
+  const r = item.getBoundingClientRect(), b = box.getBoundingClientRect();
+  box.scrollTo({ top: box.scrollTop + r.top - b.top - (box.clientHeight - r.height) / 2, left: box.scrollLeft + r.left - b.left - (box.clientWidth - r.width) / 2 });
 }
 const THUMB_W = 132;
 let thumbObserver: IntersectionObserver | null = null;
 /** 縮圖：捲到才畫；目前頁在每次重畫後直接從主畫面縮小複製（改字後也會更新） */
 export function buildThumbs() {
   thumbObserver?.disconnect();
+  markThumbsFresh();
   const box = $("#thumbs");
   box.innerHTML = "";
   box.title = t.pgMoveHint;
@@ -153,6 +157,7 @@ export async function doPageOp(op: Parameters<typeof engine.pageOp>[0], goTo: nu
       await refreshState();
     });
     status(""); // 「套用中…」做完就收起來
+    await refreshFind();
   } catch (err) {
     status(err instanceof EngineCallError ? errText(err) : t.errApply(errText(err)), "error");
   }

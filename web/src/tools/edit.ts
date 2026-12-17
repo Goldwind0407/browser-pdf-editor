@@ -374,7 +374,9 @@ $("#replaceOne").addEventListener("click", async () => {
   if (S.findDirty || findInput.value !== findQuery) await runSearch();
   const hh = hits[hitIndex];
   if (!hh) return;
-  const r = hh.parts ? await replaceParts(hh, replaceInput.value) : await replaceHit(hh, hh.match, replaceInput.value);
+  // 跨行的結果一個字一行、各自是一筆修改：包成一組，上一步一次還原
+  await engine.beginGroup();
+  const r = await (hh.parts ? replaceParts(hh, replaceInput.value) : replaceHit(hh, hh.match, replaceInput.value)).finally(() => engine.endGroup());
   if (r === true) deselectAfterReplace();
   await runSearch();
   if (r === "count") status(t.spacedSameCount, "error");
@@ -395,15 +397,19 @@ $("#replaceAll").addEventListener("click", async () => {
     else groups.push([hh]);
   }
   let done = 0;
-  for (let k = groups.length - 1; k >= 0; k--) {
-    const g = groups[k];
-    done += g.length;
-    status(t.replacing(done, todo.length));
-    if (g[0].parts) {
-      const r = await replaceParts(g[0], to);
-      if (r === true) ok++; else { failed++; if (r === "count") spaced = true; }
-    } else if (await replaceHit(g[0], g[0].match || from, to, g.length)) ok += g.length; else failed += g.length;
-  }
+  // 全部取代是一個動作：上一步一次還原全部（以前一行一行復原，要按好幾次）
+  await engine.beginGroup();
+  try {
+    for (let k = groups.length - 1; k >= 0; k--) {
+      const g = groups[k];
+      done += g.length;
+      status(t.replacing(done, todo.length));
+      if (g[0].parts) {
+        const r = await replaceParts(g[0], to);
+        if (r === true) ok++; else { failed++; if (r === "count") spaced = true; }
+      } else if (await replaceHit(g[0], g[0].match || from, to, g.length)) ok += g.length; else failed += g.length;
+    }
+  } finally { await engine.endGroup(); }
   if (ok) deselectAfterReplace();
   await runSearch();
   status(t.replacedAll(ok, failed) + (spaced ? " " + t.spacedSameCount : ""), failed ? "error" : "ok");

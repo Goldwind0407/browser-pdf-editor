@@ -125,7 +125,7 @@ export const showOp = (r: Run) => (r.tj ? `[${r.tj}] TJ` : `<${r.hex}> Tj`);
  * 不然整行的字型標籤會變成那一個字的字型（「同一套免費字型 NotoSerif-Regular」），看起來像整行都換掉了
  */
 export const letterCount = (t: string) => t.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
-export function mergePlans(plans: EditPlan[], weights?: number[]): EditPlan {
+export function mergePlans(plans: EditPlan[], weights?: number[], segs?: string[]): EditPlan {
   if (!plans.length) return { source: "original", exact: true, missing: [] };
   const rank = (p: EditPlan) => (p.source === null ? 4 : p.source === "fallback" ? 3 : p.source === "registered" ? (p.exact ? 0 : 2) : 0);
   const w = (k: number) => weights?.[k] ?? 0;
@@ -138,7 +138,18 @@ export function mergePlans(plans: EditPlan[], weights?: number[]): EditPlan {
     nearby: plans.find(p => p.nearby)?.nearby,
     fallbackName: plans.find(p => p.fallbackName)?.fallbackName,
     mixed: allMixed(plans),
+    ...keptChars(worst, plans, segs),
   };
+}
+/** 主要是別的字型、其中幾段是之前用替代字型寫的字（已登記、完全一致）：說是哪幾個字，介面才不會只說「完全一致」 */
+function keptChars(main: EditPlan, plans: EditPlan[], segs?: string[]): { kept?: { chars: string; name: string } } {
+  if (!segs || main.source === "registered") return {};
+  const k = plans.findIndex(p => p.source === "registered" && p.exact && p.font);
+  if (k < 0) return {};
+  const f = plans[k].font!;
+  const chars = [...new Set(plans.flatMap((p, j) => (p.source === "registered" && p.exact && p.font?.baseFont === f.baseFont ? [...(segs[j] ?? "")] : [])))].filter(ch => /\S/u.test(ch)).join("");
+  const name = (f.realName ?? f.baseFont).replace(/^[A-Z]{6}\+/, "").replace(/-Regular$/, "");
+  return chars ? { kept: { chars, name } } : {};
 }
 /** 用到備援字型的每一段都只有缺的字換掉（其他字仍是原字型） */
 export function allMixed(plans: EditPlan[]): true | undefined {

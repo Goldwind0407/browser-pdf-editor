@@ -324,6 +324,7 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
   // 組出每一行要寫的各段；左右對齊的段落，排滿的行用字距（中文）或詞距（英文）撐到右邊界
   const plans: EditPlan[] = [];
   const weights: number[] = [];
+  const segs: string[] = [];
   let maxSize = 0;
   const lines: StyledRun[][] = [], tc: number[] = [];
   out.forEach((l, m) => {
@@ -347,6 +348,7 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
       const r = this.resolveLine(i, p.st, p.str, sz);
       plans.push(r.plan);
       weights.push(letterCount(p.str));
+      segs.push(p.str);
       r.runs.forEach((run, q) => runs.push({ ...run, size: sz * (run.scale ?? 1), color, slant: spans[p.st].slant, ...(q === 0 && p.gap ? { pre: 0 } : {}) }));
       maxSize = Math.max(maxSize, sz);
     }
@@ -374,7 +376,7 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
   const box: Rect = [Math.min(...region.map(l => l.bbox[0])), Math.min(...region.map(l => l.bbox[1])), Math.max(...region.map(l => l.bbox[2])), Math.max(...region.map(l => l.bbox[3]))];
   const origin: [number, number] = [out[0].x, allLines[b.lineIds[fw]].origin[1]];
   return {
-    plan: mergePlans(plans, weights), lines, tc, origin, region: box, right, lh, maxSize: maxSize || b.size,
+    plan: mergePlans(plans, weights, segs), lines, tc, origin, region: box, right, lh, maxSize: maxSize || b.size,
     xs: out.map(l => l.x - origin[0]),
     added: out.length - region.length,
   };

@@ -9,19 +9,34 @@ import type { EditRequest, LogEntry, NewObject, Rect } from "./types";
 // 所以另外保留「原始檔一份 ＋ 修改指令清單」：存過檔後要復原／重做，就重開原始檔、重放前 n 個修改。
 // 原始檔放在 WASM 裡、文件直接讀這一份（不另外留 JS 的副本；重開時也不必再複製一次）
 
+/** 加一筆修改：丟掉已復原的那些（不能再重做），進行中的群組記上編號 */
+export function pushLog(this: PdfEditorEngine, entry: LogEntry) {
+  this.log = this.log.slice(0, this.pos);
+  this.log.push(this.group ? { ...entry, group: this.group } : entry);
+}
+/** 開始一組（全部取代）：之後記下的修改到 endGroup 為止，上一步／下一步一次處理整組 */
+export function beginGroup(this: PdfEditorEngine) { this.group = ++this.groupSeq; }
+export function endGroup(this: PdfEditorEngine) { this.group = 0; }
+/** 從 pos 往前（dir −1）或往後（dir 1）同一組有幾筆（不在組裡就是 1） */
+function groupSteps(log: LogEntry[], pos: number, dir: -1 | 1): number {
+  const at = (n: number) => log[dir < 0 ? pos - 1 - n : pos + n];
+  const g = at(0)?.group;
+  let n = 1;
+  if (g) while (at(n)?.group === g) n++;
+  return n;
+}
+
 /** 每次修改成功後記下指令（重放時不記） */
 export function record(this: PdfEditorEngine, line: boolean, page: number, id: number, req: EditRequest, orig?: { text: string; bbox: Rect }, para = false) {
   if (this.replaying) return;
-  this.log = this.log.slice(0, this.pos);
-  this.log.push({ kind: "edit", line, ...(para ? { para: true as const } : {}), page, id, req: structuredClone(req), orig });
+  this.pushLog({ kind: "edit", line, ...(para ? { para: true as const } : {}), page, id, req: structuredClone(req), orig });
   this.pos = this.log.length;
 }
 
 export function recordObject(this: PdfEditorEngine, page: number, obj: NewObject): number {
   if (this.replaying) return -1;
-  this.log = this.log.slice(0, this.pos);
   const oid = ++this.oidSeq;
-  this.log.push({ kind: "add", obj: structuredClone(obj), page, oid });
+  this.pushLog({ kind: "add", obj: structuredClone(obj), page, oid });
   this.pos = this.log.length;
   return oid;
 }
@@ -73,16 +88,18 @@ export function rebuild(this: PdfEditorEngine, n: number) {
 
 export function undo(this: PdfEditorEngine) {
   if (!this.canUndo) return;
-  if (this.journalValid && this.requireDoc().canUndo()) { this.requireDoc().undo(); this.pos--; }
-  else this.rebuild(this.pos - 1);
+  const target = this.pos - groupSteps(this.log, this.pos, -1);
+  while (this.pos > target && this.journalValid && this.requireDoc().canUndo()) { this.requireDoc().undo(); this.pos--; }
+  if (this.pos > target) this.rebuild(target);
   this.invalidate();
   this.dirty = true;
 }
 
 export function redo(this: PdfEditorEngine) {
   if (!this.canRedo) return;
-  if (this.journalValid && this.requireDoc().canRedo()) { this.requireDoc().redo(); this.pos++; }
-  else this.rebuild(this.pos + 1);
+  const target = this.pos + groupSteps(this.log, this.pos, 1);
+  while (this.pos < target && this.journalValid && this.requireDoc().canRedo()) { this.requireDoc().redo(); this.pos++; }
+  if (this.pos < target) this.rebuild(target);
   this.invalidate();
   this.dirty = true;
 }

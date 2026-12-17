@@ -227,11 +227,21 @@ export function offerFontOptions(note: HTMLElement, baseFont: string, label: str
   note.append(extra);
 }
 
+/**
+ * 還沒允許讀取本機字型：瀏覽器會跳出詢問，等回答的這段時間說「請允許」，
+ * 不要只寫「讀取中」（使用者沒看到詢問、或還沒回答時看起來像卡住）
+ */
+async function localFontsAsking(): Promise<boolean> {
+  try { return (await navigator.permissions.query({ name: "local-fonts" as PermissionName })).state === "prompt"; } catch { return false; }
+}
 /** 列出電腦上已安裝的字型讓使用者挑（同風格的排前面），選了就用它補字（名稱不同，標示與原字型不同） */
 async function chooseOtherLocalFont(extra: HTMLElement, btn: HTMLElement, baseFont: string, label: string, kind?: FontKind) {
   let fonts: LocalFontData[];
+  const asking = await localFontsAsking();
+  if (asking) status(t.localAsk, "info", true);
   try { fonts = await localFontApi!(); }
-  catch { localFontTried.set(baseFont, "denied"); await updatePlan(); return; }
+  catch { localFontTried.set(baseFont, "denied"); status(""); await updatePlan(); return; }
+  if (asking) status("");
   if (!fonts.length) { localFontTried.set(baseFont, "denied"); await updatePlan(); return; }
   const byName = new Map<string, LocalFontData>();
   for (const f of fonts) if (!byName.has(f.fullName)) byName.set(f.fullName, f);
@@ -279,8 +289,10 @@ async function useLocalFont(baseFont: string, label: string) {
   try {
     await withBusy(t.readingLocal, async () => {
       let fonts: LocalFontData[];
+      if (await localFontsAsking()) status(t.localAsk, "info", true);
       try { fonts = await localFontApi!(); }
       catch { localFontTried.set(baseFont, "denied"); return; }
+      status(t.readingLocal);
       if (!fonts.length) { localFontTried.set(baseFont, "denied"); return; }
       const match = matchLocalFont(label, fonts);
       if (!match) { localFontTried.set(baseFont, "missing"); return; }

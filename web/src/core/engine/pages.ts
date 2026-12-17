@@ -12,8 +12,7 @@ export function pageOp(this: PdfEditorEngine, op: PageOp) {
   if ((op.type === "rotate" || op.type === "delete") && !ok(op.page, n)) throw new EngineError("no-pages", "頁碼超出範圍");
   if (op.type === "insert" && !ok(op.at, n + 1)) throw new EngineError("no-pages", "頁碼超出範圍");
   if (op.type === "move" && (!ok(op.from, n) || !ok(op.to, n))) throw new EngineError("no-pages", "頁碼超出範圍");
-  this.log = this.log.slice(0, this.pos);
-  this.log.push({ kind: "page", op: structuredClone(op) });
+  this.pushLog({ kind: "page", op: structuredClone(op) });
   this.rebuild(this.log.length);
   this.dirty = true;
 }

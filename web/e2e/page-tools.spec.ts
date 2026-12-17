@@ -158,7 +158,7 @@ test("結果畫面有「接著處理」的工具連結", async ({ page }, info) 
   await page.click("#rotAllR");
   await page.click("#run");
   await expect(page.locator(".result .next-tools a.tool-card")).toHaveCount(4);
-  await expect(page.locator(".result .next-tools a.tool-card").first()).toHaveAttribute("href", "/zh-tw/organize-pdf/");
+  await expect(page.locator(".result .next-tools a.tool-card").first()).toHaveAttribute("href", "/zh-tw/edit-pdf/");
   void info;
 });
 

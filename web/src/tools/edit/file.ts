@@ -21,6 +21,12 @@ let unsavedDeclined = 0;
 export async function openFile(file: File) {
   await settle();
   closeInline(false);
+  // 有未下載的修改：先確認新檔案打得開（有密碼、壞掉的檔），打不開就直接說原因，不先問要不要捨棄
+  // （以前先問、按了捨棄才說有密碼，修改也沒有因此不見，但多問了一次而且讓人以為已經丟掉了）
+  if (S.dirty && file.size <= MAX_BYTES) {
+    try { await engine.ready; await engine.check(new Uint8Array(await file.arrayBuffer())); }
+    catch (err) { showOpenError(err, file); return; }
+  }
   // 有些環境（App 內建瀏覽器、自動化工具）會擋掉確認對話框、直接當成「取消」：
   // 取消後在頁面上說明，一分鐘內再選一次檔案就直接開（使用者已經看過說明）
   if (S.dirty && Date.now() - unsavedDeclined > 60_000 && !confirm(t.unsaved)) {
@@ -79,17 +85,21 @@ export async function openFile(file: File) {
       if (app.dataset.tool === "redact-pdf" && mode === "edit") await setMode("redact");
     });
   } catch (err) {
-    status(err instanceof EngineCallError ? errText(err) : t.errOpen(errText(err)), "error");
-    // 打不開的 PDF（損壞）：指引到「修復 PDF」
-    if (err instanceof EngineCallError && (err.code === "not-pdf" || err.code === "no-pages") && /\.pdf$/i.test(file.name)) {
-      statusExtra(h("a", { href: location.pathname.replace(/[^/]+\/?$/, "repair-pdf/"), id: "tryRepair" }, t.tryRepair));
-    }
-    // 有密碼的 PDF：附「前往解除密碼」，把這個檔帶到解除密碼工具（解除後再回來編輯）
-    if (err instanceof EngineCallError && err.code === "encrypted") {
-      const b = h("button", { type: "button", class: "btn small status-act", id: "goUnlock" }, TOOLS_UI[locale].goUnlock);
-      b.addEventListener("click", () => goWithFiles(location.pathname.replace(/[^/]+\/?$/, "unlock-pdf/"), [file]));
-      statusExtra(b);
-    }
+    showOpenError(err, file);
+  }
+}
+/** 開不了檔：說原因；壞掉的檔指引到修復、有密碼的檔指引到解除密碼 */
+function showOpenError(err: unknown, file: File) {
+  status(err instanceof EngineCallError ? errText(err) : t.errOpen(errText(err)), "error");
+  // 打不開的 PDF（損壞）：指引到「修復 PDF」
+  if (err instanceof EngineCallError && (err.code === "not-pdf" || err.code === "no-pages") && /\.pdf$/i.test(file.name)) {
+    statusExtra(h("a", { href: location.pathname.replace(/[^/]+\/?$/, "repair-pdf/"), id: "tryRepair" }, t.tryRepair));
+  }
+  // 有密碼的 PDF：附「前往解除密碼」，把這個檔帶到解除密碼工具（解除後再回來編輯）
+  if (err instanceof EngineCallError && err.code === "encrypted") {
+    const b = h("button", { type: "button", class: "btn small status-act", id: "goUnlock" }, TOOLS_UI[locale].goUnlock);
+    b.addEventListener("click", () => goWithFiles(location.pathname.replace(/[^/]+\/?$/, "unlock-pdf/"), [file]));
+    statusExtra(b);
   }
 }
 /** 提示後面接的連結或按鈕：放在「×」前面 */

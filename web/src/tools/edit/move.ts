@@ -2,6 +2,7 @@
 import { EngineCallError } from "../../core/client";
 import type { Rect, Span } from "../../core/engine";
 import { displayScale, loadPage } from "./file";
+import { refreshFind } from "./find";
 import { closeInline, inlineEl, inlineFor, select, settle } from "./inline";
 import { readRange } from "./panel";
 import { blockMode, engine, S } from "./state";
@@ -162,6 +163,7 @@ async function moveText(s: Span, text: string, off: [number, number], range: Rec
       status(t.moved, "ok");
       S.findDirty = true;
     });
+    await refreshFind();
   } catch (err) {
     status(err instanceof EngineCallError ? errText(err) : t.errApply(errText(err)), "error");
   }

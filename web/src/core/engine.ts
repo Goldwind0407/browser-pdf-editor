@@ -88,6 +88,9 @@ export class PdfEditorEngine {
   pos = 0;
   journalValid = true;
   replaying = false;
+  /** 進行中的群組（0＝沒有）：這段時間記下的修改共用一個編號，上一步一次復原整組 */
+  group = 0;
+  groupSeq = 0;
   /** 目前生效的頁面管理次數（旋轉、刪除、插入、搬移）：介面用來判斷之前辨識的文字位置還能不能用 */
   get pageOpCount() { return this.log.slice(0, this.pos).filter(e => e.kind === "page").length; }
   get canUndo() { return this.pos > 0; }
@@ -98,7 +101,35 @@ export class PdfEditorEngine {
   hasExactFontFor(pdfFontName: string) { return this.fonts.some(f => f.exactFor === normalizeFontName(stripSubset(pdfFontName))); }
 
   // ---------------- 開檔 ----------------
+  /**
+   * 只檢查打不打得開（不是 PDF、有密碼、沒有頁面就丟同樣的錯誤），不換掉目前開著的檔案。
+   * 介面在「捨棄未下載的修改？」之前先問這個：打不開的檔案不必先捨棄
+   */
+  check(bytes: Uint8Array) {
+    const { buf, pdf } = this.openChecked(bytes);
+    pdf.destroy();
+    buf.destroy();
+  }
+
   open(bytes: Uint8Array): { pageCount: number; hasText: boolean; cmaps: string[] } {
+    const { buf, pdf, pageCount } = this.openChecked(bytes);
+    this.doc?.destroy();
+    this.original?.destroy();
+    this.doc = pdf;
+    pdf.enableJournal();
+    this.original = buf;
+    this.log = []; this.pos = 0; this.group = 0; this.journalValid = true; this.freeExtraFonts();
+    this.invalidate();
+    // 整頁內文筆畫粗細量的是原圖：改字後不必重量（invalidate 不清），換檔才清
+    this.scanBodyCache.clear(); this.glyphSrcCache.clear();
+    this.dirty = false;
+    let hasText = false;
+    for (let i = 0; i < Math.min(pageCount, 5) && !hasText; i++) hasText = this.getSpans(i).length > 0;
+    return { pageCount, hasText, cmaps: this.neededOrderings() };
+  }
+
+  /** 開檔並檢查（失敗時放掉已配置的記憶體再丟錯誤） */
+  private openChecked(bytes: Uint8Array): { buf: mupdf.Buffer; pdf: mupdf.PDFDocument; pageCount: number } {
     let buf: mupdf.Buffer | null = null;
     let d: mupdf.Document | null = null;
     let pdf: mupdf.PDFDocument | null, pageCount: number;
@@ -121,19 +152,7 @@ export class PdfEditorEngine {
       buf?.destroy();
       throw e;
     }
-    this.doc?.destroy();
-    this.original?.destroy();
-    this.doc = pdf;
-    pdf.enableJournal();
-    this.original = buf;
-    this.log = []; this.pos = 0; this.journalValid = true; this.freeExtraFonts();
-    this.invalidate();
-    // 整頁內文筆畫粗細量的是原圖：改字後不必重量（invalidate 不清），換檔才清
-    this.scanBodyCache.clear(); this.glyphSrcCache.clear();
-    this.dirty = false;
-    let hasText = false;
-    for (let i = 0; i < Math.min(pageCount, 5) && !hasText; i++) hasText = this.getSpans(i).length > 0;
-    return { pageCount, hasText, cmaps: this.neededOrderings() };
+    return { buf, pdf, pageCount };
   }
 
   requireDoc(): mupdf.PDFDocument {

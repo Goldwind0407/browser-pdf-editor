@@ -142,7 +142,7 @@ export function tiltedArea(this: PdfEditorEngine, i: number, own: Set<number>, o
   return { quads, hull };
 }
 
-export function clearOfNeighbours(this: PdfEditorEngine, i: number, r: Rect, orig: Rect, firstBase: number, lastBase: number, on: boolean, own?: Set<number>): Rect {
+export function clearOfNeighbours(this: PdfEditorEngine, i: number, r: Rect, orig: Rect, firstBase: number, lastBase: number, on: boolean, own?: Set<number>, column?: { cx: number; size: number }): Rect {
   if (!on) return r;
   const out: Rect = [...r] as Rect;
   const across = (s: Span) => !!s.text.trim() && s.bbox[2] > out[0] + 0.5 && s.bbox[0] < out[2] - 0.5;
@@ -159,12 +159,15 @@ export function clearOfNeighbours(this: PdfEditorEngine, i: number, r: Rect, ori
     // 收到自己第一個字的右緣、最後一個字的左緣為止：範圍只要還碰到那個字的字框就刪得到
     const firstR = Math.min(...ownBoxes.map(b => b[2])) - 0.3, lastL = Math.max(...ownBoxes.map(b => b[0])) + 0.3;
     const ownL = Math.min(...ownBoxes.map(b => b[0])), ownR = Math.max(...ownBoxes.map(b => b[2]));
+    // 直書的一欄（column）：旁邊的注音假名是正立的小字，也要避開（整欄重寫時範圍是最寬那一格「12」的寬度，會碰到注音）
+    const side = (s: Span) => !!column && Math.abs((s.bbox[0] + s.bbox[2]) / 2 - column.cx) > column.size * 0.5;
     for (const s of all) {
-      if (isOwn(s) || !s.text.trim() || (Math.abs(s.dir[1]) < 0.01 && s.dir[0] > 0)) continue;
+      if (isOwn(s) || !s.text.trim() || (Math.abs(s.dir[1]) < 0.01 && s.dir[0] > 0 && !side(s))) continue;
       if (Math.min(s.bbox[3], out[3]) - Math.max(s.bbox[1], out[1]) <= 0) continue;
       const cx = (s.bbox[0] + s.bbox[2]) / 2;
-      if (cx < ownL && s.bbox[2] > out[0] && s.bbox[2] + 0.1 < firstR) out[0] = s.bbox[2] + 0.1;
-      else if (cx > ownR && s.bbox[0] < out[2] && s.bbox[0] - 0.1 > lastL) out[2] = s.bbox[0] - 0.1;
+      // 直書：左右看中線（最寬那一格的字框可能和注音一樣寬，用字框比會以為注音在範圍裡面）
+      if (cx < (column ? column.cx : ownL) && s.bbox[2] > out[0] && s.bbox[2] + 0.1 < firstR) out[0] = s.bbox[2] + 0.1;
+      else if (cx > (column ? column.cx : ownR) && s.bbox[0] < out[2] && s.bbox[0] - 0.1 > lastL) out[2] = s.bbox[0] - 0.1;
     }
   }
   for (const s of spans) {
@@ -196,6 +199,8 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   letter?: { tc: number; counts: number[] };
   /** 置中的一行：mid＝中心 x，min／max＝新字可以排到的左右界（頁面正文的左右邊） */
   center?: { mid: number; min: number; max: number };
+  /** 直書的一欄：中線 x 與字級（刪字範圍左右避開旁邊的注音假名） */
+  column?: { cx: number; size: number };
 }, lines: StyledRun[][]) {
   const doc = this.requireDoc();
   const { dir, lineHeight } = g;
@@ -321,7 +326,7 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   // 刪除範圍 = 使用者調整的範圍 ∪ 原始偵測範圍：就算使用者把框縮小，原文字也一定清乾淨（沿用 Python 版做法）
   // 範圍上下碰到別行的字（PowerPoint 匯出的行框常上下重疊幾 pt）時往內縮，否則 MuPDF 會連那一行一起刪掉
   const lastBase = origin[1] + (lines.length - 1) * lineHeight;
-  const erase = this.clearOfNeighbours(i, [Math.min(bbox[0], g.orig[0]), Math.min(bbox[1], g.orig[1]), Math.max(bbox[2], g.orig[2]), Math.max(bbox[3], g.orig[3])], g.orig, origin[1], lastBase, horizontal && !moved, ownSet);
+  const erase = this.clearOfNeighbours(i, [Math.min(bbox[0], g.orig[0]), Math.min(bbox[1], g.orig[1]), Math.max(bbox[2], g.orig[2]), Math.max(bbox[3], g.orig[3])], g.orig, origin[1], lastBase, horizontal && !moved, ownSet, g.column);
   annot.setRect(erase);
   if (tilted) annot.setQuadPoints(tilted.quads);
   this.protectTextStrokeWidths(page);
@@ -345,7 +350,7 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   // 3. 內容串流：舊內容包在 q/Q，接著補底色、寫字（座標換回 PDF 空間）
   const inv = mupdf.Matrix.invert(page.getTransform());
   const tp = (p: [number, number]): [number, number] => [p[0] * inv[0] + p[1] * inv[2] + inv[4], p[0] * inv[1] + p[1] * inv[3] + inv[5]];
-  const painted = this.clearOfNeighbours(i, bbox, g.orig, origin[1], lastBase, horizontal && !moved, ownSet);
+  const painted = this.clearOfNeighbours(i, bbox, g.orig, origin[1], lastBase, horizontal && !moved, ownSet, g.column);
   const paint = g.shadow ? shiftRect(painted, g.shadow) : painted;
   const [ax, ay] = tp([paint[0], paint[3]]), [bx, by] = tp([paint[2], paint[1]]);
   // 文字方向換到 PDF 座標（只取線性部分），組成文字矩陣

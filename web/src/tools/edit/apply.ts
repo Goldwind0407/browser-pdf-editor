@@ -7,6 +7,7 @@ import { a } from "./annot";
 import { loadPage } from "./file";
 import { closeInline, offerFit, panelInUse, select, settle } from "./inline";
 import { okToLeaveUnapplied, readRange, updatePlan } from "./panel";
+import { refreshFind } from "./find";
 import { hidePreview } from "./preview";
 import { applyScanEdit, isScan, overlapRatio, scanPages } from "./scan";
 import { buildThumbs, syncThumb } from "./side";
@@ -26,21 +27,23 @@ export async function apply(ev: Event): Promise<boolean> {
   const color = fromHex($<HTMLInputElement>("#eColor").value);
   const bg = fromHex($<HTMLInputElement>("#eBg").value);
   const bbox = readRange();
-  if (!text.trim()) { errEl.textContent = t.errEmpty; return false; }
+  // 清空＝刪掉這段文字（引擎寫空字串就是只刪不寫）；只有表情符號（寫不成 PDF 文字、會被略過）才算沒有內容
+  if (!text.trim() && $<HTMLTextAreaElement>("#eText").value.trim()) { errEl.textContent = t.errEmpty; return false; }
   if (!(size > 0)) { errEl.textContent = t.errSize; return false; }
   if (!color || !bg) { errEl.textContent = t.errColor; return false; }
   if (!bbox) { errEl.textContent = t.errRange; return false; }
+  const write = text.trim() ? text : "";
   // 段落：改字後可能多出幾行，一律照「往下推」的設定處理
   const multi = /\n/.test(text) || isPara(S.selected);
   try {
     await withBusy(t.applying, async () => {
       await updatePlan();
-      const lreq = { text, bg, bgChosen: S.bgTouched, bbox, pushDown: multi && S.pushDown, ...(S.sizeTouched ? { size } : {}), ...(S.colorTouched ? { color } : {}) };
+      const lreq = { text: write, bg, bgChosen: S.bgTouched, bbox, pushDown: multi && S.pushDown, ...(S.sizeTouched ? { size } : {}), ...(S.colorTouched ? { color } : {}) };
       const used = blockMode()
         ? await engine.applyBlockEdit(S.pageIndex, S.selected!.id, lreq)
         : S.lineMode
         ? await engine.applyLineEdit(S.pageIndex, S.selected!.id, lreq)
-        : await engine.applyEdit(S.pageIndex, S.selected!.id, { text, size, color, bg, bgChosen: S.bgTouched, bbox, pushDown: multi && S.pushDown });
+        : await engine.applyEdit(S.pageIndex, S.selected!.id, { text: write, size, color, bg, bgChosen: S.bgTouched, bbox, pushDown: multi && S.pushDown });
       const keep = { origin: S.selected!.origin };
       S.selected = null;
       await loadPage();
@@ -68,11 +71,17 @@ export async function apply(ev: Event): Promise<boolean> {
 }
 
 // ---------------- 復原 / 下載 ----------------
+/** 縮圖畫的是第幾次頁面管理之後的樣子：上一步還原了排序、旋轉（頁數沒變）也要重畫 */
+let thumbOps = -1, thumbsFresh = false;
+/** 縮圖剛照引擎目前的樣子重畫過（開檔、頁面管理）：下一次 refreshState 不要再重畫（會把正要拖的那一格換掉） */
+export function markThumbsFresh() { thumbsFresh = true; }
 export async function refreshState() {
   const st = await engine.state();
   S.dirty = st.dirty;
-  // 上一步／下一步可能還原了頁面管理（頁數改變）：重建頁碼選單與縮圖
-  if (st.pages !== S.pageCount) {
+  const opsChanged = !thumbsFresh && thumbOps >= 0 && st.pageOps !== thumbOps;
+  thumbOps = st.pageOps;
+  // 上一步／下一步可能還原了頁面管理（頁數改變、順序、方向）：重建頁碼選單與縮圖
+  if (st.pages !== S.pageCount || opsChanged) {
     S.pageCount = st.pages;
     const sel = $<HTMLSelectElement>("#page");
     sel.innerHTML = "";
@@ -82,6 +91,7 @@ export async function refreshState() {
     buildThumbs();
     syncThumb();
   }
+  thumbsFresh = false;
   $<HTMLButtonElement>("#undo").disabled = !st.canUndo;
   $<HTMLButtonElement>("#redo").disabled = !st.canRedo;
 }
@@ -98,6 +108,7 @@ export async function undoRedo(which: "undo" | "redo") {
     await loadPage();
     status("");
   });
+  await refreshFind();
 }
 /**
  * 存檔時一起加上看不見的文字層：這次辨識過、沒改的行（圖片裡的字整份都能搜尋、複製；改過的行本來就寫了文字）。

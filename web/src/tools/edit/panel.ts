@@ -9,7 +9,7 @@ import { schedulePreview, truePreview } from "./preview";
 import { isScan, updateScanBox, updateScanPlan } from "./scan";
 import { renderList, renderOverlay } from "./side";
 import { blockMode, engine, isPara, S } from "./state";
-import { $, h, LINE_HEIGHT, round1, t, toHex } from "./ui";
+import { $, h, LINE_HEIGHT, locale, round1, t, toHex } from "./ui";
 
 export function setColor(id: string, c: RGB) {
   $<HTMLInputElement>(`#${id}`).value = toHex(c);
@@ -93,7 +93,12 @@ export async function updatePlan() {
   // 剛下載好字型：預覽可能剛才因為缺字型做不出來，現在重做（不然要再打一個字才會出現）
   if (loaded && !truePreview) schedulePreview();
   const note = $("#planNote");
-  if (!text.trim()) { note.className = "plan"; note.textContent = ""; note.dataset.key = ""; return; }
+  if (!text.trim()) {
+    // 清空：套用後會刪掉這段文字（先說，免得以為按套用沒反應或會報錯）
+    const del = !$<HTMLTextAreaElement>("#eText").value.trim();
+    note.className = del ? "plan info" : "plan"; note.textContent = del ? t.willDelete : ""; note.dataset.key = "";
+    return;
+  }
   const missing = p.missing.join("");
   let cls: string, msg: string;
   if (p.unsupported) {
@@ -101,7 +106,7 @@ export async function updatePlan() {
   } else if (p.exact) {
     cls = "plan ok";
     msg = p.nearby ? t.okNearby(p.nearby)
-      : p.source === "original" ? (p.fromOtherSubset ? t.okOriginalOther : t.okOriginal)
+      : p.source === "original" ? (p.fromOtherSubset ? t.okOriginalOther : t.okOriginal) + (p.kept ? (/^(zh|ja)/.test(locale) ? "" : " ") + t.okKept(p.kept.chars, p.kept.name) : "")
       : p.source === "standard" ? t.okStandard
       : registeredFrom.get(baseFont) === "catalog" ? t.okCatalog(label)
       : t.okSame;

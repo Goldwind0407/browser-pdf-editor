@@ -313,8 +313,7 @@ export function deleteObject(this: PdfEditorEngine, oid: number) {
 }
 
 export function pushChange(this: PdfEditorEngine, page: number, oid: number, obj: NewObject | null) {
-  this.log = this.log.slice(0, this.pos);
-  this.log.push({ kind: "change", page, oid, obj: obj && structuredClone(obj) });
+  this.pushLog({ kind: "change", page, oid, obj: obj && structuredClone(obj) });
   this.rebuild(this.log.length);
   this.dirty = true;
 }

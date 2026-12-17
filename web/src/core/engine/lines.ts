@@ -172,6 +172,7 @@ export function resolveLineGroup(this: PdfEditorEngine, i: number, lineId: numbe
   const visual: StyledRun[][] = [[]];
   const plans: EditPlan[] = [];
   const weights: number[] = [];
+  const segs: string[] = [];
   let k = 0;
   while (k < chars.length) {
     if (chars[k] === "\n" || chars[k] === "\r") { if (chars[k] === "\n") visual.push([]); k++; continue; }
@@ -183,10 +184,11 @@ export function resolveLineGroup(this: PdfEditorEngine, i: number, lineId: numbe
     const r = this.resolveLine(i, s.id, seg, size);
     plans.push(r.plan);
     weights.push(letterCount(seg));
+    segs.push(seg);
     visual.at(-1)!.push(...r.runs.map(run => ({ ...run, size: size * (run.scale ?? 1), color, slant: s.slant })));
     k = e;
   }
-  return { line, plan: mergePlans(plans, weights), visual };
+  return { line, plan: mergePlans(plans, weights, segs), visual };
 }
 
 /**

@@ -1,5 +1,6 @@
 /** 編輯器：尋找與取代 */
 import type { Rect, Span, TextBlock } from "../../core/engine";
+import { keepCase, matchesIn } from "../../core/find-text";
 import { displayScale, loadPage } from "./file";
 import { cancelInline, commitInline, inlineEl, openInline, select, settle } from "./inline";
 import { showEditor } from "./panel";
@@ -68,10 +69,9 @@ export let hitIndex = -1;
 export let findQuery = "";
 
 export const findBar = $("#findBar"), findInput = $<HTMLInputElement>("#findInput"), replaceInput = $<HTMLInputElement>("#replaceInput");
-const norm = (x: string) => x.toLowerCase();
 
 let searchSeq = 0;
-export async function runSearch(): Promise<void> {
+export async function runSearch(quiet = false): Promise<void> {
   const q = findInput.value;
   // 每次搜尋用自己的清單，只有最新的一次寫回 hits：
   // 打字後的延遲搜尋還沒跑完又按「全部取代」（會再搜一次）時，兩次的結果不會加在一起（同一處被算兩次）
@@ -113,37 +113,10 @@ export async function runSearch(): Promise<void> {
   hitIndex = hits.findIndex(h => h.page >= S.pageIndex);
   if (hitIndex < 0 && hits.length) hitIndex = 0;
   updateFindCount();
-  if (hitIndex >= 0) await showHit();
+  // quiet：頁面改了之後重新整理結果，不跳頁、不捲動
+  if (quiet) renderHits();
+  else if (hitIndex >= 0) await showHit();
   else renderHits(); // 沒找到（例如全部取代完）：清掉舊的反白
-}
-/**
- * 一段文字裡所有找到的位置（不分大小寫）。搜尋字沒有空白時，也比對拿掉空白的版本：
- * 字距拉開的標題（Canva 常見）讀出來是「S A L E」，搜「SALE」也要找得到
- */
-function matchesIn(text: string, q: string): [number, string][] {
-  const out = new Map<number, string>();
-  const hay = norm(text), nq = norm(q);
-  if (!nq) return [];
-  for (let k = hay.indexOf(nq); k >= 0; k = hay.indexOf(nq, k + Math.max(1, q.length))) out.set(k, text.slice(k, k + q.length));
-  if (!/\s/u.test(q) && /\S\s+\S/u.test(text)) {
-    // 每個非空白字在原文中的位置（UTF-16），以及在拿掉空白後字串中的位置
-    const at: number[] = [], cat: number[] = [];
-    let pos = 0, compact = "";
-    for (const ch of text) {
-      if (!/\s/u.test(ch)) { at.push(pos); cat.push(compact.length); compact += ch; }
-      pos += ch.length;
-    }
-    const ch = norm(compact);
-    for (let k = ch.indexOf(nq); k >= 0; k = ch.indexOf(nq, k + Math.max(1, q.length))) {
-      const a = cat.indexOf(k), b = cat.findIndex(v => v >= k + nq.length);
-      if (a < 0) continue;
-      const start = at[a], end = b < 0 ? text.length : at[b];
-      // 結尾不要帶到下一個字前面的空白
-      const match = text.slice(start, end).replace(/\s+$/u, "");
-      if (![...out].some(([s, m]) => start < s + m.length && s < start + match.length)) out.set(start, match);
-    }
-  }
-  return [...out].sort((x, y) => x[0] - y[0]);
 }
 /** 換檔：搜尋字、結果、反白都清掉（不帶到下一個檔） */
 export function resetFind() {
@@ -204,6 +177,11 @@ export function openFind(focusReplace = false) {
   if (findInput.value && (S.findDirty || findInput.value !== findQuery)) runSearch();
   else renderHits();
 }
+/** 頁面內容變了（上一步、下一步、移動文字、頁面管理）：尋找列開著就重新找，結果和反白跟著頁面（以前留在舊位置、仍說找不到） */
+export async function refreshFind() {
+  if (findBar.hidden || !findQuery || findInput.value !== findQuery) return;
+  await runSearch(true);
+}
 export function closeFind() { findBar.hidden = true; renderHits(); }
 
 /** 把一筆搜尋結果所在的那一行換成新文字（走一般改字流程）；成功回傳 true */
@@ -231,7 +209,7 @@ export async function replaceHit(hh: FindHit | FindPart & { page: number }, from
   if (!picked.length) picked = all.slice(0, count);
   if (!picked.length) return false;
   let next = s.text;
-  for (const [st, m] of [...picked].reverse()) next = next.slice(0, st) + to + next.slice(st + m.length);
+  for (const [st, m] of [...picked].reverse()) next = next.slice(0, st) + keepCase(m, to) + next.slice(st + m.length);
   await select(s);
   openInline(s);
   if (!inlineEl) return false;
@@ -256,7 +234,7 @@ export function deselectAfterReplace() {
  */
 export async function replaceParts(hh: FindHit, to: string): Promise<true | false | "count"> {
   const isText = (ch: string) => !/\s/u.test(ch);
-  const want = [...to].filter(isText);
+  const want = [...keepCase(hh.match.replace(/\s/gu, ""), to)].filter(isText);
   const have = hh.parts!.reduce((n, p) => n + [...p.match].filter(isText).length, 0);
   if (want.length !== have) return "count";
   let k = 0;

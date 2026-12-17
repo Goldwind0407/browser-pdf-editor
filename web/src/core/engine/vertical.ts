@@ -5,7 +5,9 @@ import { type EditPlan, type EditRequest, EngineError, type Rect, type Span } fr
 /**
  * 直書：每個字（或直書裡橫排的兩位數字「12」）各自是一行、由上往下疊在同一條中線上（MuPDF 依位置排序，
  * 同一直行的字在清單裡不相鄰，所以照位置分組）。寬不超過 1.6 個字級、中線差不到 0.3 個字級、字級相同、
- * 基線一格一格往下（0.85–1.3 個字級，間距一致）、大多是中日韓文字 → 合成一行直書（至少 3 個字）
+ * 基線一格一格往下（0.85–1.3 個字級，間距一致）、大多是中日韓文字 → 合成一行直書（至少 3 個字）。
+ * 字距拉開的直書（ReportLab 一個字一個字畫、22 pt 的字每格 30 pt）到 1.5 個字級也算，但要有假名或中日文標點：
+ * 表格裡一格一個漢字的那一欄（甲、乙、丙）上下間距也常在這個範圍
  */
 export function verticalRuns(this: PdfEditorEngine, spans: Span[]): Span[][] {
   // 一格：一個字，或直書裡橫排的數字（「12」「204」，最多 3 位）
@@ -28,7 +30,9 @@ export function verticalRuns(this: PdfEditorEngine, spans: Span[]): Span[][] {
     const flush = () => {
       // 直書是中日韓文字：表格裡一格一個數字、上下排得很密的欄不算
       const text = [...g.map(l => l.text.trim()).join("")];
-      if (g.length >= 3 && text.filter(ch => CJK.test(ch)).length >= 0.6 * text.length) runs.push(g);
+      const wide = g.length >= 2 && g[1].origin[1] - g[0].origin[1] > 1.3 * g[0].size;
+      const prose = !wide || text.some(ch => /[\p{Script=Hiragana}\p{Script=Katakana}\u3001\u3002\uff0c\uff1a\u300c\u300d]/u.test(ch));
+      if (g.length >= 3 && prose && text.filter(ch => CJK.test(ch)).length >= 0.6 * text.length) runs.push(g);
       g = [];
     };
     for (const l of c) {
@@ -37,7 +41,7 @@ export function verticalRuns(this: PdfEditorEngine, spans: Span[]): Span[][] {
         const d = l.origin[1] - prev.origin[1], d0 = g.length >= 2 ? g[1].origin[1] - g[0].origin[1] : d;
         // 直書裡的數字（「12」「6」），前後多留約 0.2 字級的空
         const latin = !CJK.test(l.text.trim()) || !CJK.test(prev.text.trim());
-        if (!(d > 0.85 * l.size && d < 1.3 * l.size && Math.abs(d - d0) <= Math.max(0.6, 0.08 * d0, latin ? 0.25 * l.size : 0))) flush();
+        if (!(d > 0.85 * l.size && d < 1.5 * l.size && Math.abs(d - d0) <= Math.max(0.6, 0.08 * d0, latin ? 0.25 * l.size : 0))) flush();
       }
       g.push(l);
     }
@@ -104,7 +108,7 @@ export function applyVerticalEdit(this: PdfEditorEngine, i: number, lineId: numb
   const base0 = firstCell < cells.length ? top + (ref.origin[1] - ref.bbox[1]) * ratio : firstBase;
   if (!texts.length) {
     // 刪到行尾：只擦掉
-    this.writeLines(i, { origin: [v.cx, base0], dir: line.dir, bbox: origRect, orig: origRect, bg: req.bg, bgChosen: req.bgChosen, lineHeight: step, maxSize: size, push: false, pushRight: false, own: rewrite.map(c => c.id), added: 0 }, []);
+    this.writeLines(i, { origin: [v.cx, base0], dir: line.dir, bbox: origRect, orig: origRect, bg: req.bg, bgChosen: req.bgChosen, lineHeight: step, maxSize: size, push: false, pushRight: false, own: rewrite.map(c => c.id), added: 0, column: { cx: v.cx, size: line.size } }, []);
     this.record(true, i, lineId, req, { text: line.text, bbox: [...line.bbox] as Rect });
     return { source: "original", exact: true, missing: [] };
   }
@@ -143,6 +147,7 @@ export function applyVerticalEdit(this: PdfEditorEngine, i: number, lineId: numb
   this.writeLines(i, {
     origin: [v.cx, base0], dir: line.dir, bbox, orig: origRect, bg: req.bg, bgChosen: req.bgChosen, lineHeight: n > 1 ? ys[n - 1] / (n - 1) : step, ys, maxSize: size,
     push: false, pushRight: false, own: rewrite.length ? rewrite.map(c => c.id) : line.spanIds, xs: widths.map(w => -w / 2), added: 0,
+    column: { cx: v.cx, size: line.size },
   }, visual);
   this.record(true, i, lineId, req, origL);
   return plan;
