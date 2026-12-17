@@ -469,7 +469,7 @@ textarea.field { resize: vertical; }
 .seg-btn + .seg-btn { border-left: 1px solid var(--border-strong); }
 .seg-btn[aria-selected="true"] { background: var(--primary); color: var(--primary-ink); }
 .sig-pad { width: 100%; aspect-ratio: 72 / 26; background: #fff; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); touch-action: none; cursor: crosshair; }
-.sig-typed { font: 34px "Segoe Script", "Brush Script MT", "Snell Roundhand", "Apple Chancery", "Lucida Handwriting", cursive; background: #fff; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: 8px 12px; min-height: 64px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sig-typed { font-size: 34px; background: #fff; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: 8px 12px; min-height: 64px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sig-typed.empty { font-family: inherit; font-size: 18px; line-height: 46px; color: #5d6475 !important; } /* 預覽底色固定是白的：深色模式也用深灰 */
 .next-tools { margin-top: 28px; text-align: left; }
 .next-tools h3 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-align: center; }

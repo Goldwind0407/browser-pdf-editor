@@ -30,7 +30,7 @@ export function showEditor(s: Span | null) {
   $("#overlapNote").textContent = "";
   $("#pushWrap").hidden = true;
   S.pushOffered = false;
-  S.sizeTouched = S.colorTouched = false;
+  S.sizeTouched = S.colorTouched = S.bgTouched = false;
   // 掃描行：沒有背景色、範圍可調（擦的是原字的像素），改成選字型風格
   const scan = isScan(s);
   $("#scanStyleWrap").hidden = !scan;
@@ -207,7 +207,7 @@ export const lineToggle = $<HTMLInputElement>("#lineMode");
 export const paraToggle = $<HTMLInputElement>("#paraMode");
 /** 側邊面板改了還沒按套用 */
 function sidePanelChanged() {
-  return !!S.selected && !isScan(S.selected) && ($<HTMLTextAreaElement>("#eText").value !== S.selected.text || S.sizeTouched || S.colorTouched);
+  return !!S.selected && !isScan(S.selected) && ($<HTMLTextAreaElement>("#eText").value !== S.selected.text || S.sizeTouched || S.colorTouched || S.bgTouched);
 }
 /**
  * 下載、帶到下一個工具之前：還有沒套用的修改（側邊面板、或頁面上套用不了的編輯框）就先問，

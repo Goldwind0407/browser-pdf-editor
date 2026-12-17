@@ -53,8 +53,9 @@ export async function recognizeTurned<R extends { data: { text: string; confiden
     if (result.data.confidence > best.result.data.confidence) best = { result, turn, png: img };
     if (best.result.data.confidence >= TESS_GOOD) break;
   }
-  // 要明顯比原本的方向好才轉（照片、字很小的頁面每個方向都差，不要亂轉）
-  return best.result.data.confidence >= first + 15 ? best : upright;
+  // 要明顯比原本的方向好、而且轉過去真的認得出來才轉（照片、斜拍、字很小的頁面每個方向都差，
+  // 差的方向之間誰高一點只是碰巧：斜拍的韓文收據曾被轉成橫的）
+  return best.result.data.confidence >= Math.max(first + 15, TESS_LOW) ? best : upright;
 }
 
 /** PNG → 灰階像素（量韓文字與字之間的空白用）；解不開就不用 */

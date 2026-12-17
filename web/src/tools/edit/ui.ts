@@ -48,7 +48,9 @@ export function fitSize(err: unknown, size: number): number | null {
   if (!(err instanceof EngineCallError) || err.code !== "overflow") return null;
   const w = Number(err.detail?.width), a = Number(err.detail?.available);
   if (!(w > 0) || !(a > 0) || !(size > 0) || a >= w) return null;
-  const k = Math.floor((size * a) / w * 10) / 10;
+  // 引擎算好的字級（直書：縮小時整行重寫，長度不是照比例）優先
+  const fit = Number(err.detail?.fit);
+  const k = fit > 0 ? fit : Math.floor((size * a) / w * 10) / 10;
   return k >= size * 0.5 && k >= 3 ? k : null;
 }
 

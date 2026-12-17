@@ -69,7 +69,7 @@ export function applyEdit(this: PdfEditorEngine, i: number, spanId: number, req:
   const origS = { text: s.text, bbox: [...s.bbox] as Rect };
   const letter = this.letterFor(i, [s.id], req.text, size / s.size);
   const center = req.origin || req.bbox && Math.abs(req.bbox[0] - s.bbox[0]) > 0.5 ? undefined : this.centerOf(i, s.bbox, [s.id]);
-  this.writeLines(i, { origin: req.origin ?? s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow: s.shadow, own: [s.id], letter, center }, styled);
+  this.writeLines(i, { origin: req.origin ?? s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, bgChosen: req.bgChosen, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow: s.shadow, own: [s.id], letter, center }, styled);
   this.record(false, i, spanId, req, origS);
   return plan;
 }
@@ -177,7 +177,7 @@ export function clearOfNeighbours(this: PdfEditorEngine, i: number, r: Rect, ori
 }
 
 export function writeLines(this: PdfEditorEngine, i: number, g: {
-  origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; lineHeight: number; maxSize: number; push?: boolean; shift?: [number, number];
+  origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; bgChosen?: boolean; lineHeight: number; maxSize: number; push?: boolean; shift?: [number, number];
   /** 段落重排：每一行起點相對 origin 沿文字方向的位移（首行縮排）、每一行的字距（Tc，左右對齊用） */
   xs?: number[]; tc?: number[];
   /** 每一行基線相對 origin 往下的距離（省略＝lineHeight × 行號）：直書保留原本的字距（數字前後多留的空） */
@@ -235,7 +235,7 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   // 底色不均勻（漸層、照片）而且用的就是偵測到的底色：不補實心底色（舊字已經刪掉，原本的背景會露出來；
   // 補一塊實心色在漸層上看得出方塊）。使用者自己選了別的底色就照畫
   // （介面傳來的底色是用字框取樣的，這裡用整個範圍取樣，會差一點點：落在背景的變化範圍內就算偵測到的底色）
-  const tol = Math.max(16, bgStats.spread * 1.5) / 255;
+  const tol = (g.bgChosen ? 16 : Math.max(16, bgStats.spread * 1.5)) / 255;
   const fillBg = !(bgStats.spread > 6 && bg.every((v, k) => Math.abs(v - bgStats.color[k]) <= tol));
   // 在頁面座標量範圍：沿文字方向（寬）與往下方向（高）；往下 = 文字方向轉 90°
   const corners: [number, number][] = [[bbox[0], bbox[1]], [bbox[2], bbox[1]], [bbox[0], bbox[3]], [bbox[2], bbox[3]]];

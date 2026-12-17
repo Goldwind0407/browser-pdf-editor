@@ -411,7 +411,7 @@ export function applyBlockEdit(this: PdfEditorEngine, i: number, blockId: number
     push = true;
   }
   this.writeLines(i, {
-    origin: L.origin, dir: b.dir, bbox, orig: L.region, bg: req.bg, lineHeight: L.lh, maxSize: L.maxSize,
+    origin: L.origin, dir: b.dir, bbox, orig: L.region, bg: req.bg, bgChosen: req.bgChosen, lineHeight: L.lh, maxSize: L.maxSize,
     push, shift: req.offset, xs: L.xs, tc: L.tc, added: L.added, fit: true,
     own: b.lineIds.flatMap(id => this.getLines(i)[id]?.spanIds ?? []),
   }, L.lines);

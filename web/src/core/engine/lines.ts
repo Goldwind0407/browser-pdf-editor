@@ -323,7 +323,7 @@ export function applyLineEdit(this: PdfEditorEngine, i: number, lineId: number, 
   const shadow = sh && lineSpans.every(o => o.shadow && o.shadow.dx === sh.dx && o.shadow.dy === sh.dy) ? sh : undefined;
   const letter = this.letterFor(i, line.spanIds, req.text, req.size ? req.size / line.size : 1);
   const center = req.bbox && Math.abs(req.bbox[0] - line.bbox[0]) > 0.5 ? undefined : this.centerOf(i, line.bbox, line.spanIds);
-  this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow, own: line.spanIds, letter, center }, visual);
+  this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, bgChosen: req.bgChosen, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow, own: line.spanIds, letter, center }, visual);
   this.record(true, i, lineId, req, origL);
   return plan;
 }

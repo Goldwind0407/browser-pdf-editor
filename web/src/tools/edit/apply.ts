@@ -11,7 +11,7 @@ import { hidePreview } from "./preview";
 import { applyScanEdit, isScan, overlapRatio, scanPages } from "./scan";
 import { buildThumbs, syncThumb } from "./side";
 import { blockMode, engine, isPara, S } from "./state";
-import { $, app, errText, fromHex, h, showPushToggleFor, status, t, withBusy } from "./ui";
+import { $, app, errText, fromHex, h, locale, showPushToggleFor, status, t, withBusy } from "./ui";
 
 // ---------------- 套用 ----------------
 export async function apply(ev: Event): Promise<boolean> {
@@ -35,12 +35,12 @@ export async function apply(ev: Event): Promise<boolean> {
   try {
     await withBusy(t.applying, async () => {
       await updatePlan();
-      const lreq = { text, bg, bbox, pushDown: multi && S.pushDown, ...(S.sizeTouched ? { size } : {}), ...(S.colorTouched ? { color } : {}) };
+      const lreq = { text, bg, bgChosen: S.bgTouched, bbox, pushDown: multi && S.pushDown, ...(S.sizeTouched ? { size } : {}), ...(S.colorTouched ? { color } : {}) };
       const used = blockMode()
         ? await engine.applyBlockEdit(S.pageIndex, S.selected!.id, lreq)
         : S.lineMode
         ? await engine.applyLineEdit(S.pageIndex, S.selected!.id, lreq)
-        : await engine.applyEdit(S.pageIndex, S.selected!.id, { text, size, color, bg, bbox, pushDown: multi && S.pushDown });
+        : await engine.applyEdit(S.pageIndex, S.selected!.id, { text, size, color, bg, bgChosen: S.bgTouched, bbox, pushDown: multi && S.pushDown });
       const keep = { origin: S.selected!.origin };
       S.selected = null;
       await loadPage();
@@ -51,7 +51,8 @@ export async function apply(ev: Event): Promise<boolean> {
       // 重新選回的這一行已經是寫好的新字，右邊的字型說明會變成「完全一致」；
       // 剛才有字用了替代字型時改說這件事，和下方的提示一致（再改字時會重新說明）
       if (again && !used.exact) { const note = $("#planNote"); note.className = "plan warn"; note.textContent = "ⓘ " + t.appliedFallback; note.dataset.key = ""; }
-      status(used.exact ? t.applied : t.appliedFallback, "ok");
+      const done = used.exact ? t.applied : t.appliedFallback;
+      status(S.wrapLines > 1 ? `${done}${/^(zh|ja)/.test(locale) ? "。" : ". "}${t.appliedWrapped(S.wrapLines)}` : done, "ok");
       if (emoji) status(a.skippedChars.replace("{chars}", emoji), "info");
       S.findDirty = true;
     });

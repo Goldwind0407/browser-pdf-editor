@@ -4,12 +4,12 @@ import { stripEmoji } from "../../core/emoji";
 import type { EditPreview, EditRequest, Rect, Span } from "../../core/engine";
 import { mode } from "./annot";
 import { displayScale } from "./file";
-import { committing, inlineEl, inlineFor, offerFit, panelInUse } from "./inline";
+import { autosizeInline, committing, inlineEl, inlineFor, offerFit, panelInUse } from "./inline";
 import { readRange } from "./panel";
 import { isScan } from "./scan";
 import { renderOverlay } from "./side";
-import { blockMode, engine, isPara, S } from "./state";
-import { $, errText, fromHex, round1, status, t, toHex } from "./ui";
+import { blockMode, engine, isPara, S, vertOf } from "./state";
+import { $, errText, fromHex, round1, showPushToggleFor, status, t, toHex } from "./ui";
 
 // ---------------- 編輯中預覽實際結果（原字型） ----------------
 // 打字時編輯框用瀏覽器字型（游標、輸入法才正常）；停下來 0.35 秒就請引擎照套用的流程寫一次、畫出改到的範圍再還原，
@@ -52,10 +52,10 @@ async function previewRequest(sel: Span): Promise<EditRequest | null> {
   const bg = fromHex($<HTMLInputElement>("#eBg").value);
   const r = readRange();
   if (!text.trim() || !(size > 0) || !color || !bg || !r) return null;
-  const changed = text !== sel.text || Math.abs(size - round1(sel.size)) > 0.01 || toHex(color) !== toHex(sel.color);
+  const changed = text !== sel.text || Math.abs(size - round1(sel.size)) > 0.01 || toHex(color) !== toHex(sel.color) || S.bgTouched;
   if (!changed) return null;
   let bbox: Rect = r;
-  if (inline && !isPara(sel)) {
+  if (inline && !isPara(sel) && !vertOf(sel)) {
     const scale = displayScale();
     if (inline.classList.contains("wrapping")) {
       const w = inline.offsetWidth / scale;
@@ -67,7 +67,7 @@ async function previewRequest(sel: Span): Promise<EditRequest | null> {
     }
   }
   const multi = /\n/.test(text) || isPara(sel);
-  const base = { text, bg, bbox, pushDown: multi && S.pushDown };
+  const base = { text, bg, bgChosen: S.bgTouched, bbox, pushDown: multi && S.pushDown };
   return blockMode() || S.lineMode
     ? { ...base, ...(S.sizeTouched ? { size } : {}), ...(S.colorTouched ? { color } : {}) }
     : { ...base, size, color };
@@ -92,6 +92,8 @@ async function runPreview() {
       const errEl = $("#editError");
       if (panelInUse()) { errEl.textContent = errText(err); status(""); } else status(errText(err), "error");
       offerFit(err);
+      // 訊息叫使用者關掉「往下推」時，面板上要看得到這個勾選框
+      showPushToggleFor(err);
       previewErr = true;
     }
     return;
@@ -112,14 +114,19 @@ async function runPreview() {
     previewLs = ta.style.letterSpacing;
     // 單行：字距調成和實際寫出的寬度一樣，透明的字和畫出來的字對齊，游標才會落在對的字之間
     const value = ta.value;
-    if (!isPara(sel) && p.widths.length === 1 && !value.includes("\n")) {
+    if (vertOf(sel)) { /* 直書：字距已照原本的字距設好 */ }
+    else if (!isPara(sel) && p.widths.length === 1 && !value.includes("\n")) {
       const ctx = document.createElement("canvas").getContext("2d");
       const cs = getComputedStyle(ta);
       if (ctx && value) {
         ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
         const n = [...value].length;
         const ls = (p.widths[0] * scale - ctx.measureText(value).width) / n;
-        if (Math.abs(ls) < parseFloat(cs.fontSize) * 0.3) ta.style.letterSpacing = `${ls.toFixed(2)}px`;
+        if (Math.abs(ls) < parseFloat(cs.fontSize) * 0.3) {
+          ta.style.letterSpacing = `${ls.toFixed(2)}px`;
+          // 編輯框照實際寫出的寬度重新量：瀏覽器字型較寬時原本被斷成兩行，畫出來的其實是一行
+          if (ta.classList.contains("wrapping")) autosizeInline();
+        }
       }
     } else if (isPara(sel) && p.widths.length) {
       // 段落：瀏覽器字型和 PDF 字型的字寬不同，編輯框裡的斷行、游標會和畫出來的字錯開。

@@ -18,6 +18,8 @@ export const blockMode = () => S.lineMode && S.paraMode;
 /** 這個文字框是能重排的段落（兩行以上） */
 export const isPara = (s: Span | null | undefined): s is TextBlock => !!s && !!(s as TextBlock).para;
 /** 編輯框的左緣：段落取首行與其他行較左的那個（首行縮排或凸排），其他取文字起點 */
+/** 直書的一行（字一個個由上往下疊）：頁面上的編輯框也直著寫 */
+export const vertOf = (s: Span | null | undefined) => (s as TextBlock | null | undefined)?.vertical;
 export const boxLeft = (s: Span) => (isPara(s) ? Math.min(s.para!.first, s.para!.left) : s.origin[0]);
 
 // 多行時把下方內容往下推（預設開啟，記住使用者選擇）
@@ -61,6 +63,10 @@ export const S = {
   // 整行編輯時：使用者有動過字級／顏色才統一覆蓋，否則每段保留原樣式
   sizeTouched: false,
   colorTouched: false,
+  /** 使用者自己改過背景色（套用時一定照這個顏色補底色） */
+  bgTouched: false,
+  /** 頁面上直接改的字比頁面寬、套用時自動換成的行數（套用成功的訊息要說，不然使用者不知道為什麼變兩行）；0＝沒有自動換行 */
+  wrapLines: 0,
   pushDown: (() => { try { return localStorage.getItem(PUSH_KEY) !== "0"; } catch { return true; } })(),
   /** 這份檔案問過了（按了「好」、「先不用」，或自己按了辨識）：之後只有點到圖片裡才再問 */
   scanAsked: false,

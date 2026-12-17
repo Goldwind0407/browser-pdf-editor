@@ -56,6 +56,8 @@ export function renderSignPanel() {
       preview.textContent = opts.sigName || a.sigName;
       preview.classList.toggle("empty", !opts.sigName);
       preview.style.fontSize = "";
+      // 和放到頁面上的簽名圖用同一份字型清單：電腦上沒有手寫字型時兩邊才會退到同一個字型（之前預覽是無襯線、頁面上變成楷體的英文）
+      preview.style.fontFamily = opts.sigName ? SIG_FONT : "";
       if (!opts.sigName || !preview.clientWidth) return;
       for (let size = 32; preview.scrollWidth > preview.clientWidth && size >= 16; size -= 2) preview.style.fontSize = `${size}px`;
     };

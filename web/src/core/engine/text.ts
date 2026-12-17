@@ -120,12 +120,14 @@ export const showOp = (r: Run) => (r.tj ? `[${r.tj}] TJ` : `<${r.hex}> Tj`);
 /**
  * 一段文字由好幾段（各自的字型邏輯）組成時，合成一個給介面看的結果：以最不一致的那段為主；
  * 一樣一致時以字最多的那段為主（weights：每段的字母、數字數），否則一行「• 內文」會拿項目符號的 Symbol 字型當整行的字型，
- * 頁面上的即時編輯框用 Symbol 顯示英文就變成希臘字母
+ * 頁面上的即時編輯框用 Symbol 顯示英文就變成希臘字母。
+ * 用已登記的字型而且完全一致的段（例如上次補「E」寫進去的 Noto Serif）和原字型一樣算一致：
+ * 不然整行的字型標籤會變成那一個字的字型（「同一套免費字型 NotoSerif-Regular」），看起來像整行都換掉了
  */
 export const letterCount = (t: string) => t.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
 export function mergePlans(plans: EditPlan[], weights?: number[]): EditPlan {
   if (!plans.length) return { source: "original", exact: true, missing: [] };
-  const rank = (p: EditPlan) => (p.source === null ? 4 : p.source === "fallback" ? 3 : p.source === "registered" ? (p.exact ? 1 : 2) : 0);
+  const rank = (p: EditPlan) => (p.source === null ? 4 : p.source === "fallback" ? 3 : p.source === "registered" ? (p.exact ? 0 : 2) : 0);
   const w = (k: number) => weights?.[k] ?? 0;
   const worst = plans[plans.reduce((a, b, k) => (rank(b) > rank(plans[a]) || (rank(b) === rank(plans[a]) && w(k) > w(a)) ? k : a), 0)];
   return {

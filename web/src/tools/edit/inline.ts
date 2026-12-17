@@ -1,4 +1,5 @@
 /** 編輯器：選取文字、直接在頁面上編輯 */
+import { EngineCallError } from "../../core/client";
 import type { RGB, Span, TextBlock } from "../../core/engine";
 import { matchCatalog } from "../../core/fontname";
 import { apply } from "./apply";
@@ -9,7 +10,7 @@ import { checkOverlap, fitLines, readRange, setColor, showEditor, updatePlan } f
 import { hidePreview, schedulePreview } from "./preview";
 import { ensureLook, isScan, SCAN_CSS } from "./scan";
 import { renderList, renderOverlay } from "./side";
-import { blockMode, boxLeft, engine, isPara, S } from "./state";
+import { blockMode, boxLeft, engine, isPara, S, vertOf } from "./state";
 import { $, fitSize, FONT_BASE, fromHex, h, LINE_HEIGHT, round1, status, t, toHex } from "./ui";
 
 // ---------------- 選取與編輯 ----------------
@@ -101,6 +102,22 @@ export function styleInline() {
   const bg = fromHex($<HTMLInputElement>("#eBg").value) ?? [1, 1, 1];
   // 讓第一行的基線剛好落在原文的基線：上緣 = 基線 − 行內基線位置（字的上下高度取自原文外框）
   // 段落：外框是整段，下緣改用字級估；行距用段落原本的行距，首行縮排用 text-indent
+  const v = vertOf(s);
+  if (v) {
+    // 直書：一欄由上往下，字距＝原本的字距（跟著字級縮放），第一個字的上緣對齊原本第一個字
+    const colW = size * LINE_HEIGHT;
+    Object.assign(ta.style, {
+      writingMode: "vertical-rl", textOrientation: "upright",
+      left: `${(v.cx - colW / 2) * scale}px`, top: `${s.bbox[1] * scale}px`,
+      fontSize: `${size * scale}px`, lineHeight: `${colW * scale}px`, fontFamily: cssFamilies(s),
+      fontWeight: s.bold ? "700" : "400", fontStyle: s.italic ? "italic" : "normal",
+      color: toHex(fg as RGB), background: toHex(bg as RGB), caretColor: toHex(fg as RGB),
+      letterSpacing: `${Math.max(0, v.step * k - size) * scale}px`,
+      minWidth: "0px", minHeight: `${(s.bbox[3] - s.bbox[1]) * scale}px`,
+    });
+    autosizeInline();
+    return;
+  }
   const p = isPara(s) ? s.para! : null;
   const asc = (s.origin[1] - s.bbox[1]) * k, desc = p ? size * 0.22 : (s.bbox[3] - s.origin[1]) * k;
   const lh = p ? p.lineHeight * k : size * LINE_HEIGHT;
@@ -145,7 +162,7 @@ function paraLetterSpacing(s: TextBlock, ta: HTMLTextAreaElement, px: number): s
  * 否則到頁面右邊界（留和左邊差不多的邊距）。直排、斜的文字不換行（null）。
  */
 function wrapLimit(s: Span): number | null {
-  if (isScan(s)) return null; // 掃描行：一行，不自動換行
+  if (isScan(s) || vertOf(s)) return null; // 掃描行、直書：一行，不自動換行
   // 段落：寬度就是段落寬（從編輯框左緣算）；拉過拉桿就用拉的寬度
   if (isPara(s)) return S.inlineW ?? s.para!.right - boxLeft(s);
   if (Math.abs(s.dir[0] - 1) > 0.01 || Math.abs(s.dir[1]) > 0.01) return null;
@@ -162,6 +179,15 @@ export function autosizeInline() {
   const ta = inlineEl, s = inlineFor;
   if (!ta || !s) return;
   const scale = displayScale(), lh = parseFloat(ta.style.lineHeight);
+  if (vertOf(s)) {
+    // 直書：寬度一欄，高度跟著字數往下長
+    ta.classList.remove("wrapping");
+    ta.style.width = `${Math.max(1, ta.value.split("\n").length) * lh}px`;
+    ta.style.height = "0px";
+    ta.style.height = `${ta.scrollHeight + 4}px`;
+    placeGrip();
+    return;
+  }
   const limit = wrapLimit(s);
   // 先量不換行時的寬度；超過寬度上限（或使用者拉過寬度）就固定寬度、自動換行
   ta.classList.remove("wrapping");
@@ -222,6 +248,11 @@ function caretAt(ta: HTMLTextAreaElement, clientX: number, clientY?: number): nu
   const cs = getComputedStyle(ta);
   ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   const rect = ta.getBoundingClientRect();
+  if (vertOf(inlineFor) && clientY !== undefined) {
+    // 直書：從上緣量第幾個字（每個字佔字級＋字距）
+    const step = (parseFloat(cs.fontSize) || 1) + (parseFloat(cs.letterSpacing) || 0);
+    return Math.max(0, Math.min(ta.value.length, Math.round((clientY - rect.top) / step)));
+  }
   let x = clientX - rect.left;
   let line = ta.value.split("\n")[0], base = 0;
   // 段落：點在第幾行（依原本的斷行），從那一行的開頭量
@@ -304,9 +335,9 @@ export function commitInline(): Promise<void> {
   committing = (async () => {
     const scale = displayScale();
     const r = readRange();
-    let text = ta.value;
-    if (isPara(inlineFor) || isScan(inlineFor)) {
-      // 段落：引擎依段落寬度自己重排；掃描行：照打的字寫，不換行（範圍右緣 = 段落寬，拉過拉桿時已經更新）
+    let text = ta.value, wrapped = 0;
+    if (isPara(inlineFor) || isScan(inlineFor) || vertOf(inlineFor)) {
+      // 直書：引擎一個字一格往下排，範圍不變；段落：引擎依段落寬度自己重排；掃描行：照打的字寫，不換行（範圍右緣 = 段落寬，拉過拉桿時已經更新）
     } else if (ta.classList.contains("wrapping") && S.selected && inlineFor) {
       // 自動換行：用引擎依實際字型寬度斷行（編輯框裡的換行只是瀏覽器字型的近似），範圍右緣 = 編輯框右緣
       const w = ta.offsetWidth / scale;
@@ -314,6 +345,9 @@ export function commitInline(): Promise<void> {
       try {
         text = await engine.wrapText(S.pageIndex, S.selected.id, text, w, { line: S.lineMode, block: blockMode(), size: S.lineMode && !S.sizeTouched ? undefined : size });
       } catch { /* 量不到（例如缺字型）：照原文字套用，由套用流程顯示原因 */ }
+      // 使用者拉過寬度就是自己要換行，不用說明
+      const n = text.split("\n").length;
+      if (S.inlineW === null && n > ta.value.split("\n").length) wrapped = n;
       $<HTMLInputElement>("#eX1").value = String(Math.ceil((inlineFor.origin[0] + w) * 2) / 2);
     } else {
       const right = (parseFloat(ta.style.left) + ta.offsetWidth) / scale + 1;
@@ -322,7 +356,8 @@ export function commitInline(): Promise<void> {
     const panel = $<HTMLTextAreaElement>("#eText");
     panel.value = text;
     fitLines();
-    const ok = await apply(new Event("submit"));
+    S.wrapLines = wrapped;
+    const ok = await apply(new Event("submit")).finally(() => { S.wrapLines = 0; });
     if (!ok && inlineEl) { inlineEl.classList.add("error"); inlineEl.focus(); }
   })().finally(() => { committing = null; });
   return committing;
@@ -331,11 +366,16 @@ export function commitInline(): Promise<void> {
 export function offerFit(err: unknown) {
   const k = fitSize(err, parseFloat($<HTMLInputElement>("#eSize").value));
   if (k === null) return;
+  // 引擎量的可用寬度（從文字起點算）：縮小後頁面上的編輯框照這個寬度排。瀏覽器字型通常比 PDF 的字寬，
+  // 照預設的換行寬度會又斷成兩行、預覽也跟著變兩行（還可能要往下推），和「縮小到放得下一行」不符
+  const avail = err instanceof EngineCallError ? Number(err.detail?.available) : NaN;
   const make = () => {
     const b = h("button", { type: "button", class: "btn small fit-size" }, t.fitSize(k)) as HTMLButtonElement;
     b.addEventListener("click", () => {
       const el = $<HTMLInputElement>("#eSize");
       el.value = String(k);
+      const s = inlineFor;
+      if (s && avail > 0 && !isPara(s) && !isScan(s) && !vertOf(s) && wrapLimit(s) !== null) S.inlineW = Math.max(avail, S.inlineW ?? 0);
       el.dispatchEvent(new Event("input")); // 記成使用者改過字級、重新排版與預覽
       $("#editError").textContent = "";
       inlineEl?.classList.remove("error");

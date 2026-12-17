@@ -104,7 +104,7 @@ export function applyVerticalEdit(this: PdfEditorEngine, i: number, lineId: numb
   const base0 = firstCell < cells.length ? top + (ref.origin[1] - ref.bbox[1]) * ratio : firstBase;
   if (!texts.length) {
     // 刪到行尾：只擦掉
-    this.writeLines(i, { origin: [v.cx, base0], dir: line.dir, bbox: origRect, orig: origRect, bg: req.bg, lineHeight: step, maxSize: size, push: false, pushRight: false, own: rewrite.map(c => c.id), added: 0 }, []);
+    this.writeLines(i, { origin: [v.cx, base0], dir: line.dir, bbox: origRect, orig: origRect, bg: req.bg, bgChosen: req.bgChosen, lineHeight: step, maxSize: size, push: false, pushRight: false, own: rewrite.map(c => c.id), added: 0 }, []);
     this.record(true, i, lineId, req, { text: line.text, bbox: [...line.bbox] as Rect });
     return { source: "original", exact: true, missing: [] };
   }
@@ -128,7 +128,12 @@ export function applyVerticalEdit(this: PdfEditorEngine, i: number, lineId: numb
   if (bottom > limit + 0.5) {
     // 整行的長度（從這一行的頂端算），縮小字級的建議照這個比例
     const need = bottom - lineTop, avail = limit - lineTop;
-    throw new EngineError("overflow", `新文字長 ${need.toFixed(1)} pt，超過這一行能用的 ${avail.toFixed(1)} pt`, { width: Math.round(need * 10) / 10, available: Math.round(avail * 10) / 10 });
+    // 縮小字級時整行都重寫（「12」這種一格兩個字會拆成兩格），長度和現在這樣只重寫一段的算法不同：
+    // 直接算整行重寫時剛好放得下的字級（長度和字級成正比），介面照這個數字建議，按一次就放得下
+    const head = cells[0].origin[1] - cells[0].bbox[1], foot = line.bbox[3] - cells[cells.length - 1].origin[1];
+    const full = head + (nw.length - 1) * v.step + foot;
+    const fit = full > 0 ? Math.floor(line.size * Math.min(1, avail / full) * 10) / 10 : 0;
+    throw new EngineError("overflow", `新文字長 ${need.toFixed(1)} pt，超過這一行能用的 ${avail.toFixed(1)} pt`, { width: Math.round(need * 10) / 10, available: Math.round(avail * 10) / 10, ...(fit > 0 ? { fit } : {}) });
   }
   const widths = visual.map(runs => runs.reduce((w, r) => w + r.width, 0));
   const half = Math.max((origRect[2] - origRect[0]) / 2, ...widths.map(w => w / 2));
@@ -136,7 +141,7 @@ export function applyVerticalEdit(this: PdfEditorEngine, i: number, lineId: numb
   const origL = { text: line.text, bbox: [...line.bbox] as Rect };
   const n = visual.length;
   this.writeLines(i, {
-    origin: [v.cx, base0], dir: line.dir, bbox, orig: origRect, bg: req.bg, lineHeight: n > 1 ? ys[n - 1] / (n - 1) : step, ys, maxSize: size,
+    origin: [v.cx, base0], dir: line.dir, bbox, orig: origRect, bg: req.bg, bgChosen: req.bgChosen, lineHeight: n > 1 ? ys[n - 1] / (n - 1) : step, ys, maxSize: size,
     push: false, pushRight: false, own: rewrite.length ? rewrite.map(c => c.id) : line.spanIds, xs: widths.map(w => -w / 2), added: 0,
   }, visual);
   this.record(true, i, lineId, req, origL);

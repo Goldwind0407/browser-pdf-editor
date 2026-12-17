@@ -287,6 +287,7 @@ $("#eX1").addEventListener("input", () => {
 });
 $("#eSize").addEventListener("input", () => { S.sizeTouched = true; });
 for (const id of ["eColor", "eColorPick"]) $(`#${id}`).addEventListener("input", () => { S.colorTouched = true; });
+for (const id of ["eBg", "eBgPick"]) $(`#${id}`).addEventListener("input", () => { S.bgTouched = true; });
 pushToggle.checked = S.pushDown;
 pushToggle.addEventListener("change", () => {
   S.pushDown = pushToggle.checked;

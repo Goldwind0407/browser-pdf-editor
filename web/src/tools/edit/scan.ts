@@ -38,7 +38,8 @@ export const isScan = (s: Span | null | undefined): s is ScanSpan => !!s && "sca
 const SCAN_ID = 100000;
 /** 每一頁辨識出的行；ops 是辨識當時的頁面管理次數（之後旋轉、搬移過就作廢重來） */
 /** lang：辨識時選的語言（只有漢字的行用它決定字形地區） */
-export const scanPages = new Map<number, { ops: number; lines: ScanLine[]; lang?: string }>();
+/** low：辨識得不好（可能選錯語言），右側留著語言選單和「重新辨識」；mixed：混合頁（只留圖片裡的行） */
+export const scanPages = new Map<number, { ops: number; lines: ScanLine[]; lang?: string; low?: boolean; mixed?: boolean }>();
 /** 辨識時自動轉正過的頁（這份檔案）：使用者復原後不要再自動辨識、又轉回去 */
 export const autoTurned = new Set<number>();
 
@@ -115,11 +116,13 @@ function scanSpan(l: ScanLine, k: number): ScanSpan {
   };
 }
 export function updateScanBox() {
-  const show = S.scanPending && mode === "edit" && !S.selected;
+  // 辨識過但認不好：提示說「改選辨識語言再試一次」，選單和按鈕就要還在（之前辨識完整塊收起來，照提示做不到）
+  const redo = !S.scanPending && !!scanPages.get(S.pageIndex)?.low;
+  const show = (S.scanPending || redo) && mode === "edit" && !S.selected;
   $("#scanBox").hidden = !show;
-  $("#scanPrompt").textContent = S.scanMixed ? t.scanMixedPrompt : t.scanPrompt;
-  $("#scanRun").textContent = S.scanMixed ? t.scanMixedRun : t.scanRun;
-  if (show && !S.scanMixed) $("#editHint").hidden = true;
+  $("#scanPrompt").textContent = redo ? t.scanRedoPrompt : S.scanMixed ? t.scanMixedPrompt : t.scanPrompt;
+  $("#scanRun").textContent = redo ? t.scanRedo : S.scanMixed ? t.scanMixedRun : t.scanRun;
+  if (show && !S.scanMixed && !redo) $("#editHint").hidden = true;
 }
 // ----- 開檔後問一次：圖片裡的字要不要也能改（掃描檔、Canva 匯出的檔案）-----
 
@@ -216,6 +219,8 @@ export async function recognizePage() {
   hideScanAsk(); S.scanAsked = true;
   const page = S.pageIndex;
   const langs = $<HTMLSelectElement>("#scanLang").value;
+  // 重新辨識混合頁時 S.scanMixed 已經是 false（這一頁有辨識結果了），從上次的結果記得
+  const wasMixed = S.scanMixed || !!scanPages.get(page)?.mixed;
   try {
     let lines: ScanLine[] = [];
     // 頁面倒著或橫躺：辨識時轉過來了（lines 是轉正後的座標），之後把這一頁也轉正
@@ -269,7 +274,7 @@ export async function recognizePage() {
       await doPageOp({ type: "rotate", page, deg: turn }, S.pageIndex);
     }
     // 有文字的頁（混合頁）：只留圖片裡的行；和看得見的文字重疊的是原本就能改的字，不要重複
-    const mixed = S.scanMixed && page === S.pageIndex;
+    const mixed = wasMixed && page === S.pageIndex;
     if (mixed) {
       const imgs = await engine.imageBoxes(page);
       const texts = S.spans.filter(s => !isScan(s)).map(s => s.bbox);
@@ -279,7 +284,7 @@ export async function recognizePage() {
     // 平均信心還可以、但一大堆只有一兩個符號的行（照片背景被認成字）：一樣提醒不準
     if (!low && mostlyNoise(lines)) low = true;
     const st = await engine.state();
-    scanPages.set(page, { ops: st.pageOps, lines, lang: langs });
+    scanPages.set(page, { ops: st.pageOps, lines, lang: langs, low: low || !lines.length, mixed: wasMixed });
     // 使用者要改圖片裡的字：這份檔案其他有圖片字的頁（掃描頁、混合頁）換過去時都自動辨識
     S.scanAuto = S.scanAutoMixed = true;
     if (page === S.pageIndex) await loadPage();
