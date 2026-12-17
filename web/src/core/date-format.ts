@@ -31,3 +31,20 @@ export function validDate(value: string, fmt: string): boolean {
   if (mo < 1 || mo > 12 || d < 1) return false;
   return d <= new Date(Date.UTC(y, mo, 0)).getUTCDate();
 }
+
+/**
+ * 沒寫格式、但欄位看起來是日期：填的是數字日期，可是照哪種常見寫法都不是真的日期（2026-13-40、32/13/2026）時，
+ * 回傳建議的格式（照使用者用的分隔符號）；不是數字日期（「下週一」）或是真的日期回傳 undefined。
+ * dayFirst：日在前（dd/mm/yyyy，美國以外）還是月在前
+ */
+export function impossibleDate(value: string, dayFirst: boolean): string | undefined {
+  const v = value.trim();
+  let m = /^\d{4}([-/.])\d{1,2}\1\d{1,2}$/.exec(v);
+  if (m) { const f = `yyyy${m[1]}mm${m[1]}dd`; return validDate(v, f) ? undefined : f; }
+  m = /^\d{1,2}([-/.])\d{1,2}\1(\d{4}|\d{2})$/.exec(v);
+  if (m) {
+    const s = m[1], y = m[2].length === 4 ? "yyyy" : "yy", dm = `dd${s}mm${s}${y}`, md = `mm${s}dd${s}${y}`;
+    return validDate(v, dm) || validDate(v, md) ? undefined : dayFirst ? dm : md;
+  }
+  return undefined;
+}

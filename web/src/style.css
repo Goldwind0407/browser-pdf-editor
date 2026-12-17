@@ -217,6 +217,8 @@ textarea.field { resize: vertical; }
 .plan.error, .error { color: var(--danger); }
 .plan-skip { display: block; color: var(--warn); }
 .plan-extra { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; color: var(--muted); }
+/* 說明文字換行時最後一行不要只剩一個字（中日文常見） */
+.hint, .plan, .plan-extra, .status { text-wrap: pretty; }
 .error { font-size: 13px; margin: 8px 0 0; min-height: 1em; }
 .span-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .span-item {
@@ -350,7 +352,7 @@ textarea.field { resize: vertical; }
 /* 設定很多（例如 OCR）時，執行按鈕固定在側欄下緣，不用捲動才看得到 */
 .tool-side > #run { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 -10px 12px -2px var(--surface), 0 14px 0 0 var(--surface); }
 /* 執行中的取消鈕也固定在下緣（蓋在停用的執行鈕上） */
-.tool-side > #ocrCancel:not([hidden]), .tool-side > #compressCancel:not([hidden]) { position: sticky; bottom: 0; z-index: 2; flex: none; background: var(--surface); box-shadow: 0 14px 0 0 var(--surface); }
+.tool-side > #ocrCancel:not([hidden]), .tool-side > #compressCancel:not([hidden]) { position: sticky; bottom: 0; z-index: 2; flex: none; background: var(--surface); box-shadow: 0 -10px 12px -2px var(--surface), 0 14px 0 0 var(--surface); }
 /* 執行中只固定取消鈕：執行鈕（停用、寫「處理中」）回到原位，兩顆疊在下緣會蓋住更多設定欄位 */
 .tool-side:has(> #ocrCancel:not([hidden])) > #run, .tool-side:has(> #compressCancel:not([hidden])) > #run { position: static; box-shadow: none; }
 /* 用 Tab 移到下面的欄位時，捲到固定按鈕上方，不會被按鈕蓋住 */
@@ -602,6 +604,8 @@ textarea.form-field { resize: none; padding-top: calc(2px * var(--k)); font-size
 .editor .edit-panel { top: 196px; max-height: calc(100vh - 212px); }
 /* 頁面區佔滿畫面高度、自己捲動；下方留空間給浮動換頁列 */
 .editor .canvas-wrap { position: relative; height: calc(100vh - 212px); min-height: 420px; max-height: none; overflow: auto; padding: 20px 16px 76px; background: var(--surface-alt); }
+/* 直向捲軸的位置先留好：頁面畫出來、捲軸才出現時，可用寬度不會變窄（「100%」的頁面多出一條橫向捲軸） */
+.editor .canvas-wrap { scrollbar-gutter: stable; }
 /* 文字區塊：虛線框，一眼看出哪些可以改 */
 .editor .box { border: 1px dashed color-mix(in srgb, var(--primary) 65%, transparent); }
 .editor .box:hover { border-style: solid; background: rgba(79, 70, 229, 0.07); }
@@ -743,7 +747,7 @@ body.editing .workspace-wrap { max-width: none; padding-left: 16px; padding-righ
 
 /* 尋找與取代 */
 .find-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--border); background: var(--surface); }
-.find-bar .field { width: 220px; min-height: 34px; padding: 4px 10px; }
+.find-bar .field { width: 250px; min-height: 34px; padding: 4px 10px; } /* 法文、西文的提示字在 220 px 只剩 3 px，換套字型就被截斷 */
 .find-bar .btn { min-height: 34px; }
 .find-count { font-size: 13px; color: var(--muted); min-width: 64px; }
 .find-count.none { color: var(--danger); }

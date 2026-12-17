@@ -1,6 +1,6 @@
 // 處理工具：壓縮、浮水印、頁碼、加密、解除密碼。
 import { createOpsClient } from "../core/client";
-import { fileSize, sizePair, app, c, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pr, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
+import { fileSize, sizePair, app, c, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pr, revealAtEnd, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { nativeFormat, toPng } from "./img-util";
 import { MORE_UI } from "../i18n/more-ui";
 import { rotatedBox, wmCenters, type WmPlacement, type WmPosition } from "../core/wm-layout";
@@ -94,6 +94,7 @@ export function compress() {
     const outputs: Output[] = [];
     let before = 0, after = 0;
     cancelled = false; cancelBtn.disabled = false; cancelBtn.hidden = false;
+    revealAtEnd(cancelBtn);
     worker = createOpsClient();
     try {
       for (const [k, f] of files.entries()) {
@@ -115,7 +116,9 @@ export function compress() {
     const [sb, sa] = sizePair(before, after);
     const summary = files.length > 1 ? m.resultBatch(files.length, sb, sa, Math.max(0, pct))
       : gained ? pr.resultCompressed(sb, sa, pct) : pr.resultNoGain;
-    showResult(outputs, summary, start, "compressed.zip", gained ? undefined : { title: pr.noGainTitle });
+    // 只小了不到 5%：照樣給檔案、說小了多少，但用橘色標示「幾乎沒有變小」（不打綠勾，免得以為壓縮有效）
+    const warn = !gained ? { title: pr.noGainTitle } : pct < 5 ? { title: pr.littleGainTitle } : undefined;
+    showResult(outputs, summary, start, "compressed.zip", warn);
   }).then(() => { if (files.length > 1) runBtn.textContent = m.runCompressAll(files.length); }));
   start();
 }

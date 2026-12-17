@@ -1,11 +1,11 @@
 // 第三批工具：裁切、調整頁面尺寸、擷取頁面、文件資訊與隱藏資訊、修復。
 import { mostlyNoise, tessLines, tessText, type OcrBlocks } from "../core/tess-lines";
 import { grayImage, recognizeTurned, TESS_LOW } from "../core/tess-orient";
-import { fileSize, app, c as convertText, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
+import { fileSize, app, c as convertText, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pageGrid, revealAtEnd, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
 import { MORE_UI } from "../i18n/more-ui";
 import { EngineCallError } from "../core/client";
 import { needsFormFont } from "../core/form-text";
-import { validDate } from "../core/date-format";
+import { impossibleDate, validDate } from "../core/date-format";
 import { hanRegionOf } from "../core/script-hint";
 import { HAN_FALLBACK } from "../i18n/ui";
 import { startPaddle } from "../core/paddle-client";
@@ -334,17 +334,31 @@ export function fillFormTool() {
     // 沒有欄位時可以直接換一個檔案（不必重新整理頁面）
     const restartBtn = () => { const b = h("button", { type: "button", class: "btn", id: "startOver" }, t.startOver); b.addEventListener("click", restart); return b; };
     const inputs = new Map<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>();
-    const dates = new Map<HTMLInputElement, { label: string; fmt: string; err: HTMLElement }>();
+    /** bad：值不對時回傳要說明的格式，對（或看不出來）回傳 undefined；block：不對就不產生檔案（只有表單寫了格式的欄位） */
+    type DateField = { label: string; fmt: string; err: HTMLElement; bad: (v: string) => string | undefined; block: boolean };
+    const dates = new Map<HTMLInputElement, DateField>();
     const multiHint = h("p", { class: "hint small", id: "multiHint" }, m.multiHint);
     multiHint.hidden = true;
     side.splice(2, 0, multiHint);
     /** 日期錯誤：固定在欄位正下方（不用畫面下方會自己消失、還會蓋住欄位的提示） */
-    const showDateError = (inp: HTMLInputElement, d: { label: string; fmt: string; err: HTMLElement }, bad: boolean) => {
+    const showDateError = (inp: HTMLInputElement, d: DateField) => {
+      const fmt = inp.hasAttribute("disabled") ? undefined : d.bad(inp.value), bad = fmt !== undefined;
       inp.classList.toggle("invalid", bad);
       if (bad) { inp.setAttribute("aria-invalid", "true"); inp.setAttribute("aria-describedby", d.err.id); }
       else { inp.removeAttribute("aria-invalid"); inp.removeAttribute("aria-describedby"); }
-      d.err.textContent = bad ? m.badDate(d.label, d.fmt) : "";
+      d.err.textContent = bad ? m.badDate(d.label, fmt) : "";
       d.err.hidden = !bad;
+      return bad;
+    };
+    /** 日期欄：離開欄位時檢查、標紅並在欄位下方說明格式；改對了馬上拿掉 */
+    const watchDate = (inp: HTMLInputElement, d: Omit<DateField, "err">, left: number, top: number) => {
+      const err = h("p", { class: "form-error", id: `dateError-${(inp.dataset.field ?? String(dates.size)).replace(/\W/g, "-")}`, role: "alert", style: `left:${left}%;top:${top}%` });
+      err.hidden = true;
+      const full = { ...d, err };
+      inp.addEventListener("change", () => showDateError(inp, full));
+      inp.addEventListener("input", () => { if (inp.classList.contains("invalid") && d.bad(inp.value) === undefined) showDateError(inp, full); });
+      dates.set(inp, full);
+      return err;
     };
 
     ops.listFields(file.key).then((fields: Field[]) => {
@@ -406,20 +420,18 @@ export function fillFormTool() {
           } else {
             el = h("input", { type: "text", class: "form-field", style: pos, "aria-label": f.label }) as HTMLInputElement;
             el.value = f.value;
-            // 日期欄：離開欄位時檢查（2026/13/45 不是日期），標紅並在欄位下方說明格式；改對了馬上拿掉
+            // 日期欄（2026/13/45 不是日期）：表單寫了格式就照格式檢查
+            const at = [x0 / sz.width * 100, y1 / sz.height * 100] as const;
+            el.dataset.field = f.id;
             if (f.date) {
-              const inp = el, fmt = f.date;
-              inp.placeholder = fmt.toUpperCase();
-              const err = h("p", { class: "form-error", id: `dateError-${f.id.replace(/\W/g, "-")}`, role: "alert", style: `left:${x0 / sz.width * 100}%;top:${y1 / sz.height * 100}%` });
-              err.hidden = true;
-              sheet.append(err);
-              const d = { label: f.label, fmt, err };
-              inp.addEventListener("change", () => showDateError(inp, d, !validDate(inp.value, fmt)));
-              inp.addEventListener("input", () => { if (inp.classList.contains("invalid") && validDate(inp.value, fmt)) showDateError(inp, d, false); });
-              dates.set(inp, d);
-            } else if (looksLikeDate(f.name, f.label) && !f.value) {
-              // 欄位名稱像日期、但表單沒寫格式：只給範例，不擋（有些表單要的格式不一樣）
-              (el as HTMLInputElement).placeholder = m.dateExample(new Date().toISOString().slice(0, 10));
+              const fmt = f.date;
+              el.placeholder = fmt.toUpperCase();
+              sheet.append(watchDate(el, { label: f.label, fmt, bad: v => validDate(v, fmt) ? undefined : fmt, block: true }, ...at));
+            } else if (looksLikeDate(f.name, f.label)) {
+              // 欄位名稱像日期、但表單沒寫格式：只給範例；各種寫法都接受，照哪種寫法都不可能是日期的數字（2026-13-40）標紅說明，
+              // 但不擋（只是從名稱猜的，例如英文的 data 欄位不一定是日期）
+              if (!f.value) el.placeholder = m.dateExample(new Date().toISOString().slice(0, 10));
+              sheet.append(watchDate(el, { label: f.label, fmt: "", bad: v => impossibleDate(v, locale !== "en"), block: false }, ...at));
             }
           }
           if (f.maxLen && "maxLength" in el) (el as HTMLInputElement).maxLength = f.maxLen;
@@ -437,12 +449,9 @@ export function fillFormTool() {
 
     runBtn.addEventListener("click", () => runMore(runBtn, async () => {
       // 日期欄填了不存在的日期：先不產生檔案，跳到那一欄
-      for (const [inp, d] of dates) {
-        if (inp.hasAttribute("disabled") || validDate(inp.value, d.fmt)) continue;
-        showDateError(inp, d, true);
-        inp.focus();
-        return;
-      }
+      let badDate: HTMLInputElement | null = null;
+      for (const [inp, d] of dates) if (showDateError(inp, d) && d.block) badDate ??= inp;
+      if (badDate) { badDate.focus(); return; }
       const values: Record<string, string | boolean | string[]> = {};
       for (const [id, el] of inputs) {
         if (el.hasAttribute("disabled")) continue;
@@ -650,6 +659,7 @@ export function ocrTool() {
     runBtn.addEventListener("click", () => runMore(runBtn, async () => {
       cancelled = false; stop = null;
       cancelBtn.disabled = false; cancelBtn.hidden = false;
+      revealAtEnd(cancelBtn);
       try {
       const langs = [...langBox.querySelectorAll<HTMLInputElement>("input:checked")].map(i => i.value);
       if (!langs.length) { status(m.ocrNoLang, "error"); return; }

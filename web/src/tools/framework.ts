@@ -533,6 +533,11 @@ window.addEventListener("beforeunload", (e) => { if (document.body.classList.con
 export const app = document.getElementById("app") as HTMLDivElement;
 
 /** 工作區：左邊主要內容、右邊選項與執行按鈕 */
+/** 執行中才出現、黏在側欄底部的按鈕（取消）：把側欄捲到最底，按鈕落在自己的位置，不浮在其他選項上面 */
+export function revealAtEnd(el: HTMLElement) {
+  const side = el.closest<HTMLElement>(".tool-side");
+  if (side) side.scrollTop = side.scrollHeight;
+}
 export function workspace(main: HTMLElement, side: HTMLElement[]) {
   const aside = h("aside", { class: "tool-side panel" }, ...side) as HTMLElement;
   fitSide(aside);

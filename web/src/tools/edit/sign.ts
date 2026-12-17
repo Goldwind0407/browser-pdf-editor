@@ -119,10 +119,22 @@ export function renderSignPanel() {
     if (!await addObj({ kind: "image", rect: [S.pageW - m - w, S.pageH - m - hh, S.pageW - m, S.pageH - m], bytes: img.bytes })) return;
     S.signedOnce = true;
     if (opts.sigRemember && opts.sigTab !== "saved") rememberSignature(img);
-    document.querySelector<HTMLElement>(".obj-box.selected")?.focus();
+    const sel = document.querySelector<HTMLElement>(".obj-box.selected");
+    if (sel) { sel.focus(); clearOfPageNav(sel); }
   });
   modePanel.append(place);
   if (pm) modePanel.append(h("p", { class: "hint small", id: "sigPlaceHint" }, pm[2]));
+}
+
+/** focus 捲動後還被浮動換頁列（或捲動區底邊）擋住：把頁面再往上捲到它上面（瀏覽器認為它已經在畫面裡，focus 不會再捲） */
+function clearOfPageNav(el: HTMLElement) {
+  const wrap = document.querySelector<HTMLElement>("#canvasWrap");
+  if (!wrap) return;
+  const r = el.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+  const nav = document.querySelector<HTMLElement>(".page-nav")?.getBoundingClientRect();
+  const limit = Math.min(w.bottom, nav && nav.height ? nav.top - 12 : w.bottom);
+  if (r.bottom > limit) wrap.scrollTop += r.bottom - limit;
+  if (r.right > w.right) wrap.scrollLeft += r.right - w.right + 12;
 }
 
 // ----- 已儲存的簽名：只存在這個瀏覽器（localStorage），不會上傳 -----

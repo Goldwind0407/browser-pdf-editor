@@ -135,7 +135,8 @@ const TESS_LANG_MB: Record<string, number> = { chi_sim: 11.4, chi_tra: 11.4, deu
 function scanAskMb(): number | null {
   if (paddle) return null;
   const codes = $<HTMLSelectElement>("#scanLang").value.split("+");
-  if (codes.every(l => PADDLE_LANGS.includes(l))) return 26;
+  // 模型 26 MB＋onnxruntime 的 wasm（14.8 MB，壓縮傳輸約 4 MB）：和 OCR 工具頁「約 30 MB」一致
+  if (codes.every(l => PADDLE_LANGS.includes(l))) return 30;
   if (ocrWorker) return null;
   return Math.max(1, Math.round(3 + codes.reduce((n, l) => n + (TESS_LANG_MB[l] ?? 10), 0)));
 }

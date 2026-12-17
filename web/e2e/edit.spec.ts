@@ -138,7 +138,7 @@ test("缺的字在同份 PDF 其他頁 → 沿用原字型（方法 2）", async
   await page.setInputFiles("#file", path.join(FIX, "multisubset.pdf"));
   await page.locator(".span-item", { hasText: "交貨" }).click();
   await page.fill("#eText", "交貨日期：十二月八日");
-  await expect(page.locator("#planNote")).toContainText("取自本文件其他頁");
+  await expect(page.locator("#planNote")).toContainText("另一份同名字型");
   await page.click("#apply");
   await expect(page.locator(".span-item", { hasText: "十二月八日" })).toHaveCount(1);
 });
@@ -483,7 +483,7 @@ test.describe("掃描檔改字", () => {
     await expect(page.locator("#scanLang")).toHaveValue("chi_tra+eng");
     // 開檔後先顯示頁面，問一次要不要讓圖片裡的字也能改（第一次要下載的大小也講清楚）
     await expect(page.locator("#scanAsk")).toContainText("這份檔案有些字是圖片");
-    await expect(page.locator("#scanAsk")).toContainText("26 MB");
+    await expect(page.locator("#scanAsk")).toContainText("30 MB");
     await page.click("#scanAskYes");
     await expect(page.locator("#status")).toContainText("辨識到", { timeout: 180_000 });
     await expect(page.locator("#scanBox")).toBeHidden();
