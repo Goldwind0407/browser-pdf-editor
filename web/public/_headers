@@ -3,10 +3,23 @@
 # 網頁（HTML）不加 no-transform：讓 Cloudflare 自動插入 Web Analytics（匿名瀏覽統計，隱私權政策有說明）。
 # 其他檔案仍加 no-transform，Cloudflare 不會改寫內容。
 # 網頁本身每次都向伺服器確認是否有新版（部署後立即生效）。
+#
+# 安全標頭（程式碼審查 12/18）：
+# - 不讓別的網站把這裡嵌進框架（frame-ancestors、X-Frame-Options）；不載入外掛物件；<base> 不能改網址。這幾項直接生效。
+# - Permissions-Policy：用不到的裝置功能（相機、麥克風、位置…）全部關掉；local-fonts 留給本站（「其他本機字型」要用）。
+# - HSTS：只用 HTTPS（一年；不含子網域）。
+# - 完整的內容安全政策（CSP）先用 Report-Only：違規只在瀏覽器主控台警告、不擋。允許的來源：
+#   本站（程式、Worker、字型、OCR 模型）、WebAssembly（MuPDF、OCR）、深淺色主題那一段內嵌程式（雜湊值，改了要一起改；
+#   e2e/security-headers.spec.ts 會檢查）、Cloudflare Web Analytics。開廣告（scripts/ads.config.mjs）時要加上 Google 的來源。
 /*
   Cache-Control: public, max-age=0, must-revalidate
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-pUy8TIkgY3C6t/EgPCte2VgIJSHN9af9s5hG/Y4iETM=' https://static.cloudflareinsights.com; worker-src 'self' blob:; connect-src 'self' blob: data: https://cloudflareinsights.com; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), local-fonts=(self)
+  Strict-Transport-Security: max-age=31536000
 
 # 打包後的程式與 PDF 引擎檔名含雜湊值，內容不會變：快取一年
 /assets/*
