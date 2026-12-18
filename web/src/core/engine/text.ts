@@ -143,11 +143,13 @@ export function mergePlans(plans: EditPlan[], weights?: number[], segs?: string[
 }
 /** 主要是別的字型、其中幾段是之前用替代字型寫的字（已登記、完全一致）：說是哪幾個字，介面才不會只說「完全一致」 */
 function keptChars(main: EditPlan, plans: EditPlan[], segs?: string[]): { kept?: { chars: string; name: string } } {
-  if (!segs || main.source === "registered") return {};
-  const k = plans.findIndex(p => p.source === "registered" && p.exact && p.font);
+  if (!segs || main.source === "registered" || main.ours) return {};
+  // 已登記的字型寫的，或之前用替代字型寫進去、存檔重開後成了「原字型」的段（和整行的主要字型不同）
+  const patched = (p: EditPlan) => p.exact && !!p.font && (p.source === "registered" || (!!p.ours && p.font.baseFont !== main.font?.baseFont));
+  const k = plans.findIndex(patched);
   if (k < 0) return {};
   const f = plans[k].font!;
-  const chars = [...new Set(plans.flatMap((p, j) => (p.source === "registered" && p.exact && p.font?.baseFont === f.baseFont ? [...(segs[j] ?? "")] : [])))].filter(ch => /\S/u.test(ch)).join("");
+  const chars = [...new Set(plans.flatMap((p, j) => (patched(p) && p.font?.baseFont === f.baseFont ? [...(segs[j] ?? "")] : [])))].filter(ch => /\S/u.test(ch)).join("");
   const name = (f.realName ?? f.baseFont).replace(/^[A-Z]{6}\+/, "").replace(/-Regular$/, "");
   return chars ? { kept: { chars, name } } : {};
 }

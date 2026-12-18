@@ -396,7 +396,8 @@ export function applyBlockEdit(this: PdfEditorEngine, i: number, blockId: number
   if (!b) throw new EngineError("no-span", "找不到這一段");
   if (!b.para) return this.applyLineEdit(i, b.lineIds[0], req);
   if (needsShaping(req.text, b.text)) throw scriptError();
-  const L = this.layoutBlock(i, b, req.text.replace(/\r/g, ""), { size: req.size, color: req.color, right: req.bbox?.[2], rewriteAll: !!req.offset });
+  // 自己選了底色：每一行都要補上底色，沒改到的行也要重寫（只重寫改到的行，底色只會落在那幾行，段落也會被拆開）
+  const L = this.layoutBlock(i, b, req.text.replace(/\r/g, ""), { size: req.size, color: req.color, right: req.bbox?.[2], rewriteAll: !!req.offset || !!req.bgChosen });
   this.requireFonts(L.plan);
   const para = b.para;
   const bbox: Rect = [Math.min(L.region[0], para.left, para.first), L.region[1], Math.max(L.region[2], L.right), L.region[3]];

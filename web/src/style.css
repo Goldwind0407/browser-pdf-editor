@@ -386,7 +386,10 @@ textarea.field { resize: vertical; }
   border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; font-size: 18px; line-height: 1; padding: 0;
 }
 .pg-btn:hover { border-color: var(--primary); color: var(--primary); }
-.pg-btn[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+.pg-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* 停用的樣子只淡化圖示：整顆按鈕半透明會連焦點框一起變淡，用鍵盤移到最後一個時看起來像焦點不見了 */
+.pg-btn[aria-disabled="true"] { cursor: default; border-color: var(--border); }
+.pg-btn[aria-disabled="true"] > * { opacity: 0.35; }
 .pg-btn[aria-disabled="true"]:hover { border-color: var(--border-strong); color: var(--text); }
 .pg-del:hover, .file-rm:hover { border-color: var(--danger); color: var(--danger); }
 .page-card.deleted .thumb-box { opacity: 0.25; }

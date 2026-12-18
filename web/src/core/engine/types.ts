@@ -175,6 +175,8 @@ export interface EditPlan {
   mixed?: true;
   /** 整行大致是原字型、但有幾個字之前已經用替代字型（已登記的字型）寫過，這次照舊：哪幾個字、那個字型的名稱 */
   kept?: { chars: string; name: string };
+  /** 這段的字型是之前用網站的替代字型（思源黑體…）寫進去的：存檔重開後成了「原字型」，介面仍要說是補的字 */
+  ours?: true;
   /** 結果最不一致的那一段原本用的字型（整行編輯時可能不是第一段） */
   font?: { baseFont: string; realName?: string; kind?: FontKind; weight?: number };
   /** 原內嵌字型缺的字（source 不是 original 時才有） */

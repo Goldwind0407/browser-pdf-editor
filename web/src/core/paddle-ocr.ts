@@ -36,6 +36,8 @@ function qualityOf(lines: { text: string; score: number }[]): number {
   for (const l of lines) { const k = [...l.text.trim()].length; n += k; s += l.score * k; }
   return n ? s / n : 0;
 }
+/** 認到幾個字 */
+const charCount = (lines: { text: string }[]) => lines.reduce((n, l) => n + [...l.text.trim()].length, 0);
 /** 直的框（寬的 1.5 倍高）佔多少：大多是直的，頁面多半橫躺（或是直書） */
 function verticalShare(lines: { box: [number, number, number, number] }[]): number {
   if (!lines.length) return 0;
@@ -206,8 +208,10 @@ export class PaddleOcr {
       const all = await this.recognizeStraight(img, onProgress, opts);
       const q = qualityOf(all);
       // 橫躺的頁：轉過來之後一樣好就用轉正的（每行是橫的，存出的文字層和畫面都比較好用）；直書轉了會變差，不會選到
-      // 倒過來的頁：要明顯比原本好才算
-      const better = vertical ? q >= Math.max(GOOD_QUALITY, best.q - 0.02) && (best.turn === 0 || q > best.q) : q > best.q + 0.05;
+      // 倒過來的頁：要明顯比原本好才算，而且認到的字不能少很多（選錯語言時，轉個方向只剩雜點認成的一兩個字，
+      // 信心反而比較高：韓文收據用中文辨識，正著 14 個字 0.67、轉 270° 只剩「3,€」0.84，結果整頁被轉橫）
+      const better = vertical ? q >= Math.max(GOOD_QUALITY, best.q - 0.02) && (best.turn === 0 || q > best.q)
+        : q > best.q + 0.05 && charCount(all) >= 0.7 * charCount(best.all);
       if (better) best = { all, turn, img, q };
       if (best.turn && best.q >= GOOD_QUALITY) break; // 第一個方向就對了，不用再試另一邊
     }

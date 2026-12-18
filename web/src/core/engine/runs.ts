@@ -202,7 +202,9 @@ export function resolve(this: PdfEditorEngine, i: number, spanId: number, text: 
 export function resolveLine(this: PdfEditorEngine, i: number, spanId: number, text: string, size: number): { plan: EditPlan; runs: Run[] } {
   const r = this.resolveLineInner(i, spanId, text, size);
   const s = this.loadSpans(i).spans[spanId];
-  return { plan: { ...r.plan, font: { baseFont: s.baseFont, realName: s.realName, kind: s.kind, weight: s.weight } }, runs: r.runs };
+  const key = fontKey(s.baseFont);
+  const ours = r.plan.source === "original" && this.fallbacks.some(f => fontKey(f.font.getName()) === key) ? { ours: true as const } : {};
+  return { plan: { ...r.plan, ...ours, font: { baseFont: s.baseFont, realName: s.realName, kind: s.kind, weight: s.weight } }, runs: r.runs };
 }
 
 export function resolveLineInner(this: PdfEditorEngine, i: number, spanId: number, text: string, size: number): { plan: EditPlan; runs: Run[] } {
