@@ -81,3 +81,16 @@ test("下載字型的時候，字型說明先寫「正在準備字型」，不�
   await expect(note).toContainText("開源字型");
   await expect(note).not.toContainText("正在準備字型");
 });
+
+test("完成頁的「下一步」卡片：法文不自動斷字（以前窄的時候斷成「allé-geant」）；德文照舊自動斷字", async ({ page }) => {
+  const doc = scPdf([["季度营运报告", 775, 22]]);
+  for (const [loc, want] of [["fr", "manual"], ["de", "auto"]] as const) {
+    await page.goto(`/${loc}/rotate-pdf/`);
+    await page.setInputFiles("#file", { name: "a.pdf", mimeType: "application/pdf", buffer: doc });
+    await page.click("#rotAllR");
+    await page.click("#run");
+    const desc = page.locator(".result .next-tools .tool-desc").first();
+    await expect(desc).toBeVisible();
+    expect(await desc.evaluate(el => getComputedStyle(el).hyphens || (getComputedStyle(el) as unknown as { webkitHyphens: string }).webkitHyphens)).toBe(want);
+  }
+});

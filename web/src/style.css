@@ -479,9 +479,11 @@ textarea.field { resize: vertical; }
 .next-tools { margin-top: 28px; text-align: left; }
 .next-tools h3 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-align: center; }
 .next-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
-/* 完成頁的卡片比較窄：德、法文長字自動斷字，最後一行不留單獨一個字；日文依詞組換行 */
+/* 完成頁的卡片比較窄：德文長字自動斷字，最後一行不留單獨一個字；日文依詞組換行 */
 .next-tools .tool-card { padding: 14px; column-gap: 12px; }
 .next-tools .tool-name, .next-tools .tool-desc { text-wrap: pretty; hyphens: auto; }
+/* 法文不自動斷字：卡片寬度一般放得下法文的字，斷成「allé-geant」反而難讀（第九輪補測）；真的放不下的長字才從字中間換行 */
+:lang(fr) .next-tools .tool-name, :lang(fr) .next-tools .tool-desc { hyphens: manual; overflow-wrap: break-word; }
 :lang(ja) .tool-name, :lang(ja) .tool-desc { word-break: auto-phrase; }
 .page[data-mode]:not([data-mode="edit"]) .overlay { display: none; }
 
