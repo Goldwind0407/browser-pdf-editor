@@ -21,7 +21,7 @@ web/
     main.ts            tool pages: reads data-tool and lazy-loads one tool module
     home.ts            homepage drop zone (drop a file → suggest tools → hand off)
     shell.ts           shared header, menus, theme, language hint, feedback dialog
-    handoff.ts         passes files between pages via IndexedDB (deleted after read)
+    handoff.ts         passes files between pages via IndexedDB (deleted after read; every page load sweeps one older than 10 minutes)
     style.css          all styles (light and dark themes via CSS variables)
     core/              PDF logic, no DOM; runs in workers and in Node tests
       engine.ts        PdfEditorEngine: text editing, added objects, page ops, undo
@@ -89,6 +89,8 @@ The per-locale folders in `web/` (`zh-tw/`, `edit-pdf/`, `index.html`, …) are 
 - Errors come back as `EngineCallError` with a stable `code`, which the UI maps to localized text.
 - The first `put` of file bytes is *transferred*, not copied.
 - `worker.ts` holds one `PdfEditorEngine`. `ops-worker.ts` is a method table over the stateless `core/*` modules. Heavy optional dependencies (`digisign` → node-forge) are lazy-imported there.
+- If the worker fails before it posts `ready` (WASM or module load error), the waiting calls and every later call reject with code `worker` instead of hanging; `messageerror` rejects the calls in flight (`connect`, testable with a fake worker).
+- Progress: a method that reports progress gets its own reporter per call (`methodFor` in `ops-worker.ts`), never a shared variable.
 
 ## The editor engine (`core/engine.ts`)
 
@@ -170,7 +172,8 @@ A single module; read it top to bottom.
   - Pages are rendered at 300 dpi as raw RGB (`renderPixels`); lines come back as image-pixel boxes and `addLinesLayer` writes them as invisible text (3 Tr) with Tesseract's glyphless font, scaled with Tz to fill each box.
   - Korean (alone or with English) uses a second recognition model, PP-OCRv5 korean mobile (`korean_PP-OCRv5_mobile_rec.onnx.gz`, 7.9 MB), converted by us from the official Paddle model with `scripts/convert_korean_rec.py`; the detector is shared. `paddleModelFor` (paddle-client.ts) picks the model; the editor (`scan.ts`) and the OCR tool both use it. About 20 MB the first time vs 26 MB for Tesseract Korean.
   - Korean photos: `looksLikePhoto` (background brightness spread > 45) → `flattenLighting` (divide by the paper background, light smoothing, contrast) before recognition; `restoreSpaces` puts back spaces the model drops next to Hangul on blurry crops, from blank gaps in the line image. Tilted pages are straightened (`estimateSkew`) and rows are numbered in the straightened image (`OcrLine.row`), so a price stays on its item's line after boxes are mapped back. Measured on generated receipt photos (3–7°, blur, uneven light): 99–100% of characters, vs Tesseract 60–80%.
-  - Korean mixed with Chinese or Japanese: neither model covers it, so accurate mode falls back to Tesseract `/ocr/lang-best`, which **must** use the non-SIMD core `/ocr/core/tesseract-core.wasm.js` (tessdata_best needs DotProductSSE).
+  - Korean mixed with Chinese or Japanese (`mixed`): the multi model's dictionary has no Hangul and the Korean model's has no Han or kana, so both read every box (one detection pass). `mergeReads` (`paddle-mix.ts`) keeps the read with more letters × confidence and inserts, by position in the line, the other read's characters that the winner's dictionary lacks (per-character confidence ≥ 0.5 from the CTC decode). About 38 MB the first time.
+  - Korean mixed with a European language: Tesseract `/ocr/lang-best`, which **must** use the non-SIMD core `/ocr/core/tesseract-core.wasm.js` (tessdata_best needs DotProductSSE).
 - Digital signatures (`digisign.ts`):
   - MuPDF writes the signature field and a placeholder. ByteRange placeholder values must stay below 2³¹, because MuPDF integers are 32-bit.
   - node-forge builds a detached PKCS#7 (`adbe.pkcs7.detached`), which is written into `/Contents`.
@@ -196,3 +199,5 @@ A single module; read it top to bottom.
 ## Deploying
 
 Every push to `main` triggers a Cloudflare Workers Build (root `web`, `npm run build`, `npx wrangler deploy`). Check the GitHub check run, then smoke-test with `BASE_URL`.
+
+Response headers are in `web/public/_headers`. Enforced: `frame-ancestors 'self'`, `X-Frame-Options`, `object-src 'none'`, `base-uri`, `Permissions-Policy` (device features off, `local-fonts` kept for the site), HSTS. The full CSP is still `Content-Security-Policy-Report-Only`; `e2e/security-headers.spec.ts` applies it as an enforced policy and runs the editor, merge, compress and both OCR engines with no violations. When the inline theme script in `index.html` changes, update its `sha256-` hash in the policy (the test checks it). Turning ads on needs Google's origins added.
