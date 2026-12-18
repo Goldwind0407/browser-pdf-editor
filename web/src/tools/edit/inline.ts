@@ -9,8 +9,9 @@ import { startMove } from "./move";
 import { checkOverlap, fitLines, readRange, setColor, showEditor, updatePlan } from "./panel";
 import { hidePreview, schedulePreview } from "./preview";
 import { ensureLook, isScan, SCAN_CSS } from "./scan";
+import { layoutLikeInline, wrappedLines } from "./inline-layout";
 import { renderList, renderOverlay } from "./side";
-import { blockMode, boxLeft, engine, isPara, S, vertOf } from "./state";
+import { boxLeft, engine, isPara, S, vertOf } from "./state";
 import { $, fitSize, FONT_BASE, fromHex, h, LINE_HEIGHT, round1, status, t, toHex } from "./ui";
 
 // ---------------- 選取與編輯 ----------------
@@ -334,25 +335,16 @@ export function commitInline(): Promise<void> {
   const ta = inlineEl;
   if (ta.value === inlineOriginal) { closeInline(); status(""); return Promise.resolve(); }
   committing = (async () => {
-    const scale = displayScale();
     const r = readRange();
     let text = ta.value, wrapped = 0;
     if (isPara(inlineFor) || isScan(inlineFor) || vertOf(inlineFor)) {
       // 直書：引擎一個字一格往下排，範圍不變；段落：引擎依段落寬度自己重排；掃描行：照打的字寫，不換行（範圍右緣 = 段落寬，拉過拉桿時已經更新）
-    } else if (ta.classList.contains("wrapping") && S.selected && inlineFor) {
-      // 自動換行：用引擎依實際字型寬度斷行（編輯框裡的換行只是瀏覽器字型的近似），範圍右緣 = 編輯框右緣
-      const w = ta.offsetWidth / scale;
-      const size = parseFloat($<HTMLInputElement>("#eSize").value) || inlineFor.size;
-      try {
-        text = await engine.wrapText(S.pageIndex, S.selected.id, text, w, { line: S.lineMode, block: blockMode(), size: S.lineMode && !S.sizeTouched ? undefined : size });
-      } catch { /* 量不到（例如缺字型）：照原文字套用，由套用流程顯示原因 */ }
-      // 使用者拉過寬度就是自己要換行，不用說明
-      const n = text.split("\n").length;
-      if (S.inlineW === null && n > ta.value.split("\n").length) wrapped = n;
-      $<HTMLInputElement>("#eX1").value = String(Math.ceil((inlineFor.origin[0] + w) * 2) / 2);
-    } else {
-      const right = (parseFloat(ta.style.left) + ta.offsetWidth) / scale + 1;
-      if (r && right > r[2]) $<HTMLInputElement>("#eX1").value = String(Math.ceil(right * 2) / 2);
+    } else if (r) {
+      // 單行：照編輯框的樣子排（自動換行或變寬，見 inline-layout.ts）
+      const laid = await layoutLikeInline(inlineFor, text, parseFloat($<HTMLInputElement>("#eSize").value) || inlineFor.size, r);
+      text = laid.text;
+      wrapped = wrappedLines(laid, ta.value);
+      $<HTMLInputElement>("#eX1").value = String(laid.bbox[2]);
     }
     const panel = $<HTMLTextAreaElement>("#eText");
     panel.value = text;

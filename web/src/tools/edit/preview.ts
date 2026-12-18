@@ -5,6 +5,7 @@ import type { EditPreview, EditRequest, Rect, Span } from "../../core/engine";
 import { mode } from "./annot";
 import { displayScale } from "./file";
 import { autosizeInline, committing, inlineEl, inlineFor, offerFit, panelInUse } from "./inline";
+import { previewLayout } from "./inline-layout";
 import { readRange } from "./panel";
 import { isScan } from "./scan";
 import { renderOverlay } from "./side";
@@ -54,18 +55,9 @@ async function previewRequest(sel: Span): Promise<EditRequest | null> {
   if (!text.trim() || !(size > 0) || !color || !bg || !r) return null;
   const changed = text !== sel.text || Math.abs(size - round1(sel.size)) > 0.01 || toHex(color) !== toHex(sel.color) || S.bgTouched;
   if (!changed) return null;
-  let bbox: Rect = r;
-  if (inline && !isPara(sel) && !vertOf(sel)) {
-    const scale = displayScale();
-    if (inline.classList.contains("wrapping")) {
-      const w = inline.offsetWidth / scale;
-      try { text = await engine.wrapText(S.pageIndex, sel.id, text, w, { line: S.lineMode, block: blockMode(), size: S.lineMode && !S.sizeTouched ? undefined : size }); } catch { /* 照原文字 */ }
-      bbox = [r[0], r[1], Math.ceil((sel.origin[0] + w) * 2) / 2, r[3]];
-    } else {
-      const right = (parseFloat(inline.style.left) + inline.offsetWidth) / scale + 1;
-      if (right > r[2]) bbox = [r[0], r[1], Math.ceil(right * 2) / 2, r[3]];
-    }
-  }
+  const laid = await previewLayout(sel, text, size, r);
+  text = laid.text;
+  const bbox: Rect = laid.bbox;
   const multi = /\n/.test(text) || isPara(sel);
   const base = { text, bg, bgChosen: S.bgTouched, bbox, pushDown: multi && S.pushDown };
   return blockMode() || S.lineMode
