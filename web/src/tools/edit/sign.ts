@@ -115,7 +115,7 @@ export function renderSignPanel() {
     const img = await signatureImage();
     if (!img) { status(a.needSignature, "error"); return; }
     const ar = img.height / img.width;
-    const w = Math.min(120, S.pageW * 0.6, 45 / ar), hh = w * ar, m = Math.min(36, S.pageW * 0.06);
+    const [w, hh] = signatureSize(ar), m = Math.min(36, S.pageW * 0.06);
     if (!await addObj({ kind: "image", rect: [S.pageW - m - w, S.pageH - m - hh, S.pageW - m, S.pageH - m], bytes: img.bytes })) return;
     S.signedOnce = true;
     if (opts.sigRemember && opts.sigTab !== "saved") rememberSignature(img);
@@ -155,6 +155,20 @@ export function rememberSignature(img: { bytes: Uint8Array; width: number; heigh
 }
 const SIG_FONT = `"Segoe Script", "Brush Script MT", "Snell Roundhand", "Apple Chancery", "Lucida Handwriting", "Kaiti TC", "KaiTi", cursive`;
 /** 目前的簽名圖（透明背景 PNG） */
+/**
+ * 簽名預設大小（pt）：高度跟著這一頁內文的字級（內文字級的中位數，依字數加權），寬度照簽名比例。
+ * 打字簽名的圖是裁到字的上下緣，字高約內文的 1.8 倍；手寫、上傳的約 2 倍。名字越長越寬（字高不變），
+ * 最寬不超過頁寬的 45%。（以前固定寬 120 pt、高 45 pt：字高是內文的 3 倍，名字長時字反而變小）
+ */
+export function signatureSize(ar: number): [number, number] {
+  const sized = S.spans.filter(s => s.text.trim() && s.size > 0).map(s => [s.size, [...s.text.trim()].length] as const).sort((x, y) => x[0] - y[0]);
+  const total = sized.reduce((n, [, c]) => n + c, 0);
+  let body = 11, seen = 0;
+  for (const [size, c] of sized) { seen += c; if (seen >= total / 2) { body = size; break; } }
+  const hh = Math.max(16, Math.min(36, body * (opts.sigTab === "type" ? 1.8 : 2)));
+  const w = Math.min(hh / ar, S.pageW * 0.45);
+  return [w, w * ar];
+}
 export async function signatureImage(): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
   if (opts.sigTab === "draw") return S.sigPad ? trimCanvas(S.sigPad) : null;
   if (opts.sigTab === "upload") return S.upload;

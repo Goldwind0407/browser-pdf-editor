@@ -13,7 +13,7 @@ export function detectBackground(this: PdfEditorEngine, i: number, bbox: Rect, p
  * 底色，以及背景是不是一整片同樣的顏色：spread＝框外那一圈（不算字）亮度的 10%～90% 範圍，
  * 漸層、照片會比較大（純色背景是 0）
  */
-export function backgroundStats(this: PdfEditorEngine, i: number, bbox: Rect, pad = 2): { color: RGB; spread: number } {
+export function backgroundStats(this: PdfEditorEngine, i: number, bbox: Rect, pad = 2, ringOnly = false): { color: RGB; spread: number } {
   let c = this.bgCache.get(i);
   if (!c) {
     const pix = this.requireDoc().loadPage(i).toPixmap(mupdf.Matrix.scale(BG_SCALE, BG_SCALE), mupdf.ColorSpace.DeviceRGB, false);
@@ -30,7 +30,8 @@ export function backgroundStats(this: PdfEditorEngine, i: number, bbox: Rect, pa
     .flatMap(o => o.shadow ? [o.color, o.shadow.color] : [o.color]).map(v => v.map(x => x * 255));
   const isInk = (r: number, g: number, b: number) => ink.some(v => Math.abs(v[0] - r) < 40 && Math.abs(v[1] - g) < 40 && Math.abs(v[2] - b) < 40);
   const ix0 = bbox[0] * BG_SCALE, iy0 = bbox[1] * BG_SCALE, ix1 = bbox[2] * BG_SCALE, iy1 = bbox[3] * BG_SCALE;
-  const buckets = new Map<number, number>();
+  const buckets = new Map<number, number>(), inBuckets = new Map<number, number>();
+  let inN = 0;
   const exact = new Map<number, number>(), exactBg = new Map<number, number>();
   const ring: number[] = [];
   const quant = (key: number) => (((key >> 20) & 15) << 8) | (((key >> 12) & 15) << 4) | ((key >> 4) & 15);
@@ -43,7 +44,9 @@ export function backgroundStats(this: PdfEditorEngine, i: number, bbox: Rect, pa
     exact.set(key, (exact.get(key) ?? 0) + 1);
     if (isInk(r, g, b)) continue;
     const inside = x >= ix0 && x < ix1 && y >= iy0 && y < iy1;
+    if (inside && ringOnly) continue;
     const w = inside ? 1 : 4;
+    if (inside) { inN++; inBuckets.set(quant(key), (inBuckets.get(quant(key)) ?? 0) + 1); }
     if (!inside) ring.push(0.299 * r + 0.587 * g + 0.114 * b);
     const q = quant(key);
     buckets.set(q, (buckets.get(q) ?? 0) + w);
@@ -53,6 +56,11 @@ export function backgroundStats(this: PdfEditorEngine, i: number, bbox: Rect, pa
   if (buckets.size) {
     let bq = 0, bn = -1;
     for (const [q, n] of buckets) if (n > bn) { bq = q; bn = n; }
+    // 字後面幾乎整片是同一個顏色（例如之前補上、剛好只蓋到文字框的底色），就以框內為準：
+    // 否則框外那圈白色權重較大，會把黃底判成白色
+    let iq = 0, iN = -1;
+    for (const [q, n] of inBuckets) if (n > iN) { iq = q; iN = n; }
+    if (inN >= 40 && iN >= 0.7 * inN) bq = iq;
     let best = 0, bestN = -1;
     for (const [key, n] of exactBg) if (quant(key) === bq && n > bestN) { best = key; bestN = n; }
     ring.sort((a, b) => a - b);

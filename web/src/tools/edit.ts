@@ -12,7 +12,7 @@ import { checkOverlap, fitLines, hasPendingWork, keepUnapplied, lineToggle, para
 import { hidePreview, schedulePreview } from "./edit/preview";
 import { pickScanLocalFont, recognizePage, scanRunning, showScanAsk } from "./edit/scan";
 import { renderList, renderOverlay, setSideTab, SIDE_KEY } from "./edit/side";
-import { rememberSignature, signatureImage } from "./edit/sign";
+import { rememberSignature, signatureImage, signatureSize } from "./edit/sign";
 import { boxLeft, engine, LINE_MODE_KEY, PARA_MODE_KEY, PUSH_KEY, S } from "./edit/state";
 import { commitText, openTextBox, textCommitting } from "./edit/textbox";
 import { $, fromHex, h, locale, MODE_ORDER, round1, SCAN_LANG_DEFAULT, status, t, toHex, withBusy } from "./edit/ui";
@@ -114,10 +114,8 @@ layer.addEventListener("pointerup", async (e) => {
     const ar = img.height / img.width;
     let r: Rect;
     if (isClick) {
-      // 點一下：預設大小（簽名寬約 120 pt、最高 45 pt，約一般表格簽名欄的大小），以點的位置為中心
-      let w = Math.min(mode === "sign" ? 120 : 220, S.pageW * 0.6);
-      w = Math.min(w, (mode === "sign" ? 45 : S.pageH * 0.4) / ar);
-      const hh = w * ar;
+      // 點一下：預設大小（簽名跟著內文字級，見 signatureSize；圖片寬 220 pt），以點的位置為中心
+      const [w, hh] = mode === "sign" ? signatureSize(ar) : (() => { const w0 = Math.min(220, S.pageW * 0.6, S.pageH * 0.4 / ar); return [w0, w0 * ar]; })();
       r = [d.start[0] - w / 2, d.start[1] - hh / 2, d.start[0] + w / 2, d.start[1] + hh / 2];
     } else {
       // 拖出來的框裡等比例放入；框很扁（只往旁邊拖）時改照寬度放，不會小到看不見

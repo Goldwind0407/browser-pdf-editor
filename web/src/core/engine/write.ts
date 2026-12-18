@@ -241,7 +241,10 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   // 補一塊實心色在漸層上看得出方塊）。使用者自己選了別的底色就照畫
   // （介面傳來的底色是用字框取樣的，這裡用整個範圍取樣，會差一點點：落在背景的變化範圍內就算偵測到的底色）
   const tol = (g.bgChosen ? 16 : Math.max(16, bgStats.spread * 1.5)) / 255;
-  const fillBg = !(bgStats.spread > 6 && bg.every((v, k) => Math.abs(v - bgStats.color[k]) <= tol));
+  // 框外那一圈（頁面本來的顏色）：底色只在字後面時（之前補的底色、螢光筆），新字變短後空出來的地方要回到這個顏色。
+  // 取框外 2～4 pt：之前補的色塊常比字框大一點點，緊貼字框的那圈會混到它，看起來像漸層
+  const ringStats = this.backgroundStats(i, [bbox[0] - 2, bbox[1] - 2, bbox[2] + 2, bbox[3] + 2], 2, true);
+  const fillBg = !(bgStats.spread > 6 && ringStats.spread > 6 && bg.every((v, k) => Math.abs(v - bgStats.color[k]) <= tol));
   // 在頁面座標量範圍：沿文字方向（寬）與往下方向（高）；往下 = 文字方向轉 90°
   const corners: [number, number][] = [[bbox[0], bbox[1]], [bbox[2], bbox[1]], [bbox[0], bbox[3]], [bbox[2], bbox[3]]];
   const down: [number, number] = [-dir[1], dir[0]];
@@ -353,6 +356,15 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   const painted = this.clearOfNeighbours(i, bbox, g.orig, origin[1], lastBase, horizontal && !moved, ownSet, g.column);
   const paint = g.shadow ? shiftRect(painted, g.shadow) : painted;
   const [ax, ay] = tp([paint[0], paint[3]]), [bx, by] = tp([paint[2], paint[1]]);
+  // 底色只蓋在字後面（框外是另一個純色）而新字比原本短：舊範圍先補回框外的顏色，底色只畫在新字後面，
+  // 不會在右邊或下面留一條空的色塊。框外也是同一個底色（表格儲存格、色塊）就整塊照舊
+  const differs = (a: RGB, b: RGB) => a.some((v, k) => Math.abs(v - b[k]) > 16 / 255);
+  let hug: Rect | null = null;
+  if (fillBg && horizontal && dir[0] > 0.999 && !g.shift && !g.shadow && !g.column && !moved && !right && ringStats.spread <= 6 && differs(bg, ringStats.color)) {
+    const r: Rect = [paint[0], paint[1], Math.min(paint[2], origin[0] + width + 0.5),
+      Math.min(paint[3], origin[1] + (lines.length - 1) * lineHeight + g.maxSize * DESCENT + 0.5)];
+    if (r[2] < paint[2] - 1 || r[3] < paint[3] - 1) hug = r;
+  }
   // 文字方向換到 PDF 座標（只取線性部分），組成文字矩陣
   let dx = dir[0] * inv[0] + dir[1] * inv[2], dy = dir[0] * inv[1] + dir[1] * inv[3];
   const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
@@ -424,7 +436,9 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
     for (const p of right.paths) movedPath(p, right.dx, 0);
     for (const im of right.images) movedImage(im.image, im.ctm, right.dx, 0);
   }
-  // 範圍內原有的線條：只畫在底色範圍內（裁切），不影響其他地方
+  // 範圍內原有的線條：只畫在底色範圍內（裁切），不影響其他地方。
+  // 底色只畫在新字後面時，原本那塊同色的底（之前補的底色）不畫回去，否則又蓋回整個舊範圍
+  if (hug) keep.splice(0, keep.length, ...keep.filter(p => !(p.fill && !differs(toRGB(p.color), bg))));
   let keepOps = "";
   if (keep.length) {
     const toPdf0 = (ctm: mupdf.Matrix) => concat(ctm, inv).map(f).join(" ");
@@ -447,6 +461,13 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   const ops =
     (!fillBg ? "Q\n"
       : tilted ? `Q\nq ${bg.map(f).join(" ")} rg ${tilted.hull.map((c, k) => { const [x, y] = tp(c); return `${f(x)} ${f(y)} ${k ? "l" : "m"}`; }).join(" ")} h f Q\n`
+      : hug ? (() => {
+        const [hx, hy] = tp([hug[0], hug[3]]), [kx, ky] = tp([hug[2], hug[1]]);
+        // 框外顏色往外多補 0.5 pt：舊色塊的邊和新補的邊疊在同一處，反鋸齒會留一條淡淡的框線（框外 2 pt 已確認是純色）
+        const e = 0.5;
+        return `Q\nq ${ringStats.color.map(f).join(" ")} rg ${f(Math.min(ax, bx) - e)} ${f(Math.min(ay, by) - e)} ${f(Math.abs(bx - ax) + 2 * e)} ${f(Math.abs(by - ay) + 2 * e)} re f Q\n` +
+          `q ${bg.map(f).join(" ")} rg ${f(Math.min(hx, kx))} ${f(Math.min(hy, ky))} ${f(Math.abs(kx - hx))} ${f(Math.abs(ky - hy))} re f Q\n`;
+      })()
       : `Q\nq ${bg.map(f).join(" ")} rg ${f(Math.min(ax, bx))} ${f(Math.min(ay, by))} ${f(Math.abs(bx - ax))} ${f(Math.abs(by - ay))} re f Q\n`) +
     keepOps + artOps + `BT\n${textOps.filter(Boolean).join("\n")}\nET\n`;
   const old = pageObj.get("Contents");

@@ -1,6 +1,7 @@
 /** 編輯器：語言、小工具、畫面骨架、狀態列提示 */
 import { EngineCallError } from "../../core/client";
 import type { RGB } from "../../core/engine";
+import { noWidow } from "../../core/nowidow";
 import { ANNOT_UI, type Mode } from "../../i18n/annot-ui";
 import { TOOLS_UI } from "../../i18n/tools-ui";
 import { type LocaleCode, UI } from "../../i18n/ui";
@@ -224,7 +225,7 @@ let statusTimer: ReturnType<typeof setTimeout> | undefined;
 const TOUCH = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
 export const status = (msg: string, kind: "info" | "ok" | "error" = "info", hint = false) => {
   const el = $("#status");
-  el.textContent = msg;
+  el.textContent = noWidow(msg);
   // 錯誤會一直顯示：給一個「×」可以自己關掉（和其他工具一樣）
   if (kind === "error" && msg) {
     const x = h("button", { type: "button", class: "status-close", "aria-label": TOOLS_UI[locale].dismiss, title: TOOLS_UI[locale].dismiss }, "×");

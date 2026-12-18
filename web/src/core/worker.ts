@@ -21,6 +21,7 @@ const methods = {
   planLineEdit: (i: number, lineId: number, text: string) => engine.planLineEdit(i, lineId, text),
   applyLineEdit: (i: number, lineId: number, req: Parameters<PdfEditorEngine["applyLineEdit"]>[2]) => engine.applyLineEdit(i, lineId, req),
   planBlockEdit: (i: number, blockId: number, text: string) => engine.planBlockEdit(i, blockId, text),
+  hanRegionFor: (text: string, i: number, fonts: string[]) => engine.hanRegionFor(text, i, fonts),
   applyBlockEdit: (i: number, blockId: number, req: Parameters<PdfEditorEngine["applyBlockEdit"]>[2]) => engine.applyBlockEdit(i, blockId, req),
   planEdit: (i: number, spanId: number, text: string) => engine.planEdit(i, spanId, text),
   wrapText: (i: number, id: number, text: string, width: number, opts: { size?: number; line?: boolean; block?: boolean }) => engine.wrapText(i, id, text, width, opts),

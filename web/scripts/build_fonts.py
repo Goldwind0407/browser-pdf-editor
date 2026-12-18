@@ -35,6 +35,9 @@ FAMILIES = [
      ["Noto Serif CJK JP", "Source Han Serif JP", "Source Han Serif", "源ノ明朝"]),
     ("Noto Sans KR", "NotoSansKR", [("Regular", "notosanskr/NotoSansKR[wght].ttf"), ("Bold", "notosanskr/NotoSansKR[wght].ttf")],
      ["Noto Sans CJK KR", "Source Han Sans KR", "Source Han Sans K", "본고딕"]),
+    # 韓文明朝體（바탕）：韓文文件的明朝體標題、內文缺字或改字時用，否則會變成黑體（2026-12-18 加入）
+    ("Noto Serif KR", "NotoSerifKR", [("Regular", "notoserifkr/NotoSerifKR[wght].ttf"), ("Bold", "notoserifkr/NotoSerifKR[wght].ttf")],
+     ["Noto Serif CJK KR", "Source Han Serif KR", "Source Han Serif K", "본명조"]),
     ("Roboto", "Roboto", [("Regular", "roboto/Roboto[wdth,wght].ttf"), ("Bold", "roboto/Roboto[wdth,wght].ttf"),
                           ("Italic", "roboto/Roboto-Italic[wdth,wght].ttf"), ("Bold Italic", "roboto/Roboto-Italic[wdth,wght].ttf")], []),
     ("Open Sans", "OpenSans", [("Regular", "opensans/OpenSans[wdth,wght].ttf"), ("Bold", "opensans/OpenSans[wdth,wght].ttf"),
@@ -59,7 +62,7 @@ FAMILIES = [
 
 WEIGHTS = {"Light": 300, "Regular": 400, "Medium": 500, "Bold": 700}
 # 繁中替代字型的風格：原字型是商用字型、電腦也沒有時，依原字型的風格（黑體／明體／楷書／圓體）挑最像的
-KIND = {"Noto Sans TC": "sans", "Noto Serif TC": "serif", "Noto Serif JP": "serif", "TW-Kai": "kai", "jf open huninn": "rounded"}
+KIND = {"Noto Sans TC": "sans", "Noto Serif TC": "serif", "Noto Serif JP": "serif", "Noto Serif KR": "serif", "TW-Kai": "kai", "jf open huninn": "rounded"}
 
 
 def fetch(path):

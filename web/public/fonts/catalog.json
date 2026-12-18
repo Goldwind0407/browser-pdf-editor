@@ -218,6 +218,34 @@
   "bytes": 6222656
  },
  {
+  "file": "NotoSerifKR-Regular.ttf",
+  "family": "Noto Serif KR",
+  "style": "Regular",
+  "aliases": [
+   "Noto Serif CJK KR Regular",
+   "Source Han Serif KR Regular",
+   "Source Han Serif K Regular",
+   "본명조 Regular"
+  ],
+  "bytes": 14122700,
+  "kind": "serif",
+  "weight": 400
+ },
+ {
+  "file": "NotoSerifKR-Bold.ttf",
+  "family": "Noto Serif KR",
+  "style": "Bold",
+  "aliases": [
+   "Noto Serif CJK KR Bold",
+   "Source Han Serif KR Bold",
+   "Source Han Serif K Bold",
+   "본명조 Bold"
+  ],
+  "bytes": 14126400,
+  "kind": "serif",
+  "weight": 700
+ },
+ {
   "file": "Roboto-Regular.ttf",
   "family": "Roboto",
   "style": "Regular",

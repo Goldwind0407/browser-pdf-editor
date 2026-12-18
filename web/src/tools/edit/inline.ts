@@ -154,7 +154,8 @@ function paraLetterSpacing(s: TextBlock, ta: HTMLTextAreaElement, px: number): s
   ctx.font = `${ta.style.fontStyle || "normal"} ${ta.style.fontWeight || "400"} ${px}px ${ta.style.fontFamily}`;
   const scale = displayScale(), kz = px / (s.size * scale);
   const target = (p.rights[k] - (k === 0 ? p.first : p.left)) * scale * kz;
-  const ls = (target - ctx.measureText(line).width) / [...line].length;
+  // 少算 1px：量的那一行常常就是最長的一行，剛好等寬時瀏覽器的小數取整會把最後一個字擠到下一行（法文段落的「et」）
+  const ls = (target - 1 - ctx.measureText(line).width) / [...line].length;
   return Math.abs(ls) < px * 0.2 ? `${ls.toFixed(2)}px` : "";
 }
 /**

@@ -57,14 +57,16 @@ const FALLBACKS = {
 type FallbackKey = keyof typeof FALLBACKS;
 /** 備援字型在中日文介面用當地通稱，例如「思源黑體（Noto Sans TC）」 */
 const LOCAL_FONT_NAMES: Partial<Record<LocaleCode, Record<string, string>>> = {
-  "zh-TW": { "Noto Sans TC": "思源黑體", "Noto Serif TC": "思源宋體", "TW-Kai": "全字庫正楷體", "jf open huninn": "jf open 粉圓", "Noto Sans SC": "思源黑體簡體", "Noto Sans JP": "思源黑體日文", "Noto Serif JP": "思源宋體日文", "Noto Sans KR": "思源黑體韓文" },
-  "zh-CN": { "Noto Sans TC": "思源黑体繁体", "Noto Serif TC": "思源宋体繁体", "TW-Kai": "全字库正楷体", "jf open huninn": "jf open 粉圆", "Noto Sans SC": "思源黑体", "Noto Sans JP": "思源黑体日文", "Noto Serif JP": "思源宋体日文", "Noto Sans KR": "思源黑体韩文" },
+  "zh-TW": { "Noto Sans TC": "思源黑體", "Noto Serif TC": "思源宋體", "TW-Kai": "全字庫正楷體", "jf open huninn": "jf open 粉圓", "Noto Sans SC": "思源黑體簡體", "Noto Sans JP": "思源黑體日文", "Noto Serif JP": "思源宋體日文", "Noto Sans KR": "思源黑體韓文", "Noto Serif KR": "思源宋體韓文" },
+  "zh-CN": { "Noto Sans TC": "思源黑体繁体", "Noto Serif TC": "思源宋体繁体", "TW-Kai": "全字库正楷体", "jf open huninn": "jf open 粉圆", "Noto Sans SC": "思源黑体", "Noto Sans JP": "思源黑体日文", "Noto Serif JP": "思源宋体日文", "Noto Sans KR": "思源黑体韩文", "Noto Serif KR": "思源宋体韩文" },
   ja: { "Noto Sans JP": "源ノ角ゴシック", "Noto Serif JP": "源ノ明朝" },
+  ko: { "Noto Sans KR": "본고딕", "Noto Serif KR": "본명조" },
 };
 export function fallbackDisplayName(name: string): string {
   const family = name.replace(/ (Light|Medium|Bold)$/, "");
   const local = LOCAL_FONT_NAMES[locale]?.[family];
-  return local ? `${local}（${name}）` : name;
+  // 韓文用半形括號、前面不空格（본명조(Noto Serif KR)）；中日文用全形括號
+  return local ? (locale === "ko" ? `${local}(${name})` : `${local}（${name}）`) : name;
 }
 /** 這段文字該用哪一套備援字型 */
 function fallbackFor(text: string): FallbackKey {
@@ -85,6 +87,8 @@ const TC_STYLES: Record<FontKind, { family: string; file: string; weights: Recor
 };
 /** 日文明體（源ノ明朝）：日文講義、日文書的內文 */
 const JP_SERIF = { family: "Noto Serif JP", file: "NotoSerifJP", weights: { 400: "Regular", 500: "Medium", 700: "Bold" } as Record<number, string>, aliases: ["Noto Serif CJK JP", "Source Han Serif JP", "Source Han Serif", "源ノ明朝"] };
+/** 韓文明朝體（본명조）：韓文明朝體的標題、內文改字時用，不用的話會變成黑體 */
+const KR_SERIF = { family: "Noto Serif KR", file: "NotoSerifKR", weights: { 400: "Regular", 700: "Bold" } as Record<number, string>, aliases: ["Noto Serif CJK KR", "Source Han Serif KR", "Source Han Serif K", "본명조"] };
 const LATIN_SERIF = { family: "Noto Serif", file: "NotoSerif", weights: { 400: "Regular", 700: "Bold" } as Record<number, string>, aliases: [] as string[] };
 /** 想要的替代字型：粗體、原字型風格、原字型粗細；region：漢字用哪個地區的字形（掃描行由介面決定，省略＝看文字） */
 export interface FallbackWant { bold: boolean; kind?: FontKind; weight?: number; region?: HanRegion }
@@ -98,6 +102,7 @@ export function fallbackSpec(text: string, want: FallbackWant) {
     Object.keys(weights).map(Number).sort((a, b) => Math.abs(a - weight) - Math.abs(b - weight) || b - a)[0];
   const st = key === "TC" ? TC_STYLES[want.kind ?? "sans"]
     : key === "JP" && (want.kind === "serif" || want.kind === "kai") ? JP_SERIF
+    : key === "KR" && (want.kind === "serif" || want.kind === "kai") ? KR_SERIF
     : key === "LATIN" && want.kind === "serif" ? LATIN_SERIF : null;
   if (st) {
     const w = nearest(st.weights);
@@ -187,7 +192,24 @@ const FREE_ALTERNATIVES_SC: Record<FontKind, [string, string, string][]> = {
   kai: [["霞鹜文楷", "LXGW WenKai", "https://github.com/lxgw/LxgwWenKai"]],
   rounded: [["思源黑体", "Noto Sans SC", "https://fonts.google.com/noto/specimen/Noto+Sans+SC"]],
 };
-export function offerFontOptions(note: HTMLElement, baseFont: string, label: string, kind?: FontKind, han = false) {
+/** 日文、韓文文件：建議同一地區的字型（日文明朝體的標題不該建議繁中的思源宋體） */
+const FREE_ALTERNATIVES_JP: Record<FontKind, [string, string, string][]> = {
+  sans: [["源ノ角ゴシック", "Noto Sans JP", "https://fonts.google.com/noto/specimen/Noto+Sans+JP"]],
+  serif: [["源ノ明朝", "Noto Serif JP", "https://fonts.google.com/noto/specimen/Noto+Serif+JP"]],
+  kai: [["源ノ明朝", "Noto Serif JP", "https://fonts.google.com/noto/specimen/Noto+Serif+JP"]],
+  rounded: [["M PLUS Rounded 1c", "M PLUS Rounded 1c", "https://fonts.google.com/specimen/M+PLUS+Rounded+1c"]],
+};
+const FREE_ALTERNATIVES_KR: Record<FontKind, [string, string, string][]> = {
+  sans: [["본고딕", "Noto Sans KR", "https://fonts.google.com/noto/specimen/Noto+Sans+KR"]],
+  serif: [["본명조", "Noto Serif KR", "https://fonts.google.com/noto/specimen/Noto+Serif+KR"]],
+  kai: [["본명조", "Noto Serif KR", "https://fonts.google.com/noto/specimen/Noto+Serif+KR"]],
+  rounded: [["본고딕", "Noto Sans KR", "https://fonts.google.com/noto/specimen/Noto+Sans+KR"]],
+};
+/**
+ * han：這段有沒有漢字（建議免費字型）；region：漢字的地區（看得出來時），日文、韓文文件建議日文、韓文字型，
+ * 繁中、簡中照地區；看不出來就照介面語言
+ */
+export function offerFontOptions(note: HTMLElement, baseFont: string, label: string, kind?: FontKind, han = false, region: HanRegion | null = null) {
   const tried = localFontTried.get(baseFont);
   const extra = h("div", { class: "plan-extra" });
   extra.append(h("span", {}, t.offerIntro(label)));
@@ -218,9 +240,13 @@ export function offerFontOptions(note: HTMLElement, baseFont: string, label: str
   // 免費字型建議（中文字）：依原字型的風格
   if (han) {
     const list = h("span", { class: "hint small alt-fonts" }, t.altFontsIntro + " ");
-    (locale === "zh-CN" ? FREE_ALTERNATIVES_SC : FREE_ALTERNATIVES)[kind ?? "sans"].forEach(([zh, en, url], k) => {
+    const r = region ?? (locale === "zh-CN" ? "SC" : "TC");
+    const table = r === "JP" ? FREE_ALTERNATIVES_JP : r === "KR" ? FREE_ALTERNATIVES_KR : r === "SC" ? FREE_ALTERNATIVES_SC : FREE_ALTERNATIVES;
+    // 當地名稱只在同一個語言的介面用（日文介面寫「源ノ明朝」、韓文介面寫「본명조」、中文介面寫「思源宋體」）
+    const local = r === "JP" ? locale === "ja" : r === "KR" ? locale === "ko" : /^zh/.test(locale);
+    table[kind ?? "sans"].forEach(([name, en, url], k) => {
       if (k) list.append("、");
-      list.append(h("a", { href: url, target: "_blank", rel: "noopener" }, /^zh/.test(locale) ? zh : en));
+      list.append(h("a", { href: url, target: "_blank", rel: "noopener" }, local ? name : en));
     });
     extra.append(list);
   }

@@ -47,7 +47,8 @@ test("英文介面加文字打了表情符號：只略過表情符號，旁邊�
   await page.keyboard.press("Control+Enter");
   await expect(page.locator("#status")).toContainText("Skipped", { timeout: 30_000 });
   await expect(page.locator("#status")).toContainText("😀");
-  await expect(page.locator("#status")).toHaveText(/: 😀$/);
+  // 最後的字和前面用不換行空格連起來（noWidow），\s 兩種空格都算
+  await expect(page.locator("#status")).toHaveText(/:\s😀$/);
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
   const file = path.join(info.outputDir, "emoji-en.pdf");
   await dl.saveAs(file);

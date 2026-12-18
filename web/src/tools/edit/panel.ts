@@ -1,7 +1,6 @@
 /** 編輯器：右側編輯面板（字級、顏色、範圍、字型說明、往下推） */
 import { stripEmoji } from "../../core/emoji";
 import type { Rect, RGB, Span } from "../../core/engine";
-import { fontRegion } from "../../core/script-hint";
 import { a, mode } from "./annot";
 import { ensureFallbackFont, fallbackDisplayName, fallbackDone, fallbackSpec, type FallbackWant, loadCatalogFont, localFontTried, offerFontOptions, otherHan, registeredFrom } from "./fonts";
 import { commitInline, committing, inlineEl, inlineOriginal, settle } from "./inline";
@@ -71,12 +70,10 @@ export async function updatePlan() {
   }
   // 原字型缺字 → 依原字型的風格與粗細挑替代字型；已經在用的備援字型風格不合（例如原文是明體、卻用了先載好的黑體），也改下載對的那套
   const want: FallbackWant = { bold, kind: p.font?.kind ?? S.selected.kind, weight: p.font?.weight ?? S.selected.weight };
-  // 原字型的名稱看得出是繁中或簡中字型（例如 Noto Serif CJK TC）：補字跟這一行走，不看整頁
-  // （同一頁有日文、韓文時整頁會被當成日文，簡體字就只會去找日文字型）
-  if (!/[\u3040-\u30ff\u31f0-\u31ff\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/.test(text)) {
-    const own = fontRegion([p.font?.baseFont ?? S.selected?.baseFont ?? "", p.font?.realName ?? S.selected?.realName ?? ""]);
-    if (own === "TC" || own === "SC") want.region = own;
-  }
+  // 漢字用哪一區的字形：和引擎補字的規則相同（文字有假名、韓文就是日文、韓文；原字型名稱看得出繁中或簡中就跟這一行，
+  // 但那套字型在這一頁也寫假名、韓文時名稱不算；都沒有就看整頁）。下載的字型和實際補上的才會是同一套
+  const region = await engine.hanRegionFor(text, S.pageIndex, [p.font?.baseFont ?? S.selected?.baseFont ?? "", p.font?.realName ?? S.selected?.realName ?? ""]);
+  if (region) want.region = region;
   const needBetter = p.source === "fallback" && !fallbackDone.has(fallbackSpec(text, want).file);
   if (((!p.source && p.needFontFor) || needBetter) && (await ensureFallbackFont(text, want))) {
     // 原字型缺字 → 依文字的書寫系統下載對應的備援字型（第一次較久）
@@ -151,7 +148,7 @@ export async function updatePlan() {
     });
     note.append(h("br"), b);
   }
-  if (!p.exact) offerFontOptions(note, baseFont, label, want.kind, /[㐀-鿿]/.test(text));
+  if (!p.exact) offerFontOptions(note, baseFont, label, want.kind, /[㐀-鿿]/.test(text), want.region ?? null);
 }
 
 /** 多行時把範圍的「下」自動延伸到放得下所有行（只延伸、不縮小），再檢查會不會蓋到其他文字 */

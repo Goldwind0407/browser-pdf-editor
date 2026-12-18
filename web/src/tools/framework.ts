@@ -1,6 +1,7 @@
 // 工具頁共用元件：選檔／拖放、頁面縮圖格（拖曳排序、旋轉、刪除）、多檔清單、結果下載（單檔或 ZIP）。
 import { zipSync } from "fflate";
 import { createOpsClient, EngineCallError } from "../core/client";
+import { noWidow } from "../core/nowidow";
 import { TOOLS_UI } from "../i18n/tools-ui";
 import { UI, type LocaleCode } from "../i18n/ui";
 import { CONVERT_UI } from "../i18n/convert-ui";
@@ -69,7 +70,7 @@ export function errMessage(err: unknown): string {
 export function status(msg: string, kind: "info" | "ok" | "error" = "info", action?: { label: string; run: () => void }) {
   let el = document.getElementById("status");
   if (!el) { el = h("div", { id: "status", class: "status", role: "status", "aria-live": "polite" }); document.body.append(el); }
-  el.textContent = msg;
+  el.textContent = noWidow(msg);
   // 例如加密檔：「前往解除密碼」（提示本身不擋點擊，只有按鈕可以按）
   if (action && msg) {
     const b = h("button", { type: "button", class: "btn small status-act" }, action.label);

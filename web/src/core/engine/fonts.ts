@@ -85,9 +85,12 @@ export function hanRegionFor(this: PdfEditorEngine, text: string, page?: number,
   if (!/[㐀-鿿豈-﫿　-〿＀-￯]/.test(text)) return null;
   // 原字型的名稱看得出地區（例如 Noto Serif CJK TC）：以這一行為準，不看整頁
   // （同一頁有日文、韓文時，整頁會被當成日文，中文行就找不到中文字型）
-  const own = fonts && fontRegion(fonts);
+  let own = fonts && fontRegion(fonts);
+  const onPage = page !== undefined && page >= 0 && page < this.pageCount;
+  // 但同一頁標成同一區的字型也拿來寫假名、韓文：名稱只是字型版本（日文、韓文文件用了 Noto Serif CJK SC），不代表語言
+  if (own && onPage && this.loadSpans(page).spans.some(s => /[぀-ヿㇰ-ㇿᄀ-ᇿ㄰-㆏가-힣]/.test(s.text) && fontRegion([s.baseFont, s.realName ?? ""]) === own)) own = null;
   if (own) return own;
-  if (page !== undefined && page >= 0 && page < this.pageCount) {
+  if (onPage) {
     const { spans } = this.loadSpans(page);
     const r = hanRegionOf(spans.map(s => s.text), spans.flatMap(s => [s.baseFont, s.realName ?? ""]));
     if (r) return r;
