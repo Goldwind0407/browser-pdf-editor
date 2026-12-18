@@ -312,6 +312,8 @@ export interface MovedPath {
   width: number; cap: number; join: number; miter: number; dashes: number[]; phase: number;
   /** 往下推時這條路徑的位移（省略＝整體位移） */
   dy?: number;
+  /** 範圍（頁面座標；擷取色塊時記下，用來判斷是不是整片的底） */
+  box?: Rect;
 }
 /** 預覽修改的結果：一塊範圍的圖（rect 是頁面座標）＋每一行實際寫出的寬度（pt） */
 export interface EditPreview { rect: Rect; width: number; height: number; data: Uint8ClampedArray; widths: number[] }

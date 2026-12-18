@@ -3,6 +3,7 @@ import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import type { FontKind } from "../fontname";
 import { overlaps } from "./geom";
+import { pdfColor } from "./pdf-color";
 import { arrowHead, shapeOps } from "./shapes";
 import { COMPLEX_SCRIPT, scriptError, showOp } from "./text";
 import { type EditPlan, EngineError, type FontSource, type LogEntry, type NewObject, type RGB, type Rect, type Run } from "./types";
@@ -166,7 +167,7 @@ export function addObject(this: PdfEditorEngine, i: number, obj: NewObject): num
         if (multiply) g.put("BM", doc.newName("Multiply"));
         return put("ExtGState", "EdGs", doc.addObject(g));
       };
-      const col = (c: RGB) => c.map(f).join(" ");
+      const col = (c: RGB) => pdfColor(c);
       const alpha = (o?: { opacity?: number; multiply?: boolean }) => o?.opacity !== undefined && o.opacity < 1 ? `/${gs(o.opacity, !!o.multiply)} gs ` : "";
       let ops = "";
       // 外層一次 cm（頁面座標 → PDF 座標），裡面都用頁面座標畫；y 向下，所以文字與圖片要上下翻

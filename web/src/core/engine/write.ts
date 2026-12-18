@@ -3,7 +3,9 @@ import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { addImage } from "../pdf-image";
 import { normalizeRadicalCMap } from "../tounicode";
+import { artToRedraw, backgroundOps, hugRect, shouldFillBackground } from "./bg-fill";
 import { concat, toRGB } from "./geom";
+import { pdfColor } from "./pdf-color";
 import { streamBytes, streamText } from "./glyph";
 import { needsShaping, scriptError, showOp } from "./text";
 import { DESCENT, type EditPlan, type EditRequest, EngineError, LINE_HEIGHT, type MovedPath, type MovedRight, PreviewDone, type RGB, type Rect, type Run, type Span, type StyledRun } from "./types";
@@ -183,6 +185,8 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   origin: [number, number]; dir: [number, number]; bbox: Rect; orig: Rect; bg?: RGB; bgChosen?: boolean; lineHeight: number; maxSize: number; push?: boolean; shift?: [number, number];
   /** 段落重排：每一行起點相對 origin 沿文字方向的位移（首行縮排）、每一行的字距（Tc，左右對齊用） */
   xs?: number[]; tc?: number[];
+  /** 每一行有幾個字距（Tc）把這一行撐寬了：量這一行實際寫到哪裡（補底色、塗除範圍）要算進去 */
+  tcGaps?: number[];
   /** 每一行基線相對 origin 往下的距離（省略＝lineHeight × 行號）：直書保留原本的字距（數字前後多留的空） */
   ys?: number[];
   /** 比原本多出幾行（決定要不要往下推、推多少）；省略 = 行數 − 1（原本是一行） */
@@ -237,21 +241,18 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   }
   const bgStats = this.backgroundStats(i, bbox);
   const bg = g.bg ?? bgStats.color;
-  // 底色不均勻（漸層、照片）而且用的就是偵測到的底色：不補實心底色（舊字已經刪掉，原本的背景會露出來；
-  // 補一塊實心色在漸層上看得出方塊）。使用者自己選了別的底色就照畫
-  // （介面傳來的底色是用字框取樣的，這裡用整個範圍取樣，會差一點點：落在背景的變化範圍內就算偵測到的底色）
-  const tol = (g.bgChosen ? 16 : Math.max(16, bgStats.spread * 1.5)) / 255;
   // 框外那一圈（頁面本來的顏色）：底色只在字後面時（之前補的底色、螢光筆），新字變短後空出來的地方要回到這個顏色。
   // 取框外 2～4 pt：之前補的色塊常比字框大一點點，緊貼字框的那圈會混到它，看起來像漸層
   const ringStats = this.backgroundStats(i, [bbox[0] - 2, bbox[1] - 2, bbox[2] + 2, bbox[3] + 2], 2, true);
-  const fillBg = !(bgStats.spread > 6 && ringStats.spread > 6 && bg.every((v, k) => Math.abs(v - bgStats.color[k]) <= tol));
+  const fillBg = shouldFillBackground(bg, bgStats, ringStats, !!g.bgChosen);
   // 在頁面座標量範圍：沿文字方向（寬）與往下方向（高）；往下 = 文字方向轉 90°
   const corners: [number, number][] = [[bbox[0], bbox[1]], [bbox[2], bbox[1]], [bbox[0], bbox[3]], [bbox[2], bbox[3]]];
   const down: [number, number] = [-dir[1], dir[0]];
   const proj = (p: [number, number], v: [number, number]) => p[0] * v[0] + p[1] * v[1];
   const available = Math.max(...corners.map(c => proj(c, dir))) - proj(origin, dir);
   const off = (k: number) => g.xs?.[k] ?? 0;
-  const lineWidths = lines.map((runs, k) => runs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0) + (g.letter ? g.letter.tc * Math.max(0, (g.letter.counts[k] ?? 0) - 1) : 0));
+  const lineWidths = lines.map((runs, k) => runs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0) + (g.letter ? g.letter.tc * Math.max(0, (g.letter.counts[k] ?? 0) - 1) : 0) +
+    (g.tc?.[k] ?? 0) * (g.tcGaps?.[k] ?? 0));
   // 每一行的右端（相對 origin）：首行縮排的行可用寬度比較少
   const width = Math.max(...lineWidths.map((w, k) => w + off(k)));
   // 原檔常把字距壓得比字型寬度略窄（Word、「列印成 PDF」），照字型寬度算會多出 1–4%：
@@ -356,15 +357,9 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   const painted = this.clearOfNeighbours(i, bbox, g.orig, origin[1], lastBase, horizontal && !moved, ownSet, g.column);
   const paint = g.shadow ? shiftRect(painted, g.shadow) : painted;
   const [ax, ay] = tp([paint[0], paint[3]]), [bx, by] = tp([paint[2], paint[1]]);
-  // 底色只蓋在字後面（框外是另一個純色）而新字比原本短：舊範圍先補回框外的顏色，底色只畫在新字後面，
-  // 不會在右邊或下面留一條空的色塊。框外也是同一個底色（表格儲存格、色塊）就整塊照舊
-  const differs = (a: RGB, b: RGB) => a.some((v, k) => Math.abs(v - b[k]) > 16 / 255);
-  let hug: Rect | null = null;
-  if (fillBg && horizontal && dir[0] > 0.999 && !g.shift && !g.shadow && !g.column && !moved && !right && ringStats.spread <= 6 && differs(bg, ringStats.color)) {
-    const r: Rect = [paint[0], paint[1], Math.min(paint[2], origin[0] + width + 0.5),
-      Math.min(paint[3], origin[1] + (lines.length - 1) * lineHeight + g.maxSize * DESCENT + 0.5)];
-    if (r[2] < paint[2] - 1 || r[3] < paint[3] - 1) hug = r;
-  }
+  // 底色只蓋在字後面、新字比原本短：底色只畫在新字後面（見 hugRect）
+  const hug = hugRect(paint, { right: origin[0] + width, bottom: origin[1] + (lines.length - 1) * lineHeight + g.maxSize * DESCENT }, bg, ringStats,
+    fillBg && horizontal && dir[0] > 0.999 && !g.shift && !g.shadow && !g.column && !moved && !right);
   // 文字方向換到 PDF 座標（只取線性部分），組成文字矩陣
   let dx = dir[0] * inv[0] + dir[1] * inv[2], dy = dir[0] * inv[1] + dir[1] * inv[3];
   const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
@@ -379,7 +374,7 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
     const dk = g.ys?.[k] ?? lineHeight * k;
     const start: [number, number] = [origin[0] + down[0] * dk + dir[0] * off(k) + sx, origin[1] + down[1] * dk + dir[1] * off(k) + sy];
     const show = (r: StyledRun, j: number) => {
-      const c = (color ?? r.color).map(f).join(" ");
+      const c = pdfColor(color ?? r.color);
       // 段落左右對齊：這段前面多空一點（TJ 的數字是千分之一字級，負的往右）
       const pre = r.pre ? `[${f(-r.pre / r.size * 1000)}] TJ ` : "";
       // 仿粗體：填色＋同色描邊（2 Tr），寫完換回一般填色（0 Tr）
@@ -404,14 +399,14 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   // 搬動的文字：用原字型寫回新位置
   const movedText = (m: { origin: [number, number]; runs: StyledRun[] }, dx: number, dy: number) => {
     const mk = m.runs.map(addFont);
-    textOps.push(tm([m.origin[0] + dx, m.origin[1] + dy], m.runs[0]?.slant ?? 0) + "100 Tz " + m.runs.map((r, j) => `${r.color.map(f).join(" ")} rg /${mk[j]} ${f(r.size)} Tf ${showOp(r)}`).join(" "));
+    textOps.push(tm([m.origin[0] + dx, m.origin[1] + dy], m.runs[0]?.slant ?? 0) + "100 Tz " + m.runs.map((r, j) => `${pdfColor(r.color)} rg /${mk[j]} ${f(r.size)} Tf ${showOp(r)}`).join(" "));
   };
   // 搬動的線條與圖片：原本的座標轉換 × 平移 × 換回 PDF 座標
   const toPdf = (ctm: mupdf.Matrix, dx: number, dy: number) => concat(concat(ctm, [1, 0, 0, 1, dx, dy]), inv).map(f).join(" ");
   const col = (c: number[], stroke: boolean) => {
     const op = c.length === 1 ? "g" : c.length === 4 ? "k" : "rg";
     const v = c.length === 1 || c.length === 4 ? c : toRGB(c);
-    return `${v.map(f).join(" ")} ${stroke ? op.toUpperCase() : op}`;
+    return `${pdfColor(v)} ${stroke ? op.toUpperCase() : op}`;
   };
   const movedPath = (p: MovedPath, dx: number, dy: number) => {
     if (p.fill) artOps += `q ${toPdf(p.ctm, dx, dy)} cm ${col(p.color, false)} ${p.ops}${p.evenOdd ? "f*" : "f"} Q\n`;
@@ -436,16 +431,15 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
     for (const p of right.paths) movedPath(p, right.dx, 0);
     for (const im of right.images) movedImage(im.image, im.ctm, right.dx, 0);
   }
-  // 範圍內原有的線條：只畫在底色範圍內（裁切），不影響其他地方。
-  // 底色只畫在新字後面時，原本那塊同色的底（之前補的底色）不畫回去，否則又蓋回整個舊範圍
-  if (hug) keep.splice(0, keep.length, ...keep.filter(p => !(p.fill && !differs(toRGB(p.color), bg))));
+  // 範圍內原有的線條：只畫在底色範圍內（裁切），不影響其他地方（哪些要畫回去見 artToRedraw）
+  keep.splice(0, keep.length, ...artToRedraw(keep, fillBg, bg, hug, fillBg && ringStats.spread <= 6 ? ringStats.color : null, paint));
   let keepOps = "";
   if (keep.length) {
     const toPdf0 = (ctm: mupdf.Matrix) => concat(ctm, inv).map(f).join(" ");
     const col0 = (c: number[], stroke: boolean) => {
       const op = c.length === 1 ? "g" : c.length === 4 ? "k" : "rg";
       const v = c.length === 1 || c.length === 4 ? c : toRGB(c);
-      return `${v.map(f).join(" ")} ${stroke ? op.toUpperCase() : op}`;
+      return `${pdfColor(v)} ${stroke ? op.toUpperCase() : op}`;
     };
     // 斜排的字：裁切範圍和底色一樣用跟著文字轉的四邊形。用軸對齊的外框的話，重畫的背景（Canva 的紅色圓）
     // 會蓋到外框角落裡別段的字（「HOT」的 H）
@@ -458,17 +452,14 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
         : `q ${toPdf0(p.ctm)} cm ${col0(p.color, true)} ${f(p.width)} w ${p.cap} J ${p.join} j ${f(p.miter)} M [${p.dashes.map(f).join(" ")}] ${f(p.phase)} d ${p.ops}S Q`).join("\n") +
       "\nQ\n";
   }
+  const pdfBox = (a: [number, number], b: [number, number]): [number, number, number, number] => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])];
   const ops =
-    (!fillBg ? "Q\n"
-      : tilted ? `Q\nq ${bg.map(f).join(" ")} rg ${tilted.hull.map((c, k) => { const [x, y] = tp(c); return `${f(x)} ${f(y)} ${k ? "l" : "m"}`; }).join(" ")} h f Q\n`
-      : hug ? (() => {
-        const [hx, hy] = tp([hug[0], hug[3]]), [kx, ky] = tp([hug[2], hug[1]]);
-        // 框外顏色往外多補 0.5 pt：舊色塊的邊和新補的邊疊在同一處，反鋸齒會留一條淡淡的框線（框外 2 pt 已確認是純色）
-        const e = 0.5;
-        return `Q\nq ${ringStats.color.map(f).join(" ")} rg ${f(Math.min(ax, bx) - e)} ${f(Math.min(ay, by) - e)} ${f(Math.abs(bx - ax) + 2 * e)} ${f(Math.abs(by - ay) + 2 * e)} re f Q\n` +
-          `q ${bg.map(f).join(" ")} rg ${f(Math.min(hx, kx))} ${f(Math.min(hy, ky))} ${f(Math.abs(kx - hx))} ${f(Math.abs(ky - hy))} re f Q\n`;
-      })()
-      : `Q\nq ${bg.map(f).join(" ")} rg ${f(Math.min(ax, bx))} ${f(Math.min(ay, by))} ${f(Math.abs(bx - ax))} ${f(Math.abs(by - ay))} re f Q\n`) +
+    backgroundOps({
+      fill: fillBg, bg, page: ringStats.color, f,
+      box: pdfBox([ax, ay], [bx, by]),
+      hugBox: hug ? pdfBox(tp([hug[0], hug[3]]), tp([hug[2], hug[1]])) : null,
+      tilted: tilted ? tilted.hull.map((c, k) => { const [x, y] = tp(c); return `${f(x)} ${f(y)} ${k ? "l" : "m"}`; }).join(" ") : null,
+    }) +
     keepOps + artOps + `BT\n${textOps.filter(Boolean).join("\n")}\nET\n`;
   const old = pageObj.get("Contents");
   const arr = doc.newArray();

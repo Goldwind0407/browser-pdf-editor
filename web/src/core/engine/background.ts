@@ -4,6 +4,16 @@ import * as mupdf from "mupdf";
 import { BG_SCALE } from "./geom";
 import type { RGB, Rect } from "./types";
 
+/**
+ * 這一塊（段落）有沒有自己的底色：框外 2～4 pt 那一圈是純色、而且和 bg 不同（例如白紙上的黃底段落）。
+ * 有的話改字要整段重寫、整塊底色一起重畫：只重寫改到的那幾行時，底色只補那幾行，
+ * 段落變短後下面會留一條沒有字的色帶（第八輪：繁中段落取代改短）。
+ */
+export function hasOwnBackground(this: PdfEditorEngine, i: number, bbox: Rect, bg: RGB): boolean {
+  const ring = this.backgroundStats(i, [bbox[0] - 2, bbox[1] - 2, bbox[2] + 2, bbox[3] + 2], 2, true);
+  return ring.spread <= 6 && bg.some((v, k) => Math.abs(v - ring.color[k]) > 16 / 255);
+}
+
 /** 偵測區塊底色：外擴 pad pt 渲染，取出現最多次的顏色 */
 export function detectBackground(this: PdfEditorEngine, i: number, bbox: Rect, pad = 2): RGB {
   return this.backgroundStats(i, bbox, pad).color;

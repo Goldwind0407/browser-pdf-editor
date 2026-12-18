@@ -3,6 +3,7 @@ import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { toRGB, unitBox } from "./geom";
 import { COMPLEX_SCRIPT, LIST_START, NO_END, NO_START, ZERO_WIDTH, isCJK, letterCount, mergePlans, needsShaping, scriptError, spaceEm, unsupportedPlan } from "./text";
+import { fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
 import { DESCENT, type EditPlan, type EditRequest, EngineError, type RGB, type Rect, type StyledRun, type TextBlock, type TextLine } from "./types";
 
 // ---------------- 段落：自動重排 ----------------
@@ -247,7 +248,7 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
   });
   ratio = Math.min(ratio, 1.06);
 
-  // 切成不能再分的單位：中日韓一個字一個；英文一個詞；空白；換行
+  // 切成不能再分的單位：中日文一個字一個；英文、韓文一個詞；空白；換行
   type Tok = { a: number; e: number; kind: "cjk" | "word" | "space" | "nl"; w: number };
   const c0 = reflowAll ? 0 : para.starts[p0];
   const toks: Tok[] = [];
@@ -257,6 +258,7 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
     let e = k + 1;
     let kind: Tok["kind"];
     if (sp(ch)) { while (e < B.length && sp(B[e])) e++; kind = "space"; }
+    else if (isHangul(ch)) { e = hangulWordEnd(B, k); kind = "word"; } // 韓文整個詞一起換行（korean-wrap.ts）
     else if (isCJK(ch)) kind = "cjk";
     else { while (e < B.length && !sp(B[e]) && B[e] !== "\n" && !isCJK(B[e])) e++; kind = "word"; }
     toks.push({ a: k, e, kind, w: rangeW(k, e) });
@@ -328,7 +330,7 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
   const weights: number[] = [];
   const segs: string[] = [];
   let maxSize = 0;
-  const lines: StyledRun[][] = [], tc: number[] = [];
+  const lines: StyledRun[][] = [], tc: number[] = [], tcGaps: number[] = [];
   out.forEach((l, m) => {
     let e = l.e;
     while (e > l.a && sp(B[e - 1])) e--;
@@ -354,22 +356,34 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
       r.runs.forEach((run, q) => runs.push({ ...run, size: sz * (run.scale ?? 1), color, slant: spans[p.st].slant, ...(q === 0 && p.gap ? { pre: 0 } : {}) }));
       maxSize = Math.max(maxSize, sz);
     }
-    let t = 0;
+    // 韓文在空白處換行：行尾留下那個空白（見 korean-wrap.ts）；原字型沒有空白字就不加
+    let trail: StyledRun[] = [];
+    if (!isLast && keepsBreakSpace(B, e, l.e)) {
+      const st = style[e - 1], sz = sizeOf(st), r = this.resolveLine(i, st, " ", sz);
+      if (r.plan.source === "original" && r.plan.exact) trail = r.runs.map(run => ({ ...run, size: sz * (run.scale ?? 1), color: o.color ?? spans[st].color, slant: spans[st].slant }));
+    }
+    let t = 0, gaps = 0, stretched = false;
+    const trailW = trail.reduce((s, r) => s + r.width, 0);
     if (para.justified && !isLast && runs.length) {
-      const target = right - l.x;
+      const target = right - l.x - trailW;
       const extra = target - runs.reduce((s, r) => s + r.width, 0);
       if (extra > 0.2 && extra < target * 0.3) {
         const slots = runs.filter(r => r.pre !== undefined);
-        if (wordSplit && slots.length) slots.forEach(r => (r.pre = extra / slots.length));
+        if (wordSplit && slots.length) { slots.forEach(r => (r.pre = extra / slots.length)); stretched = true; }
         else {
           const glyphs = lc.filter(ch => !ZERO_WIDTH.test(ch)).length + (pieces.at(-1)?.str === "-" ? 1 : 0);
-          if (glyphs > 1) t = extra / (glyphs - 1);
+          gaps = glyphs - 1 + trailGaps(trail);
+          if (glyphs > 1) { t = extra / gaps; stretched = true; }
         }
       }
     }
     for (const r of runs) if (r.pre === 0) delete r.pre;
+    // 撐開對齊的行，行尾空白剛好落在右緣；沒撐開時，空白超出右緣就往左挪
+    const over = stretched ? 0 : l.x + runs.reduce((s, r) => s + r.width + (r.pre ?? 0), 0) + trailW - right;
+    runs.push(...fitTrail(trail, over));
     lines.push(runs);
     tc.push(t);
+    tcGaps.push(t ? gaps : 0);
   });
 
   const fw = o.rewriteAll ? 0 : p0;
@@ -378,7 +392,7 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
   const box: Rect = [Math.min(...region.map(l => l.bbox[0])), Math.min(...region.map(l => l.bbox[1])), Math.max(...region.map(l => l.bbox[2])), Math.max(...region.map(l => l.bbox[3]))];
   const origin: [number, number] = [out[0].x, allLines[b.lineIds[fw]].origin[1]];
   return {
-    plan: mergePlans(plans, weights, segs), lines, tc, origin, region: box, right, lh, maxSize: maxSize || b.size,
+    plan: mergePlans(plans, weights, segs), lines, tc, tcGaps, origin, region: box, right, lh, maxSize: maxSize || b.size,
     xs: out.map(l => l.x - origin[0]),
     added: out.length - region.length,
   };
@@ -398,8 +412,10 @@ export function applyBlockEdit(this: PdfEditorEngine, i: number, blockId: number
   if (!b) throw new EngineError("no-span", "找不到這一段");
   if (!b.para) return this.applyLineEdit(i, b.lineIds[0], req);
   if (needsShaping(req.text, b.text)) throw scriptError();
-  // 自己選了底色：每一行都要補上底色，沒改到的行也要重寫（只重寫改到的行，底色只會落在那幾行，段落也會被拆開）
-  const L = this.layoutBlock(i, b, req.text.replace(/\r/g, ""), { size: req.size, color: req.color, right: req.bbox?.[2], rewriteAll: !!req.offset || !!req.bgChosen });
+  // 自己選了底色、或段落本來就有自己的底色：每一行都要補上底色，沒改到的行也要重寫
+  // （只重寫改到的行，底色只會落在那幾行，段落會被拆開、變短後下面留一條色帶）
+  const ownBg = !!req.bg && this.hasOwnBackground(i, b.bbox, req.bg);
+  const L = this.layoutBlock(i, b, req.text.replace(/\r/g, ""), { size: req.size, color: req.color, right: req.bbox?.[2], rewriteAll: !!req.offset || !!req.bgChosen || ownBg });
   this.requireFonts(L.plan);
   const para = b.para;
   const bbox: Rect = [Math.min(L.region[0], para.left, para.first), L.region[1], Math.max(L.region[2], L.right), L.region[3]];
@@ -417,7 +433,7 @@ export function applyBlockEdit(this: PdfEditorEngine, i: number, blockId: number
   }
   this.writeLines(i, {
     origin: L.origin, dir: b.dir, bbox, orig: L.region, bg: req.bg, bgChosen: req.bgChosen, lineHeight: L.lh, maxSize: L.maxSize,
-    push, shift: req.offset, xs: L.xs, tc: L.tc, added: L.added, fit: true,
+    push, shift: req.offset, xs: L.xs, tc: L.tc, tcGaps: L.tcGaps, added: L.added, fit: true,
     own: b.lineIds.flatMap(id => this.getLines(i)[id]?.spanIds ?? []),
   }, L.lines);
   this.record(true, i, blockId, req, origB, true);

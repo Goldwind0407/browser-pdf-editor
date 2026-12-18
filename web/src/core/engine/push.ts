@@ -41,7 +41,7 @@ export function captureArtIn(this: PdfEditorEngine, i: number, r: Rect, skip: Re
       const b = path.getBounds(hairline, ctm);
       if (!hit(b)) return;
       if (alpha < 0.99 || !plain()) { if (alpha > 0.01) paths.length = 0; return; }
-      paths.push({ fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0 });
+      paths.push({ fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0, box: b });
     },
     strokePath(path, stroke, ctm, _cs, color, alpha) {
       if (!hit(path.getBounds(stroke, ctm))) return;
