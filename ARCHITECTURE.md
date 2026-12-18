@@ -60,6 +60,7 @@ web/
     copy-ocr.mjs       copies tesseract.js worker/core into public/ocr
     fetch_ocr_lang.mjs downloads tessdata (fast, or `best` for accurate mode with Korean)
     fetch_paddle_models.mjs downloads the PaddleOCR models, checks SHA-256, gzips them into public/ocr/paddle
+    convert_korean_rec.py   converts the official PaddleOCR Korean model to ONNX (pinned paddle2onnx), checks it against Paddle, gzips it
     pack-source.mjs    builds dist/source.zip; fails on any file over 25 MiB
   public/              fonts/, cmaps/, ocr/, img/ (served as-is)
   tests/               vitest unit tests (Node, real MuPDF) + fixture generators (*.py)
@@ -167,7 +168,9 @@ A single module; read it top to bottom.
   - Runs in `paddle-worker.ts` on onnxruntime-web (CPU WASM, single thread: the site has no cross-origin isolation because COOP/COEP would break AdSense). Vite emits `ort-wasm-simd-threaded.wasm` (14 MB, 3.9 MB gzip) into `/assets/`; the jsep build is 28 MB, over Cloudflare's 25 MiB file limit, so only `onnxruntime-web/wasm` is imported.
   - Models are `/ocr/paddle/*.onnx.gz` (7.6 + 17.7 MB), decompressed in the worker with `DecompressionStream`. The dictionary is inside the recognition model (`metadata_props.character`).
   - Pages are rendered at 300 dpi as raw RGB (`renderPixels`); lines come back as image-pixel boxes and `addLinesLayer` writes them as invisible text (3 Tr) with Tesseract's glyphless font, scaled with Tz to fill each box.
-  - The model has no Hangul: with Korean selected, accurate mode falls back to Tesseract `/ocr/lang-best`, which **must** use the non-SIMD core `/ocr/core/tesseract-core.wasm.js` (tessdata_best needs DotProductSSE).
+  - Korean (alone or with English) uses a second recognition model, PP-OCRv5 korean mobile (`korean_PP-OCRv5_mobile_rec.onnx.gz`, 7.9 MB), converted by us from the official Paddle model with `scripts/convert_korean_rec.py`; the detector is shared. `paddleModelFor` (paddle-client.ts) picks the model; the editor (`scan.ts`) and the OCR tool both use it. About 20 MB the first time vs 26 MB for Tesseract Korean.
+  - Korean photos: `looksLikePhoto` (background brightness spread > 45) → `flattenLighting` (divide by the paper background, light smoothing, contrast) before recognition; `restoreSpaces` puts back spaces the model drops next to Hangul on blurry crops, from blank gaps in the line image. Tilted pages are straightened (`estimateSkew`) and rows are numbered in the straightened image (`OcrLine.row`), so a price stays on its item's line after boxes are mapped back. Measured on generated receipt photos (3–7°, blur, uneven light): 99–100% of characters, vs Tesseract 60–80%.
+  - Korean mixed with Chinese or Japanese: neither model covers it, so accurate mode falls back to Tesseract `/ocr/lang-best`, which **must** use the non-SIMD core `/ocr/core/tesseract-core.wasm.js` (tessdata_best needs DotProductSSE).
 - Digital signatures (`digisign.ts`):
   - MuPDF writes the signature field and a placeholder. ByteRange placeholder values must stay below 2³¹, because MuPDF integers are 32-bit.
   - node-forge builds a detached PKCS#7 (`adbe.pkcs7.detached`), which is written into `/Contents`.

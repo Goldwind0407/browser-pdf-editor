@@ -886,7 +886,7 @@ test("OCR 精準模式（PaddleOCR）：模型從本站載入，可以取消，�
   done();
 });
 
-test("OCR 精準模式選了韓文：PaddleOCR 不認得韓文，改從本站載入 tessdata_best", async ({ page }) => {
+test("OCR 精準模式選了韓文（＋英文）：用 PaddleOCR 韓文模型，偵測模型和其他語言共用", async ({ page }) => {
   test.setTimeout(240_000);
   const done = watch(page);
   const got: string[] = [];
@@ -894,12 +894,34 @@ test("OCR 精準模式選了韓文：PaddleOCR 不認得韓文，改從本站載
   await page.goto("/ko/ocr-pdf/");
   await page.setInputFiles("#file", pdf("ocr.pdf"));
   await expect(page.locator("#lang-kor")).toBeChecked();
+  await expect(page.locator("#lang-eng")).toBeChecked();
   await page.fill("#pages", "1");
   await page.locator("label.choice", { hasText: "정확" }).click();
   await page.click("#run");
   await expect(page.locator(".result-sub")).toContainText("1페이지", { timeout: 200_000 });
-  expect(got).toContain("/ocr/lang-best/eng.traineddata.gz");
+  expect(got).toContain("/ocr/paddle/PP-OCRv6_det_small.onnx.gz");
+  expect(got).toContain("/ocr/paddle/korean_PP-OCRv5_mobile_rec.onnx.gz");
+  expect(got).not.toContain("/ocr/paddle/PP-OCRv6_rec_small.onnx.gz");
+  expect(got.some(u => /traineddata/.test(u))).toBe(false);
+  const out = await download(page, test.info().outputDir);
+  expect(textOf(out.bytes)).toContain("Invoice number 2024-117");
+  done();
+});
+
+test("OCR 精準模式選了韓文和中文：兩個 PaddleOCR 模型都不認得全部的字，改從本站載入 tessdata_best", async ({ page }) => {
+  test.setTimeout(240_000);
+  const done = watch(page);
+  const got: string[] = [];
+  page.on("request", r => { if (/traineddata|onnx/.test(r.url())) got.push(new URL(r.url()).pathname); });
+  await page.goto("/ko/ocr-pdf/");
+  await page.setInputFiles("#file", pdf("ocr.pdf"));
+  await page.check("#lang-chi_tra");
+  await page.fill("#pages", "1");
+  await page.locator("label.choice", { hasText: "정확" }).click();
+  await page.click("#run");
+  await expect(page.locator(".result-sub")).toContainText("1페이지", { timeout: 200_000 });
   expect(got).toContain("/ocr/lang-best/kor.traineddata.gz");
+  expect(got).toContain("/ocr/lang-best/chi_tra.traineddata.gz");
   expect(got.some(u => /onnx/.test(u))).toBe(false);
   const out = await download(page, test.info().outputDir);
   expect(textOf(out.bytes)).toContain("Invoice number 2024-117");

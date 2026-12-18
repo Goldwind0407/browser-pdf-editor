@@ -8,7 +8,7 @@ import { needsFormFont } from "../core/form-text";
 import { impossibleDate, validDate } from "../core/date-format";
 import { hanRegionOf } from "../core/script-hint";
 import { HAN_FALLBACK } from "../i18n/ui";
-import { startPaddle } from "../core/paddle-client";
+import { paddleModelFor, startPaddle } from "../core/paddle-client";
 import { linesToText } from "../core/paddle-text";
 import type { OcrLayer } from "../core/ocr";
 
@@ -625,10 +625,10 @@ const OCR_DPI = { fast: 200, best: 300 } as const;
 const OCR_NO_SPACE = ["chi_tra", "chi_sim", "jpn"];
 const HANGUL_TEXT = /[가-힯]/;
 /**
- * 精準模式改用 PaddleOCR（PP-OCRv6 small）：實測送貨單掃描檔準確 98%（Tesseract 精準 89%）。
- * 它的字典沒有韓文：選了韓文就仍用 Tesseract 精準模式。不分語言，一套模型認得中（繁簡）、英、日、歐洲語言。
+ * 精準模式改用 PaddleOCR：PP-OCRv6 small 一套認得中（繁簡）、英、日、歐洲語言（實測送貨單掃描檔準確 98%，Tesseract 精準 89%）；
+ * 韓文（可加英文）用 PP-OCRv5 韓文模型（韓文收據照片 99–100%，Tesseract 約 60–80%）。
+ * 韓文混中文或日文：兩個模型都不認得全部的字，仍用 Tesseract 精準模式（見 paddleModelFor）。
  */
-const PADDLE_LANGS = ["eng", "chi_tra", "chi_sim", "jpn", "spa", "por", "deu", "fra"];
 const PADDLE_DPI = 300;
 /** 精準模式每個字的平均信心低於這個：結果多半不可靠（照片、字太小），完成時提醒 */
 const PADDLE_LOW = 0.8;
@@ -682,9 +682,10 @@ export function ocrTool() {
       const texts: string[] = [];
       // 自動轉正的頁、辨識信心低的頁（照片、字太小）：完成時說明，不打綠勾
       const turnedPages: number[] = [], lowPages: number[] = [];
-      if (quality.value === "best" && langs.every(l => PADDLE_LANGS.includes(l))) {
+      const model = quality.value === "best" ? paddleModelFor(langs) : null;
+      if (model) {
         // 精準模式：PaddleOCR（另一個 Worker；取消就直接停掉它）
-        const paddle = startPaddle();
+        const paddle = startPaddle(model);
         stop = () => paddle.stop();
         if (cancelled) paddle.stop();
         let loaded = false;

@@ -3,7 +3,7 @@ import { EngineCallError } from "../../core/client";
 import type { Rect, ScanEditRequest, ScanLook, Span } from "../../core/engine";
 import { type FontKind, fontKindOf, weightFromName } from "../../core/fontname";
 import type { TextLine } from "../../core/ocr";
-import { type PaddleClient, startPaddle } from "../../core/paddle-client";
+import { type PaddleClient, type PaddleModel, PADDLE_MB, paddleModelFor, startPaddle } from "../../core/paddle-client";
 import type { Turn } from "../../core/paddle-ocr";
 import { type HanRegion, hanRegionOf } from "../../core/script-hint";
 import { mostlyNoise, type OcrBlocks, type OcrImage, tessLines, tidyOcrText } from "../../core/tess-lines";
@@ -126,17 +126,16 @@ export function updateScanBox() {
 }
 // ----- 開檔後問一次：圖片裡的字要不要也能改（掃描檔、Canva 匯出的檔案）-----
 
-/** 第一次要下載多少 MB（PaddleOCR 的模型）；已經載入過，或這個語言用 tesseract（很小）就不提 */
 /**
- * Tesseract（韓文）第一次要下載的語言資料（MB，壓縮後，public/ocr/lang-best）；核心（.wasm.js 4.5 MB）
- * 傳輸時會再壓縮，實際約 3 MB（韓文＋英文測得約 26 MB）
+ * 第一次要下載多少 MB；已經載入過就不提。
+ * Tesseract（韓文混中日文）的語言資料（MB，壓縮後，public/ocr/lang-best）；核心（.wasm.js 4.5 MB）傳輸時會再壓縮，實際約 3 MB
  */
 const TESS_LANG_MB: Record<string, number> = { chi_sim: 11.4, chi_tra: 11.4, deu: 7.3, eng: 12.2, fra: 3.2, jpn: 12.4, kor: 11, por: 6.6, spa: 11.4 };
 function scanAskMb(): number | null {
-  if (paddle) return null;
   const codes = $<HTMLSelectElement>("#scanLang").value.split("+");
-  // 模型 26 MB＋onnxruntime 的 wasm（14.8 MB，壓縮傳輸約 4 MB）：和 OCR 工具頁「約 30 MB」一致
-  if (codes.every(l => PADDLE_LANGS.includes(l))) return 30;
+  // PaddleOCR：偵測模型 8 MB＋辨識模型（多語 18、韓文 8）＋onnxruntime 的 wasm（壓縮傳輸約 4 MB），和 OCR 工具頁一致
+  const model = paddleModelFor(codes);
+  if (model) return paddles.has(model) ? null : PADDLE_MB[model];
   if (ocrWorker) return null;
   return Math.max(1, Math.round(3 + codes.reduce((n, l) => n + (TESS_LANG_MB[l] ?? 10), 0)));
 }
@@ -178,7 +177,7 @@ export let scanRunning = false;
 type OcrWorker = { setParameters(p: Record<string, string>): Promise<unknown>; recognize(img: Blob, o: object, out: object): Promise<{ data: OcrBlocks & { text: string; confidence: number } }>; terminate(): Promise<unknown> };
 let ocrWorker: { langs: string; job: Promise<OcrWorker> } | null = null;
 /**
- * 辨識引擎（同一種語言重複用；語言資料由本站提供，不連外部）。只有韓文走這裡（其他語言用 PaddleOCR），
+ * 辨識引擎（同一種語言重複用；語言資料由本站提供，不連外部）。只有韓文混中文或日文走這裡（其他都用 PaddleOCR），
  * 用精準模型（tessdata_best）：快速模型對照片、收據只認得出數字（實測韓文收據 6 行 vs 29 行）。
  * 精準模型是浮點數模型，要用一般完整版核心（精簡版、SIMD 版缺 DotProductSSE 會中止）
  */
@@ -197,11 +196,11 @@ function getOcrWorker(langs: string): Promise<OcrWorker> {
   return job;
 }
 /**
- * PaddleOCR（PP-OCRv6）認得的語言：這些語言用它辨識（實測比 tesseract 準很多，表格每一格各自一行）；
- * 韓文它不認得，照舊用 tesseract
+ * PaddleOCR：中英日與歐洲語言用 PP-OCRv6 多語模型（實測比 tesseract 準很多，表格每一格各自一行）；
+ * 韓文（可加英文）用 PP-OCRv5 韓文模型（實測韓文收據照片認對 99–100%，tesseract 約 60–80%）；
+ * 韓文混中文或日文兩個模型都不認得全部的字，照舊用 tesseract。每個模型各一個背景執行緒
  */
-const PADDLE_LANGS = ["eng", "chi_tra", "chi_sim", "jpn", "spa", "por", "deu", "fra"];
-let paddle: PaddleClient | null = null;
+const paddles = new Map<PaddleModel, PaddleClient>();
 /** PaddleOCR 的結果（像素座標）→ 每一行（頁面座標） */
 function paddleLines(lines: TextLine[], scale: number): ScanLine[] {
   const out: ScanLine[] = [];
@@ -232,10 +231,12 @@ export async function recognizePage() {
       const dpi = Math.min(300, Math.floor(3500 / Math.max(S.pageW, S.pageH) * 72));
       const scale = dpi / 72;
       const codes = langs.split("+");
-      if (codes.every(l => PADDLE_LANGS.includes(l))) {
-        // 模型約 26 MB，第一次下載後靠瀏覽器快取；載入失敗（斷線）就停掉，下次重來
-        paddle ??= startPaddle();
-        try { await paddle.init(); } catch (err) { paddle.stop(); paddle = null; throw err; }
+      const model = paddleModelFor(codes);
+      if (model) {
+        // 第一次下載後靠瀏覽器快取；載入失敗（斷線）就停掉，下次重來
+        let paddle = paddles.get(model);
+        if (!paddle) { paddle = startPaddle(model); paddles.set(model, paddle); }
+        try { await paddle.init(); } catch (err) { paddle.stop(); paddles.delete(model); throw err; }
         const img = await engine.renderRGB(page, scale);
         status(t.scanProgress(0));
         // 選了繁體中文或日文、沒選簡體：只在簡體出現的字（题、东）改回繁體／日文寫法

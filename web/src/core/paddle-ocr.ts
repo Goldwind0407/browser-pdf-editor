@@ -8,11 +8,12 @@
  * 模型用 BGR 色序、(x/255 − 0.5) / 0.5 正規化訓練，這裡照做。
  */
 import * as ort from "onnxruntime-web/wasm";
-import { readingOrder } from "./paddle-text";
+import { readingOrder, rowNumbers } from "./paddle-text";
 import { SIMPLIFIED_ONLY } from "./hanzi-fix-data";
 
 /** 一行辨識結果（原圖像素座標） */
-export interface OcrLine { text: string; score: number; box: [number, number, number, number] }
+/** row：第幾列（斜的照片轉正後分的列；框換回原圖座標後是斜的，不能再照框分列） */
+export interface OcrLine { text: string; score: number; box: [number, number, number, number]; row?: number }
 /** 頁面方向：要順時針轉幾度字才是正的 */
 export type Turn = 0 | 90 | 180 | 270;
 /**
@@ -42,6 +43,103 @@ const charCount = (lines: { text: string }[]) => lines.reduce((n, l) => n + [...
 function verticalShare(lines: { box: [number, number, number, number] }[]): number {
   if (!lines.length) return 0;
   return lines.filter(l => (l.box[3] - l.box[1]) / Math.max(1, l.box[2] - l.box[0]) >= 1.5).length / lines.length;
+}
+
+/**
+ * 照片的背景（紙張的亮度）：灰階縮小 8 倍、每格取最亮的（字是暗的，最亮的就是紙），再模糊兩次。
+ * 回傳縮小後的背景圖與它的寬高
+ */
+const BG_CELL = 8;
+function backgroundMap(img: Img): { gray: Float32Array; bg: Float32Array; w: number; h: number } {
+  const { width: W, height: H, data, channels: ch } = img;
+  const gray = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) gray[i] = 0.299 * data[i * ch] + 0.587 * data[i * ch + 1] + 0.114 * data[i * ch + 2];
+  const w = Math.ceil(W / BG_CELL), h = Math.ceil(H / BG_CELL);
+  let bg = new Float32Array(w * h);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = ((y / BG_CELL) | 0) * w + ((x / BG_CELL) | 0), v = gray[y * W + x];
+    if (v > bg[k]) bg[k] = v;
+  }
+  const blur = (a: Float32Array, r: number) => {
+    const o = new Float32Array(a.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0, n = 0;
+      for (let yy = Math.max(0, y - r); yy <= Math.min(h - 1, y + r); yy++) for (let xx = Math.max(0, x - r); xx <= Math.min(w - 1, x + r); xx++) { s += a[yy * w + xx]; n++; }
+      o[y * w + x] = s / n;
+    }
+    return o;
+  };
+  bg = blur(blur(bg, 3), 3);
+  return { gray, bg, w, h };
+}
+
+/**
+ * 看起來像手機拍的照片：紙張的亮度不均勻（光線、陰影），或拍到紙張外面的桌面。
+ * 掃描檔、PDF 轉出的圖背景幾乎一樣亮，照片通常差 60 以上
+ */
+export function looksLikePhoto(img: Img): boolean {
+  const s = Float32Array.from(backgroundMap(img).bg).sort();
+  return s[Math.floor(s.length * 0.95)] - s[Math.floor(s.length * 0.05)] > 45;
+}
+
+/**
+ * 照片前處理：除以背景（拉平光線不均、陰影），再拉高對比，變成接近掃描檔的灰階圖。
+ * 實測韓文收據照片（斜 3–7°、模糊、光線不均）：韓文模型認對的字從 51–90% 提高到 99–100%
+ */
+const FLAT_BLACK = 60;
+export function flattenLighting(img: Img): Img {
+  const { width: W, height: H } = img;
+  const { gray, bg, w, h } = backgroundMap(img);
+  // 先 3×3 平滑：照片的雜訊拉高對比後會填進字和字之間的空隙，模型就認不出空格（「행복마트강남점」）
+  const soft = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let s = 0, n = 0;
+    for (let yy = Math.max(0, y - 1); yy <= Math.min(H - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(W - 1, x + 1); xx++) { s += gray[yy * W + xx]; n++; }
+    soft[y * W + x] = s / n;
+  }
+  const out = new Uint8Array(W * H * 3);
+  for (let y = 0; y < H; y++) {
+    const row = Math.min(h - 1, (y / BG_CELL) | 0) * w;
+    for (let x = 0; x < W; x++) {
+      const b = Math.max(30, bg[row + Math.min(w - 1, (x / BG_CELL) | 0)]);
+      const v = Math.max(0, Math.min(255, ((soft[y * W + x] / b) * 255 - FLAT_BLACK) * 255 / (255 - FLAT_BLACK)));
+      const k = (y * W + x) * 3;
+      out[k] = out[k + 1] = out[k + 2] = v;
+    }
+  }
+  return { data: out, width: W, height: H, channels: 3 };
+}
+
+/**
+ * 把漏掉的空格補回來（韓文、英文）：模糊、斜拍的照片，模型常把詞與詞之間的空格吃掉（「행복마트강남점」）。
+ * 照辨識圖本身看：相鄰兩個字（至少一個是韓文）之間有一段完全沒有墨跡、寬度超過行高 0.17 倍（韓文字與字之間約 0.05–0.1 倍，
+ * 空格約 0.3 倍以上）的空白，就補一個空格。data：送進模型的 BGR 平面（-1 黑～1 白），內容寬 rw、補到 padW
+ */
+const HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
+export function restoreSpaces(text: string, at: number[], steps: number, data: Float32Array, rw: number, padW: number, h = REC_H): string {
+  const chars = [...text];
+  if (chars.length < 2 || at.length !== chars.length) return text;
+  // 每一欄有沒有墨跡：比整行最亮與最暗的中間還暗的像素
+  let lo = Infinity, hi = -Infinity;
+  for (let y = 0; y < h; y++) for (let x = 0; x < rw; x++) { const v = data[y * padW + x]; if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (hi - lo < 0.3) return text;
+  const cut = (lo + hi) / 2;
+  const ink = new Uint8Array(rw);
+  for (let x = 0; x < rw; x++) for (let y = 0; y < h; y++) if (data[y * padW + x] < cut) { ink[x] = 1; break; }
+  const xOf = (t: number) => Math.min(rw - 1, Math.round(((t + 0.5) * padW) / steps));
+  let out = chars[0];
+  for (let k = 1; k < chars.length; k++) {
+    const a = chars[k - 1], b = chars[k];
+    // 至少一邊是韓文：數字「1」、字母 l、i 很細、兩旁空白很寬，兩個拉丁字母／數字之間看空白會誤補（「2024-1 1 7」）；
+    // 拉丁字母之間的空格模型本來就認得，漏掉的都在韓文旁邊（「행복마트강남점」「사과3개」）
+    if (a.trim() && b.trim() && (HANGUL.test(a) || HANGUL.test(b))) {
+      let run = 0, best = 0;
+      for (let x = xOf(at[k - 1]); x <= xOf(at[k]); x++) { run = ink[x] ? 0 : run + 1; if (run > best) best = run; }
+      if (best > 0.17 * h) out += " ";
+    }
+    out += b;
+  }
+  return out;
 }
 
 /** 縮放成 w×h 的 BGR 平面浮點數（NCHW），同時正規化。縮小用區域平均，放大用雙線性 */
@@ -125,7 +223,7 @@ export function boxesFromProb(prob: Float32Array, w: number, h: number): [number
  * fix：認出來的字（字典編號）要改成哪幾個字之一（見 simplifiedFix）：改成這一欄裡分數最高的候選字。
  * 分數照原本認出的字算（字形認得很確定，只是寫法挑錯）。
  */
-export function ctcDecode(logits: Float32Array, steps: number, classes: number, chars: string[], fix?: Map<number, number[]>): { text: string; score: number } {
+export function ctcDecode(logits: Float32Array, steps: number, classes: number, chars: string[], fix?: Map<number, number[]>, at?: number[]): { text: string; score: number } {
   let text = "", prev = -1, sum = 0, n = 0;
   for (let t = 0; t < steps; t++) {
     let best = 0, bestV = -Infinity;
@@ -135,7 +233,10 @@ export function ctcDecode(logits: Float32Array, steps: number, classes: number, 
       let ch = best;
       const alt = fix?.get(best);
       if (alt) { ch = alt[0]; for (const a of alt) if (logits[o + a] > logits[o + ch]) ch = a; }
-      text += chars[ch] ?? ""; sum += bestV; n++;
+      const c = chars[ch] ?? "";
+      text += c; sum += bestV; n++;
+      // at：每個字在第幾步（可以換算成在圖上的 x）
+      if (at) for (let k = 0; k < [...c].length; k++) at.push(t);
     }
     prev = best;
   }
@@ -187,7 +288,7 @@ export class PaddleOcr {
    * onProgress：0–1（偵測算前 15%，之後每辨識一框往前走）。
    * traditional：文件是繁體中文或日文（沒有簡體中文）：只在簡體出現的字改成繁體／日文寫法。
    */
-  async recognize(src: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean } = {}): Promise<OcrLine[]> {
+  async recognize(src: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean; spaces?: boolean } = {}): Promise<OcrLine[]> {
     const r = await this.recognizePage(src, onProgress, opts);
     if (!r.turn) return r.lines;
     const { back } = rotate90(src, r.turn);
@@ -198,7 +299,7 @@ export class PaddleOcr {
    * 辨識一頁，順便判斷方向：框大多是直的（橫躺的頁）就轉 90°／270° 再試；信心低（倒過來的頁，
    * 或橫躺的字小到偵測不到框）就依序試 180°、90°、270°，夠好就停。取信心最高的方向。正常的頁面只辨識一次。
    */
-  async recognizePage(src: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean } = {}): Promise<PageResult> {
+  async recognizePage(src: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean; spaces?: boolean } = {}): Promise<PageResult> {
     const first = await this.recognizeStraight(src, onProgress, opts);
     let best = { all: first, turn: 0 as Turn, img: src, q: qualityOf(first) };
     const vertical = verticalShare(first.filter(l => l.score >= MIN_SCORE)) >= 0.5;
@@ -223,17 +324,19 @@ export class PaddleOcr {
   }
 
   /** 轉正傾斜後辨識（回傳每一框，含低分的；呼叫端再篩） */
-  private async recognizeStraight(src: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean } = {}): Promise<OcrLine[]> {
+  private async recognizeStraight(src: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean; spaces?: boolean } = {}): Promise<OcrLine[]> {
     // 傾斜的掃描（例如歪 3 度）：偵測只畫水平的框，相鄰兩行的框會黏成一塊、整塊辨識失敗而漏行。先轉正再辨識，框再轉回原圖座標
     const skew = estimateSkew(src);
     const turned = Math.abs(skew) >= 0.4 ? rotateImg(src, skew) : null;
     const img = turned?.img ?? src;
     const lines = await this.recognizeUpright(img, onProgress, opts);
     if (!turned) return lines;
-    return readingOrder(lines.map(l => ({ ...l, box: turned.back(l.box) })));
+    // 列要在轉正的座標裡分：換回原圖座標後同一列的框一高一低（斜 7° 的收據，價格會排到下兩行的品名旁邊）
+    const rows = rowNumbers(lines);
+    return lines.map((l, k) => ({ ...l, row: rows[k], box: turned.back(l.box) }));
   }
 
-  private async recognizeUpright(img: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean } = {}): Promise<OcrLine[]> {
+  private async recognizeUpright(img: Img, onProgress?: (p: number) => void, opts: { traditional?: boolean; spaces?: boolean } = {}): Promise<OcrLine[]> {
     const fix = opts.traditional ? (this.fix ??= simplifiedFix(this.chars)) : undefined;
     const { width: W, height: H } = img;
     // 1. 偵測
@@ -265,7 +368,9 @@ export class PaddleOcr {
       const recOut = await this.rec.run({ [this.rec.inputNames[0]]: recIn });
       const t = recOut[this.rec.outputNames[0]];
       const [, steps, classes] = t.dims as number[];
-      const r = ctcDecode(t.data as Float32Array, steps, classes, this.chars, fix);
+      const at: number[] = [];
+      const r = ctcDecode(t.data as Float32Array, steps, classes, this.chars, fix, opts.spaces ? at : undefined);
+      if (opts.spaces) r.text = restoreSpaces(r.text, at, steps, data, rw, padW);
       recIn.dispose(); t.dispose();
       if (r.text.trim()) lines.push({ text: r.text, score: r.score, box });
     }

@@ -99,7 +99,8 @@ export function addTextLayer(doc: mupdf.PDFDocument, pageIndex: number, layer: U
 }
 
 /** 一行辨識結果：box 是辨識圖上的像素座標 [x0, y0, x1, y1]（原點在左上） */
-export interface TextLine { text: string; box: [number, number, number, number] }
+/** row：第幾列（斜的照片轉正後分的，見 paddle-ocr 的 OcrLine） */
+export interface TextLine { text: string; box: [number, number, number, number]; row?: number }
 /** 精準模式（PaddleOCR）的結果：辨識圖的大小＋每一行 */
 export interface LinesLayer { width: number; height: number; lines: TextLine[] }
 

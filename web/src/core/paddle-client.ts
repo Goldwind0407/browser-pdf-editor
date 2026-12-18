@@ -2,11 +2,23 @@
 import type { Img, Turn } from "./paddle-ocr";
 import type { TextLine } from "./ocr";
 
+/** 辨識模型：multi（PP-OCRv6：中、英、日、歐洲語言）、korean（PP-OCRv5 韓文：韓文＋英文） */
+export type PaddleModel = "multi" | "korean";
+/** 這些語言（tesseract 的代碼）用哪個 PaddleOCR 模型；有一種都不認得就回傳 null（改用 tesseract） */
+const MULTI_LANGS = ["eng", "chi_tra", "chi_sim", "jpn", "spa", "por", "deu", "fra"];
+export function paddleModelFor(langs: string[]): PaddleModel | null {
+  if (langs.length && langs.every(l => MULTI_LANGS.includes(l))) return "multi";
+  if (langs.includes("kor") && langs.every(l => l === "kor" || l === "eng")) return "korean";
+  return null;
+}
+/** 第一次要下載多少 MB（壓縮後）：偵測模型 8、onnxruntime 約 4、辨識模型 multi 18／korean 8 */
+export const PADDLE_MB: Record<PaddleModel, number> = { multi: 30, korean: 20 };
+
 /** 一頁的結果：turn 不是 0（頁面倒著或橫躺）時，lines 的座標在轉正後的圖（width×height）上；quality 0–1（見 PaddleOcr.recognizePage） */
 export interface PaddlePage { lines: TextLine[]; turn: Turn; width: number; height: number; quality: number }
 
 export interface PaddleClient {
-  /** 載入模型（第一次約 30 MB，之後靠瀏覽器快取） */
+  /** 載入模型（第一次約 30 MB／韓文約 20 MB，之後靠瀏覽器快取） */
   init(): Promise<void>;
   /** 辨識一頁；img 的像素會「轉移」給 Worker，呼叫端之後不能再用。traditional：繁體中文／日文文件（見 PaddleOcr.recognize） */
   recognize(img: Img, onProgress?: (p: number) => void, opts?: { traditional?: boolean }): Promise<PaddlePage>;
@@ -14,7 +26,7 @@ export interface PaddleClient {
   stop(): void;
 }
 
-export function startPaddle(): PaddleClient {
+export function startPaddle(model: PaddleModel = "multi"): PaddleClient {
   const worker = new Worker(new URL("./paddle-worker.ts", import.meta.url), { type: "module" });
   let nextId = 1, stopped = false;
   const pending = new Map<number, { resolve: (v: PaddlePage) => void; reject: (e: Error) => void; progress?: (p: number) => void }>();
@@ -39,8 +51,8 @@ export function startPaddle(): PaddleClient {
       worker.postMessage({ id, ...body }, { transfer });
     }));
   return {
-    init: () => send({ type: "init" }, []).then(() => {}),
-    recognize: (img, onProgress, opts) => send({ type: "recognize", img, traditional: !!opts?.traditional }, [img.data.buffer as ArrayBuffer], onProgress),
+    init: () => send({ type: "init", model }, []).then(() => {}),
+    recognize: (img, onProgress, opts) => send({ type: "recognize", img, model, traditional: !!opts?.traditional }, [img.data.buffer as ArrayBuffer], onProgress),
     stop() {
       if (stopped) return;
       stopped = true;
