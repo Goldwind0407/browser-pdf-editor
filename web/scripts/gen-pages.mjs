@@ -14,6 +14,7 @@ import { TOOL_CONTENT } from "./i18n/tool-content.mjs";
 import { GUIDE, GUIDE_SLUG } from "./i18n/guide.mjs";
 import { ADS } from "./i18n/ads.mjs";
 import { ADSENSE_CLIENT, ADSENSE_SLOT } from "./ads.config.mjs";
+import { frenchUnits } from "../src/core/fr-units.mjs";
 
 /** 首頁比較圖（e2e/before-after.spec.ts 產生，2 倍解析度）的顯示高度：讀 PNG 檔頭的實際大小 */
 function figHeight(code) {
@@ -325,14 +326,20 @@ ${adSlot(loc)}${footer(loc, GUIDE_SLUG)}
 export const PAGES = ["index", "privacy", "terms", GUIDE_SLUG, ...READY.map(t => t.slug)];
 export const pageFiles = () => LOCALES.flatMap(loc => PAGES.map(p => path.relative(ROOT, file(loc, p)).replace(/\\/g, "/")));
 
+/** 一頁的完整 HTML（法文：數字和單位之間不換行，見 src/core/fr-units.mjs） */
+export function renderPage(loc, page) {
+  const html = page === "index" ? homePage(loc)
+    : page === "privacy" || page === "terms" ? docPage(loc, page)
+    : page === GUIDE_SLUG ? guidePage(loc)
+    : toolPage(loc, TOOLS.find(t => t.slug === page));
+  return loc.code === "fr" ? frenchUnits(html) : html;
+}
+
 function main() {
   const written = [];
   for (const loc of LOCALES) {
     for (const page of PAGES) {
-      const html = page === "index" ? homePage(loc)
-        : page === "privacy" || page === "terms" ? docPage(loc, page)
-        : page === GUIDE_SLUG ? guidePage(loc)
-        : toolPage(loc, TOOLS.find(t => t.slug === page));
+      const html = renderPage(loc, page);
       const f = file(loc, page);
       fs.mkdirSync(path.dirname(f), { recursive: true });
       fs.writeFileSync(f, html);

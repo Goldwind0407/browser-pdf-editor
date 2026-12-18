@@ -1,5 +1,6 @@
 // 第三批工具（裁切、調整尺寸、擷取頁面、文件資訊、修復、批次壓縮）的介面文字，9 種語言。
 import type { LocaleCode } from "./ui";
+import { frenchUnitsDeep } from "../core/fr-units.mjs";
 
 export interface MoreStrings {
   // 裁切
@@ -306,3 +307,5 @@ export const MORE_UI: Record<LocaleCode, MoreStrings> = {
     ocrQuality: "Qualité de reconnaissance", ocrFast: "Rapide (petit téléchargement)", ocrBest: "Précis (plus lent, environ 30 Mo la première fois)", ocrQualityHint: "« Précis » utilise PaddleOCR, qui fait beaucoup moins d’erreurs sur le chinois, le japonais, les formulaires et les scans de mauvaise qualité. Le téléchargement n’a lieu qu’une fois, ensuite tout vient du cache du navigateur. Le coréen utilise un modèle dédié (environ 20 Mo la première fois) ; si le coréen est choisi avec le chinois ou le japonais, « Précis » utilise Tesseract (3 à 12 Mo par langue).", previewLoading: "Chargement de l’aperçu…", ocrRotate: "Redresser d’abord les pages", rotNone: "Déjà à l’endroit", rotRight: "Tourner de 90° à droite", rot180: "Tourner de 180°", rotLeft: "Tourner de 90° à gauche", ocrRotateHint: "Les pages à l’envers ou couchées sont redressées automatiquement ; ce réglage fait pivoter toutes les pages. Vérifiez dans l’aperçu que le texte se lit normalement. Le PDF enregistré garde la nouvelle orientation.", ocrTurned: (p, n) => n > 1 ? `Les pages ${p} étaient à l’envers ou couchées : elles ont été redressées avant la lecture (le PDF enregistré les affiche droites).` : `La page ${p} était à l’envers ou couchée : elle a été redressée avant la lecture (le PDF enregistré l’affiche droite).`, ocrLowQuality: (p, n) => `Le texte ${n > 1 ? "des pages" : "de la page"} ${p} était difficile à lire (photo, petits caractères ou numérisation floue) : le résultat peut contenir beaucoup d’erreurs.`, ocrTryBest: "Réessayez avec « Précis ».", ocrLowTitle: "Terminé, mais certaines pages peuvent être inexactes",
   },
 };
+// 法文：數字和單位之間不換行（「… 30 Mo」的 Mo 不會單獨落到下一行，見 core/fr-units.mjs）
+MORE_UI.fr = frenchUnitsDeep(MORE_UI.fr);
