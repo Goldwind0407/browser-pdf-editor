@@ -47,6 +47,26 @@ export async function takeHandoff(): Promise<File[] | null> {
   } catch { return null; }
 }
 
+/**
+ * 清掉放太久的暫存（每一頁載入時，見 shell.ts）：按了「接著處理」之後瀏覽器當掉、分頁被關掉，檔案會留在這台裝置的
+ * 儲存空間，以前要等下一次從「帶檔案過來」的連結開啟才會刪（程式碼審查 P2）。
+ * 沒暫存過（資料庫不存在）就什麼都不做，不會為了檢查而建立資料庫；只刪過期的，剛放的（別的分頁正要帶過去的）不動。
+ */
+export async function sweepStaleHandoff(now = Date.now()): Promise<void> {
+  try {
+    if (!indexedDB.databases || !(await indexedDB.databases()).some(d => d.name === DB)) return;
+    const db = await open();
+    await new Promise<void>(resolve => {
+      const t = db.transaction(STORE, "readwrite");
+      const s = t.objectStore(STORE);
+      const g = s.get(KEY);
+      // 讀和刪在同一個交易裡：中間不會有別的分頁剛放進來的檔案被刪掉
+      g.onsuccess = () => { const v = g.result as Stored | undefined; if (v && now - v.at > TTL) s.delete(KEY); };
+      t.oncomplete = t.onerror = t.onabort = () => { db.close(); resolve(); };
+    });
+  } catch { /* 瀏覽器不允許時略過 */ }
+}
+
 /** 這一頁是不是從「帶檔案過來」的連結開啟的；是的話把網址上的標記拿掉（重新整理不會再取一次） */
 export function arrivedWithHandoff(): boolean {
   const u = new URL(location.href);

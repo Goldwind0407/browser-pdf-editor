@@ -1,6 +1,6 @@
 // 每一頁都會載入的共用行為：頂部下拉選單、語言建議提示條。
 import { UI, type LocaleCode } from "./i18n/ui";
-import { HANDOFF_PARAM, languageCarry, putHandoff } from "./handoff";
+import { HANDOFF_PARAM, languageCarry, putHandoff, sweepStaleHandoff } from "./handoff";
 
 const locale = ((document.documentElement.dataset.locale as LocaleCode) in UI ? document.documentElement.dataset.locale : "en") as LocaleCode;
 const t = UI[locale];
@@ -85,6 +85,8 @@ function keepWork(e: MouseEvent, a: HTMLAnchorElement) {
 }
 document.querySelectorAll<HTMLAnchorElement>(".langs a[hreflang], .footer-langs a[hreflang]").forEach(a => a.addEventListener("click", (e) => { store.set(a.hreflang); keepWork(e, a); }));
 suggestLanguage();
+// 清掉放太久、沒被取走的暫存檔案（見 handoff.ts）
+void sweepStaleHandoff();
 
 // ---------- 意見回饋：網站沒有後端，用 email（＋GitHub）收意見 ----------
 // 不送出任何東西：按「寫信」只是打開使用者自己的郵件程式，內容預先填好、使用者看過才寄。

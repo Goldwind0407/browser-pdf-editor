@@ -21,16 +21,26 @@ export type Client<T> = Async<T> & {
   terminate(): void;
 };
 
+/** Worker 要用到的部分（測試用假的 Worker） */
+type WorkerLike = Pick<Worker, "postMessage" | "terminate" | "onmessage" | "onerror" | "onmessageerror">;
+
 /** 把一個 Worker 包成「呼叫方法回傳 Promise」的物件（協定見 worker.ts） */
-function connect<T>(worker: Worker): Client<T> {
+export function connect<T>(worker: WorkerLike): Client<T> {
   let nextId = 1;
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void; onProgress?: (p: number) => void }>();
   let markReady: () => void;
   const ready = new Promise<void>(r => (markReady = r));
 
+  // Worker 還沒準備好就出錯（WASM、模組下載或初始化失敗）：記下原因，等著的和之後的呼叫都直接失敗。
+  // 以前只通知已經送出的呼叫，還在等「準備好」的呼叫永遠等不到，畫面一直停在載入中（程式碼審查 P1）
+  let started = false, broken: EngineCallError | null = null;
+  const failAll = (err: EngineCallError) => {
+    for (const p of pending.values()) p.reject(err);
+    pending.clear();
+  };
   worker.onmessage = (ev) => {
     const msg = ev.data;
-    if (msg.ready) { markReady(); return; }
+    if (msg.ready) { started = true; markReady(); return; }
     const p = pending.get(msg.id);
     if (!p) return;
     if (typeof msg.progress === "number") { p.onProgress?.(msg.progress); return; }
@@ -39,15 +49,19 @@ function connect<T>(worker: Worker): Client<T> {
     else p.reject(new EngineCallError(msg.code, msg.message, msg.detail));
   };
   worker.onerror = (ev) => {
-    for (const p of pending.values()) p.reject(new EngineCallError("worker", ev.message || "PDF 引擎發生錯誤"));
-    pending.clear();
+    const err = new EngineCallError("worker", ev.message || "PDF 引擎發生錯誤");
+    if (!started) { broken = err; markReady(); }
+    failAll(err);
   };
+  // 回傳的資料無法還原：不知道是哪一個呼叫的，進行中的都失敗（不會一直等）
+  worker.onmessageerror = () => failAll(new EngineCallError("worker", "PDF 引擎回傳的資料無法讀取"));
 
   // 等 Worker 載入完（WASM 初始化）才送訊息：模組型 Worker 在頂層 await 期間收到的訊息可能遺失
   let dead = false;
   const call = (method: string, args: unknown[], onProgress?: (p: number) => void) => ready.then(() =>
     new Promise((resolve, reject) => {
       if (dead) { reject(new EngineCallError("cancelled", "已取消")); return; }
+      if (broken) { reject(broken); return; }
       const id = nextId++;
       pending.set(id, { resolve, reject, onProgress });
       // 放入檔案（ops 的 put、編輯器的 open）時用「轉移」送進 Worker，大檔不必再複製一份（呼叫端之後不能再用這個陣列）

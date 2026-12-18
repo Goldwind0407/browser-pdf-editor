@@ -52,8 +52,6 @@ const methods = {
   compress: (key: number, level: proc.CompressLevel) => proc.compress(bytesOf(key), level),
   /** 取回放進來的檔案（複本；壓縮改在另一個可以取消的 Worker 執行時用） */
   bytes: (key: number) => bytesOf(key).slice(),
-  /** 壓縮直接傳內容進來，邊做邊回報進度 */
-  compressBytes: (bytes: Uint8Array, level: proc.CompressLevel) => proc.compress(bytes, level, p => progress(p)),
   watermark: (key: number, opt: proc.WatermarkOptions) => proc.watermark(bytesOf(key), opt),
   addPageNumbers: (key: number, opt: proc.PageNumberOptions) => proc.addPageNumbers(bytesOf(key), opt),
   protect: (key: number, opt: proc.ProtectOptions) => proc.protect(bytesOf(key), opt),
@@ -101,7 +99,24 @@ const methods = {
     return ops.renderImages(doc, pages, opt);
   },
 };
-export type OpsMethods = typeof methods;
+
+/**
+ * 會回報進度的方法：先拿到「這一次呼叫自己的」進度回報，再回傳真正的方法。
+ * 以前進度回報是整個 Worker 共用一個變數，每來一個呼叫就換掉：非同步的呼叫同時進行時，
+ * 前一個呼叫的進度會報到後一個呼叫的編號（程式碼審查 P1）。
+ */
+type Report = (p: number) => void;
+const reporting = {
+  /** 壓縮直接傳內容進來，邊做邊回報進度 */
+  compressBytes: (report: Report) => (bytes: Uint8Array, level: proc.CompressLevel) => proc.compress(bytes, level, report),
+};
+export type OpsMethods = typeof methods & { [K in keyof typeof reporting]: ReturnType<(typeof reporting)[K]> };
+
+/** 這一次呼叫要執行的函式（會回報進度的方法，進度帶著這一次的編號） */
+export function methodFor(method: keyof OpsMethods, report: Report): (...a: unknown[]) => unknown {
+  if (method in reporting) return reporting[method as keyof typeof reporting](report) as (...a: unknown[]) => unknown;
+  return methods[method as keyof typeof methods] as (...a: unknown[]) => unknown;
+}
 
 /** 收集結果裡的 TypedArray 緩衝區，用「轉移」傳回主執行緒（不複製） */
 function transferables(v: unknown, out: Transferable[] = [], depth = 0): Transferable[] {
@@ -111,15 +126,11 @@ function transferables(v: unknown, out: Transferable[] = [], depth = 0): Transfe
   return out;
 }
 
-/** 目前這個呼叫的進度回報（0–1） */
-let progress: (p: number) => void = () => {};
-
 self.onmessage = async (ev: MessageEvent<{ id: number; method: keyof OpsMethods; args: unknown[] }>) => {
   const { id, method, args } = ev.data;
-  progress = (p: number) => self.postMessage({ id, progress: p });
   try {
     // 方法可以是非同步的（例如要先載入數位簽章的函式庫）
-    const result = await (methods[method] as (...a: unknown[]) => unknown)(...args);
+    const result = await methodFor(method, (p: number) => self.postMessage({ id, progress: p }))(...args);
     self.postMessage({ id, ok: true, result }, { transfer: transferables(result) });
   } catch (err) {
     const signCode = (err as { name?: string; code?: string })?.name === "SignError" ? (err as { code: string }).code : null;
