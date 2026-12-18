@@ -10,6 +10,7 @@ import { pdfColorNum } from "../src/core/engine/pdf-color";
 import { fitTrail, hangulWordEnd, keepsBreakSpace, trailGaps } from "../src/core/engine/korean-wrap";
 import { artToRedraw } from "../src/core/engine/bg-fill";
 import type { MovedPath } from "../src/core/engine/types";
+import { paraHits } from "../src/tools/edit/find-para";
 
 const FONTS = path.join(__dirname, "../public/fonts");
 type Item = { text: string; x: number; y: number; size?: number };
@@ -204,5 +205,51 @@ describe("korean-wrap", () => {
     expect(fitTrail([run], 1.5)[0]).toEqual({ width: 3, pre: -1.5 });
     expect(trailGaps([])).toBe(0);
     expect(trailGaps([run])).toBe(2);
+  });
+});
+
+describe("尋找：段落裡被換行切開的字", () => {
+  // 繁中段落：「第三季」被切成「第三 / 季」
+  const ZH = ["本公司營運穩定成長，預計在明年第三", "季推出新產品，並擴大海外市場與客服人", "力，以維持服務品質。"];
+  const zh = () => pdf("NotoSansTC-Regular.ttf", [
+    { text: "季度營運報告", x: 60, y: 720, size: 20 },
+    ...ZH.map((text, k) => ({ text, x: 60, y: 690 - 18 * k, size: 14 })),
+    { text: "價格調整：標準方案", x: 60, y: 600, size: 14 },
+  ]);
+
+  it("跨兩行的詞找得到，每一行各一段、位置對", () => {
+    const e = open(zh());
+    const lines = e.getLines(0), blocks = e.getBlocks(0);
+    expect(blocks.some(b => b.lineIds.length === 3)).toBe(true);
+    const hits = paraHits(0, blocks, lines, "第三季");
+    expect(hits).toHaveLength(1);
+    const [h] = hits;
+    expect(h.para).toBe(true);
+    expect(h.parts!.map(p => p.match)).toEqual(["第三", "季"]);
+    expect(h.parts![0].text.slice(h.parts![0].start)).toBe("第三");
+    expect(h.parts![1].start).toBe(0);
+    // 跨三個字切開的也找得到；在同一行裡的不重複列出
+    expect(paraHits(0, blocks, lines, "客服人力")[0].parts!.map(p => p.match)).toEqual(["客服人", "力"]);
+    expect(paraHits(0, blocks, lines, "新產品")).toHaveLength(0);
+  });
+
+  it("英文：行尾的詞和下一行開頭的詞中間算一個空白", () => {
+    const e = open(english());
+    const hits = paraHits(0, e.getBlocks(0), e.getLines(0), "and products");
+    expect(hits).toHaveLength(1);
+    expect(hits[0].parts!.map(p => p.match)).toEqual(["and", "products"]);
+  });
+
+  it("整段取代：段落文字照搜尋到的位置換掉，換完重排還是同一段", () => {
+    const e = open(zh());
+    const b = e.getBlocks(0).find(x => x.lineIds.length === 3)!;
+    const h = paraHits(0, e.getBlocks(0), e.getLines(0), "第三季")[0];
+    // 取代時用段落文字裡同一個位置（replaceHit 的整段模式：從那一行在段落裡的位置開始找）
+    const base = [...b.text].slice(0, b.para!.starts[b.lineIds.indexOf(h.id)]).join("").length;
+    expect(b.text.slice(base + h.start, base + h.start + h.match.length)).toBe("第三季");
+    e.applyBlockEdit(0, b.id, { text: b.text.replace("第三季", "營運季度"), bbox: b.bbox });
+    const now = e.getBlocks(0).find(x => x.text.startsWith("本公司"))!;
+    expect(now.text).toContain("明年營運季度推出");
+    expect(paraHits(0, e.getBlocks(0), e.getLines(0), "第三季")).toHaveLength(0);
   });
 });

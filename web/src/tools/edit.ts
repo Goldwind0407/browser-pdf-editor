@@ -1,5 +1,6 @@
 import type { Rect } from "../core/engine";
 import { arrivedWithHandoff, carryOnLanguageSwitch, takeHandoff } from "../handoff";
+import { rememberCarry, takeCarry } from "./edit/lang-carry";
 import type { Mode } from "../i18n/annot-ui";
 import { a, addObj, constrainShape, layer, mode, modePanel, opts, renderModePanel, rgb, setMode, shapePreviewSvg, toPage } from "./edit/annot";
 import { apply, download, saveAll, undoRedo } from "./edit/apply";
@@ -191,15 +192,15 @@ const pick = (input: HTMLInputElement) => input.addEventListener("change", () =>
 pick($<HTMLInputElement>("#file"));
 pick($<HTMLInputElement>("#file2"));
 // 從首頁或上一個工具帶檔案過來：直接開啟
-const CARRY_DIRTY = "sfp-carry-dirty";
 if (arrivedWithHandoff()) takeHandoff().then(async files => {
   const f = files?.find(x => /\.pdf$/i.test(x.name) || x.type === "application/pdf");
-  let wasDirty = false;
-  try { wasDirty = sessionStorage.getItem(CARRY_DIRTY) === "1"; sessionStorage.removeItem(CARRY_DIRTY); } catch { /* 無痕模式等 */ }
+  const carried = takeCarry();
   if (!f) return;
   await openFile(f);
-  // 換語言帶過來、還沒下載的修改：離開前照樣提醒
-  if (wasDirty && S.fileName === f.name) S.dirty = true;
+  if (S.fileName !== f.name) return;
+  // 換語言帶過來、還沒下載的修改：離開前照樣提醒；之前的步驟不能「上一步」了，說一聲（見 edit/lang-carry.ts）
+  if (carried.dirty) S.dirty = true;
+  if (carried.history) status(t.carriedNoUndo);
 });
 window.addEventListener("sfp-carried", () => { S.dirty = false; }); // 檔案帶走了，離開時不再提醒
 // 換語言：把目前的 PDF（含還沒下載的修改）帶到新語言的編輯器，檔名不變
@@ -208,7 +209,7 @@ carryOnLanguageSwitch(() => {
   return (async () => {
     await settle();
     const bytes = await withBusy(t.generating, saveAll);
-    try { sessionStorage.setItem(CARRY_DIRTY, S.dirty ? "1" : "0"); } catch { /* 無痕模式等 */ }
+    rememberCarry({ dirty: S.dirty, history: (await engine.state()).canUndo });
     return [new File([bytes as Uint8Array<ArrayBuffer>], S.fileName, { type: "application/pdf" })];
   })();
 });
@@ -374,10 +375,11 @@ $("#replaceOne").addEventListener("click", async () => {
   if (!hh) return;
   // 跨行的結果一個字一行、各自是一筆修改：包成一組，上一步一次還原
   await engine.beginGroup();
-  const r = await (hh.parts ? replaceParts(hh, replaceInput.value) : replaceHit(hh, hh.match, replaceInput.value)).finally(() => engine.endGroup());
+  const r = await (hh.parts && !hh.para ? replaceParts(hh, replaceInput.value) : replaceHit(hh, hh.match, replaceInput.value)).finally(() => engine.endGroup());
   if (r === true) deselectAfterReplace();
   await runSearch();
   if (r === "count") status(t.spacedSameCount, "error");
+  else if (r === "para") status(t.crossLineNeedsPara, "error");
   else if (!r) status(t.replacedAll(0, 1), "error");
 });
 $("#replaceAll").addEventListener("click", async () => {
@@ -386,7 +388,7 @@ $("#replaceAll").addEventListener("click", async () => {
   const todo = [...hits];
   if (!todo.length) return;
   const from = findQuery, to = replaceInput.value;
-  let ok = 0, failed = 0, spaced = false;
+  let ok = 0, failed = 0, spaced = false, needPara = false;
   // 同一行的幾處一次換完（換了一處，這一行的文字就變了，同一行的其他筆會找不回來）；由後往前做，前面的位置不受影響
   const groups: FindHit[][] = [];
   for (const hh of todo) {
@@ -402,15 +404,18 @@ $("#replaceAll").addEventListener("click", async () => {
       const g = groups[k];
       done += g.length;
       status(t.replacing(done, todo.length));
-      if (g[0].parts) {
+      if (g[0].parts && !g[0].para) {
         const r = await replaceParts(g[0], to);
         if (r === true) ok++; else { failed++; if (r === "count") spaced = true; }
-      } else if (await replaceHit(g[0], g[0].match || from, to, g.length)) ok += g.length; else failed += g.length;
+      } else {
+        const r = await replaceHit(g[0], g[0].match || from, to, g.length);
+        if (r === true) ok += g.length; else { failed += g.length; if (r === "para") needPara = true; }
+      }
     }
   } finally { await engine.endGroup(); }
   if (ok) deselectAfterReplace();
   await runSearch();
-  status(t.replacedAll(ok, failed) + (spaced ? " " + t.spacedSameCount : ""), failed ? "error" : "ok");
+  status(t.replacedAll(ok, failed) + (spaced ? " " + t.spacedSameCount : "") + (needPara ? " " + t.crossLineNeedsPara : ""), failed ? "error" : "ok");
 });
 // Ctrl+F／Cmd+F：編輯器開著時開自己的尋找列；Ctrl+H：直接到「取代為」
 document.addEventListener("keydown", (e) => {

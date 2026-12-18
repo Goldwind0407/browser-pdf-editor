@@ -1,6 +1,7 @@
 /** 編輯器：尋找與取代 */
 import type { Rect, Span, TextBlock } from "../../core/engine";
 import { keepCase, matchesIn } from "../../core/find-text";
+import { paraHits } from "./find-para";
 import { displayScale, loadPage } from "./file";
 import { cancelInline, commitInline, inlineEl, openInline, select, settle } from "./inline";
 import { showEditor } from "./panel";
@@ -14,8 +15,11 @@ import { $, h, status, t } from "./ui";
 /** start：在 text 裡的位置（UTF-16）；match：實際對到的字（字距拉開的字中間有補的空白）；rect：反白範圍 */
 export interface FindHit {
   page: number; id: number; text: string; origin: [number, number]; bbox: Rect; start: number; match: string; rect: Rect | null;
-  /** 跨好幾行的結果（字距拉開、每個字各自一行的標題）：每一行各一段 */
+  /** 跨好幾行的結果（字距拉開、每個字各自一行的標題；段落裡被換行切開的字）：每一行各一段 */
   parts?: FindPart[];
+  /** 段落裡被換行切開的字（find-para.ts）：取代時改整段；反白每一行各畫一塊（rects） */
+  para?: true;
+  rects?: Rect[];
 }
 interface FindPart { id: number; text: string; origin: [number, number]; bbox: Rect; start: number; match: string }
 /**
@@ -90,6 +94,7 @@ export async function runSearch(quiet = false): Promise<void> {
       }
     }
     for (const row of baselineRows(list)) found.push(...rowHits(p, row, q));
+    if (S.lineMode) found.push(...paraHits(p, await engine.getBlocks(p), list, q));
     found.sort((a, b) => a.origin[1] - b.origin[1] || a.bbox[0] - b.bbox[0]);
     // 反白照每個字實際的位置（全形、半形混排時依字數比例估會偏一格）；跨行的結果每一段各量一次再合起來
     if (found.length) {
@@ -100,6 +105,7 @@ export async function runSearch(quiet = false): Promise<void> {
       for (const f of found) {
         const rs = (f.parts ?? [f]).map(() => rects[k++]);
         f.rect = rs.every(Boolean) ? [Math.min(...rs.map(r => r![0])), Math.min(...rs.map(r => r![1])), Math.max(...rs.map(r => r![2])), Math.max(...rs.map(r => r![3]))] : null;
+        if (f.para && f.rect) f.rects = rs as Rect[];
       }
       out.push(...found);
     }
@@ -140,6 +146,13 @@ export function renderHits() {
   const scale = displayScale();
   hits.forEach((hh, k) => {
     if (hh.page !== S.pageIndex) return;
+    // 段落裡跨行的字：每一行各畫一塊（合成一塊會蓋住兩行中間整段）
+    for (const [x0, y0, x1, y1] of hh.rects ?? []) {
+      const el = h("div", { class: "find-hit" + (k === hitIndex ? " current" : "") });
+      Object.assign(el.style, { left: `${x0 * scale - 1}px`, top: `${y0 * scale - 1}px`, width: `${(x1 - x0) * scale + 2}px`, height: `${(y1 - y0) * scale + 2}px` });
+      $("#pageBox").append(el);
+    }
+    if (hh.rects) return;
     let [x0, y0, x1, y1] = hh.bbox;
     if (hh.rect) [x0, y0, x1, y1] = hh.rect;
     else {
@@ -185,7 +198,9 @@ export async function refreshFind() {
 export function closeFind() { findBar.hidden = true; renderHits(); }
 
 /** 把一筆搜尋結果所在的那一行換成新文字（走一般改字流程）；成功回傳 true */
-export async function replaceHit(hh: FindHit | FindPart & { page: number }, from: string, to: string, count = 1): Promise<boolean> {
+export async function replaceHit(hh: FindHit | FindPart & { page: number }, from: string, to: string, count = 1): Promise<boolean | "para"> {
+  // 段落裡跨行的字只能整段改（find-para.ts）
+  if ("para" in hh && hh.para && !blockMode()) return "para";
   await settle();
   if (hh.page !== S.pageIndex) { S.pageIndex = hh.page; S.selected = null; await loadPage(); }
   // 套用後行的編號可能改變：用文字與位置找回同一行
