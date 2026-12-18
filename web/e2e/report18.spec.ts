@@ -63,3 +63,21 @@ test("在頁面上的編輯框打字、文字太長：照舊自動換行（預�
   // 新的文字全部寫上去了（分成兩行，清單裡可能是一項或兩項）
   await expect.poll(async () => (await page.locator(".span-item").allTextContents()).join("").replace(/\s/g, "")).toContain(longer);
 });
+
+test("下載字型的時候，字型說明先寫「正在準備字型」，不會還寫著上一次的「完全一致」", async ({ page }) => {
+  // 字型檔晚 3 秒才回來（第一次下載、網路慢）
+  await page.route(/\/fonts\/.*\.(ttf|otf|woff2?)$/, async route => { await new Promise(r => setTimeout(r, 3000)); await route.continue(); });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", { name: "tc.pdf", mimeType: "application/pdf", buffer: scPdf([["季度營運報告", 775, 22], ["價格：每份 1,280 元", 740, 12]], "NotoSansTC-Regular.ttf") });
+  await page.locator(".span-item", { hasText: "季度營運報告" }).click();
+  const note = page.locator("#planNote");
+  await expect(note).toContainText("完全一致");
+  // 加原字型（子集）沒有的字
+  await page.locator("#eText").fill("第三季度營運報告");
+  await expect(note).toContainText("正在準備字型");
+  await expect(note).not.toContainText("完全一致");
+  // 下載完：換成真正的結果（這份檔的字型網站有同一套開源字型，下載後補得上，所以是完全一致）
+  await expect(note).toHaveClass(/plan (ok|warn)/, { timeout: 15000 });
+  await expect(note).toContainText("開源字型");
+  await expect(note).not.toContainText("正在準備字型");
+});

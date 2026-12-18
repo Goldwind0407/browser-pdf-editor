@@ -39,7 +39,7 @@ export interface UIStrings {
   pickFile: string; fontPrivacy: string;
   readingLocal: string; localAsk: string; localLoaded: (n: string) => string; localFailed: (m: string) => string;
   readingFile: string; fileExact: (n: string) => string; fileMismatch: (n: string, f: string) => string; fileFailed: (m: string) => string;
-  downloadingFont: (n: string, mb: string) => string; fontFailed: (s: number) => string;
+  downloadingFont: (n: string, mb: string) => string; fontFailed: (s: number) => string; planPending: string;
   suggest: (lang: string) => string; suggestYes: string; suggestNo: string;
   /** 意見回饋視窗 */
   fbOpen: string; fbTitle: string; fbIntro: string; fbWrite: string; fbCopy: string; fbCopied: string;
@@ -93,7 +93,7 @@ const en: UIStrings = {
   readingLocal: "Reading local fonts…", localAsk: "Allow access to local fonts in the browser prompt to continue…", localLoaded: n => `Loaded local font: ${n}`, localFailed: m => `Couldn’t read local fonts: ${m}`,
   readingFile: "Reading font file…", fileExact: n => `Loaded “${n}” — same as the original font`,
   fileMismatch: (n, f) => `Loaded “${n}”, but its name differs from “${f}”. Text written with it will be marked as different.`, fileFailed: m => `Couldn’t read this font file: ${m}`,
-  downloadingFont: (n, mb) => `Downloading font ${n} (${mb} MB)…`, fontFailed: s => `Font download failed (${s})`,
+  downloadingFont: (n, mb) => `Downloading font ${n} (${mb} MB)…`, fontFailed: s => `Font download failed (${s})`, planPending: "… Checking the font",
   suggest: l => `This page is also available in ${l}.`, suggestYes: "Switch", suggestNo: "No thanks",
   fbOpen: "Feedback", fbTitle: "Send feedback", fbIntro: "Found a problem or have an idea? Email us — we read every message.", fbWrite: "Write an email", fbCopy: "Copy address", fbCopied: "Copied", fbGithub: "Report on GitHub (needs an account)", fbNote: "Your files never leave your device. If you want to attach a file that shows the problem, that’s your choice — please don’t send confidential documents.", fbClose: "Close", fbAsk: "What happened, or what would you like?", fbInfo: "Details that help us find the problem (you can delete them):",
   styleMatched: "Picked the free font closest to the original's style and weight, and fine-tuned the size.", fauxBold: "The original is heavier, so the strokes were thickened to match.", useOtherLocal: "Use another font on my computer", otherLocalUse: "Use this font", otherLocalLoaded: n => `Using “${n}” from your computer (not the original font).`, altFontsIntro: "For a closer match, install one of these free fonts, then choose it with “Use another font on my computer”:",
@@ -153,7 +153,7 @@ const zhTW: UIStrings = {
   readingLocal: "讀取本機字型…", localAsk: "請在瀏覽器跳出的提示中允許使用本機字型…", localLoaded: n => `已載入本機字型：${n}`, localFailed: m => `讀取本機字型失敗：${m}`,
   readingFile: "讀取字型檔…", fileExact: n => `已載入字型「${n}」，與原字型相同`,
   fileMismatch: (n, f) => `已載入「${n}」，但與原字型「${f}」名稱不同，補出的字會標示為不一致`, fileFailed: m => `無法讀取這個字型檔：${m}`,
-  downloadingFont: (n, mb) => `下載字型 ${n}（${mb} MB）…`, fontFailed: s => `字型下載失敗（${s}）`,
+  downloadingFont: (n, mb) => `下載字型 ${n}（${mb} MB）…`, fontFailed: s => `字型下載失敗（${s}）`, planPending: "… 正在準備字型",
   suggest: l => `這個頁面也有${/^[A-Za-zÀ-ÿ]/.test(l) ? ` ${l} ` : l}版本。`, suggestYes: "切換", suggestNo: "不用了",
   fbOpen: "意見回饋", fbTitle: "意見回饋", fbIntro: "遇到問題或有建議嗎？寫信給我們，每封都會看。", fbWrite: "用郵件程式寫信", fbCopy: "複製信箱", fbCopied: "已複製", fbGithub: "在 GitHub 回報（需要帳號）", fbNote: "你的檔案不會離開你的裝置。要不要附上出問題的檔案由你決定，請勿寄送機密文件。", fbClose: "關閉", fbAsk: "發生了什麼事，或希望有什麼功能？", fbInfo: "以下資訊幫助我們找出問題（可以刪除）：",
   styleMatched: "已依原字型的風格與粗細，挑選最接近的免費字型，字級也已微調。", fauxBold: "原字型比較粗，已加粗筆畫補上粗細。", useOtherLocal: "用我電腦上的其他字型", otherLocalUse: "使用這個字型", otherLocalLoaded: n => `已改用電腦上的「${n}」（與原字型不同）。`, altFontsIntro: "想要更像：可以安裝這些免費字型，再按「用我電腦上的其他字型」選它：",
@@ -213,7 +213,7 @@ const zhCN: UIStrings = {
   readingLocal: "正在读取本地字体…", localAsk: "请在浏览器弹出的提示中允许使用本地字体…", localLoaded: n => `已加载本地字体：${n}`, localFailed: m => `读取本地字体失败：${m}`,
   readingFile: "正在读取字体文件…", fileExact: n => `已加载字体“${n}”，与原字体相同`,
   fileMismatch: (n, f) => `已加载“${n}”，但与原字体“${f}”名称不同，补上的字会标记为不一致`, fileFailed: m => `无法读取这个字体文件：${m}`,
-  downloadingFont: (n, mb) => `正在下载字体 ${n}（${mb} MB）…`, fontFailed: s => `字体下载失败（${s}）`,
+  downloadingFont: (n, mb) => `正在下载字体 ${n}（${mb} MB）…`, fontFailed: s => `字体下载失败（${s}）`, planPending: "… 正在准备字体",
   suggest: l => `这个页面也有${/^[A-Za-zÀ-ÿ]/.test(l) ? ` ${l} ` : l}版本。`, suggestYes: "切换", suggestNo: "不用了",
   fbOpen: "意见反馈", fbTitle: "意见反馈", fbIntro: "遇到问题或有建议吗？写信给我们，每封都会看。", fbWrite: "用邮件程序写信", fbCopy: "复制邮箱", fbCopied: "已复制", fbGithub: "在 GitHub 反馈（需要账号）", fbNote: "你的文件不会离开你的设备。是否附上出问题的文件由你决定，请勿发送机密文件。", fbClose: "关闭", fbAsk: "发生了什么事，或希望有什么功能？", fbInfo: "以下信息帮助我们找出问题（可以删除）：",
   styleMatched: "已按原字体的风格与粗细，选用最接近的免费字体，字号也已微调。", fauxBold: "原字体比较粗，已加粗笔画补上粗细。", useOtherLocal: "用我电脑上的其他字体", otherLocalUse: "使用这个字体", otherLocalLoaded: n => `已改用电脑上的“${n}”（与原字体不同）。`, altFontsIntro: "想要更像：可以安装这些免费字体，再点“用我电脑上的其他字体”选择它：",
@@ -273,7 +273,7 @@ const ja: UIStrings = {
   readingLocal: "ローカルフォントを読み込み中…", localAsk: "ブラウザに表示された確認で、ローカルフォントの使用を許可してください…", localLoaded: n => `ローカルフォントを読み込みました：${n}`, localFailed: m => `ローカルフォントを読み込めませんでした：${m}`,
   readingFile: "フォントファイルを読み込み中…", fileExact: n => `「${n}」を読み込みました（元のフォントと同じ）`,
   fileMismatch: (n, f) => `「${n}」を読み込みましたが、元のフォント「${f}」と名前が異なります。補った文字は「異なる」と表示されます`, fileFailed: m => `このフォントファイルを読み込めません：${m}`,
-  downloadingFont: (n, mb) => `フォント ${n}（${mb} MB）をダウンロード中…`, fontFailed: s => `フォントのダウンロードに失敗しました（${s}）`,
+  downloadingFont: (n, mb) => `フォント ${n}（${mb} MB）をダウンロード中…`, fontFailed: s => `フォントのダウンロードに失敗しました（${s}）`, planPending: "… フォントを準備しています",
   suggest: l => `このページは${l}でもご覧いただけます。`, suggestYes: "切り替える", suggestNo: "今はしない",
   fbOpen: "ご意見・お問い合わせ", fbTitle: "ご意見・お問い合わせ", fbIntro: "不具合やご要望があればメールでお知らせください。すべて目を通します。", fbWrite: "メールを書く", fbCopy: "アドレスをコピー", fbCopied: "コピーしました", fbGithub: "GitHub で報告（アカウントが必要）", fbNote: "ファイルがお使いの端末から出ることはありません。問題のファイルを添付するかはご自身でご判断ください。機密文書は送らないでください。", fbClose: "閉じる", fbAsk: "何が起きましたか？ご要望は？", fbInfo: "問題の特定に役立つ情報（削除してもかまいません）：",
   styleMatched: "元のフォントのスタイルと太さに最も近い無料フォントを選び、サイズも微調整しました。", fauxBold: "元のフォントのほうが太いため、線を太くして合わせました。", useOtherLocal: "パソコンの別のフォントを使う", otherLocalUse: "このフォントを使う", otherLocalLoaded: n => `パソコンの「${n}」を使用しています（元のフォントとは異なります）。`, altFontsIntro: "もっと近づけたい場合は、これらの無料フォントをインストールし、「パソコンの別のフォントを使う」で選んでください：",
@@ -333,7 +333,7 @@ const ko: UIStrings = {
   readingLocal: "로컬 글꼴 읽는 중…", localAsk: "브라우저에 표시된 안내에서 로컬 글꼴 사용을 허용하세요…", localLoaded: n => `로컬 글꼴을 불러왔습니다: ${n}`, localFailed: m => `로컬 글꼴을 읽지 못했습니다: ${m}`,
   readingFile: "글꼴 파일 읽는 중…", fileExact: n => `“${n}”을(를) 불러왔습니다(원래 글꼴과 동일)`,
   fileMismatch: (n, f) => `“${n}”을(를) 불러왔지만 원래 글꼴 “${f}”와(과) 이름이 다릅니다. 이 글꼴로 쓴 글자는 ‘다름’으로 표시됩니다`, fileFailed: m => `이 글꼴 파일을 읽을 수 없습니다: ${m}`,
-  downloadingFont: (n, mb) => `글꼴 ${n}(${mb}MB) 다운로드 중…`, fontFailed: s => `글꼴 다운로드 실패(${s})`,
+  downloadingFont: (n, mb) => `글꼴 ${n}(${mb}MB) 다운로드 중…`, fontFailed: s => `글꼴 다운로드 실패(${s})`, planPending: "… 글꼴 준비 중",
   suggest: l => `이 페이지는 ${l}로도 볼 수 있습니다.`, suggestYes: "전환", suggestNo: "괜찮습니다",
   fbOpen: "의견 보내기", fbTitle: "의견 보내기", fbIntro: "문제가 있거나 제안이 있나요? 이메일을 보내 주세요. 모두 읽어 봅니다.", fbWrite: "이메일 쓰기", fbCopy: "주소 복사", fbCopied: "복사됨", fbGithub: "GitHub에 보고(계정 필요)", fbNote: "파일은 기기 밖으로 나가지 않습니다. 문제가 된 파일을 첨부할지는 직접 결정하세요. 기밀 문서는 보내지 마세요.", fbClose: "닫기", fbAsk: "무슨 일이 있었나요, 또는 어떤 기능을 원하시나요?", fbInfo: "문제를 찾는 데 도움이 되는 정보(삭제해도 됩니다):",
   styleMatched: "원래 글꼴의 스타일과 굵기에 가장 가까운 무료 글꼴을 골랐고, 크기도 미세 조정했습니다.", fauxBold: "원래 글꼴이 더 굵어서 획을 굵게 해 맞췄습니다.", useOtherLocal: "내 컴퓨터의 다른 글꼴 사용", otherLocalUse: "이 글꼴 사용", otherLocalLoaded: n => `컴퓨터의 “${n}” 글꼴을 사용합니다(원래 글꼴과 다름).`, altFontsIntro: "더 비슷하게 하려면 아래 무료 글꼴을 설치한 뒤 “내 컴퓨터의 다른 글꼴 사용”에서 고르세요:",
@@ -393,7 +393,7 @@ const es: UIStrings = {
   readingLocal: "Leyendo fuentes locales…", localAsk: "Permite el acceso a las fuentes locales en el aviso del navegador para continuar…", localLoaded: n => `Fuente local cargada: ${n}`, localFailed: m => `No se pudieron leer las fuentes locales: ${m}`,
   readingFile: "Leyendo archivo de fuente…", fileExact: n => `«${n}» cargada: igual que la original`,
   fileMismatch: (n, f) => `«${n}» cargada, pero su nombre es distinto de «${f}». El texto escrito con ella se marcará como distinto.`, fileFailed: m => `No se pudo leer este archivo de fuente: ${m}`,
-  downloadingFont: (n, mb) => `Descargando la fuente ${n} (${mb} MB)…`, fontFailed: s => `Error al descargar la fuente (${s})`,
+  downloadingFont: (n, mb) => `Descargando la fuente ${n} (${mb} MB)…`, fontFailed: s => `Error al descargar la fuente (${s})`, planPending: "… Preparando la fuente",
   suggest: l => `Esta página también está disponible en ${l}.`, suggestYes: "Cambiar", suggestNo: "No, gracias",
   fbOpen: "Comentarios", fbTitle: "Enviar comentarios", fbIntro: "¿Encontraste un problema o tienes una idea? Escríbenos: leemos todos los mensajes.", fbWrite: "Escribir un correo", fbCopy: "Copiar dirección", fbCopied: "Copiada", fbGithub: "Informar en GitHub (requiere cuenta)", fbNote: "Tus archivos nunca salen de tu dispositivo. Adjuntar un archivo que muestre el problema es decisión tuya; no envíes documentos confidenciales.", fbClose: "Cerrar", fbAsk: "¿Qué pasó o qué te gustaría?", fbInfo: "Datos que nos ayudan a encontrar el problema (puedes borrarlos):",
   styleMatched: "Se eligió la fuente gratuita más parecida al estilo y grosor de la original, con el tamaño ajustado.", fauxBold: "La original es más gruesa, así que se engrosaron los trazos para igualarla.", useOtherLocal: "Usar otra fuente de mi equipo", otherLocalUse: "Usar esta fuente", otherLocalLoaded: n => `Usando “${n}” de tu equipo (no es la fuente original).`, altFontsIntro: "Para un resultado más parecido, instala una de estas fuentes gratuitas y elígela con “Usar otra fuente de mi equipo”:",
@@ -453,7 +453,7 @@ const ptBR: UIStrings = {
   readingLocal: "Lendo fontes locais…", localAsk: "Permita o acesso às fontes locais no aviso do navegador para continuar…", localLoaded: n => `Fonte local carregada: ${n}`, localFailed: m => `Não foi possível ler as fontes locais: ${m}`,
   readingFile: "Lendo arquivo de fonte…", fileExact: n => `“${n}” carregada — igual à original`,
   fileMismatch: (n, f) => `“${n}” carregada, mas o nome é diferente de “${f}”. O texto escrito com ela será marcado como diferente.`, fileFailed: m => `Não foi possível ler este arquivo de fonte: ${m}`,
-  downloadingFont: (n, mb) => `Baixando a fonte ${n} (${mb} MB)…`, fontFailed: s => `Falha ao baixar a fonte (${s})`,
+  downloadingFont: (n, mb) => `Baixando a fonte ${n} (${mb} MB)…`, fontFailed: s => `Falha ao baixar a fonte (${s})`, planPending: "… Preparando a fonte",
   suggest: l => `Esta página também está disponível em ${l}.`, suggestYes: "Mudar", suggestNo: "Não, obrigado",
   fbOpen: "Enviar comentários", fbTitle: "Enviar comentários", fbIntro: "Encontrou um problema ou tem uma ideia? Mande um e-mail — lemos todas as mensagens.", fbWrite: "Escrever um e-mail", fbCopy: "Copiar endereço", fbCopied: "Copiado", fbGithub: "Relatar no GitHub (requer conta)", fbNote: "Seus arquivos nunca saem do seu dispositivo. Anexar um arquivo que mostre o problema é escolha sua; não envie documentos confidenciais.", fbClose: "Fechar", fbAsk: "O que aconteceu ou o que você gostaria?", fbInfo: "Informações que ajudam a encontrar o problema (você pode apagá-las):",
   styleMatched: "Escolhemos a fonte gratuita mais próxima do estilo e peso da original, com o tamanho ajustado.", fauxBold: "A original é mais grossa, então os traços foram engrossados para combinar.", useOtherLocal: "Usar outra fonte do meu computador", otherLocalUse: "Usar esta fonte", otherLocalLoaded: n => `Usando “${n}” do seu computador (não é a fonte original).`, altFontsIntro: "Para ficar mais parecido, instale uma destas fontes gratuitas e escolha-a em “Usar outra fonte do meu computador”:",
@@ -513,7 +513,7 @@ const de: UIStrings = {
   readingLocal: "Lokale Schriften werden gelesen…", localAsk: "Erlaube im Hinweis des Browsers den Zugriff auf lokale Schriften, um fortzufahren…", localLoaded: n => `Lokale Schrift geladen: ${n}`, localFailed: m => `Lokale Schriften konnten nicht gelesen werden: ${m}`,
   readingFile: "Schriftdatei wird gelesen…", fileExact: n => `„${n}“ geladen – gleich wie die Originalschrift`,
   fileMismatch: (n, f) => `„${n}“ geladen, aber der Name weicht von „${f}“ ab. Damit geschriebener Text wird als abweichend markiert.`, fileFailed: m => `Diese Schriftdatei kann nicht gelesen werden: ${m}`,
-  downloadingFont: (n, mb) => `Schrift ${n} wird geladen (${mb} MB)…`, fontFailed: s => `Download der Schrift fehlgeschlagen (${s})`,
+  downloadingFont: (n, mb) => `Schrift ${n} wird geladen (${mb} MB)…`, fontFailed: s => `Download der Schrift fehlgeschlagen (${s})`, planPending: "… Schrift wird vorbereitet",
   suggest: l => `Diese Seite gibt es auch auf ${l}.`, suggestYes: "Wechseln", suggestNo: "Nein, danke",
   fbOpen: "Feedback", fbTitle: "Feedback senden", fbIntro: "Ein Problem gefunden oder eine Idee? Schreib uns – wir lesen jede Nachricht.", fbWrite: "E-Mail schreiben", fbCopy: "Adresse kopieren", fbCopied: "Kopiert", fbGithub: "Auf GitHub melden (Konto nötig)", fbNote: "Deine Dateien verlassen nie dein Gerät. Ob du eine Datei anhängst, die das Problem zeigt, entscheidest du selbst – bitte keine vertraulichen Dokumente senden.", fbClose: "Schließen", fbAsk: "Was ist passiert, oder was wünschst du dir?", fbInfo: "Angaben, die bei der Fehlersuche helfen (dürfen gelöscht werden):",
   styleMatched: "Die kostenlose Schrift, die Stil und Stärke des Originals am nächsten kommt, wurde gewählt und die Größe angepasst.", fauxBold: "Das Original ist kräftiger, daher wurden die Striche verstärkt.", useOtherLocal: "Andere Schrift von meinem Computer", otherLocalUse: "Diese Schrift verwenden", otherLocalLoaded: n => `„${n}“ von deinem Computer wird verwendet (nicht die Originalschrift).`, altFontsIntro: "Für ein ähnlicheres Ergebnis eine dieser kostenlosen Schriften installieren und unter „Andere Schrift von meinem Computer“ wählen:",
@@ -573,7 +573,7 @@ const fr: UIStrings = {
   readingLocal: "Lecture des polices locales…", localAsk: "Autorisez l’accès aux polices locales dans la fenêtre du navigateur pour continuer…", localLoaded: n => `Police locale chargée : ${n}`, localFailed: m => `Impossible de lire les polices locales : ${m}`,
   readingFile: "Lecture du fichier de police…", fileExact: n => `« ${n} » chargée : identique à la police d’origine`,
   fileMismatch: (n, f) => `« ${n} » chargée, mais son nom diffère de « ${f} ». Le texte écrit avec elle sera signalé comme différent.`, fileFailed: m => `Impossible de lire ce fichier de police : ${m}`,
-  downloadingFont: (n, mb) => `Téléchargement de la police ${n} (${mb} Mo)…`, fontFailed: s => `Échec du téléchargement de la police (${s})`,
+  downloadingFont: (n, mb) => `Téléchargement de la police ${n} (${mb} Mo)…`, fontFailed: s => `Échec du téléchargement de la police (${s})`, planPending: "… Préparation de la police",
   suggest: l => `Cette page existe aussi en ${l}.`, suggestYes: "Changer", suggestNo: "Non merci",
   fbOpen: "Donner votre avis", fbTitle: "Donner votre avis", fbIntro: "Un problème ou une idée ? Écrivez-nous : nous lisons chaque message.", fbWrite: "Écrire un e-mail", fbCopy: "Copier l’adresse", fbCopied: "Copiée", fbGithub: "Signaler sur GitHub (compte requis)", fbNote: "Vos fichiers ne quittent jamais votre appareil. Joindre un fichier qui montre le problème est votre choix ; n’envoyez pas de documents confidentiels.", fbClose: "Fermer", fbAsk: "Que s’est-il passé, ou que souhaiteriez-vous ?", fbInfo: "Informations utiles pour trouver le problème (vous pouvez les supprimer) :",
   styleMatched: "La police gratuite la plus proche du style et de la graisse d’origine a été choisie, et la taille ajustée.", fauxBold: "L’original est plus gras : les traits ont été épaissis pour s’en rapprocher.", useOtherLocal: "Utiliser une autre police de mon ordinateur", otherLocalUse: "Utiliser cette police", otherLocalLoaded: n => `Police « ${n} » de votre ordinateur utilisée (ce n’est pas la police d’origine).`, altFontsIntro: "Pour un rendu plus proche, installez l’une de ces polices gratuites puis choisissez-la avec « Utiliser une autre police de mon ordinateur » :",

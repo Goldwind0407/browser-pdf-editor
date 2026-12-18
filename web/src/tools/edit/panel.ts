@@ -9,6 +9,7 @@ import { isScan, updateScanBox, updateScanPlan } from "./scan";
 import { renderList, renderOverlay } from "./side";
 import { blockMode, engine, isPara, S } from "./state";
 import { $, h, LINE_HEIGHT, locale, round1, t, toHex } from "./ui";
+import { whileFontLoads } from "./plan-pending";
 
 export function setColor(id: string, c: RGB) {
   $<HTMLInputElement>(`#${id}`).value = toHex(c);
@@ -59,11 +60,13 @@ export async function updatePlan() {
   const bold = S.selected.bold;
   let p = await plan(text);
   let loaded = false;
+  // 等字型下載時字型說明先改成「正在準備字型…」（見 plan-pending.ts）
+  const current = () => seq === planSeq && !!S.selected;
   // 字型提示用「結果最不一致的那一段」原本的字型（整行編輯時可能不是第一段）
   const baseFont = p.font?.baseFont ?? S.selected.baseFont;
   // 比對本機字型、開源字型時用真實名稱（BaseFont 可能只是 CIDFont+F2 這種代號）
   const label = p.font?.realName ?? (p.font ? p.font.baseFont : S.selected.realName ?? baseFont);
-  if (!p.exact && registeredFrom.get(baseFont) !== "catalog" && (await loadCatalogFont(baseFont, label))) {
+  if (!p.exact && registeredFrom.get(baseFont) !== "catalog" && (await whileFontLoads(loadCatalogFont(baseFont, label), current))) {
     // 原文用的是網站有提供的開源字型 → 自動下載同一套來補字
     p = await plan(text);
     loaded = true;
@@ -75,14 +78,14 @@ export async function updatePlan() {
   const region = await engine.hanRegionFor(text, S.pageIndex, [p.font?.baseFont ?? S.selected?.baseFont ?? "", p.font?.realName ?? S.selected?.realName ?? ""]);
   if (region) want.region = region;
   const needBetter = p.source === "fallback" && !fallbackDone.has(fallbackSpec(text, want).file);
-  if (((!p.source && p.needFontFor) || needBetter) && (await ensureFallbackFont(text, want))) {
+  if (((!p.source && p.needFontFor) || needBetter) && (await whileFontLoads(ensureFallbackFont(text, want), current))) {
     // 原字型缺字 → 依文字的書寫系統下載對應的備援字型（第一次較久）
     p = await plan(text);
     loaded = true;
   }
   // 依文件挑的是繁中字型、打的卻是簡體字（例如簡體文件用了繁中字型名稱），或反過來：改用另一套再試
   const alt = otherHan(want, text);
-  if (!p.source && p.needFontFor && alt && (await ensureFallbackFont(text, alt))) {
+  if (!p.source && p.needFontFor && alt && (await whileFontLoads(ensureFallbackFont(text, alt), current))) {
     p = await plan(text);
     loaded = true;
   }
