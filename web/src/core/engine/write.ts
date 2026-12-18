@@ -432,7 +432,7 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
     for (const im of right.images) movedImage(im.image, im.ctm, right.dx, 0);
   }
   // 範圍內原有的線條：只畫在底色範圍內（裁切），不影響其他地方（哪些要畫回去見 artToRedraw）
-  keep.splice(0, keep.length, ...artToRedraw(keep, fillBg, bg, hug, fillBg && ringStats.spread <= 6 ? ringStats.color : null, paint));
+  keep.splice(0, keep.length, ...artToRedraw(keep, fillBg, bg, hug, fillBg && ringStats.spread <= 6 ? ringStats.color : null, paint, !!g.bgChosen));
   let keepOps = "";
   if (keep.length) {
     const toPdf0 = (ctm: mupdf.Matrix) => concat(ctm, inv).map(f).join(" ");

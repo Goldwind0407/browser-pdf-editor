@@ -41,13 +41,23 @@ export function hugRect(paint: Rect, text: { right: number; bottom: number }, bg
  *   整頁的白底）：底色已經重新補過，不畫回去。以前會把它畫在新補的底色上面，底色整個不見（第八輪：韓文取代後底色消失）。
  * 這一次沒有補底色（fill 為 false）時全部畫回去：拿掉了就沒有東西補上，原本的底色會不見
  * （段落只重寫其中一行、上下是別的顏色時不補底色：以前那一行的黃底被拿掉、之前蓋的白色露出來）。
+ * - 使用者自己選了新底色（chosen）：蓋住補色範圍一半以上的色塊是這一段原本的底（之前選的底色、表格儲存格），
+ *   不管什麼顏色都不畫回去，見 replacedBackground（第九輪：第二次換底色，舊的黃底畫回去蓋住新的綠底）。
  * page：頁面本來的顏色（框外那圈是純色時才有）；paint：補底色的範圍
  */
-export function artToRedraw(keep: MovedPath[], fill: boolean, bg: RGB, hug: Rect | null, page: RGB | null = null, paint: Rect | null = null): MovedPath[] {
+export function artToRedraw(keep: MovedPath[], fill: boolean, bg: RGB, hug: Rect | null, page: RGB | null = null, paint: Rect | null = null, chosen = false): MovedPath[] {
   if (!fill) return keep;
   const sameAs = (p: MovedPath, c: RGB | null) => !!c && !colorDiffers(toRGB(p.color), c);
   const spansWidth = (p: MovedPath) => !!paint && !!p.box && Math.min(p.box[2], paint[2]) - Math.max(p.box[0], paint[0]) >= 0.9 * (paint[2] - paint[0]);
-  return keep.filter(p => !(p.fill && ((hug && sameAs(p, bg)) || ((sameAs(p, bg) || sameAs(p, page)) && spansWidth(p)))));
+  return keep.filter(p => !(p.fill && ((hug && sameAs(p, bg)) || ((sameAs(p, bg) || sameAs(p, page)) && spansWidth(p)) || (chosen && replacedBackground(p, paint)))));
+}
+
+/** 這個色塊是不是段落的底：和補色範圍重疊的面積超過範圍的一半（自己選了新底色時，這種色塊被新底色取代） */
+export function replacedBackground(p: MovedPath, paint: Rect | null): boolean {
+  if (!paint || !p.box) return false;
+  const w = Math.min(p.box[2], paint[2]) - Math.max(p.box[0], paint[0]);
+  const h = Math.min(p.box[3], paint[3]) - Math.max(p.box[1], paint[1]);
+  return w > 0 && h > 0 && w * h >= 0.5 * (paint[2] - paint[0]) * (paint[3] - paint[1]);
 }
 
 /**

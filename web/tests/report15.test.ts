@@ -1,52 +1,14 @@
 // 12/18 Muse 第八輪報告：段落底色（取代後消失、改短後下面留一條色塊）、底色顏色每改一次差一階、
 // 韓文跨行的空格不見；修的時候一起發現的：韓文從詞的中間換行、左右對齊的行補的底色比字窄。測試檔都在這裡自己產生
 import { describe, it, expect } from "vitest";
-import * as mupdf from "mupdf";
-import fs from "node:fs";
-import path from "node:path";
 import { PdfEditorEngine } from "../src/core/engine";
-import { fixFontToUnicode } from "../src/core/tounicode";
+import { at, open, pdf } from "./text-fixture";
 import { pdfColorNum } from "../src/core/engine/pdf-color";
 import { fitTrail, hangulWordEnd, keepsBreakSpace, trailGaps } from "../src/core/engine/korean-wrap";
 import { artToRedraw } from "../src/core/engine/bg-fill";
 import type { MovedPath } from "../src/core/engine/types";
 import { paraHits } from "../src/tools/edit/find-para";
 
-const FONTS = path.join(__dirname, "../public/fonts");
-type Item = { text: string; x: number; y: number; size?: number };
-
-/**
- * 一頁文字，一套字型。ToUnicode 自己寫、包含空白（一般文書軟體輸出的 PDF 空白也在子集裡，
- * 這樣行尾的空白才寫得回去；MuPDF 產生的 ToUnicode 沒有空白）
- */
-function pdf(file: string, items: Item[]): Uint8Array {
-  const doc = new mupdf.PDFDocument();
-  const fo = new mupdf.Font("F", new Uint8Array(fs.readFileSync(path.join(FONTS, file))));
-  const ref = doc.addFont(fo);
-  fixFontToUnicode(doc, ref);
-  const code = (ch: string) => fo.encodeCharacter(ch.codePointAt(0)!).toString(16).padStart(4, "0");
-  const used = [...new Set(items.flatMap(l => [...l.text]))];
-  const u16 = (ch: string) => [...Buffer.from(ch, "utf16le")].reduce((s, b, k, a) => (k % 2 ? s : s + a[k + 1].toString(16).padStart(2, "0") + b.toString(16).padStart(2, "0")), "");
-  const chunks: string[] = [];
-  for (let k = 0; k < used.length; k += 100) {
-    const part = used.slice(k, k + 100);
-    chunks.push(`${part.length} beginbfchar\n${part.map(ch => `<${code(ch)}> <${u16(ch)}>`).join("\n")}\nendbfchar`);
-  }
-  const cmap = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def /CMapType 2 def\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n${chunks.join("\n")}\nendcmap CMapName currentdict /CMap defineresource pop end end`;
-  ref.resolve().put("ToUnicode", doc.addStream(cmap, {}));
-  const fonts = doc.newDictionary(); fonts.put("F1", ref);
-  const hex = (s: string) => [...s].map(code).join("");
-  const ops = items.map(l => `BT /F1 ${l.size ?? 12} Tf ${l.x} ${l.y} Td <${hex(l.text)}> Tj ET`).join("\n");
-  const res = doc.newDictionary(); res.put("Font", fonts);
-  doc.insertPage(-1, doc.addPage([0, 0, 612, 792], 0, res, ops));
-  doc.subsetFonts();
-  return doc.saveToBuffer("compress=yes").asUint8Array().slice();
-}
-const open = (bytes: Uint8Array) => { const e = new PdfEditorEngine(); e.open(bytes); return e; };
-const at = (r: { width: number; data: Uint8Array }, x: number, y: number, s = 2) => {
-  const k = (Math.round(y * s) * r.width + Math.round(x * s)) * 3;
-  return [r.data[k], r.data[k + 1], r.data[k + 2]];
-};
 const isYellow = (c: number[]) => c[0] > 240 && c[1] > 225 && c[2] > 170 && c[2] < 225;
 const isWhite = (c: number[]) => c.every(v => v > 250);
 const hex = (c: number[]) => "#" + c.map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
