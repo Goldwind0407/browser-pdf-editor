@@ -627,7 +627,7 @@ const HANGUL_TEXT = /[가-힯]/;
 /**
  * 精準模式改用 PaddleOCR：PP-OCRv6 small 一套認得中（繁簡）、英、日、歐洲語言（實測送貨單掃描檔準確 98%，Tesseract 精準 89%）；
  * 韓文（可加英文）用 PP-OCRv5 韓文模型（韓文收據照片 99–100%，Tesseract 約 60–80%）。
- * 韓文混中文或日文：兩個模型都不認得全部的字，仍用 Tesseract 精準模式（見 paddleModelFor）。
+ * 韓文混中文或日文：兩個模型一起用，每一框各認一次再合起來（paddle-mix.ts；以前改用 Tesseract，拍照、掃描的韓文幾乎認不出來）。
  */
 const PADDLE_DPI = 300;
 /** 精準模式每個字的平均信心低於這個：結果多半不可靠（照片、字太小），完成時提醒 */

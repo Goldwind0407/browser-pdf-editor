@@ -10,6 +10,7 @@
 import * as ort from "onnxruntime-web/wasm";
 import { readingOrder, rowNumbers } from "./paddle-text";
 import { SIMPLIFIED_ONLY } from "./hanzi-fix-data";
+import { mergeReads, type RecRead } from "./paddle-mix";
 
 /** 一行辨識結果（原圖像素座標） */
 /** row：第幾列（斜的照片轉正後分的列；框換回原圖座標後是斜的，不能再照框分列） */
@@ -112,8 +113,10 @@ export function flattenLighting(img: Img): Img {
 
 /**
  * 把漏掉的空格補回來（韓文、英文）：模糊、斜拍的照片，模型常把詞與詞之間的空格吃掉（「행복마트강남점」）。
- * 照辨識圖本身看：相鄰兩個字（至少一個是韓文）之間有一段完全沒有墨跡、寬度超過行高 0.17 倍（韓文字與字之間約 0.05–0.1 倍，
- * 空格約 0.3 倍以上）的空白，就補一個空格。data：送進模型的 BGR 平面（-1 黑～1 白），內容寬 rw、補到 padW
+ * 照辨識圖本身看：相鄰兩個字（至少一個是韓文）之間有一段完全沒有墨跡、夠寬的空白，就補一個空格。
+ * 夠寬：兩邊都是韓文時超過行高 0.22 倍（韓文字與字之間約 0.05–0.19 倍：「ㅣ」結尾的字右邊空得多，「이번」「니다」量到
+ * 0.17–0.19，以前門檻 0.17 會補成「이 번」「합니 다」）；韓文和數字、字母之間 0.17 倍（照片裡「사과 3개」的空格比較窄）。
+ * 空格約 0.3 倍以上。data：送進模型的 BGR 平面（-1 黑～1 白），內容寬 rw、補到 padW
  */
 const HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
 export function restoreSpaces(text: string, at: number[], steps: number, data: Float32Array, rw: number, padW: number, h = REC_H): string {
@@ -135,7 +138,7 @@ export function restoreSpaces(text: string, at: number[], steps: number, data: F
     if (a.trim() && b.trim() && (HANGUL.test(a) || HANGUL.test(b))) {
       let run = 0, best = 0;
       for (let x = xOf(at[k - 1]); x <= xOf(at[k]); x++) { run = ink[x] ? 0 : run + 1; if (run > best) best = run; }
-      if (best > 0.17 * h) out += " ";
+      if (best > (HANGUL.test(a) && HANGUL.test(b) ? 0.22 : 0.17) * h) out += " ";
     }
     out += b;
   }
@@ -223,7 +226,7 @@ export function boxesFromProb(prob: Float32Array, w: number, h: number): [number
  * fix：認出來的字（字典編號）要改成哪幾個字之一（見 simplifiedFix）：改成這一欄裡分數最高的候選字。
  * 分數照原本認出的字算（字形認得很確定，只是寫法挑錯）。
  */
-export function ctcDecode(logits: Float32Array, steps: number, classes: number, chars: string[], fix?: Map<number, number[]>, at?: number[]): { text: string; score: number } {
+export function ctcDecode(logits: Float32Array, steps: number, classes: number, chars: string[], fix?: Map<number, number[]>, at?: number[], ps?: number[]): { text: string; score: number } {
   let text = "", prev = -1, sum = 0, n = 0;
   for (let t = 0; t < steps; t++) {
     let best = 0, bestV = -Infinity;
@@ -237,6 +240,8 @@ export function ctcDecode(logits: Float32Array, steps: number, classes: number, 
       text += c; sum += bestV; n++;
       // at：每個字在第幾步（可以換算成在圖上的 x）
       if (at) for (let k = 0; k < [...c].length; k++) at.push(t);
+      // ps：每個字的信心（兩個模型合併時用，見 paddle-mix.ts）
+      if (ps) for (let k = 0; k < [...c].length; k++) ps.push(bestV);
     }
     prev = best;
   }
@@ -260,17 +265,24 @@ export function simplifiedFix(chars: string[]): Map<number, number[]> {
   return out;
 }
 
+/** 第二個辨識模型（韓文和中文／日文一起選時：每一框兩個模型各認一次再合起來，見 paddle-mix.ts） */
+interface AltRec { rec: ort.InferenceSession; chars: string[]; dict: Set<string> }
+
 export class PaddleOcr {
   private det: ort.InferenceSession;
   private rec: ort.InferenceSession;
   private chars: string[];
-  private constructor(det: ort.InferenceSession, rec: ort.InferenceSession, chars: string[]) { this.det = det; this.rec = rec; this.chars = chars; }
+  private alt: AltRec | null;
+  private dict: Set<string>;
+  private constructor(det: ort.InferenceSession, rec: ort.InferenceSession, chars: string[], alt: AltRec | null = null) {
+    this.det = det; this.rec = rec; this.chars = chars; this.alt = alt; this.dict = new Set(chars);
+  }
 
   /**
    * wasm.paths：onnxruntime 的 .wasm 放在哪裡（瀏覽器：本站提供，不連外部 CDN）；
    * wasm.binary：直接給 .wasm 的內容（Node 測試用）。沒有跨來源隔離時只能單執行緒。
    */
-  static async create(detModel: Uint8Array, recModel: Uint8Array, wasm: { paths?: string; binary?: Uint8Array } = {}): Promise<PaddleOcr> {
+  static async create(detModel: Uint8Array, recModel: Uint8Array, wasm: { paths?: string; binary?: Uint8Array } = {}, altModel?: Uint8Array): Promise<PaddleOcr> {
     if (wasm.paths) ort.env.wasm.wasmPaths = wasm.paths;
     if (wasm.binary) ort.env.wasm.wasmBinary = wasm.binary;
     if (typeof crossOriginIsolated === "undefined" || !crossOriginIsolated) ort.env.wasm.numThreads = 1;
@@ -278,9 +290,14 @@ export class PaddleOcr {
     const det = await ort.InferenceSession.create(detModel, opt);
     const rec = await ort.InferenceSession.create(recModel, opt);
     // 字典內建在辨識模型的中繼資料裡；第 0 個是 CTC 的空白，最後加一個空格
-    const dict = findMetadata(recModel, "character")?.split(/\r?\n/);
-    if (!dict) throw new Error("辨識模型裡沒有字典");
-    return new PaddleOcr(det, rec, ["", ...dict, " "]);
+    const charsOf = (m: Uint8Array) => {
+      const dict = findMetadata(m, "character")?.split(/\r?\n/);
+      if (!dict) throw new Error("辨識模型裡沒有字典");
+      return ["", ...dict, " "];
+    };
+    let alt: AltRec | null = null;
+    if (altModel) { const chars = charsOf(altModel); alt = { rec: await ort.InferenceSession.create(altModel, opt), chars, dict: new Set(chars) }; }
+    return new PaddleOcr(det, rec, charsOf(recModel), alt);
   }
 
   private fix: Map<number, number[]> | null = null;
@@ -365,19 +382,26 @@ export class PaddleOcr {
       const padW = Math.max(rw, REC_MIN_W);
       const data = crop ? toTensorBGR(crop, 0, 0, bw, bh, rw, REC_H, padW) : toTensorBGR(img, x0, y0, bw, bh, rw, REC_H, padW);
       const recIn = new ort.Tensor("float32", data, [1, 3, REC_H, padW]);
-      const recOut = await this.rec.run({ [this.rec.inputNames[0]]: recIn });
-      const t = recOut[this.rec.outputNames[0]];
-      const [, steps, classes] = t.dims as number[];
-      const at: number[] = [];
-      const r = ctcDecode(t.data as Float32Array, steps, classes, this.chars, fix, opts.spaces ? at : undefined);
-      if (opts.spaces) r.text = restoreSpaces(r.text, at, steps, data, rw, padW);
-      recIn.dispose(); t.dispose();
+      const read = async (rec: ort.InferenceSession, chars: string[], f?: Map<number, number[]>): Promise<RecRead> => {
+        const out = await rec.run({ [rec.inputNames[0]]: recIn });
+        const t = out[rec.outputNames[0]];
+        const [, steps, classes] = t.dims as number[];
+        const at: number[] = [], ps: number[] = [];
+        const r = ctcDecode(t.data as Float32Array, steps, classes, chars, f, at, ps);
+        t.dispose();
+        return { ...r, at, ps, steps };
+      };
+      let r = await read(this.rec, this.chars, fix);
+      // 第二個模型：同一框再認一次，合成一行（見 paddle-mix.ts）
+      if (this.alt) r = mergeReads(r, this.dict, await read(this.alt.rec, this.alt.chars), this.alt.dict);
+      if (opts.spaces || this.alt) r.text = restoreSpaces(r.text, r.at, r.steps, data, rw, padW);
+      recIn.dispose();
       if (r.text.trim()) lines.push({ text: r.text, score: r.score, box });
     }
     return readingOrder(lines);
   }
 
-  async release() { await this.det.release(); await this.rec.release(); }
+  async release() { await this.det.release(); await this.rec.release(); await this.alt?.rec.release(); }
 }
 
 /**

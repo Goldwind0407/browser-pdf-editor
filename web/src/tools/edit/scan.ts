@@ -128,7 +128,7 @@ export function updateScanBox() {
 
 /**
  * 第一次要下載多少 MB；已經載入過就不提。
- * Tesseract（韓文混中日文）的語言資料（MB，壓縮後，public/ocr/lang-best）；核心（.wasm.js 4.5 MB）傳輸時會再壓縮，實際約 3 MB
+ * Tesseract（PaddleOCR 不認得的語言組合）的語言資料（MB，壓縮後，public/ocr/lang-best）；核心（.wasm.js 4.5 MB）傳輸時會再壓縮，實際約 3 MB
  */
 const TESS_LANG_MB: Record<string, number> = { chi_sim: 11.4, chi_tra: 11.4, deu: 7.3, eng: 12.2, fra: 3.2, jpn: 12.4, kor: 11, por: 6.6, spa: 11.4 };
 function scanAskMb(): number | null {

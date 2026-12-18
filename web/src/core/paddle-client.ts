@@ -2,17 +2,23 @@
 import type { Img, Turn } from "./paddle-ocr";
 import type { TextLine } from "./ocr";
 
-/** 辨識模型：multi（PP-OCRv6：中、英、日、歐洲語言）、korean（PP-OCRv5 韓文：韓文＋英文） */
-export type PaddleModel = "multi" | "korean";
+/**
+ * 辨識模型：multi（PP-OCRv6：中、英、日、歐洲語言）、korean（PP-OCRv5 韓文：韓文＋英文）、
+ * mixed（韓文和中文／日文一起：兩個都載入，每一框各認一次再合起來，見 paddle-mix.ts）
+ */
+export type PaddleModel = "multi" | "korean" | "mixed";
 /** 這些語言（tesseract 的代碼）用哪個 PaddleOCR 模型；有一種都不認得就回傳 null（改用 tesseract） */
 const MULTI_LANGS = ["eng", "chi_tra", "chi_sim", "jpn", "spa", "por", "deu", "fra"];
 export function paddleModelFor(langs: string[]): PaddleModel | null {
   if (langs.length && langs.every(l => MULTI_LANGS.includes(l))) return "multi";
-  if (langs.includes("kor") && langs.every(l => l === "kor" || l === "eng")) return "korean";
+  if (!langs.includes("kor")) return null;
+  if (langs.every(l => l === "kor" || l === "eng")) return "korean";
+  // 韓文加中文或日文（可再加英文）：兩個模型一起用。韓文加西、葡、德、法文照舊用 tesseract（這種組合很少見）
+  if (langs.every(l => ["kor", "eng", "chi_tra", "chi_sim", "jpn"].includes(l))) return "mixed";
   return null;
 }
-/** 第一次要下載多少 MB（壓縮後）：偵測模型 8、onnxruntime 約 4、辨識模型 multi 18／korean 8 */
-export const PADDLE_MB: Record<PaddleModel, number> = { multi: 30, korean: 20 };
+/** 第一次要下載多少 MB（壓縮後）：偵測模型 8、onnxruntime 約 4、辨識模型 multi 18／korean 8（mixed 兩個都要） */
+export const PADDLE_MB: Record<PaddleModel, number> = { multi: 30, korean: 20, mixed: 38 };
 
 /** 一頁的結果：turn 不是 0（頁面倒著或橫躺）時，lines 的座標在轉正後的圖（width×height）上；quality 0–1（見 PaddleOcr.recognizePage） */
 export interface PaddlePage { lines: TextLine[]; turn: Turn; width: number; height: number; quality: number }
