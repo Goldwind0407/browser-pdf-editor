@@ -4,6 +4,7 @@ import * as mupdf from "mupdf";
 import { toRGB, unitBox } from "./geom";
 import { COMPLEX_SCRIPT, LIST_START, NO_END, NO_START, ZERO_WIDTH, isCJK, letterCount, mergePlans, needsShaping, scriptError, spaceEm, unsupportedPlan } from "./text";
 import { type ArtBox, pathIsAxisRect, visibleArt } from "./art-rect";
+import { detachLead } from "./para-gap";
 import { fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
 import { DESCENT, type EditPlan, type EditRequest, EngineError, type RGB, type Rect, type StyledRun, type TextBlock, type TextLine } from "./types";
 
@@ -36,7 +37,10 @@ export function getBlocks(this: PdfEditorEngine, i: number): TextBlock[] {
   const groups: TextLine[][] = [];
   for (const l of this.getLines(i)) {
     const g = groups.at(-1);
-    if (g && this.continuesPara(i, g, l)) g.push(l); else groups.push([l]);
+    if (g && this.continuesPara(i, g, l)) g.push(l);
+    // 單行段落後面有段後間距：第一行自己一段（見 para-gap.ts）
+    else if (g && detachLead(g, l, (a, b) => this.continuesPara(i, a, b))) { groups.pop(); groups.push([g[0]], [g[1], l]); }
+    else groups.push([l]);
   }
   const final: TextLine[][] = [];
   for (const g of groups) {

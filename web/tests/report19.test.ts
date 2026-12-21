@@ -1,10 +1,11 @@
-// 12/21 第十輪報告（Duet、Muse）：換過底色的段落再改字，底色跳回之前的顏色；段落被拆成一行一行。測試檔都在這裡自己產生
+// 12/21 第十輪報告（Duet、Muse）：換過底色的段落再改字，底色跳回之前的顏色；段落被拆成一行一行；單行段落和下一段的第一行合成一段。測試檔都在這裡自己產生
 import { describe, it, expect } from "vitest";
 import type { PdfEditorEngine } from "../src/core/engine";
 import { at, open, pdf } from "./text-fixture";
 import { coveredByLater, hiddenFills, isAxisRect } from "../src/core/engine/bg-fill";
 import { visibleArt } from "../src/core/engine/art-rect";
-import type { MovedPath, Rect } from "../src/core/engine/types";
+import { detachLead } from "../src/core/engine/para-gap";
+import type { MovedPath, Rect, TextLine } from "../src/core/engine/types";
 
 type RGB = [number, number, number];
 const hex = (c: number[]) => "#" + c.map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
@@ -105,5 +106,42 @@ describe("換過底色的段落再改字：還是一整段", () => {
     expect(visibleArt([oldGreen, blueNow, line, icon], region)).toEqual([blueNow, line, icon]);
     // 不是矩形的（圓形貼紙）蓋不住下面的
     expect(visibleArt([oldGreen, { ...blueNow, rect: false }], region)).toHaveLength(2);
+  });
+});
+
+describe("單行段落後面有段後間距：不和下一段的第一行合成一段", () => {
+  const EN = [
+    "Revenue grew steadily this quarter across every region and the team expects",
+    "continued growth next year. The team will review the budget, the hiring plan",
+    "and customer feedback before final approval, and will share the results with",
+    "everyone in January.",
+  ];
+  const latin = (gap: number) => open(pdf("NotoSerif-Regular.ttf", [
+    { text: "Quarterly Operations Report", x: 60, y: 730, size: 20 },
+    { text: EN[0], x: 60, y: 700 },
+    ...EN.slice(1).map((text, k) => ({ text, x: 60, y: 700 - gap - 14 * k })),
+    { text: "Price: $1,280 per unit", x: 60, y: 610, size: 14 },
+  ]));
+  const groups = (e: PdfEditorEngine) => e.getBlocks(0).map(b => b.lineIds.join(","));
+
+  it("主段落（一行、排滿）和下面三行的段落：分成兩塊（以前主段落＋下一段第一行一塊、下一段只剩後兩行）", () => {
+    const e = latin(26);
+    expect(groups(e)).toEqual(["0", "1", "2,3,4", "5"]);
+    expect(e.getBlocks(0)[2].para).toBeTruthy();
+  });
+
+  it("沒有段後間距（行距都一樣）：照舊是同一段", () => {
+    expect(groups(latin(14))).toEqual(["0", "1,2,3,4", "5"]);
+  });
+
+  it("detachLead：第一個間距明顯比較大、而且後面接得起來才拆", () => {
+    const L = (y: number) => ({ origin: [60, y] } as unknown as TextLine);
+    const yes = () => true, no = () => false;
+    expect(detachLead([L(100), L(126)], L(140), yes)).toBe(true);
+    expect(detachLead([L(100), L(126)], L(140), no)).toBe(false);
+    expect(detachLead([L(100), L(114)], L(128), yes)).toBe(false);
+    // 第一個間距比較小（後面那行離得比較遠，是另一段）：不拆
+    expect(detachLead([L(100), L(114)], L(140), yes)).toBe(false);
+    expect(detachLead([L(100), L(126), L(140)], L(154), yes)).toBe(false);
   });
 });
