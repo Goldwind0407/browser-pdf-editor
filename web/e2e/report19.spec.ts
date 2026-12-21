@@ -1,4 +1,4 @@
-// 12/21 第十輪報告（Duet、Muse）：側邊改大字級，頁面上的編輯框還是折成兩行
+// 12/21 第十輪報告（Duet、Muse）：側邊改大字級，頁面上的編輯框還是折成兩行；下載字型的提示條出現時，字型說明還寫著「完全一致」
 import { test, expect } from "./test";
 import path from "node:path";
 import fs from "node:fs";
@@ -40,4 +40,25 @@ test("单行文字在侧边改大字级：页面上的编辑框维持一行（�
   await ed.press("End");
   await ed.pressSequentially("预算", { delay: 20 });
   await expect(ed).toHaveClass(/wrapping/);
+});
+
+test("韓文標題加原字型沒有的字：下載字型的提示一出現，字型說明就是「글꼴 준비 중」，不會同時寫著「완전히 동일」", async ({ page }) => {
+  // 字型檔晚 3 秒才回來（第一次下載、網路慢）
+  await page.route(/\/fonts\/.*\.(ttf|otf|woff2?)$/, async route => { await new Promise(r => setTimeout(r, 3000)); await route.continue(); });
+  await page.goto("/ko/edit-pdf/");
+  await page.setInputFiles("#file", { name: "ko.pdf", mimeType: "application/pdf", buffer: onePage([["분기 운영 보고서", 775, 22], ["가격: 개당 1,280 원", 740, 12]], "NotoSerifKR-Bold.ttf") });
+  await page.locator(".span-item", { hasText: "분기 운영 보고서" }).click();
+  const note = page.locator("#planNote");
+  await expect(note).toContainText("완전히 동일");
+  await page.locator("#eText").fill("하반기 분기 운영 보고서");
+  // 提示條出現的那一刻（每一個畫面都檢查）字型說明是什麼
+  const atStart = await page.waitForFunction(() => {
+    const s = document.querySelector("#status")?.textContent ?? "";
+    return s.includes("다운로드") ? document.querySelector("#planNote")?.textContent ?? "" : null;
+  }, null, { polling: "raf", timeout: 15000 });
+  const text = await atStart.jsonValue();
+  expect(text).toContain("글꼴 준비 중");
+  expect(text).not.toContain("완전히 동일");
+  // 下載完換成真正的結果
+  await expect(note).not.toContainText("글꼴 준비 중", { timeout: 20000 });
 });

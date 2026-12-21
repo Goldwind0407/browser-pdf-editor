@@ -3,6 +3,7 @@ import { type CatalogFace, type FontKind, fontKindOf, type LocalFontLike, matchC
 import type { HanRegion } from "../../core/script-hint";
 import { HAN_FALLBACK, type LocaleCode } from "../../i18n/ui";
 import { updatePlan } from "./panel";
+import { fontDownloadStarted } from "./plan-pending";
 import { engine, S } from "./state";
 import { errText, FONT_BASE, h, locale, mb, status, t, withBusy } from "./ui";
 
@@ -32,6 +33,7 @@ async function fetchCatalogFont(baseFont: string, label: string): Promise<"loade
   const face = matchCatalog(label, catalog) ?? matchCatalog(baseFont, catalog);
   if (!face) return catalog.length ? "none" : "retry";
   try {
+    fontDownloadStarted();
     await withBusy(t.downloadingFont(`${face.family} ${face.style}`, mb(face.bytes)), async () => {
       const res = await fetch(`${FONT_BASE}${face.file}`);
       if (!res.ok) throw new Error(t.fontFailed(res.status));
@@ -146,6 +148,7 @@ export async function ensureFallbackFont(text: string, want: FallbackWant): Prom
   if (fallbackDone.has(file)) return true;
   try {
     const size = (await getCatalog()).find((c: CatalogFace) => c.file === file)?.bytes ?? 0;
+    fontDownloadStarted();
     await withBusy(t.downloadingFont(name, mb(size)), () => job);
     status("");
     return true;
