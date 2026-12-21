@@ -21,6 +21,16 @@ export function previewLayout(sel: Span, text: string, size: number, r: Rect): P
   return S.lastInPanel ? Promise.resolve({ text, bbox: r, wrapped: false }) : layoutLikeInline(sel, text, size, r);
 }
 
+/**
+ * 頁面上的編輯框文字太寬時可不可以自動換行：最後是在側邊面板操作（改字級、打字）時，單行文字不換行，
+ * 編輯框照一行往右延伸，和側邊的「套用」（照一行算、放不下給縮小按鈕）一致。
+ * 以前編輯框照樣折成兩行，第二行蓋到下一段，看起來像預覽成兩行（第十輪：简中、繁中、日、韓改大字級）。
+ * 段落（本來就換行）、使用者拉過寬度（自己要換行）照舊。
+ */
+export function inlineMayWrap(sel: Span): boolean {
+  return !S.lastInPanel || isPara(sel) || S.inlineW !== null;
+}
+
 /** 自動換行多出幾行要在套用訊息裡說明（回傳行數；沒多出、或使用者拉過寬度＝自己要換行，回傳 0） */
 export function wrappedLines(laid: InlineLayout, typed: string): number {
   const n = laid.text.split("\n").length;

@@ -9,7 +9,7 @@ import { startMove } from "./move";
 import { checkOverlap, fitLines, readRange, setColor, showEditor, updatePlan } from "./panel";
 import { hidePreview, schedulePreview } from "./preview";
 import { ensureLook, isScan, SCAN_CSS } from "./scan";
-import { layoutLikeInline, wrappedLines } from "./inline-layout";
+import { inlineMayWrap, layoutLikeInline, wrappedLines } from "./inline-layout";
 import { renderList, renderOverlay } from "./side";
 import { boxLeft, engine, isPara, S, vertOf } from "./state";
 import { $, fitSize, FONT_BASE, fromHex, h, LINE_HEIGHT, round1, status, t, toHex } from "./ui";
@@ -197,7 +197,7 @@ export function autosizeInline() {
   ta.style.width = "0px";
   const natural = ta.scrollWidth + 4;
   const maxPx = limit === null ? Infinity : limit * scale;
-  const wrap = S.inlineW !== null || natural > maxPx || isPara(s);
+  const wrap = S.inlineW !== null || isPara(s) || (natural > maxPx && inlineMayWrap(s));
   ta.classList.toggle("wrapping", wrap);
   ta.style.width = `${wrap ? maxPx : natural}px`;
   ta.style.height = "0px";
