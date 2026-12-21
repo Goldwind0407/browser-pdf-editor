@@ -1,4 +1,4 @@
-// 12/21 第十輪報告（Duet、Muse）：側邊改大字級，頁面上的編輯框還是折成兩行；下載字型的提示條出現時，字型說明還寫著「完全一致」
+// 12/21 第十輪報告（Duet、Muse）：側邊改大字級，頁面上的編輯框還是折成兩行；下載字型的提示條出現時，字型說明還寫著「完全一致」；縮小字級後在編輯框按 Ctrl+Enter 沒反應
 import { test, expect } from "./test";
 import path from "node:path";
 import fs from "node:fs";
@@ -61,4 +61,26 @@ test("韓文標題加原字型沒有的字：下載字型的提示一出現，�
   expect(text).not.toContain("완전히 동일");
   // 下載完換成真正的結果
   await expect(note).not.toContainText("글꼴 준비 중", { timeout: 20000 });
+});
+
+test("側邊按「縮小到 X pt」後，在頁面上的編輯框按 Ctrl+Enter：照縮小後的字級套用（以前文字沒變就直接關掉，看起來沒反應）", async ({ page }) => {
+  const line = "이번 분기 매출은 꾸준히 성장했습니다. 다음 주에 예산과 채용 계획, 고객 의견을 검토합니다.";
+  await page.goto("/ko/edit-pdf/");
+  await page.setInputFiles("#file", { name: "ko.pdf", mimeType: "application/pdf", buffer: onePage([["분기 운영 보고서", 775, 22], [line, 742, 12], ["가격: 개당 1,280 원", 700, 14]], "NotoSerifKR-Regular.ttf") });
+  await page.locator(`.box[title^="이번"]`).click({ position: { x: 20, y: 4 } });
+  const ed = page.locator(".inline-edit");
+  await expect(ed).toBeFocused();
+  await page.fill("#eSize", "14");
+  const fit = page.locator("#editError .fit-size");
+  await expect(fit).toBeVisible();
+  await fit.click();
+  const size = parseFloat(await page.inputValue("#eSize"));
+  expect(size).toBeGreaterThan(12);
+  expect(size).toBeLessThan(14);
+  await ed.click();
+  await ed.press("Control+Enter");
+  await expect(page.locator("#status")).toHaveClass(/ok/);
+  await expect(page.locator("#status")).toContainText("적용했습니다");
+  // 套用後重新選回同一行：字級是縮小後的大小
+  await expect.poll(async () => parseFloat(await page.inputValue("#eSize"))).toBeCloseTo(size, 0);
 });

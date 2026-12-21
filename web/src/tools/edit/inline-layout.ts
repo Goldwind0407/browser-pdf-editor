@@ -31,6 +31,15 @@ export function inlineMayWrap(sel: Span): boolean {
   return !S.lastInPanel || isPara(sel) || S.inlineW !== null;
 }
 
+/**
+ * 在頁面上的編輯框套用時有沒有東西要套用：文字改了；在編輯框按 Ctrl+Enter（panel）時，在側邊面板改過的字級、文字顏色、底色也算。
+ * 以前只看文字：側邊按「縮小到 X pt」再到編輯框按 Ctrl+Enter，文字沒變就直接關掉，改過的字級被丟掉、看起來沒反應（第十輪：韓文）。
+ * 點框外、按下載不算側邊的修改：只在側邊改了還沒套用時，下載前照舊先問（report8）。
+ */
+export function hasPendingEdit(value: string, original: string, panel: boolean): boolean {
+  return value !== original || (panel && (S.sizeTouched || S.colorTouched || S.bgTouched));
+}
+
 /** 自動換行多出幾行要在套用訊息裡說明（回傳行數；沒多出、或使用者拉過寬度＝自己要換行，回傳 0） */
 export function wrappedLines(laid: InlineLayout, typed: string): number {
   const n = laid.text.split("\n").length;

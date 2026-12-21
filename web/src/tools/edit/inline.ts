@@ -9,7 +9,7 @@ import { startMove } from "./move";
 import { checkOverlap, fitLines, readRange, setColor, showEditor, updatePlan } from "./panel";
 import { hidePreview, schedulePreview } from "./preview";
 import { ensureLook, isScan, SCAN_CSS } from "./scan";
-import { inlineMayWrap, layoutLikeInline, wrappedLines } from "./inline-layout";
+import { hasPendingEdit, inlineMayWrap, layoutLikeInline, wrappedLines } from "./inline-layout";
 import { renderList, renderOverlay } from "./side";
 import { boxLeft, engine, isPara, S, vertOf } from "./state";
 import { $, fitSize, FONT_BASE, fromHex, h, LINE_HEIGHT, round1, status, t, toHex } from "./ui";
@@ -309,7 +309,7 @@ export function openInline(s: Span, clientX?: number, clientY?: number) {
   ta.addEventListener("compositionstart", () => hidePreview()); // 輸入法組字時用瀏覽器字型顯示
   ta.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); cancelInline(); }
-    else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitInline(); }
+    else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitInline(true); }
   });
 }
 
@@ -328,12 +328,16 @@ export function cancelInline() {
   closeInline();
   status("");
 }
-/** 套用直接編輯：文字變寬就把範圍右緣延伸到編輯框的寬度，再走一般的套用流程 */
-export function commitInline(): Promise<void> {
+/**
+ * 套用直接編輯：文字變寬就把範圍右緣延伸到編輯框的寬度，再走一般的套用流程。
+ * explicit：使用者在編輯框按了 Ctrl+Enter（側邊面板改過的字級、顏色也一起套用，見 hasPendingEdit）；
+ * 點框外、按下載時只看文字（只在側邊改的照舊先問要不要套用）
+ */
+export function commitInline(explicit = false): Promise<void> {
   if (!inlineEl || !inlineFor) return Promise.resolve();
   if (committing) return committing;
   const ta = inlineEl;
-  if (ta.value === inlineOriginal) { closeInline(); status(""); return Promise.resolve(); }
+  if (!hasPendingEdit(ta.value, inlineOriginal, explicit)) { closeInline(); status(""); return Promise.resolve(); }
   committing = (async () => {
     const r = readRange();
     let text = ta.value, wrapped = 0;
