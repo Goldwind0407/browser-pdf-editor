@@ -1,8 +1,9 @@
-// 12/21 第十輪報告（Duet、Muse）：換過底色的段落再改字，底色跳回之前的顏色。測試檔都在這裡自己產生
+// 12/21 第十輪報告（Duet、Muse）：換過底色的段落再改字，底色跳回之前的顏色；段落被拆成一行一行。測試檔都在這裡自己產生
 import { describe, it, expect } from "vitest";
 import type { PdfEditorEngine } from "../src/core/engine";
 import { at, open, pdf } from "./text-fixture";
 import { coveredByLater, hiddenFills, isAxisRect } from "../src/core/engine/bg-fill";
+import { visibleArt } from "../src/core/engine/art-rect";
 import type { MovedPath, Rect } from "../src/core/engine/types";
 
 type RGB = [number, number, number];
@@ -77,5 +78,32 @@ describe("換過底色的段落再改字：底色維持目前的顏色", () => {
     expect(hiddenFills([old, circle], null).size).toBe(0);
     // 只看範圍裡面：範圍外露出的部分不算
     expect([...coveredByLater([{ box: [0, 0, 100, 100] as Rect }, { box: [0, 0, 50, 100] as Rect }], () => true, () => true, [0, 0, 50, 100])]).toHaveLength(1);
+  });
+});
+
+describe("換過底色的段落再改字：還是一整段", () => {
+  it("綠→改短→藍→加字變回三行：段落不會被拆成一行一行（以前被蓋住的舊綠底被當成段落裡的圖形，不能整段重排）", () => {
+    const e = open(doc());
+    let b = edit(e, para(e).text, green);
+    b = edit(e, shorter(b.text), null);
+    b = edit(e, b.text, blue);
+    b = edit(e, b.text.replace("正式核准", "正式核准，同時安排新進同仁的教育訓練與績效面談，並檢討預算與招募計畫"), null);
+    expect(b.para).toBeTruthy();
+    expect(b.lineIds.length).toBeGreaterThan(1);
+    // 還能整段換色
+    b = edit(e, b.text, yellow);
+    expect(hex(e.detectBackground(0, b.bbox))).toBe("#fff2cc");
+    expect(b.para).toBeTruthy();
+  });
+
+  it("visibleArt：被後面的矩形蓋住的填色拿掉；線條、沒被蓋住的、蓋在上面的照留", () => {
+    const region: Rect = [60, 88, 396, 140];
+    const oldGreen = { box: [59.5, 87.6, 396.5, 123] as Rect, fill: green, rect: true };
+    const blueNow = { box: [59.5, 87.6, 396.5, 139.5] as Rect, fill: blue, rect: true };
+    const line = { box: [60, 130, 396, 131] as Rect };
+    const icon = { box: [70, 95, 80, 105] as Rect, fill: [0.8, 0.1, 0.1] as RGB, rect: false };
+    expect(visibleArt([oldGreen, blueNow, line, icon], region)).toEqual([blueNow, line, icon]);
+    // 不是矩形的（圓形貼紙）蓋不住下面的
+    expect(visibleArt([oldGreen, { ...blueNow, rect: false }], region)).toHaveLength(2);
   });
 });

@@ -3,6 +3,7 @@ import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { toRGB, unitBox } from "./geom";
 import { COMPLEX_SCRIPT, LIST_START, NO_END, NO_START, ZERO_WIDTH, isCJK, letterCount, mergePlans, needsShaping, scriptError, spaceEm, unsupportedPlan } from "./text";
+import { type ArtBox, pathIsAxisRect, visibleArt } from "./art-rect";
 import { fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
 import { DESCENT, type EditPlan, type EditRequest, EngineError, type RGB, type Rect, type StyledRun, type TextBlock, type TextLine } from "./types";
 
@@ -11,14 +12,14 @@ import { DESCENT, type EditPlan, type EditRequest, EngineError, type RGB, type R
 // 沒改到的行不動。有公式、上下標、底線、行內圖片的段落不當成段落（照整行處理），避免排壞。
 
 /** 這一頁的線條、色塊、圖片外框（判斷段落裡有沒有分數線、根號、底線、行內圖片） */
-export function artBoxes(this: PdfEditorEngine, i: number): { box: Rect; fill?: RGB }[] {
+export function artBoxes(this: PdfEditorEngine, i: number): ArtBox[] {
   const cached = this.artCache.get(i);
   if (cached) return cached;
-  const out: { box: Rect; fill?: RGB }[] = [];
+  const out: ArtBox[] = [];
   const page = this.requireDoc().loadPage(i) as mupdf.PDFPage;
   const hairline = new mupdf.StrokeState({ lineCap: "Butt", lineJoin: "Miter", lineWidth: 0, miterLimit: 10 });
   const dev = new mupdf.Device({
-    fillPath(path, _e, ctm, _cs, color) { out.push({ box: path.getBounds(hairline, ctm) as Rect, fill: toRGB([...color]) }); },
+    fillPath(path, _e, ctm, _cs, color) { out.push({ box: path.getBounds(hairline, ctm) as Rect, fill: toRGB([...color]), rect: pathIsAxisRect(path, ctm) }); },
     strokePath(path, stroke, ctm) { out.push({ box: path.getBounds(stroke, ctm) as Rect }); },
     fillImage(_im, ctm) { out.push({ box: unitBox(ctm) }); },
     fillImageMask(_im, ctm) { out.push({ box: unitBox(ctm) }); },
@@ -135,7 +136,8 @@ export function reflowable(this: PdfEditorEngine, i: number, g: TextLine[]): boo
   const box: Rect = [Math.min(...g.map(l => l.bbox[0])), Math.min(...g.map(l => l.bbox[1])), Math.max(...g.map(l => l.bbox[2])), Math.max(...g.map(l => l.bbox[3]))];
   const inner: Rect = [box[0] + 1, box[1] + 1, box[2] - 1, box[3] - 1];
   let bg: RGB | null = null;
-  for (const a of this.artBoxes(i)) {
+  // 被後來的底色整塊蓋住的舊底色看不到，不算（見 art-rect.ts）
+  for (const a of visibleArt(this.artBoxes(i), box)) {
     const b = a.box;
     if (!(b[0] < inner[2] && b[2] > inner[0] && b[1] < inner[3] && b[3] > inner[1])) continue;
     // 整片墊在段落後面的底色、外框
