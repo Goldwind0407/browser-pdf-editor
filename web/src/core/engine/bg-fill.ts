@@ -49,7 +49,44 @@ export function artToRedraw(keep: MovedPath[], fill: boolean, bg: RGB, hug: Rect
   if (!fill) return keep;
   const sameAs = (p: MovedPath, c: RGB | null) => !!c && !colorDiffers(toRGB(p.color), c);
   const spansWidth = (p: MovedPath) => !!paint && !!p.box && Math.min(p.box[2], paint[2]) - Math.max(p.box[0], paint[0]) >= 0.9 * (paint[2] - paint[0]);
-  return keep.filter(p => !(p.fill && ((hug && sameAs(p, bg)) || ((sameAs(p, bg) || sameAs(p, page)) && spansWidth(p)) || (chosen && replacedBackground(p, paint)))));
+  const hidden = hiddenFills(keep, paint);
+  return keep.filter(p => !hidden.has(p) && !(p.fill && ((hug && sameAs(p, bg)) || ((sameAs(p, bg) || sameAs(p, page)) && spansWidth(p)) || (chosen && replacedBackground(p, paint)))));
+}
+
+/** 路徑是不是一個軸對齊的矩形（m＋三到四個 l，可能有 h；座標轉換沒有旋轉）：外框就是它蓋住的範圍 */
+export function isAxisRect(p: Pick<MovedPath, "fill" | "ops" | "ctm">): boolean {
+  if (!p.fill || typeof p.ops !== "string" || !p.ctm || Math.abs(p.ctm[1]) > 1e-6 || Math.abs(p.ctm[2]) > 1e-6) return false;
+  const m = p.ops.trim().match(/^(\S+) (\S+) m((?: \S+ \S+ l){3,4})(?: h)?$/);
+  if (!m) return false;
+  const pts = [[+m[1], +m[2]], ...[...m[3].matchAll(/(\S+) (\S+) l/g)].map(x => [+x[1], +x[2]])];
+  if (pts.length === 5 && (Math.abs(pts[4][0] - pts[0][0]) > 0.01 || Math.abs(pts[4][1] - pts[0][1]) > 0.01)) return false;
+  // 每一邊都是水平或垂直
+  return pts.slice(0, 4).every((a, k) => { const b = pts[(k + 1) % 4]; return Math.abs(a[0] - b[0]) < 0.01 || Math.abs(a[1] - b[1]) < 0.01; });
+}
+
+/**
+ * 被後面畫的不透明矩形完全蓋住的色塊（只看補色範圍裡面）：畫回去也看不到，但如果蓋住它的那塊因為是「底」而不畫回去，
+ * 它就會跑到最上面（第十輪：黃底換成綠底後再改字，被綠底蓋住的舊黃底又畫回最上面，底色跳回黃色）。
+ * 蓋住它的那塊不管畫不畫回去都安全：不畫回去時那裡一定補了底色（fill 為 true）。
+ */
+export function hiddenFills(keep: MovedPath[], paint: Rect | null): Set<MovedPath> {
+  return coveredByLater(keep, p => p.fill, isAxisRect, paint);
+}
+
+/**
+ * items 依畫的順序排列：哪些填色（isFill）在 clip 範圍裡被後面畫的矩形（isRect）完全蓋住，看不到。
+ * 前後兩次補的底色範圍常差零點幾 pt（取樣範圍、新字右緣＋0.5）：差 1 pt 以內算蓋住
+ */
+export function coveredByLater<T extends { box?: Rect }>(items: T[], isFill: (t: T) => boolean, isRect: (t: T) => boolean, clip: Rect | null): Set<T> {
+  const out = new Set<T>();
+  const e = 1;
+  items.forEach((p, k) => {
+    if (!isFill(p) || !p.box) return;
+    const own: Rect = clip ? [Math.max(p.box[0], clip[0]), Math.max(p.box[1], clip[1]), Math.min(p.box[2], clip[2]), Math.min(p.box[3], clip[3])] : p.box;
+    if (own[2] <= own[0] || own[3] <= own[1]) return;
+    if (items.slice(k + 1).some(q => q.box && isRect(q) && q.box[0] <= own[0] + e && q.box[1] <= own[1] + e && q.box[2] >= own[2] - e && q.box[3] >= own[3] - e)) out.add(p);
+  });
+  return out;
 }
 
 /** 這個色塊是不是段落的底：和補色範圍重疊的面積超過範圍的一半（自己選了新底色時，這種色塊被新底色取代） */
