@@ -95,7 +95,7 @@ describe("段落自動重排", () => {
       const p1 = block(e, "本計畫");
       // 只用原字型子集裡有的字（測試沒有載入備援字型）
       const text = p1.text + p1.text.slice(0, 24);
-      expect(e.pushPreview(0, p1.id, text, { block: true })).toBe(0);
+      expect(e.pushPreview(0, p1.id, text, { block: true })).toEqual({ added: 1, by: 0 });
       e.applyBlockEdit(0, p1.id, { text, pushDown });
       const nb = block(e, "本計畫");
       expect(nb.text).toBe(text);
@@ -108,7 +108,7 @@ describe("段落自動重排", () => {
     const e = open();
     const p2 = block(e, "第二段");
     const text = p2.text + p2.text.slice(0, 30);
-    expect(e.pushPreview(0, p2.id, text, { block: true })).toBeCloseTo(20, 1);
+    expect(e.pushPreview(0, p2.id, text, { block: true }).by).toBeCloseTo(20, 1);
     const foot = lineAt(e, "Footer").origin[1];
     const third = lineAt(e, "第三行").origin[1];
     e.applyBlockEdit(0, p2.id, { text, pushDown: true });

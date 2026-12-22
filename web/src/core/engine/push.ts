@@ -2,7 +2,9 @@
 import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { type Mover, settleBelow } from "./settle";
-import { DESCENT, EngineError, LINE_HEIGHT, type MovedPath, type MovedRight, type Rect, type Span, type StyledRun } from "./types";
+import { DESCENT, EngineError, LINE_HEIGHT, type MovedPath, type MovedRight, type PushPreview, type Rect, type Span, type StyledRun } from "./types";
+
+const NO_PUSH: PushPreview = { added: 0, by: 0 };
 
 /** 範圍內（有交集）的向量線條與色塊：底線、表格框線、儲存格底色等 */
 export function captureArtIn(this: PdfEditorEngine, i: number, r: Rect, skip: Rect[] = []): MovedPath[] {
@@ -99,20 +101,23 @@ export function pushAmount(this: PdfEditorEngine, i: number, cutY: number, xs: [
   return need > 0.5 ? full : 0;
 }
 
-/** 介面預覽：這次修改（多行、勾選往下推）會把下方內容往下推多少 pt；0 = 下方有空位，不用推 */
-export function pushPreview(this: PdfEditorEngine, i: number, id: number, text: string, opts: { line?: boolean; block?: boolean; size?: number; bbox?: Rect } = {}): number {
+/**
+ * 介面預覽：這次修改（多行、勾選往下推）多了幾行（added）、會把下方內容往下推多少 pt（by）。
+ * 多了行而 by 是 0 = 下方有空位，不用推；沒有多行時兩個都是 0
+ */
+export function pushPreview(this: PdfEditorEngine, i: number, id: number, text: string, opts: { line?: boolean; block?: boolean; size?: number; bbox?: Rect } = {}): PushPreview {
   if (opts.block) {
     const b = this.getBlocks(i)[id];
-    if (!b) return 0;
+    if (!b) return NO_PUSH;
     if (!b.para) return this.pushPreview(i, b.lineIds[0], text, { size: opts.size, bbox: opts.bbox, line: true });
     const L = this.layoutBlock(i, b, text.replace(/\r/g, ""), { size: opts.size, right: opts.bbox?.[2] });
-    if (L.added <= 0) return 0;
+    if (L.added <= 0) return NO_PUSH;
     const ends = L.lines.map((rs, k) => rs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0) + L.xs[k]);
     const xs: [number, number] = [Math.min(L.origin[0] + Math.min(0, ...L.xs), L.region[0]), Math.max(L.origin[0] + Math.max(...ends), L.region[2], L.right)];
-    return this.pushAmount(i, L.region[3], xs, L.origin, L.lines.length, L.lh, L.maxSize, b.dir, L.added);
+    return { added: L.added, by: this.pushAmount(i, L.region[3], xs, L.origin, L.lines.length, L.lh, L.maxSize, b.dir, L.added) };
   }
   const n = text.split(/\r?\n/).length;
-  if (n < 2) return 0;
+  if (n < 2) return NO_PUSH;
   let origin: [number, number], orig: Rect, dir: [number, number], widths: number[], maxSize: number;
   if (opts.line) {
     const { line, visual } = this.resolveLineGroup(i, id, text, { size: opts.size });
@@ -121,14 +126,14 @@ export function pushPreview(this: PdfEditorEngine, i: number, id: number, text: 
     maxSize = Math.max(...visual.flat().map(r => r.size), line.size);
   } else {
     const s = this.loadSpans(i).spans[id];
-    if (!s) return 0;
+    if (!s) return NO_PUSH;
     const size = opts.size ?? s.size;
     origin = s.origin; orig = s.bbox; dir = s.dir; maxSize = size;
     widths = this.resolve(i, id, text, size).lines.map(rs => rs.reduce((w, r) => w + r.width, 0));
   }
   const b = opts.bbox ?? orig;
   const xs: [number, number] = [Math.min(origin[0], orig[0], b[0]), Math.max(origin[0] + Math.max(...widths), orig[2], b[2])];
-  return this.pushAmount(i, orig[3], xs, origin, n, maxSize * LINE_HEIGHT, maxSize, dir);
+  return { added: n - 1, by: this.pushAmount(i, orig[3], xs, origin, n, maxSize * LINE_HEIGHT, maxSize, dir) };
 }
 
 export function captureBelow(this: PdfEditorEngine, i: number, cutY: number, pushBy: number, dir: [number, number], cols: [number, number] = [-Infinity, Infinity]) {

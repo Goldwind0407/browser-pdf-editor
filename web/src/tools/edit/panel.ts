@@ -92,6 +92,8 @@ export async function updatePlan() {
   if (seq !== planSeq || !S.selected) return;
   // 剛下載好字型：預覽可能剛才因為缺字型做不出來，現在重做（不然要再打一個字才會出現）
   if (loaded && !truePreview) schedulePreview();
+  // 「會不會往下推」也重算：字型還沒到時寬度是估的，多幾行可能估錯
+  if (loaded) fitLines();
   const note = $("#planNote");
   if (!text.trim()) {
     // 清空：套用後會刪掉這段文字（先說，免得以為按套用沒反應或會報錯）
@@ -154,6 +156,12 @@ export async function updatePlan() {
   if (!p.exact) offerFontOptions(note, baseFont, label, want.kind, /[㐀-鿿]/.test(text), want.region ?? null);
 }
 
+/**
+ * 往下推會怎樣：推多少，或「下方有空位，不會移動」。段落多了行卻不用推時也要說，
+ * 不然看起來像勾了往下推卻沒作用（第十一輪補充報告，Muse）；沒有多行就不說
+ */
+export const pushNote = (p: { added: number; by: number }) => (p.by > 0 ? t.pushInfo(round1(p.by)) : p.added > 0 ? t.pushNone : "");
+
 /** 多行時把範圍的「下」自動延伸到放得下所有行（只延伸、不縮小），再檢查會不會蓋到其他文字 */
 let pushSeq = 0;
 export function fitLines() {
@@ -175,7 +183,7 @@ export function fitLines() {
     // 下方有空位就不推：問引擎實際要推多少
     const sel = S.selected, text = $<HTMLTextAreaElement>("#eText").value, seq = ++pushSeq;
     engine.pushPreview(S.pageIndex, sel.id, text, { line: S.lineMode, block: blockMode(), size: S.lineMode && !S.sizeTouched ? undefined : size, ...(r ? { bbox: r } : {}) })
-      .then(n => { if (seq === pushSeq && S.selected === sel) $("#overlapNote").textContent = n > 0 ? t.pushInfo(round1(n)) : para ? "" : t.pushNone; })
+      .then(p => { if (seq === pushSeq && S.selected === sel) $("#overlapNote").textContent = pushNote(p); })
       .catch(() => { /* 字型還沒準備好等：維持預估 */ });
     return;
   }

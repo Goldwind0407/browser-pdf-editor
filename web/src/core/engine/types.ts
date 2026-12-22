@@ -319,6 +319,8 @@ export interface MovedPath {
 }
 /** 預覽修改的結果：一塊範圍的圖（rect 是頁面座標）＋每一行實際寫出的寬度（pt） */
 export interface EditPreview { rect: Rect; width: number; height: number; data: Uint8ClampedArray; widths: number[] }
+/** 往下推的預覽：這次修改多了幾行、下方內容要往下移多少 pt（0 = 下方有空位，不用推） */
+export interface PushPreview { added: number; by: number }
 /** 預覽寫完、畫好圖之後，用這個中斷並還原整個操作 */
 export class PreviewDone {}
 /** 同一行往右推：要搬的東西（全部右移 dx）＋每個東西原本的範圍（塗除用） */

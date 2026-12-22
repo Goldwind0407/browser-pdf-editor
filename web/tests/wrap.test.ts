@@ -146,7 +146,7 @@ describe("往下推：下方有空位就不推", () => {
   it("多一行放得進下方的空位 → 下方內容不動，新的行照樣寫出來", () => {
     const e = open(makePdf());
     const a = find(e, "Line A"), b = find(e, "Line B");
-    expect(e.pushPreview(0, a.id, "Line A\nNew")).toBe(0);
+    expect(e.pushPreview(0, a.id, "Line A\nNew")).toEqual({ added: 1, by: 0 });
     e.applyEdit(0, a.id, { text: "Line A\nNew", pushDown: true });
     expect(find(e, "Line B").origin[1]).toBeCloseTo(b.origin[1], 1);
     expect(find(e, "New").origin[1] - a.origin[1]).toBeCloseTo(12 * 1.2, 1);
@@ -154,7 +154,7 @@ describe("往下推：下方有空位就不推", () => {
   it("放不下（會壓到下一行）→ 照常整片往下推", () => {
     const e = open(makePdf());
     const a = find(e, "Line A"), b = find(e, "Line B");
-    expect(e.pushPreview(0, a.id, "Line A\nNew\nMore")).toBeCloseTo(2 * 12 * 1.2, 1);
+    expect(e.pushPreview(0, a.id, "Line A\nNew\nMore").by).toBeCloseTo(2 * 12 * 1.2, 1);
     e.applyEdit(0, a.id, { text: "Line A\nNew\nMore", pushDown: true });
     expect(find(e, "Line B").origin[1] - b.origin[1]).toBeCloseTo(2 * 12 * 1.2, 1);
   });
