@@ -3,6 +3,7 @@
  * 舊字刪掉後原本的位置會露出來，要先補一塊底色再寫新字；底色的規則都集中在這裡。
  */
 import { toRGB } from "./geom";
+import { curvedBaseOnTop, underDropped } from "./bg-extent";
 import { pdfColor } from "./pdf-color";
 import type { MovedPath, RGB, Rect } from "./types";
 
@@ -43,14 +44,18 @@ export function hugRect(paint: Rect, text: { right: number; bottom: number }, bg
  * （段落只重寫其中一行、上下是別的顏色時不補底色：以前那一行的黃底被拿掉、之前蓋的白色露出來）。
  * - 使用者自己選了新底色（chosen）：蓋住補色範圍一半以上的色塊是這一段原本的底（之前選的底色、表格儲存格），
  *   不管什麼顏色都不畫回去，見 replacedBackground（第九輪：第二次換底色，舊的黃底畫回去蓋住新的綠底）。
+ * - 不畫回去的底，墊在它下面的色塊也不畫回去；圓形徽章照原本的順序整疊畫回去（見 bg-extent.ts，第十一輪）。
  * page：頁面本來的顏色（框外那圈是純色時才有）；paint：補底色的範圍
  */
 export function artToRedraw(keep: MovedPath[], fill: boolean, bg: RGB, hug: Rect | null, page: RGB | null = null, paint: Rect | null = null, chosen = false): MovedPath[] {
   if (!fill) return keep;
   const sameAs = (p: MovedPath, c: RGB | null) => !!c && !colorDiffers(toRGB(p.color), c);
   const spansWidth = (p: MovedPath) => !!paint && !!p.box && Math.min(p.box[2], paint[2]) - Math.max(p.box[0], paint[0]) >= 0.9 * (paint[2] - paint[0]);
+  if (!hug && !chosen && curvedBaseOnTop(keep, paint, p => sameAs(p, bg))) return keep;
   const hidden = hiddenFills(keep, paint);
-  return keep.filter(p => !hidden.has(p) && !(p.fill && ((hug && sameAs(p, bg)) || ((sameAs(p, bg) || sameAs(p, page)) && spansWidth(p)) || (chosen && replacedBackground(p, paint)))));
+  const dropped = new Set(keep.filter(p => p.fill && ((hug && sameAs(p, bg)) || ((sameAs(p, bg) || sameAs(p, page)) && spansWidth(p)) || (chosen && replacedBackground(p, paint)))));
+  const under = underDropped(keep, dropped, paint);
+  return keep.filter(p => !hidden.has(p) && !dropped.has(p) && !under.has(p));
 }
 
 /** 路徑是不是一個軸對齊的矩形（m＋三到四個 l，可能有 h；座標轉換沒有旋轉）：外框就是它蓋住的範圍 */
