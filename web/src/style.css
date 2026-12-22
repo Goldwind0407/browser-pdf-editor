@@ -662,6 +662,12 @@ body.editing .workspace-wrap { padding-top: 12px; }
   body.editing #langSuggest ~ .scan-ask { bottom: 144px; }
 }
 
+/* 桌面寬度不夠時，置中的狀態提示（最寬 712 px、可能兩行）會伸到右下角：詢問框移到它上面，不被蓋住（第十一輪） */
+@media (min-width: 901px) and (max-width: 1600px) {
+  body.editing .scan-ask { bottom: 156px; }
+  body.editing #langSuggest ~ .scan-ask { bottom: 184px; }
+}
+
 /* ============ 首頁拖放區：丟檔案 → 選工具 → 帶著檔案開啟 ============ */
 .home-drop { max-width: 820px; margin: 28px auto 0; text-align: center; }
 .home-zone {

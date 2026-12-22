@@ -57,3 +57,29 @@ test("側邊改字級、又點同一行後按 Ctrl+Enter：套用側邊的字級
   await box.click();
   await expect(page.locator("#eSize")).toHaveValue("16");
 });
+
+test("掃描檔：右下角的詢問框不和狀態提示、換頁列重疊", async ({ page }) => {
+  const img = (() => {
+    const pm = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 600, 800], false); pm.clear(235);
+    const doc = new mupdf.PDFDocument();
+    const res = doc.newDictionary(), x = doc.newDictionary();
+    x.put("Im", doc.addImage(new mupdf.Image(pm))); res.put("XObject", x);
+    doc.insertPage(-1, doc.addPage([0, 0, 595, 842], 0, res, "q 595 0 0 842 0 0 cm /Im Do Q"));
+    return { name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from(doc.saveToBuffer("").asUint8Array()) };
+  })();
+  for (const [w, h] of [[1440, 813], [1100, 760], [1280, 720]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto("/ko/edit-pdf/");
+    await page.setInputFiles("#file", img);
+    const ask = page.locator("#scanAsk"), st = page.locator("#status.show");
+    await expect(ask).toBeVisible({ timeout: 20_000 });
+    await expect(st).toBeVisible();
+    await page.waitForTimeout(400); // 提示的進場動畫
+    const a = (await ask.boundingBox())!;
+    for (const o of [st, page.locator("#langSuggest")]) {
+      if (!await o.count()) continue;
+      const s = (await o.boundingBox())!;
+      expect(a.x < s.x + s.width && a.x + a.width > s.x && a.y < s.y + s.height && a.y + a.height > s.y, `${w}px`).toBe(false);
+    }
+  }
+});
