@@ -1,6 +1,8 @@
 // 12/22 第十一輪報告（Duet、Muse）：徽章改字出現橘色斜矩形、改短後段落拆開、換行處的空白不見、加長的行沒有底色、右緣留下舊底色。測試檔都在這裡自己產生
 import { describe, it, expect } from "vitest";
 import * as mupdf from "mupdf";
+import fs from "node:fs";
+import path from "node:path";
 import type { PdfEditorEngine } from "../src/core/engine";
 import { at, open, pdf } from "./text-fixture";
 import { curvedBaseOnTop, underDropped } from "../src/core/engine/bg-extent";
@@ -90,5 +92,20 @@ describe("段落改短、加長", () => {
     expect(columnRight(503, 520, 2, 12)).toBe(520);
     expect(columnRight(400, 520, 4, 12)).toBe(520);
     expect(columnRight(520, 503, 2, 12)).toBe(520);
+  });
+});
+
+describe("換行處的空白", () => {
+  const KO = ["이번 분기 매출은 꾸준히 성장했습니다. 다음 주에 예산과 채용 계획, 고객 의견을", "검토한 뒤 최종 승인하겠습니다."];
+  it("用替代字型加長的韓文段落：存檔再打開，每個空白都還在（以前「최신 상황」變成「최신상황」）", () => {
+    const e = open(pdf("NotoSansKR-Regular.ttf", [...KO.map((text, k) => ({ text, x: 60, y: 700 - 18 * k })), { text: "가격: 개당 1,280 원", x: 60, y: 620 }]));
+    const add = " 또한 각 지표의 변화와 후속 실행 일정을 지속적으로 확인하여 모든 부서가 최신 상황을 신속히 파악하고 QA 팀과 함께 관련 업무를 완료할 수 있도록 하겠습니다. 그리고 영업 부서는 매주 새로운 결과를 공유합니다.";
+    // 原字型沒有新字：用另一套字型（明朝體）寫
+    e.addFallbackFont("Noto Serif KR", new Uint8Array(fs.readFileSync(path.join(__dirname, "../public/fonts/NotoSerifKR-Regular.ttf"))), [], { kind: "serif", weight: 400, region: "KR" });
+    const want = longest(e).text.trimEnd() + add;
+    edit(e, () => want, "#ffffff", true);
+    const b = longest(open(e.save()));
+    expect(b.lineIds.length).toBeGreaterThan(3);
+    expect(b.text.trimEnd()).toBe(want);
   });
 });

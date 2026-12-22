@@ -59,6 +59,11 @@ export function originalRuns(this: PdfEditorEngine, i: number, spanId: number, t
     if (f && !same) { fb = f; mixed = { k: this.sizeMatch(i, spanId, f.font), bolden: fauxBoldFor(s.weight, f.weight) }; }
   }
   if (missing.length && !fb) return { runs: [], missing: missing.length ? missing : chars, usedOther: false };
+  /** 用同一個子集寫一個空白（子集裡沒有空白就沒有） */
+  const spaceIn = (c: SubsetCandidate): Run | null => {
+    const code = this.subsetHas(c, " ") ? c.info.toUnicode.get(" ") : undefined;
+    return code ? { makeRef: () => c.info.ref, hex: code, width: this.charWidth(c, code, " ", size) } : null;
+  };
   // 連續使用同一個子集的字合成一段；空白位移放進 TJ 陣列
   type Cur = { c: SubsetCandidate; hex: string; parts: (string | number)[]; width: number; gaps: boolean };
   const runs: Run[] = [];
@@ -103,7 +108,7 @@ export function originalRuns(this: PdfEditorEngine, i: number, spanId: number, t
   const nearby = isNew ? chosen.find((c, k) => isNew![k] && c && c !== GAP) as SubsetCandidate | undefined : undefined;
   return { runs, missing: [], usedOther, nearby: nearby?.info.baseFont, fallback: fb ? { name: fb.name, missing, ...(mixed ? { mixed: true as const } : {}), ...(mixed?.bolden ? { fauxBold: true as const } : {}) } : undefined };
   function toRun(r: Cur): Run {
-    return { makeRef: () => r.c.info.ref, hex: r.hex, width: r.width,
+    return { makeRef: () => r.c.info.ref, hex: r.hex, width: r.width, space: () => spaceIn(r.c),
       ...(r.gaps ? { tj: r.parts.map(x => (typeof x === "number" ? String(x) : `<${x}>`)).join(" ") } : {}) };
   }
 }
@@ -165,6 +170,7 @@ export function fullFontRun(this: PdfEditorEngine, font: mupdf.Font, text: strin
       return ref;
     },
     hex: gids.map(g => g.toString(16).padStart(4, "0")).join(""),
+    space: () => (font.encodeCharacter(" ") > 0 ? this.fullFontRun(font, " ", size) : null),
     width: gids.reduce((w, g, k) => w + (font.advanceGlyph(g) - (adj[k] ? adj[k]!.pre + adj[k]!.post : 0)) * size, 0),
     ...(adj.some(Boolean) ? { tj: gids.map((g, k) => {
       const a = adj[k], code = `<${g.toString(16).padStart(4, "0")}>`;

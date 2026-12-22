@@ -154,12 +154,13 @@ describe("korean-wrap", () => {
     expect(hangulWordEnd(B, 0)).toBe(2);
     expect(hangulWordEnd(B, 3)).toBe(10);
   });
-  it("keepsBreakSpace：前後都是韓文、行尾有空白才留", () => {
+  it("keepsBreakSpace：前後有一邊是中日韓文字、行尾有空白才留（兩邊都是英文時讀取會自己補）", () => {
     const B = [..."최종 승인"];
     expect(keepsBreakSpace(B, 2, 3)).toBe(true);
     expect(keepsBreakSpace(B, 2, 2)).toBe(false);
-    expect(keepsBreakSpace([..."final 승인"], 5, 6)).toBe(false);
-    expect(keepsBreakSpace([..."최종 approval"], 2, 3)).toBe(false);
+    expect(keepsBreakSpace([..."final 승인"], 5, 6)).toBe(true);
+    expect(keepsBreakSpace([..."최종 approval"], 2, 3)).toBe(true);
+    expect(keepsBreakSpace([..."final approval"], 5, 6)).toBe(false);
   });
   it("fitTrail／trailGaps：超出右緣才往左挪；有行尾空白多兩個字距", () => {
     const run = { width: 3 };

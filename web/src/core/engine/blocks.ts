@@ -6,7 +6,7 @@ import { COMPLEX_SCRIPT, LIST_START, NO_END, NO_START, ZERO_WIDTH, isCJK, letter
 import { type ArtBox, pathIsAxisRect, visibleArt } from "./art-rect";
 import { detachLead } from "./para-gap";
 import { columnRight, sameColumnSize } from "./column-edge";
-import { fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
+import { breakSpaceRun, fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
 import { DESCENT, type EditPlan, type EditRequest, EngineError, type RGB, type Rect, type StyledRun, type TextBlock, type TextLine } from "./types";
 
 // ---------------- 段落：自動重排 ----------------
@@ -365,12 +365,8 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
       r.runs.forEach((run, q) => runs.push({ ...run, size: sz * (run.scale ?? 1), color, slant: spans[p.st].slant, ...(q === 0 && p.gap ? { pre: 0 } : {}) }));
       maxSize = Math.max(maxSize, sz);
     }
-    // 韓文在空白處換行：行尾留下那個空白（見 korean-wrap.ts）；原字型沒有空白字就不加
-    let trail: StyledRun[] = [];
-    if (!isLast && keepsBreakSpace(B, e, l.e)) {
-      const st = style[e - 1], sz = sizeOf(st), r = this.resolveLine(i, st, " ", sz);
-      if (r.plan.source === "original" && r.plan.exact) trail = r.runs.map(run => ({ ...run, size: sz * (run.scale ?? 1), color: o.color ?? spans[st].color, slant: spans[st].slant }));
-    }
+    // 中日韓文字旁邊的空白處換行：行尾留下那個空白（見 korean-wrap.ts）；字型沒有空白字就不加
+    const trail: StyledRun[] = !isLast && keepsBreakSpace(B, e, l.e) ? breakSpaceRun(runs.at(-1)) : [];
     let t = 0, gaps = 0, stretched = false;
     const trailW = trail.reduce((s, r) => s + r.width, 0);
     if (para.justified && !isLast && runs.length) {

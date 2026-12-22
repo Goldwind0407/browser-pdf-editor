@@ -6,11 +6,15 @@
  * 2. 換行處的空白。韓文和英文一樣用空白分詞（어절）；段落重排時行尾的空白會拿掉，
  * 重新讀這一段時兩行接在一起，韓文又和中日文一樣直接相連，詞之間的空白就不見了
  * （第八輪：「최종 / 승인」→「최종승인」，再改字重排到同一行時看得出來，搜尋也找不到「최종 승인」）。
- * 做法：在空白處換行、前後都是韓文時，行尾留下那個空白（寫進 PDF）。空白不能超出段落右緣（和原檔一樣：Word、HWP 的
+ * 做法：在空白處換行、前後有一邊是中日韓文字時，行尾留下那個空白（寫進 PDF）。以前只看前後都是韓文，
+ * 「했습니다. / 또한」「뒤 / QA」、中文「人力 / QA」的空白還是不見（第十一輪）；兩邊都是英文時讀取會自己補空白。空白不能超出段落右緣（和原檔一樣：Word、HWP 的
  * 行尾空白也在右緣以內）：超出的話這一行的範圍變寬，下次讀取時段落會被拆成兩段，補的底色也蓋不到。
  * 左右對齊的行，對齊的目標往左縮一個空白寬；沒撐開的行，空白超出右緣就往左挪（fitTrail）。
  * （空白字一定要和前面的字同字級：字級不同會自成一段，讀取時只有空白的段落會略過，空白還是不見）
  */
+import type { StyledRun } from "./types";
+import { isCJK } from "./text";
+
 export const isHangul = (ch: string | undefined) => !!ch && /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/.test(ch);
 
 /** 從 k 開始的一個韓文詞的結尾（連續的韓文字；詞比整行還寬時，排版會照英文長字的規則從中間斷） */
@@ -25,7 +29,19 @@ export function keepsBreakSpace(B: readonly string[], end: number, rawEnd: numbe
   if (rawEnd <= end || end <= 0) return false;
   let next = rawEnd;
   while (next < B.length && B[next] !== "\n" && /\s/.test(B[next])) next++;
-  return isHangul(B[end - 1]) && isHangul(B[next]);
+  const prev = B[end - 1], after = B[next];
+  return !!after && after !== "\n" && (isCJK(prev) || isCJK(after));
+}
+
+/**
+ * 行尾那個空白，用這一行最後一段（last）的同一套字型寫。用原字型寫的話，前一個字是替代字型時兩者字型不同，
+ * 讀取時空白自成一段、當成純空白丟掉，兩個詞就黏在一起（第十一輪：「최신 / 상황」→「최신상황」）。
+ */
+export function breakSpaceRun(last: StyledRun | undefined): StyledRun[] {
+  const r = last?.space?.();
+  if (!last || !r) return [];
+  const { size, color, slant, scale, bolden } = last;
+  return [{ ...r, size, color, slant, ...(scale ? { scale } : {}), ...(bolden ? { bolden } : {}) }];
 }
 
 /** 行尾留了空白時，字距（Tc）多出來的個數：Tc 加在每個字後面，最後一個字後面、空白後面各多一個 */
