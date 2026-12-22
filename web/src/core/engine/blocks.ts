@@ -5,6 +5,7 @@ import { toRGB, unitBox } from "./geom";
 import { COMPLEX_SCRIPT, LIST_START, NO_END, NO_START, ZERO_WIDTH, isCJK, letterCount, mergePlans, needsShaping, scriptError, spaceEm, unsupportedPlan } from "./text";
 import { type ArtBox, pathIsAxisRect, visibleArt } from "./art-rect";
 import { detachLead } from "./para-gap";
+import { sameColumnSize } from "./column-edge";
 import { fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
 import { DESCENT, type EditPlan, type EditRequest, EngineError, type RGB, type Rect, type StyledRun, type TextBlock, type TextLine } from "./types";
 
@@ -112,8 +113,8 @@ export function splitFull(this: PdfEditorEngine, i: number, g: TextLine[]): Text
     if (g.includes(l) || !l.text.trim()) continue;
     if (Math.abs(l.origin[0] - left) > Math.max(2, 0.2 * size) || l.origin[1] < top - win || l.origin[1] > bottom + win) continue;
     if (Math.abs(l.dir[0] - 1) > 0.01 || Math.abs(l.dir[1]) > 0.01) continue;
-    // 字級差很多的行（上面的大標題）不算這一欄的右邊界：標題比內文寬時，內文排滿的行會被當成沒排滿、段落被切開
-    if (Math.abs(l.size - size) > 0.15 * size) continue;
+    // 字級不一樣的行（上面的大標題、改過字級的行）不算這一欄的右邊界：比內文寬時，內文排滿的行會被當成沒排滿、段落被切開（見 column-edge.ts）
+    if (!sameColumnSize(size, l.size)) continue;
     right = Math.max(right, l.bbox[2]);
     others++;
   }

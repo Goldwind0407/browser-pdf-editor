@@ -272,6 +272,7 @@ test.describe("直接在頁面上編輯", () => {
 
   test("編輯框可以伸縮：拖右邊的拉桿變窄，文字自動換行，套用後變成多行", async ({ page }) => {
     await openBasic(page);
+    const h0 = (await boxFor(page, "Total").boundingBox())!.height;
     await boxFor(page, "Total").click();
     const ed = page.locator(".inline-edit");
     await ed.press("End");
@@ -291,10 +292,12 @@ test.describe("直接在頁面上編輯", () => {
     expect(e1.height).toBeGreaterThan(e0.height * 1.5);
     await ed.press("Control+Enter");
     await expect(page.locator(".inline-edit")).toHaveCount(0);
-    // 套用後是兩行以上：開頭與結尾在不同的區塊
+    // 套用後是兩行以上：頁面上這些字佔的高度超過原本一行的兩倍。
+    // 不看側邊清單：窄寬度換出來的行每一行都排滿，整段模式會把它們當成一個段落（第十一輪：
+    // 以前會被下面 16 pt 那行的寬度當成「沒排滿」而拆開，見 column-edge.ts）
     await expect(page.locator(".span-item", { hasText: "included" })).toHaveCount(1);
-    const first = (await page.locator(".span-item", { hasText: "Total" }).first().textContent()) ?? "";
-    expect(first).not.toContain("included");
+    const rs = await page.locator(`.box[title*="Total"], .box[title*="included"]`).evaluateAll(els => els.map(e => e.getBoundingClientRect()).map(r => [r.top, r.bottom]));
+    expect(Math.max(...rs.map(r => r[1])) - Math.min(...rs.map(r => r[0]))).toBeGreaterThan(h0 * 2);
   });
 
   test("拖曳移動文字：拖曳中顯示距離與參考線，放開後移到新位置；上一步還原；編輯框把手也能拖", async ({ page }) => {
