@@ -5,7 +5,7 @@ import { toRGB, unitBox } from "./geom";
 import { COMPLEX_SCRIPT, LIST_START, NO_END, NO_START, ZERO_WIDTH, isCJK, letterCount, mergePlans, needsShaping, scriptError, spaceEm, unsupportedPlan } from "./text";
 import { type ArtBox, pathIsAxisRect, visibleArt } from "./art-rect";
 import { detachLead } from "./para-gap";
-import { sameColumnSize } from "./column-edge";
+import { columnRight, sameColumnSize } from "./column-edge";
 import { fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
 import { DESCENT, type EditPlan, type EditRequest, EngineError, type RGB, type Rect, type StyledRun, type TextBlock, type TextLine } from "./types";
 
@@ -107,7 +107,8 @@ export function splitFull(this: PdfEditorEngine, i: number, g: TextLine[]): Text
   if (g.length < 2) return [g];
   const left = g[1].origin[0], size = g[0].size;
   const top = g[0].origin[1], bottom = g[g.length - 1].origin[1], win = 6 * Math.max(size * 1.2, g[1].origin[1] - g[0].origin[1]);
-  let right = Math.max(...g.map(x => x.bbox[2]));
+  const own = Math.max(...g.map(x => x.bbox[2]));
+  let nearby = own;
   let others = 0;
   for (const l of this.getLines(i)) {
     if (g.includes(l) || !l.text.trim()) continue;
@@ -115,9 +116,10 @@ export function splitFull(this: PdfEditorEngine, i: number, g: TextLine[]): Text
     if (Math.abs(l.dir[0] - 1) > 0.01 || Math.abs(l.dir[1]) > 0.01) continue;
     // 字級不一樣的行（上面的大標題、改過字級的行）不算這一欄的右邊界：比內文寬時，內文排滿的行會被當成沒排滿、段落被切開（見 column-edge.ts）
     if (!sameColumnSize(size, l.size)) continue;
-    right = Math.max(right, l.bbox[2]);
+    nearby = Math.max(nearby, l.bbox[2]);
     others++;
   }
+  const right = columnRight(own, nearby, g.length, size);
   // 只有兩行、這一欄又沒有別的行可以確認右邊界：看不出是不是排滿換行，不當成段落
   if (g.length === 2 && !others) return [[g[0]], [g[1]]];
   for (let k = 0; k < g.length - 1; k++) {

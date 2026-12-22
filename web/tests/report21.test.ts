@@ -4,6 +4,7 @@ import * as mupdf from "mupdf";
 import type { PdfEditorEngine } from "../src/core/engine";
 import { at, open, pdf } from "./text-fixture";
 import { curvedBaseOnTop, underDropped } from "../src/core/engine/bg-extent";
+import { columnRight } from "../src/core/engine/column-edge";
 import type { MovedPath, Rect } from "../src/core/engine/types";
 
 type RGB = [number, number, number];
@@ -53,5 +54,41 @@ describe("圓形徽章上的斜字改字（Canva）", () => {
     expect(curvedBaseOnTop([page, circle], paint, p => p === circle)).toBe(true);
     expect(curvedBaseOnTop([circle, page], paint, () => true)).toBe(false);
     expect(curvedBaseOnTop([page, circle], paint, () => false)).toBe(false);
+  });
+});
+
+const FR = [
+  "Le chiffre d’affaires a progressé régulièrement ce trimestre pour trois raisons : le taux de",
+  "conversion en ligne s’est amélioré, de nouveaux clients en Bretagne ont signé des contrats à",
+  "long terme et le service client a réduit de moitié son délai de réponse. Le trimestre prochain,",
+  "nous renforcerons l’équipe commerciale de Lyon et lancerons le nouveau site avant la fin mars.",
+];
+const latin = (lead: string) => pdf("NotoSerif-Regular.ttf", [
+  { text: lead, x: 40, y: 740, size: 11 },
+  ...FR.map((text, k) => ({ text, x: 40, y: 700 - 16 * k, size: 11 })),
+  { text: "Montant : 1 280 €", x: 40, y: 600, size: 11 },
+]);
+
+describe("段落改短、加長", () => {
+  it("上面單行比較寬：改短後段落仍是一整塊（以前拆成 3 塊）", () => {
+    // 前提：上面那一行比段落寬一點、不到兩個字級
+    const lead = "Le chiffre d’affaires a progressé régulièrement ce trimestre grâce aux commandes en ligne de mai";
+    const e = open(latin(lead));
+    const b0 = longest(e);
+    expect(b0.lineIds).toHaveLength(4);
+    const l0 = e.getLines(0).find(l => l.text.includes("commandes"))!;
+    const b = edit(e, s => s.replace("contrats à long terme et le service client a réduit de moitié son délai de réponse", "contrats et le service répond plus vite"), "#d9ead3");
+    const gap = l0.bbox[2] - b.bbox[2];
+    expect(gap).toBeGreaterThan(5);
+    expect(gap).toBeLessThan(22);
+    expect(b.text).toContain("contrats et le service");
+    expect(b.text).toContain("Lyon");
+    expect(b.text.trimEnd().endsWith("mars.")).toBe(true);
+  });
+  it("columnRight：三行以上、旁邊只寬一點才用段落自己的寬度", () => {
+    expect(columnRight(503, 520, 4, 12)).toBe(503);
+    expect(columnRight(503, 520, 2, 12)).toBe(520);
+    expect(columnRight(400, 520, 4, 12)).toBe(520);
+    expect(columnRight(520, 503, 2, 12)).toBe(520);
   });
 });

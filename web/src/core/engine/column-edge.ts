@@ -8,3 +8,14 @@
 export function sameColumnSize(paraSize: number, otherSize: number): boolean {
   return Math.abs(otherSize - paraSize) <= 0.05 * paraSize;
 }
+
+/**
+ * 這一欄的右邊界：段落自己最寬的行（own）和附近行的右緣（others）。
+ * 三行以上、附近的行只寬一點（2 個字級以內）：用段落自己的寬度。段落改短、重排後最寬的行會變窄，
+ * 而旁邊那一行沒動；照旁邊的寬度算，排滿的行會被當成沒排滿、段落拆成好幾塊
+ * （第十一輪，Duet 法文：旁邊單行右緣 520、段落重排後 503，下一個詞只有「et」，剛好放得進 520）。
+ * 兩行的看不出來（第一行一定最寬），照舊看附近的行。
+ */
+export function columnRight(own: number, others: number, lines: number, size: number): number {
+  return lines >= 3 && others - own <= 2 * size ? own : Math.max(own, others);
+}
