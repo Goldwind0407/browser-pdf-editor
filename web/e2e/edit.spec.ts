@@ -296,8 +296,11 @@ test.describe("直接在頁面上編輯", () => {
     // 不看側邊清單：窄寬度換出來的行每一行都排滿，整段模式會把它們當成一個段落（第十一輪：
     // 以前會被下面 16 pt 那行的寬度當成「沒排滿」而拆開，見 column-edge.ts）
     await expect(page.locator(".span-item", { hasText: "included" })).toHaveCount(1);
-    const rs = await page.locator(`.box[title*="Total"], .box[title*="included"]`).evaluateAll(els => els.map(e => e.getBoundingClientRect()).map(r => [r.top, r.bottom]));
-    expect(Math.max(...rs.map(r => r[1])) - Math.min(...rs.map(r => r[0]))).toBeGreaterThan(h0 * 2);
+    // 套用後文字框會重畫，重畫的瞬間量不到：等到量得到為止
+    await expect.poll(() => page.locator(`.box[title*="Total"], .box[title*="included"]`).evaluateAll(els => {
+      const rs = els.map(e => e.getBoundingClientRect());
+      return rs.length ? Math.max(...rs.map(r => r.bottom)) - Math.min(...rs.map(r => r.top)) : 0;
+    })).toBeGreaterThan(h0 * 2);
   });
 
   test("拖曳移動文字：拖曳中顯示距離與參考線，放開後移到新位置；上一步還原；編輯框把手也能拖", async ({ page }) => {
