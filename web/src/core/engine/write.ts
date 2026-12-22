@@ -3,7 +3,8 @@ import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { addImage } from "../pdf-image";
 import { normalizeRadicalCMap } from "../tounicode";
-import { artToRedraw, backgroundOps, hugRect, shouldFillBackground } from "./bg-fill";
+import { coverOldBase, growWithText, trueBox } from "./bg-extent";
+import { artToRedraw, backgroundOps, colorDiffers, hugRect, isAxisRect, shouldFillBackground } from "./bg-fill";
 import { concat, toRGB } from "./geom";
 import { pdfColor } from "./pdf-color";
 import { streamBytes, streamText } from "./glyph";
@@ -302,6 +303,13 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   const moved = pushBy > 0 ? this.captureBelow(i, g.orig[3], pushBy, dir, cols) : null;
   // 底色會蓋住範圍內的線條（底線、表格框線、儲存格底色）：先記下來，補完底色再畫回去
   const keep = this.captureArtIn(i, bbox, right?.boxes);
+  // 段落原本的底、以及範圍旁邊有沒有別的東西（動文件之前先量，見 coverOldBase）
+  const oldBases = keep.filter(p => p.box && isAxisRect(p) && colorDiffers(toRGB(p.color), ringStats.color)).map(p => trueBox(p.box!));
+  const ownIds = new Set(g.own ?? []);
+  const others = oldBases.length && g.own ? this.loadSpans(i).spans.filter(s => !ownIds.has(s.id) && s.text.trim()).map(s => s.bbox) : null;
+  const art = others ? this.artBoxes(i) : [];
+  const hits = (a: Rect, b: Rect) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const stripTaken = (r: Rect) => !others || others.some(b => hits(b, r)) || art.some(a => hits(a.box, r) && !(a.fill && a.rect && a.box[2] - a.box[0] > 0.9 * (bbox[2] - bbox[0]) && a.box[3] - a.box[1] > 0.5 * (bbox[3] - bbox[1])));
 
   // 一次修改 = 一個 journal 操作：上一步只記錄變動的物件，不再複製整份文件
   doc.beginOperation("edit");
@@ -355,7 +363,12 @@ export function writeLines(this: PdfEditorEngine, i: number, g: {
   const inv = mupdf.Matrix.invert(page.getTransform());
   const tp = (p: [number, number]): [number, number] => [p[0] * inv[0] + p[1] * inv[2] + inv[4], p[0] * inv[1] + p[1] * inv[3] + inv[5]];
   const painted = this.clearOfNeighbours(i, bbox, g.orig, origin[1], lastBase, horizontal && !moved, ownSet, g.column);
-  const paint = g.shadow ? shiftRect(painted, g.shadow) : painted;
+  // 底色範圍：段落變長時跟著長、舊底色比範圍大一點點時整塊蓋住（見 bg-extent.ts）
+  const lastBottom = lastBase + g.maxSize * DESCENT;
+  const plainBox = fillBg && horizontal && !g.shift && !g.column && !tilted;
+  const grown = growWithText(painted, lastBottom, plainBox && !!moved && ringStats.spread <= 6 && colorDiffers(bg, ringStats.color));
+  const covered = plainBox && !right ? coverOldBase(grown, oldBases, stripTaken) : grown;
+  const paint = g.shadow ? shiftRect(covered, g.shadow) : covered;
   const [ax, ay] = tp([paint[0], paint[3]]), [bx, by] = tp([paint[2], paint[1]]);
   // 底色只蓋在字後面、新字比原本短：底色只畫在新字後面（見 hugRect）
   const hug = hugRect(paint, { right: origin[0] + width, bottom: origin[1] + (lines.length - 1) * lineHeight + g.maxSize * DESCENT }, bg, ringStats,

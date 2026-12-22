@@ -35,3 +35,38 @@ export function underDropped(keep: MovedPath[], dropped: Set<MovedPath>, paint: 
   });
   return out;
 }
+
+/** 擷取色塊時記的外框每一邊多 0.5 pt（MuPDF 算外框時留給邊緣）：拿掉才是色塊實際的範圍，不然每套用一次就往外長 */
+export const trueBox = (b: Rect): Rect => [b[0] + 0.5, b[1] + 0.5, b[2] - 0.5, b[3] - 0.5];
+
+/** 比段落範圍多出來多少以內，算是「同一塊底只差一點點」 */
+const OVERHANG = 4;
+/**
+ * 段落原本的底（之前補的底色）比這次的範圍大一點點：範圍跟著擴大，蓋住整塊舊底色。
+ * 每次套用段落的右緣都會縮一點（行尾空白、換行位置），新底色蓋不滿，右邊就留下一條舊顏色（葡文 2–3 px 的綠、黃細條）。
+ * bases：段落的底（軸對齊的矩形）；blocked：這塊地方有沒有別的東西（別行的字、框線），有就不往那一邊擴大
+ */
+export function coverOldBase(paint: Rect, bases: Rect[], blocked: (strip: Rect) => boolean): Rect {
+  const out: Rect = [...paint];
+  for (const b of bases) {
+    const o = overlap(b, paint);
+    if (!o || (o[2] - o[0]) * (o[3] - o[1]) < 0.5 * (paint[2] - paint[0]) * (paint[3] - paint[1])) continue;
+    const sides: [number, number, Rect][] = [
+      [0, -1, [b[0], paint[1], paint[0], paint[3]]], [1, -1, [paint[0], b[1], paint[2], paint[1]]],
+      [2, 1, [paint[2], paint[1], b[2], paint[3]]], [3, 1, [paint[0], paint[3], paint[2], b[3]]],
+    ];
+    for (const [k, sign, strip] of sides) {
+      const over = (b[k] - paint[k]) * sign;
+      if (over > 0.01 && over <= OVERHANG && (b[k] - out[k]) * sign > 0 && !blocked(strip)) out[k] = b[k];
+    }
+  }
+  return out;
+}
+
+/**
+ * 段落變長、下方內容往下推時：底色跟著長到新的最後一行。
+ * 以前只補原本的範圍，多出來的行是白底，段落也因為底色只蓋一半而被拆開。
+ */
+export function growWithText(paint: Rect, lastBottom: number, ownBackground: boolean): Rect {
+  return ownBackground && lastBottom > paint[3] ? [paint[0], paint[1], paint[2], lastBottom] : paint;
+}

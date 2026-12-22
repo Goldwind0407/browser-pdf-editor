@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { PdfEditorEngine } from "../src/core/engine";
 import { at, open, pdf } from "./text-fixture";
-import { curvedBaseOnTop, underDropped } from "../src/core/engine/bg-extent";
+import { coverOldBase, curvedBaseOnTop, growWithText, underDropped } from "../src/core/engine/bg-extent";
 import { columnRight } from "../src/core/engine/column-edge";
 import type { MovedPath, Rect } from "../src/core/engine/types";
 
@@ -92,6 +92,41 @@ describe("段落改短、加長", () => {
     expect(columnRight(503, 520, 2, 12)).toBe(520);
     expect(columnRight(400, 520, 4, 12)).toBe(520);
     expect(columnRight(520, 503, 2, 12)).toBe(520);
+  });
+  it("有底色的段落加長、往下推：新增的行也有底色，段落仍是一塊；下面的內容在底色外面", () => {
+    const e = open(latin("Résumé"));
+    edit(e, s => s, "#d9ead3");
+    const n = longest(e).lineIds.length;
+    const b = edit(e, s => s + " " + s.slice(0, 260), null, true);
+    expect(b.lineIds.length).toBeGreaterThan(n + 1);
+    // 最後一行的字後面、左邊界外一點點往內：都是綠底
+    expect(pixel(e, b.bbox[0] + 0.5, b.bbox[3] - 1)).toBe("#d9ead3");
+    const price = e.getLines(0).find(l => l.text.includes("1 280"))!;
+    expect(price.bbox[1]).toBeGreaterThan(b.bbox[3]);
+    expect(pixel(e, price.bbox[2] + 5, (price.bbox[1] + price.bbox[3]) / 2)).toBe("#ffffff");
+  });
+  it("連換三次底色、中間改短：段落右緣外面不留舊底色", () => {
+    const e = open(latin("Résumé"));
+    edit(e, s => s, "#ff0000"); edit(e, s => s, "#00ff00");
+    edit(e, s => s.replace("de nouveaux", "des"), null);
+    const b = edit(e, s => s, "#dae8fc");
+    const r = e.renderRGB(0, 4);
+    const y0 = Math.round(b.bbox[1] * 4) - 24, y1 = Math.round(b.bbox[3] * 4) + 80;
+    let bad = 0;
+    for (let y = y0; y < y1; y++) for (let x = 100; x < r.width; x++) {
+      const k = (y * r.width + x) * 3, [R, G, B] = [r.data[k], r.data[k + 1], r.data[k + 2]];
+      if ((R > 200 && G < 215 && B < 215 && R - G > 30) || (G > 200 && R < 215 && B < 215 && G - R > 30)) bad++;
+    }
+    expect(bad).toBe(0);
+  });
+  it("coverOldBase、growWithText：只差一點點才蓋、旁邊有東西就不擴大", () => {
+    const paint: Rect = [70, 100, 500, 160];
+    expect(coverOldBase(paint, [[70, 100, 503, 162]], () => false)).toEqual([70, 100, 503, 162]);
+    expect(coverOldBase(paint, [[70, 100, 503, 160]], () => true)).toEqual(paint);
+    expect(coverOldBase(paint, [[0, 0, 595, 842]], () => false)).toEqual(paint);
+    expect(coverOldBase(paint, [[70, 150, 503, 160]], () => false)).toEqual(paint);
+    expect(growWithText(paint, 190, true)).toEqual([70, 100, 500, 190]);
+    expect(growWithText(paint, 190, false)).toEqual(paint);
   });
 });
 
