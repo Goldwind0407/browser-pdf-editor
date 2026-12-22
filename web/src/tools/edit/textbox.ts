@@ -72,7 +72,7 @@ export function styleTextBox() {
     fontSize: `${size * s}px`, lineHeight: `${size * 1.25 * s}px`, color: opts.textColor,
     fontWeight: f ? (f.bold || (f.weight ?? 400) >= 600 ? "700" : "400") : opts.textBold ? "700" : "400",
     fontStyle: f?.italic ? "italic" : "normal",
-    fontFamily: f ? cssFamilies({ realName: f.label, baseFont: f.name } as Span) : "Helvetica, Arial, 'Noto Sans', 'Microsoft JhengHei', sans-serif",
+    fontFamily: f ? cssFamilies({ realName: f.label, baseFont: f.name, kind: f.kind, text: S.textBox.el.value } as Span) : "Helvetica, Arial, 'Noto Sans', 'Microsoft JhengHei', sans-serif",
   });
   S.textBox.el.style.width = "0px";
   S.textBox.el.style.width = `${Math.max(40, S.textBox.el.scrollWidth + 6)}px`;

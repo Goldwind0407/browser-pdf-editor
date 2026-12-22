@@ -1,4 +1,4 @@
-// 12/22 第十一輪補充報告（Muse）：段落多了行、下方有空位時側邊要說明不會移動
+// 12/22 第十一輪補充報告（Muse）：段落多了行、下方有空位時側邊要說明不會移動；沒有原字型時，襯線字的編輯框不能變成黑體
 import * as mupdf from "mupdf";
 import { test, expect } from "./test";
 
@@ -51,4 +51,16 @@ test("替代字型下載完：「會不會往下推」用真正的字寬重算�
   await expect(page.locator("#overlapNote")).toHaveText("", { timeout: 30_000 });
   await page.waitForTimeout(600);
   await expect(page.locator("#overlapNote")).toHaveText("");
+});
+
+test("電腦沒有原字型：襯線字的編輯框用襯線字型顯示，不退到介面的黑體", async ({ page }) => {
+  await page.goto("/zh-cn/edit-pdf/");
+  await page.setInputFiles("#file", file("DemoSongti"));
+  await page.locator('.box[title*="Price"]').first().click();
+  const ed = page.locator(".inline-edit");
+  await expect(ed).toBeVisible();
+  const families = (await ed.evaluate(el => getComputedStyle(el).fontFamily)).split(",").map(s => s.trim().replace(/"/g, ""));
+  expect(families).toContain("SimSun");
+  expect(families.indexOf("serif")).toBeGreaterThan(-1);
+  expect(families.indexOf("serif")).toBeLessThan(families.indexOf("system-ui"));
 });

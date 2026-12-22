@@ -2,17 +2,20 @@
 import { EngineCallError } from "../../core/client";
 import type { RGB, Span, TextBlock } from "../../core/engine";
 import { matchCatalog } from "../../core/fontname";
+import { hanRegionOf } from "../../core/script-hint";
+import { HAN_FALLBACK } from "../../i18n/ui";
 import { apply } from "./apply";
 import { displayScale, statusExtra } from "./file";
 import { getCatalog } from "./fonts";
 import { startMove } from "./move";
 import { checkOverlap, discardPanelChanges, fitLines, keepsPanelChanges, readRange, setColor, setDetectedBg, showEditor, updatePlan } from "./panel";
 import { hidePreview, schedulePreview } from "./preview";
+import { styleFallback } from "./preview-font";
 import { ensureLook, isScan, SCAN_CSS } from "./scan";
 import { hasPendingEdit, inlineMayWrap, layoutLikeInline, wrappedLines } from "./inline-layout";
 import { renderList, renderOverlay } from "./side";
 import { boxLeft, engine, isPara, S, vertOf } from "./state";
-import { $, fitSize, FONT_BASE, fromHex, h, LINE_HEIGHT, round1, status, t, toHex } from "./ui";
+import { $, fitSize, FONT_BASE, fromHex, h, LINE_HEIGHT, locale, round1, status, t, toHex } from "./ui";
 
 // ---------------- 選取與編輯 ----------------
 export async function select(s: Span, scroll = false) {
@@ -80,7 +83,8 @@ export function cssFamilies(s: Span): string {
   }
   const cat = catalogFaces.get(s.realName ?? s.baseFont);
   const list = [...(cat ? [cat] : []), ...names].map(n => `"${n.replace(/"/g, "")}"`);
-  return [...list, getComputedStyle(document.documentElement).fontFamily].join(", ");
+  const region = hanRegionOf([s.text ?? ""], []) ?? S.pageHan ?? HAN_FALLBACK[locale];
+  return [...list, ...styleFallback(s.kind, region), getComputedStyle(document.documentElement).fontFamily].join(", ");
 }
 /** 原文是網站有提供的開源字型 → 載入同一套給編輯框用 */
 async function loadCatalogCss(s: Span) {

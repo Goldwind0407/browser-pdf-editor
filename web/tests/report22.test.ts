@@ -1,5 +1,6 @@
-// 12/22 第十一輪補充報告（Muse）：段落多了行、下方有空位時不推也要說明
+// 12/22 第十一輪補充報告（Muse）：段落多了行、下方有空位時不推也要說明；電腦沒有原字型時，編輯框用同一種風格的字型
 import { describe, expect, it } from "vitest";
+import { styleFallback } from "../src/tools/edit/preview-font";
 import type { PdfEditorEngine } from "../src/core/engine";
 import { open, pdf } from "./text-fixture";
 
@@ -32,5 +33,21 @@ describe("往下推的預覽分得出「多了行但有空位」和「沒有多�
   it("行數沒變：兩個都是 0", () => {
     const e = doc(38.5), p = para(e);
     expect(e.pushPreview(0, p.id, p.text.replace("steadily", "steady"), { block: true })).toEqual({ added: 0, by: 0 });
+  });
+});
+
+describe("編輯框的備用字型和原字型同一種風格", () => {
+  it("襯線體依地區用宋體、明體、明朝、바탕，最後一定是 serif", () => {
+    for (const [region, face] of [["SC", "SimSun"], ["TC", "PMingLiU"], ["JP", "Yu Mincho"], ["KR", "Batang"]] as const) {
+      const list = styleFallback("serif", region);
+      expect(list).toContain(`"${face}"`);
+      expect(list.at(-1)).toBe("serif");
+    }
+  });
+  it("楷體先用楷體；黑體、圓體、看不出風格的照舊用介面字型", () => {
+    const kai = styleFallback("kai", "TC");
+    expect(kai.indexOf('"DFKai-SB"')).toBeGreaterThan(-1);
+    expect(kai.indexOf('"DFKai-SB"')).toBeLessThan(kai.indexOf('"PMingLiU"'));
+    for (const k of ["sans", "rounded", null, undefined] as const) expect(styleFallback(k, "SC")).toEqual([]);
   });
 });
