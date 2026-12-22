@@ -6,7 +6,7 @@ import { apply } from "./apply";
 import { displayScale, statusExtra } from "./file";
 import { getCatalog } from "./fonts";
 import { startMove } from "./move";
-import { checkOverlap, fitLines, readRange, setColor, showEditor, updatePlan } from "./panel";
+import { checkOverlap, discardPanelChanges, fitLines, keepsPanelChanges, readRange, setColor, setDetectedBg, showEditor, updatePlan } from "./panel";
 import { hidePreview, schedulePreview } from "./preview";
 import { ensureLook, isScan, SCAN_CSS } from "./scan";
 import { hasPendingEdit, inlineMayWrap, layoutLikeInline, wrappedLines } from "./inline-layout";
@@ -27,7 +27,7 @@ export async function select(s: Span, scroll = false) {
   } else {
     const bg = await engine.detectBackground(S.pageIndex, s.bbox);
     if (S.selected !== s) return;
-    setColor("eBg", bg);
+    setDetectedBg(bg);
   }
   await updatePlan();
   renderOverlay(); renderList();
@@ -56,8 +56,12 @@ export async function activate(s: Span, clientX?: number, scroll = false, client
     s = S.spans.find(x => x.text === was.text && Math.abs(x.origin[0] - was.origin[0]) < 1 && Math.abs(x.origin[1] - was.origin[1]) < 1) ?? s;
     if (inlineEl) return; // 套用失敗：留在原本的編輯框
   }
-  await select(s, scroll);
-  if (S.selected) openInline(S.selected, clientX, clientY);
+  // 側邊改了還沒套用、又點同一段：打開編輯框，側邊的修改照舊（見 keepsPanelChanges）
+  const keep = keepsPanelChanges(s);
+  if (!keep) await select(s, scroll);
+  if (!S.selected) return;
+  openInline(S.selected, clientX, clientY);
+  if (keep) { inlineOriginal = S.panelOriginal; schedulePreview(); }
 }
 
 /** PDF 字型名稱 → CSS 字型清單（電腦上有同名字型就會用它，外觀最接近） */
@@ -325,6 +329,7 @@ export function cancelInline() {
   const panel = $<HTMLTextAreaElement>("#eText");
   panel.value = inlineOriginal;
   panel.dispatchEvent(new Event("input"));
+  discardPanelChanges(); // 側邊改了還沒套用的字級、顏色也放棄，頁面上不留放大的預覽
   closeInline();
   status("");
 }

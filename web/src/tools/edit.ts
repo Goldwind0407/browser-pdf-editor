@@ -9,7 +9,7 @@ import { closeFind, deselectAfterReplace, findBar, type FindHit, findInput, find
 import { autosizeInline, closeInline, commitInline, inlineEl, inlineFor, settle, styleInline } from "./edit/inline";
 import { goPage, showKeys } from "./edit/keys";
 import { deleteSelected, nudgeSelected, renderObjects } from "./edit/objects";
-import { checkOverlap, fitLines, hasPendingWork, keepUnapplied, lineToggle, paraToggle, pushToggle, setRange, updatePlan } from "./edit/panel";
+import { checkOverlap, discardPanelChanges, fitLines, hasPendingWork, keepUnapplied, lineToggle, paraToggle, pushToggle, setRange, updatePlan } from "./edit/panel";
 import { hidePreview, schedulePreview } from "./edit/preview";
 import { pickScanLocalFont, recognizePage, scanRunning, showScanAsk } from "./edit/scan";
 import { renderList, renderOverlay, setSideTab, SIDE_KEY } from "./edit/side";
@@ -267,6 +267,7 @@ $("#eText").addEventListener("keydown", (e) => {
   if (k.key !== "Escape" || !S.selected) return;
   e.preventDefault();
   if (S.sizeTouched) { $<HTMLInputElement>("#eSize").value = String(round1(S.selected.size)); S.sizeTouched = false; }
+  discardPanelChanges();
   $("#editError").textContent = "";
   const panel = $<HTMLTextAreaElement>("#eText");
   panel.value = S.panelOriginal;

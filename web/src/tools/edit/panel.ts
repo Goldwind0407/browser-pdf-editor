@@ -211,6 +211,18 @@ export const pushToggle = $<HTMLInputElement>("#pushDown");
 export const lineToggle = $<HTMLInputElement>("#lineMode");
 export const paraToggle = $<HTMLInputElement>("#paraMode");
 /** 側邊面板改了還沒按套用 */
+/** 選取文字後偵測到的底色（放棄修改時還原用） */
+let detectedBg: RGB | null = null;
+export function setDetectedBg(c: RGB) { detectedBg = c; setColor("eBg", c); }
+/** 又點了同一段、而側邊有還沒套用的修改：留著，不要重設（以前剛打的字級默默變回原本的，第十一輪） */
+export const keepsPanelChanges = (s: Span) => !!S.selected && S.selected.id === s.id && S.selected.text === s.text && sidePanelChanged();
+/** 放棄側邊還沒套用的修改（按 Esc）：文字、字級、顏色、範圍都回到原本的樣子 */
+export function discardPanelChanges() {
+  const s = S.selected;
+  if (!s || isScan(s) || !sidePanelChanged()) return;
+  showEditor(s);
+  if (detectedBg) setColor("eBg", detectedBg);
+}
 function sidePanelChanged() {
   return !!S.selected && !isScan(S.selected) && ($<HTMLTextAreaElement>("#eText").value !== S.selected.text || S.sizeTouched || S.colorTouched || S.bgTouched);
 }
