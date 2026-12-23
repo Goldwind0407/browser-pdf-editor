@@ -1,0 +1,24 @@
+// 部署設定（public/_headers、404 頁）：設錯不會有錯誤訊息，只會變慢或看到空白頁，所以用測試守著
+import { describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { headerRules, siteHeaders } from "../scripts/site-headers.mjs";
+
+describe("_headers", () => {
+  it("沒有 no-transform（有的話 Cloudflare 不壓縮，第一次開編輯器要多下載 6 MB）", () => {
+    expect(headerRules().length).toBeGreaterThan(4);
+    for (const r of headerRules()) expect(r.headers["Cache-Control"] ?? "", r.path).not.toContain("no-transform");
+    expect(headerRules().find((r: { path: string }) => r.path === "/assets/*").headers["Cache-Control"]).toContain("immutable");
+  });
+  it("內容安全政策直接生效，不是只有警告", () => {
+    const h = siteHeaders();
+    expect(h["Content-Security-Policy"]).toMatch(/default-src 'self'.*frame-ancestors 'self'/);
+    expect(h["Content-Security-Policy-Report-Only"]).toBeUndefined();
+  });
+  it("設定了廣告、但安全政策沒有允許 Google：產生頁面直接失敗，不會悄悄上線卻沒有廣告", () => {
+    const run = () => execFileSync(process.execPath, [path.join("scripts", "gen-pages.mjs")], { env: { ...process.env, ADSENSE_CLIENT: "ca-pub-0000000000000000" }, stdio: "pipe" });
+    expect(run).toThrow(/Content-Security-Policy/);
+    expect(fs.existsSync(path.join("public", "ads.txt"))).toBe(false);
+  });
+});

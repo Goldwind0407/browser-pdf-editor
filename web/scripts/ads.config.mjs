@@ -4,6 +4,7 @@
 //   1. 使用者申請 AdSense，拿到發布商 ID（ca-pub- 開頭的 16 位數字），填到 CLIENT。
 //      → 每一頁加上 AdSense 程式碼（Google 審核網站要用）、產生 public/ads.txt、
 //        隱私權政策換成廣告說明（記得同時更新 content.mjs 的「最後更新」日期）。
+//      同時要在 public/_headers 的 Content-Security-Policy 加上 Google 的來源（沒加會建置失敗，因為廣告會被擋）。
 //      歐洲經濟區／英國／瑞士的同意視窗：在 AdSense 後台「隱私權與訊息」建立 GDPR 訊息，
 //      由同一段 AdSense 程式碼顯示，這裡不用另外寫。
 //      後台的「自動廣告」請關閉，免得廣告被放進編輯畫面。

@@ -15,6 +15,7 @@ import { GUIDE, GUIDE_SLUG } from "./i18n/guide.mjs";
 import { ADS } from "./i18n/ads.mjs";
 import { ADSENSE_CLIENT, ADSENSE_SLOT } from "./ads.config.mjs";
 import { frenchUnits } from "../src/core/fr-units.mjs";
+import { siteHeaders } from "./site-headers.mjs";
 
 /** 首頁比較圖（e2e/before-after.spec.ts 產生，2 倍解析度）的顯示高度：讀 PNG 檔頭的實際大小 */
 function figHeight(code) {
@@ -42,6 +43,7 @@ const READY = TOOLS.filter(t => t.ready);
 // AdSense（scripts/ads.config.mjs）：沒設定發布商 ID 時完全不輸出任何廣告相關內容
 if (ADSENSE_CLIENT && !/^ca-pub-\d{16}$/.test(ADSENSE_CLIENT)) throw new Error(`ADSENSE_CLIENT 格式不對：${ADSENSE_CLIENT}（應為 ca-pub- 加 16 位數字）`);
 if (ADSENSE_SLOT && !/^\d+$/.test(ADSENSE_SLOT)) throw new Error(`ADSENSE_SLOT 應該只有數字：${ADSENSE_SLOT}`);
+if (ADSENSE_CLIENT && !siteHeaders()["Content-Security-Policy"].includes("googlesyndication.com")) throw new Error("ADSENSE_CLIENT 已設定，但 public/_headers 的 Content-Security-Policy 沒有允許 Google 的來源：廣告會被擋掉，要先加上");
 const adsHead = ADSENSE_CLIENT ? `    <meta name="google-adsense-account" content="${ADSENSE_CLIENT}" />
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}" crossorigin="anonymous"></script>
 ` : "";
