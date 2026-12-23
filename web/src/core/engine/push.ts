@@ -1,6 +1,7 @@
 /** 引擎方法：往下推、往右推（量要推多少、抓出要搬的文字、線條、圖片） */
 import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
+import { ClipStack } from "./clip-stack";
 import { type Mover, settleBelow } from "./settle";
 import { DESCENT, EngineError, LINE_HEIGHT, type MovedPath, type MovedRight, type PushPreview, type Rect, type Span, type StyledRun } from "./types";
 
@@ -12,7 +13,12 @@ export function captureArtIn(this: PdfEditorEngine, i: number, r: Rect, skip: Re
   const f = (v: number) => v.toFixed(3);
   // skip：要搬走的線條（同一行往右推），不在原位畫回去
   const same = (a: Rect, b: Rect) => a.every((v, k) => Math.abs(v - b[k]) < 0.01);
-  const hit = (b: Rect) => b[0] < r[2] && b[2] > r[0] && b[1] < r[3] && b[3] > r[1] && !skip.some(s => same(s, b));
+  // 裁切後看得到的範圍（沒有碰到 r、或要跳過的回傳 null）
+  const clips = new ClipStack();
+  const hit = (raw: Rect): Rect | null => {
+    const b = clips.visible(raw);
+    return b && b[0] < r[2] && b[2] > r[0] && b[1] < r[3] && b[3] > r[1] && !skip.some(s => same(s, raw)) ? b : null;
+  };
   const paths: MovedPath[] = [];
   const walk = (path: mupdf.Path) => {
     let s = "";
@@ -28,30 +34,26 @@ export function captureArtIn(this: PdfEditorEngine, i: number, r: Rect, skip: Re
   // 半透明群組（Canva 把底色區塊整組設透明度，裡面的路徑本身是不透明的）、混合模式、遮罩裡的路徑：
   // 照原色不透明畫回去會變深，不畫（底色已經用偵測到的顏色補上）；它底下（先畫的）圖形也不畫回去，否則會蓋掉半透明的顏色
   const groups: boolean[] = [];
-  // 裁切堆疊：true＝遮罩（beginMask 開始，對應的 popClip 結束）
-  const clips: boolean[] = [];
-  let masks = 0;
-  const plain = () => masks === 0 && groups.every(Boolean);
+  const plain = () => !clips.masked && groups.every(Boolean);
   const dev = new mupdf.Device({
     beginGroup(_area, _cs, _isolated, _knockout, blendmode, alpha) { groups.push(alpha >= 0.99 && (!blendmode || blendmode === "Normal")); },
     endGroup() { groups.pop(); },
-    beginMask() { clips.push(true); masks++; },
-    popClip() { if (clips.pop()) masks--; },
-    clipPath() { clips.push(false); }, clipStrokePath() { clips.push(false); }, clipText() { clips.push(false); },
-    clipStrokeText() { clips.push(false); }, clipImageMask() { clips.push(false); },
+    ...clips.callbacks,
     fillPath(path, evenOdd, ctm, _cs, color, alpha) {
-      const b = path.getBounds(hairline, ctm);
-      if (!hit(b)) return;
+      const raw = path.getBounds(hairline, ctm) as Rect, b = hit(raw);
+      if (!b) return;
       if (alpha < 0.99 || !plain()) { if (alpha > 0.01) paths.length = 0; return; }
-      paths.push({ fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0, box: b });
+      // 用文字、圖片遮罩裁出來的形狀寫不回去：不畫（以前會畫成一整塊實心色）
+      if (!clips.redrawable) return;
+      paths.push({ fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0, box: b, clip: clips.clipFor(raw) });
     },
     strokePath(path, stroke, ctm, _cs, color, alpha) {
-      if (!hit(path.getBounds(stroke, ctm))) return;
-      if (alpha < 0.99 || !plain()) return;
+      const raw = path.getBounds(stroke, ctm) as Rect;
+      if (!hit(raw) || alpha < 0.99 || !plain() || !clips.redrawable) return;
       paths.push({
         fill: false, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd: false, color: [...color],
         width: stroke.getLineWidth(), cap: stroke.getLineCap(), join: stroke.getLineJoin(), miter: stroke.getMiterLimit(),
-        dashes: stroke.getDashes() ?? [], phase: stroke.getDashPhase(),
+        dashes: stroke.getDashes() ?? [], phase: stroke.getDashPhase(), clip: clips.clipFor(raw),
       });
     },
   });

@@ -3,7 +3,7 @@ import * as mupdf from "mupdf";
 import { concat, toRGB } from "./geom";
 import { pdfColor } from "./pdf-color";
 import { showOp } from "./text";
-import type { MovedPath, RGB, StyledRun } from "./types";
+import type { MovedPath, PathClip, RGB, StyledRun } from "./types";
 import type { WriteJob } from "./write-layout";
 
 type Pt = [number, number];
@@ -38,13 +38,20 @@ function colorOps(c: number[], stroke: boolean): string {
   const v = c.length === 1 || c.length === 4 ? c : toRGB(c);
   return `${pdfColor(v)} ${stroke ? op.toUpperCase() : op}`;
 }
+/** 圖形原本的裁切（頁面座標）→ 指令，寫在圖形自己的 q 裡；搬動時跟著移 */
+function clipOps(s: PageSpace, c: PathClip | undefined, by: Pt = [0, 0]): string {
+  if (!c) return "";
+  const rect = c.rect ? `${pdfBox(s, [c.rect[0] + by[0], c.rect[1] + by[1], c.rect[2] + by[0], c.rect[3] + by[1]]).map(num).join(" ")} re W n ` : "";
+  return rect + c.shapes.map(({ ops, evenOdd }) =>
+    ops.replace(/(-?[\d.]+) (-?[\d.]+)/g, (_m, x, y) => toPdf(s, [+x + by[0], +y + by[1]]).map(num).join(" ")) + (evenOdd ? "W* n " : "W n ")).join("");
+}
 /** 記下來的一條路徑畫回去（搬動時加上位移 by） */
 export function pathOps(s: PageSpace, p: MovedPath, by?: Pt): string {
   const ctm = by ? concat(p.ctm, [1, 0, 0, 1, by[0], by[1]]) : p.ctm;
-  const cm = concat(ctm, s.inv).map(num).join(" ");
+  const cm = concat(ctm, s.inv).map(num).join(" "), clip = clipOps(s, p.clip, by);
   return p.fill
-    ? `q ${cm} cm ${colorOps(p.color, false)} ${p.ops}${p.evenOdd ? "f*" : "f"} Q`
-    : `q ${cm} cm ${colorOps(p.color, true)} ${num(p.width)} w ${p.cap} J ${p.join} j ${num(p.miter)} M [${p.dashes.map(num).join(" ")}] ${num(p.phase)} d ${p.ops}S Q`;
+    ? `q ${clip}${cm} cm ${colorOps(p.color, false)} ${p.ops}${p.evenOdd ? "f*" : "f"} Q`
+    : `q ${clip}${cm} cm ${colorOps(p.color, true)} ${num(p.width)} w ${p.cap} J ${p.join} j ${num(p.miter)} M [${p.dashes.map(num).join(" ")}] ${num(p.phase)} d ${p.ops}S Q`;
 }
 /** 搬動的圖片。MuPDF 回報的圖片矩陣以第一列像素在 y=0；PDF 的 Do 則在 y=1，要先上下翻轉，否則圖會倒過來、位置差一個圖高 */
 export const imageOps = (s: PageSpace, key: string, ctm: mupdf.Matrix, by: Pt) =>

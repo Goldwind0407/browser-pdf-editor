@@ -309,13 +309,17 @@ export interface Run {
 /** 帶樣式的一段（整行編輯時每段可有不同字級、顏色）；pre：寫這段之前多空的距離（pt，段落左右對齊的字間距） */
 export interface StyledRun extends Run { size: number; color: RGB; pre?: number; /** 斜著寫（原字是斜著畫的仿斜體）：傾斜比例 */ slant?: number }
 /** 往下推時要搬的一條路徑（線條、框線、色塊） */
+/** 圖形要一起寫回去的裁切（頁面座標）：rect＝矩形裁切的交集；shapes＝其他形狀（m／l／c／h 指令） */
+export interface PathClip { rect?: Rect; shapes: { ops: string; evenOdd: boolean }[] }
 export interface MovedPath {
   fill: boolean; ops: string; ctm: mupdf.Matrix; evenOdd: boolean; color: number[];
   width: number; cap: number; join: number; miter: number; dashes: number[]; phase: number;
   /** 往下推時這條路徑的位移（省略＝整體位移） */
   dy?: number;
-  /** 範圍（頁面座標；擷取色塊時記下，用來判斷是不是整片的底） */
+  /** 看得到的範圍（頁面座標，已經扣掉裁切；擷取色塊時記下，用來判斷是不是整片的底） */
   box?: Rect;
+  /** 畫的時候有裁切（見 clip-stack.ts）：畫回去、搬動時照樣裁切 */
+  clip?: PathClip;
 }
 /** 預覽修改的結果：一塊範圍的圖（rect 是頁面座標）＋每一行實際寫出的寬度（pt） */
 export interface EditPreview { rect: Rect; width: number; height: number; data: Uint8ClampedArray; widths: number[] }

@@ -8,8 +8,8 @@ const overlap = (a: Rect, b: Rect): Rect | null => {
   return r[2] > r[0] && r[3] > r[1] ? r : null;
 };
 const within = (a: Rect, b: Rect, e: number) => a[0] >= b[0] - e && a[1] >= b[1] - e && a[2] <= b[2] + e && a[3] <= b[3] + e;
-/** 有沒有曲線（圓形徽章、圓角框）：外框的角落其實沒有蓋到 */
-const curved = (p: MovedPath) => / c(\s|$)/.test(p.ops);
+/** 有沒有曲線（圓形徽章、圓角框，或矩形被裁成圓形）：外框的角落其實沒有蓋到 */
+const curved = (p: MovedPath) => [p.ops, ...(p.clip?.shapes ?? []).map(s => s.ops)].some(ops => / c(\s|$)/.test(ops));
 
 /**
  * 最上面那塊底是圓形之類的曲線圖形、顏色就是底色：全部照原本的順序畫回去，看起來就和沒改過一樣

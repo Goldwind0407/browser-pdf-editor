@@ -4,6 +4,7 @@ import * as mupdf from "mupdf";
 import { toRGB, unitBox } from "./geom";
 import { COMPLEX_SCRIPT, LIST_START, NO_END, NO_START, ZERO_WIDTH, isCJK, letterCount, mergePlans, needsShaping, scriptError, spaceEm, unsupportedPlan } from "./text";
 import { type ArtBox, pathIsAxisRect, visibleArt } from "./art-rect";
+import { ClipStack } from "./clip-stack";
 import { detachLead } from "./para-gap";
 import { columnRight, sameColumnSize } from "./column-edge";
 import { breakSpaceRun, fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
@@ -20,11 +21,15 @@ export function artBoxes(this: PdfEditorEngine, i: number): ArtBox[] {
   const out: ArtBox[] = [];
   const page = this.requireDoc().loadPage(i) as mupdf.PDFPage;
   const hairline = new mupdf.StrokeState({ lineCap: "Butt", lineJoin: "Miter", lineWidth: 0, miterLimit: 10 });
+  // 只算裁切後看得到的部分
+  const clips = new ClipStack();
+  const add = (raw: Rect, more?: () => Partial<ArtBox>) => { const box = clips.visible(raw); if (box) out.push({ box, ...more?.() }); };
   const dev = new mupdf.Device({
-    fillPath(path, _e, ctm, _cs, color) { out.push({ box: path.getBounds(hairline, ctm) as Rect, fill: toRGB([...color]), rect: pathIsAxisRect(path, ctm) }); },
-    strokePath(path, stroke, ctm) { out.push({ box: path.getBounds(stroke, ctm) as Rect }); },
-    fillImage(_im, ctm) { out.push({ box: unitBox(ctm) }); },
-    fillImageMask(_im, ctm) { out.push({ box: unitBox(ctm) }); },
+    ...clips.callbacks,
+    fillPath(path, _e, ctm, _cs, color) { add(path.getBounds(hairline, ctm) as Rect, () => ({ fill: toRGB([...color]), rect: !clips.shaped && pathIsAxisRect(path, ctm) })); },
+    strokePath(path, stroke, ctm) { add(path.getBounds(stroke, ctm) as Rect); },
+    fillImage(_im, ctm) { add(unitBox(ctm)); },
+    fillImageMask(_im, ctm) { add(unitBox(ctm)); },
   });
   try { page.runPageContents(dev, mupdf.Matrix.identity); } finally { dev.close(); }
   this.artCache.set(i, out);

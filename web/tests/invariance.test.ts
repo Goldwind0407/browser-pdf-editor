@@ -4,13 +4,15 @@
  *   2. 同長度的修改（整行倒過來排：同一組字形、寬度相同，不該推動任何東西）：那一行以外的畫面一個像素都不變
  *   3. 其他頁的畫面完全不變
  *   4. 復原後存出的檔案和原檔畫面相同
+ *   5. 同長度的修改：那一行自己的底色不變（第 2 項不看那一行裡面：Canva 標題的深色底變成一整塊橘色，只報出框外 69 個像素）
  * 引擎明說擋下的修改（太長放不下、缺字…）只記錄，不算錯；丟出其他錯誤算錯。
  *
  * 預設跑 tests/fixtures 的檔案。測試者的檔案不進版本庫，在本機另外跑：
  *   INVARIANCE_DIRS="C:/…/測試報告;C:/…/測試範例" INVARIANCE_OUT=./invariance.txt npx vitest run tests/invariance.test.ts
- * 每份檔案的結果寫到 INVARIANCE_OUT（有設的話）。
+ * 每份檔案的結果寫到 INVARIANCE_OUT（有設的話）。檔案多時分幾個行程同時跑：INVARIANCE_SHARD=1/5 … 5/5（內容相同的檔只跑一次）。
  */
 import { describe, it, expect, afterAll } from "vitest";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import * as mupdf from "mupdf";
@@ -32,8 +34,14 @@ function pdfsIn(dir: string): string[] {
   }
   return out;
 }
+/** 內容相同的檔（測試者每一輪都附同一份）只留第一個 */
+function unique(files: string[]): string[] {
+  const seen = new Set<string>();
+  return files.filter(f => { const h = crypto.createHash("md5").update(fs.readFileSync(f)).digest("hex"); return !seen.has(h) && !!seen.add(h); });
+}
+const [shard, shards] = (process.env.INVARIANCE_SHARD ?? "1/1").split("/").map(Number);
 const corpus = extra.length
-  ? extra.flatMap(pdfsIn)
+  ? unique(extra.flatMap(pdfsIn)).filter((_, k) => k % shards === shard - 1)
   : fs.readdirSync(FIX).filter(f => f.endsWith(".pdf") && !SKIP.has(f)).map(f => path.join(FIX, f));
 
 const SCALE = 1.5;
@@ -143,8 +151,9 @@ function checkOpen(e: PdfEditorEngine, bytes: Uint8Array, res: Result) {
       for (const kind of ["same", "longer"] as const) {
         const text = kind === "same" ? sameLength(l.text) : `${l.text} extra 123`;
         const where = `p${p + 1}「${l.text.slice(0, 30)}」${kind === "same" ? "倒排" : "加長"}`;
+        const { color: bg, spread } = e.backgroundStats(p, l.bbox);
         try {
-          e.applyLineEdit(p, l.id, { text, bg: e.detectBackground(p, l.bbox), bbox: l.bbox });
+          e.applyLineEdit(p, l.id, { text, bg, bbox: l.bbox });
         } catch (err) {
           if (err instanceof EngineError) { res.refused++; res.why.push(`${kind === "same" ? "倒排" : "加長"}:${err.code}`); continue; }
           res.problems.push(`${where}：丟出錯誤 ${(err as Error).message}`); continue;
@@ -163,6 +172,10 @@ function checkOpen(e: PdfEditorEngine, bytes: Uint8Array, res: Result) {
             const b = l.bbox, v = (b[3] - b[1]) * 0.3 + 2;
             const n = diffPixels(base[p], render(out, p), [[b[0] - 2, b[1] - v, b[2] + 2, b[3] + v]], true);
             if (n > 30) res.problems.push(`${where}：那一行以外有 ${n} 個像素變了`);
+            // 5. 那一行自己的底色（漸層上字的位置不同，取樣到的顏色會在漸層的範圍裡變動）
+            const tol = Math.max(16, spread * 1.5) / 255;
+            const now = e.detectBackground(p, l.bbox), hex = (c: number[]) => "#" + c.map(x => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+            if (now.some((x, k) => Math.abs(x - bg[k]) > tol)) res.problems.push(`${where}：底色 ${hex(bg)} 變成 ${hex(now)}`);
           }
           // 3. 其他頁不變
           for (let q = 0; q < pages; q++) if (q !== p) {

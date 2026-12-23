@@ -58,9 +58,9 @@ export function artToRedraw(keep: MovedPath[], fill: boolean, bg: RGB, hug: Rect
   return keep.filter(p => !hidden.has(p) && !dropped.has(p) && !under.has(p));
 }
 
-/** 路徑是不是一個軸對齊的矩形（m＋三到四個 l，可能有 h；座標轉換沒有旋轉）：外框就是它蓋住的範圍 */
-export function isAxisRect(p: Pick<MovedPath, "fill" | "ops" | "ctm">): boolean {
-  if (!p.fill || typeof p.ops !== "string" || !p.ctm || Math.abs(p.ctm[1]) > 1e-6 || Math.abs(p.ctm[2]) > 1e-6) return false;
+/** 路徑是不是一個軸對齊的矩形（m＋三到四個 l，可能有 h；座標轉換沒有旋轉，也沒有被裁成別的形狀）：外框就是它蓋住的範圍 */
+export function isAxisRect(p: Pick<MovedPath, "fill" | "ops" | "ctm" | "clip">): boolean {
+  if (!p.fill || p.clip?.shapes.length || typeof p.ops !== "string" || !p.ctm || Math.abs(p.ctm[1]) > 1e-6 || Math.abs(p.ctm[2]) > 1e-6) return false;
   const m = p.ops.trim().match(/^(\S+) (\S+) m((?: \S+ \S+ l){3,4})(?: h)?$/);
   if (!m) return false;
   const pts = [[+m[1], +m[2]], ...[...m[3].matchAll(/(\S+) (\S+) l/g)].map(x => [+x[1], +x[2]])];
