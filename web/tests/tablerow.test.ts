@@ -17,7 +17,7 @@ function tableDoc() {
 }
 /** 每個字的 x 位置（依字） */
 function positions(b: Uint8Array) {
-  const st = mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText();
+  const st = mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText("");
   const out: [string, number][] = [];
   st.walk({ onChar(c, o) { if (c.trim()) out.push([c, Math.round(o[0] * 10) / 10]); } });
   // 改過的格子寫在頁面內容最後面，讀出順序會變：依位置排序
@@ -59,6 +59,6 @@ describe("整行編輯表格列：只改到一格時，其他格留在原位置"
     const line = e.getLines(0).find(l => l.text.includes("1500"))!;
     const plan = e.applyLineEdit(0, line.id, { text: "1500-1200 300 02:00" });
     expect(plan.exact).toBe(true);
-    expect(mupdf.Document.openDocument(e.save(), "application/pdf").loadPage(0).toStructuredText().asText()).toContain("1500-1200");
+    expect(mupdf.Document.openDocument(e.save(), "application/pdf").loadPage(0).toStructuredText("").asText()).toContain("1500-1200");
   });
 });

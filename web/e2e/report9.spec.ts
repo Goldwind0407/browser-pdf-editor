@@ -33,9 +33,9 @@ test("OCR 工具：倒著的掃描頁自動轉正再辨識，完成時說明；�
   const doc = mupdf.Document.openDocument(fs.readFileSync(file), "application/pdf") as mupdf.PDFDocument;
   const pg = doc.loadPage(0) as mupdf.PDFPage;
   expect(Number(pg.getObject().getInheritable("Rotate"))).toBe(180);
-  expect(pg.toStructuredText().asText().replace(/\s+/g, "")).toContain("Invoicenumber2024-117");
+  expect(pg.toStructuredText("").asText().replace(/\s+/g, "")).toContain("Invoicenumber2024-117");
   // 轉正後「Invoice」在畫面左上方
-  const q = pg.search("Invoice")[0][0];
+  const q = pg.search("Invoice", "")[0][0];
   expect(Math.min(q[0], q[2], q[4], q[6])).toBeLessThan(150);
   expect(Math.min(q[1], q[3], q[5], q[7])).toBeLessThan(200);
 });

@@ -91,7 +91,7 @@ describe("只有缺的字用備援字型", () => {
     const out = e.save();
     // 存檔時子集化會照字型檔的真實名稱改名：原字型（粉圓）＋補字用的思源黑體
     expect(pageFonts(out).map(n => n.replace(/^[A-Z]{6}\+/, "")).sort()).toEqual(["Huninn", "Noto Sans TC"]);
-    expect(mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText().asText()).toContain("四、坐標與函數圖");
+    expect(mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText("").asText()).toContain("四、坐標與函數圖");
   });
 
   it("缺的字在中間：前後兩段原字型、中間一段備援字型", () => {

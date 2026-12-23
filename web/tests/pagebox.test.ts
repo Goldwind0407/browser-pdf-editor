@@ -12,18 +12,18 @@ const code = (fn: () => unknown) => { try { fn(); } catch (e) { return (e as Ops
 const open = (b: Uint8Array) => mupdf.Document.openDocument(b, "application/pdf").asPDF()!;
 /** 每頁「看起來」的寬高 */
 const sizes = (b: Uint8Array) => { const d = open(b); return Array.from({ length: d.countPages() }, (_, i) => { const r = d.loadPage(i).getBounds(); return [Math.round(r[2] - r[0]), Math.round(r[3] - r[1])]; }); };
-const text = (b: Uint8Array) => { const d = open(b); return Array.from({ length: d.countPages() }, (_, i) => d.loadPage(i).toStructuredText().asText()).join("\n"); };
+const text = (b: Uint8Array) => { const d = open(b); return Array.from({ length: d.countPages() }, (_, i) => d.loadPage(i).toStructuredText("").asText()).join("\n"); };
 /** 某段文字在畫面上的位置（以頁面看到的方向） */
 const where = (b: Uint8Array, needle: string, page = 0) => {
   const d = open(b);
-  const hits = d.loadPage(page).search(needle);
+  const hits = d.loadPage(page).search(needle, "");
   if (!hits.length) return null;
   const q = hits[0][0];
   return [Math.min(q[0], q[4]), Math.min(q[1], q[3])];
 };
 
 /** 產生一頁有已知內容位置的 PDF：A4，文字在 (100,100)–(300,140)（左上原點） */
-function makeDoc(rotate = 0) {
+function makeDoc(rotate: mupdf.Rotate = 0) {
   const doc = new mupdf.PDFDocument();
   const font = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
   const res = doc.addObject(doc.newDictionary());

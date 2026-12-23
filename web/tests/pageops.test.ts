@@ -7,7 +7,7 @@ import { PdfEditorEngine } from "../src/core/engine";
 const SRC = new Uint8Array(fs.readFileSync(path.join(__dirname, "fixtures/multipage.pdf"))); // 20 頁，每頁 "Page N heading"
 const headings = (b: Uint8Array) => {
   const d = mupdf.Document.openDocument(b, "application/pdf");
-  return Array.from({ length: d.countPages() }, (_, i) => (/Page \d+ \w+/.exec(d.loadPage(i).toStructuredText().asText()) ?? [""])[0]);
+  return Array.from({ length: d.countPages() }, (_, i) => (/Page \d+ \w+/.exec(d.loadPage(i).toStructuredText("").asText()) ?? [""])[0]);
 };
 const rot = (b: Uint8Array, i: number) => {
   const r = (mupdf.Document.openDocument(b, "application/pdf") as mupdf.PDFDocument).loadPage(i) as mupdf.PDFPage;

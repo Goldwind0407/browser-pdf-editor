@@ -112,7 +112,7 @@ test("韓文 OCR：Tesseract 拆開的詞照圖上的空白接回去，文字檔
   const files = unzipSync(new Uint8Array(fs.readFileSync(file)));
   const txt = new TextDecoder().decode(files["ko_ocr.txt"]);
   for (const l of lines) expect(txt).toContain(l);
-  const layer = mupdf.Document.openDocument(files["ko_ocr.pdf"], "application/pdf").loadPage(0).toStructuredText().asText();
+  const layer = mupdf.Document.openDocument(files["ko_ocr.pdf"], "application/pdf").loadPage(0).toStructuredText("").asText();
   expect(layer).toContain("오늘은 날씨가 좋습니다");
   expect(layer).toContain("서울특별시");
 });

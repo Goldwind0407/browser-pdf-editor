@@ -197,7 +197,7 @@ describe("段落自動重排", () => {
     const p1 = block(e, "本計畫");
     const text = p1.text.replace("閱讀能力", "閱讀與學習能力");
     e.applyBlockEdit(0, p1.id, { text, pushDown: true });
-    const t = mupdf.Document.openDocument(e.save(), "application/pdf").loadPage(0).toStructuredText().asText().replace(/\s+/g, "");
+    const t = mupdf.Document.openDocument(e.save(), "application/pdf").loadPage(0).toStructuredText("").asText().replace(/\s+/g, "");
     expect(t).toContain(text);
   });
 });

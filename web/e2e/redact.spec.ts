@@ -69,7 +69,7 @@ test("白底遮蓋只是蓋住（文字還在檔案裡）；塗黑真的刪除�
   const out = fs.readFileSync(file);
 
   const doc = mupdf.Document.openDocument(out, "application/pdf");
-  const text = doc.loadPage(0).toStructuredText().asText();
+  const text = doc.loadPage(0).toStructuredText("").asText();
   const raw = rawStreams(out);
   // 圖片：找出檔案裡的圖片，看左半部（被塗黑的範圍）是否還是紅色
   const imgs: { w: number; h: number; redLeft: number; redRight: number }[] = [];

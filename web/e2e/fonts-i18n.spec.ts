@@ -75,7 +75,7 @@ for (const c of CASES) {
     // 新加的字用的字型
     const added = [...c.to].filter(ch => !c.lines.join("").includes(ch) && ch.trim());
     const used = new Map<string, string>();
-    mupdf.Document.openDocument(fs.readFileSync(out), "application/pdf").loadPage(0).toStructuredText().walk({ onChar(ch, _o, f) { if (added.includes(ch)) used.set(ch, f.getName()); } });
+    mupdf.Document.openDocument(fs.readFileSync(out), "application/pdf").loadPage(0).toStructuredText("").walk({ onChar(ch, _o, f) { if (added.includes(ch)) used.set(ch, f.getName()); } });
     expect(used.size).toBeGreaterThan(0);
     for (const [, name] of used) expect(name).toMatch(c.got);
   });

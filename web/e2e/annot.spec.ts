@@ -49,7 +49,7 @@ function colorAt(b: Buffer, x: number, y: number) {
   const o = (Math.floor(y) * pix.getWidth() + Math.floor(x)) * 3, px = pix.getPixels();
   return [px[o], px[o + 1], px[o + 2]];
 }
-const textOf = (b: Buffer) => mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText().asText();
+const textOf = (b: Buffer) => mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText("").asText();
 
 test("加文字（英文與中文）、畫筆、螢光筆、白底、塗黑，復原後再下載", async ({ page }, info) => {
   const errors = await openEditor(page);
@@ -283,7 +283,7 @@ test("加文字選字型：預設用這份 PDF 裡的字型；選了「Total」�
   await page.keyboard.press("Control+Enter");
   await expect(page.locator("#status")).toContainText("沒有這些字", { timeout: 30_000 });
   const out = await save(page, info.outputDir);
-  const lines = (b: Buffer) => JSON.parse(mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText().asJSON())
+  const lines = (b: Buffer) => JSON.parse(mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText("").asJSON())
     .blocks.flatMap((x: { lines?: { text: string; font: { name: string } }[] }) => x.lines ?? []) as { text: string; font: { name: string } }[];
   const orig = lines(BASIC).find(l => l.text.includes("Total"))!.font.name;
   const added1 = lines(out).find(l => l.text.trim() === "Total 1,200")!;

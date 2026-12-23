@@ -112,7 +112,7 @@ describe("韓文段落", () => {
     b = koPara(e);
     expect(b.lineIds.length).toBe(2);
     expect(b.text).toContain("최종 승인");
-    expect(e.requireDoc().loadPage(0).toStructuredText().asText()).toContain("최종 ");
+    expect(e.requireDoc().loadPage(0).toStructuredText("").asText()).toContain("최종 ");
   });
 
   it("以詞換行、改短後還是同一段、黃底蓋住整段（以前從「승인하 / 겠습니다」中間斷開；撐開的行底色比字窄，下次讀取段落被拆開）", () => {
@@ -163,7 +163,7 @@ describe("korean-wrap", () => {
     expect(keepsBreakSpace([..."final approval"], 5, 6)).toBe(false);
   });
   it("fitTrail／trailGaps：超出右緣才往左挪；有行尾空白多兩個字距", () => {
-    const run = { width: 3 };
+    const run: { width: number; pre?: number } = { width: 3 };
     expect(fitTrail([run], 0)[0]).toEqual({ width: 3 });
     expect(fitTrail([run], 1.5)[0]).toEqual({ width: 3, pre: -1.5 });
     expect(trailGaps([])).toBe(0);

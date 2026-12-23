@@ -11,7 +11,7 @@ const FIX = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\
 const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: fs.readFileSync(path.join(FIX, name)) });
 const open = (b: Buffer | Uint8Array) => mupdf.Document.openDocument(b, "application/pdf").asPDF()!;
 const sizes = (b: Buffer | Uint8Array) => { const d = open(b); return Array.from({ length: d.countPages() }, (_, i) => { const r = d.loadPage(i).getBounds(); return [Math.round(r[2] - r[0]), Math.round(r[3] - r[1])]; }); };
-const textOf = (b: Buffer | Uint8Array) => { const d = open(b); return Array.from({ length: d.countPages() }, (_, i) => d.loadPage(i).toStructuredText().asText()).join("\n"); };
+const textOf = (b: Buffer | Uint8Array) => { const d = open(b); return Array.from({ length: d.countPages() }, (_, i) => d.loadPage(i).toStructuredText("").asText()).join("\n"); };
 
 async function download(page: Page, out: string, button = "#downloadResult") {
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click(button)]);
@@ -528,7 +528,7 @@ test("編輯器：沒有 ToUnicode 的中文 CID 字型，載入 Adobe 字集表
   // 用的是原本的字型（字集是 Adobe-CNS1），不是網站的備援字型（Identity）
   const d = open(out);
   const orderings: string[] = [];
-  d.loadPage(0).getObject().get("Resources").get("Font").forEach((v: mupdf.PDFObject) =>
+  (d.loadPage(0) as mupdf.PDFPage).getObject().get("Resources").get("Font").forEach((v: mupdf.PDFObject) =>
     orderings.push(v.resolve().get("DescendantFonts").get(0).resolve().get("CIDSystemInfo").resolve().get("Ordering").asString()));
   expect(orderings).toEqual(["CNS1"]);
   done();
@@ -822,7 +822,7 @@ test("替代字型依原字型風格：明體缺字改用思源宋體 Medium，�
   await expect(page.locator(".span-item", { hasText: "明體測試文件" })).toHaveCount(1);
   const out = await download(page, info.outputDir, "#download");
   const names = new Set<string>();
-  open(out.bytes).loadPage(0).toStructuredText().walk({ onChar(c, _o, f) { if (c === "件") names.add(f.getName()); } });
+  open(out.bytes).loadPage(0).toStructuredText("").walk({ onChar(c, _o, f) { if (c === "件") names.add(f.getName()); } });
   expect([...names].join()).toMatch(/Noto ?Serif ?TC/i);
   done();
 });
@@ -1087,7 +1087,7 @@ test("編輯器頁面管理：縮圖旋轉、插入空白頁、刪除、拖曳�
   await page.mouse.up();
   await expect(page.locator("#undo")).toBeEnabled();
   let out = await download(page, info.outputDir, "#download");
-  const heads = (b: Buffer) => { const d = open(b); return Array.from({ length: d.countPages() }, (_, i) => (/Page \d+ heading/.exec(d.loadPage(i).toStructuredText().asText()) ?? [""])[0]); };
+  const heads = (b: Buffer) => { const d = open(b); return Array.from({ length: d.countPages() }, (_, i) => (/Page \d+ heading/.exec(d.loadPage(i).toStructuredText("").asText()) ?? [""])[0]); };
   let hs = heads(out.bytes);
   expect(hs.slice(0, 3)).toEqual(["Page 3 heading", "Page 1 heading", ""]);
   expect(hs).not.toContain("Page 2 heading");

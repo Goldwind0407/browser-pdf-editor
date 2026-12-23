@@ -3,7 +3,6 @@ import { isAnalytics } from "./analytics";
 /** 測試目標網站（本機預覽或 BASE_URL 指定的正式網站）：只允許對它發出 GET 請求 */
 const SITE = process.env.BASE_URL ?? "http://localhost:4173";
 import path from "node:path";
-import fs from "node:fs";
 
 // 編輯器左側預設是「頁面」縮圖；這裡的測試會點文字清單，所以先記成「文字區塊」分頁
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem("pdfedit-side-tab", "text"); } catch { /* ignore */ } }); });

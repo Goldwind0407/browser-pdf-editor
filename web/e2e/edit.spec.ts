@@ -16,7 +16,7 @@ const textOf = (file: string) =>
 /** 每個字實際用的字型名稱 */
 function fontOfChars(file: string, chars: string) {
   const out: Record<string, string> = {};
-  mupdf.Document.openDocument(fs.readFileSync(file), "application/pdf").loadPage(0).toStructuredText().walk({
+  mupdf.Document.openDocument(fs.readFileSync(file), "application/pdf").loadPage(0).toStructuredText("").walk({
     onChar(c, _o, font) { if (chars.includes(c) && !out[c]) out[c] = font.getName(); },
   });
   return out;
@@ -588,7 +588,7 @@ test.describe("掃描檔改字", () => {
     await download.saveAs(out);
     // 整行用選的字型寫（不混原圖的字形）：新字的字型是思源宋體，不是自動挑的 Helvetica
     const names = new Set<string>();
-    mupdf.Document.openDocument(fs.readFileSync(out), "application/pdf").loadPage(0).toStructuredText().walk({ onChar(c, _o, f) { if ("2026-342".includes(c)) names.add(f.getName()); } });
+    mupdf.Document.openDocument(fs.readFileSync(out), "application/pdf").loadPage(0).toStructuredText("").walk({ onChar(c, _o, f) { if ("2026-342".includes(c)) names.add(f.getName()); } });
     expect([...names].join(",")).toMatch(/Noto ?Serif/i);
     expect([...names].join(",")).not.toContain("local:"); // 內部代號不寫進 PDF
     expect(textOf(out)).toContain("Invoice number 2026-342");

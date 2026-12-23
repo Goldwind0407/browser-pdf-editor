@@ -23,7 +23,7 @@ function photo(w: number, h: number, alpha = false) {
   pix.destroy();
   return out;
 }
-const textOf = (doc: mupdf.Document, i: number) => doc.loadPage(i).toStructuredText().asText();
+const textOf = (doc: mupdf.Document, i: number) => doc.loadPage(i).toStructuredText("").asText();
 /** 頁面看起來的樣子（72 dpi），回傳某點顏色 */
 function colorAt(doc: mupdf.Document, page: number, fx: number, fy: number) {
   const pix = doc.loadPage(page).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false);
@@ -35,7 +35,7 @@ function colorAt(doc: mupdf.Document, page: number, fx: number, fy: number) {
 }
 type Line = { text: string; bbox: { x: number; y: number; w: number; h: number } };
 const linesOf = (doc: mupdf.Document, i: number): Line[] =>
-  JSON.parse(doc.loadPage(i).toStructuredText().asJSON()).blocks.flatMap((b: { lines?: Line[] }) => b.lines ?? []);
+  JSON.parse(doc.loadPage(i).toStructuredText("").asJSON()).blocks.flatMap((b: { lines?: Line[] }) => b.lines ?? []);
 const blackPng = (w: number, h: number) => {
   const p = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, w, h], false);
   p.clear(0);
@@ -87,7 +87,7 @@ describe("壓縮：字型只留用到的字", () => {
     const r = compress(src, "low");
     expect(r.fonts).toBe(true);
     expect(r.after).toBeLessThan(200_000);
-    expect(openPdf(r.bytes).loadPage(0).toStructuredText().asText()).toContain("整套字型只用到幾個字");
+    expect(openPdf(r.bytes).loadPage(0).toStructuredText("").asText()).toContain("整套字型只用到幾個字");
   });
   it("有表單欄位時不動字型（之後在欄位打新字還用得到）", () => {
     const r = compress(read("form.pdf"), "low");

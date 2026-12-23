@@ -20,7 +20,7 @@ const FONTS = path.join(__dirname, "../public/fonts");
 const PY = path.join(__dirname, "../.venv-docx/Scripts/python.exe");
 
 const ms = (t0: number) => Math.round(performance.now() - t0);
-const textOf = (b: Uint8Array, p = 0) => mupdf.Document.openDocument(b, "application/pdf").loadPage(p).toStructuredText().asText();
+const textOf = (b: Uint8Array, p = 0) => mupdf.Document.openDocument(b, "application/pdf").loadPage(p).toStructuredText("").asText();
 
 /** 在同一個區塊（同一字型）裡對調兩個不同的字：不出現新字、也不跨字型 → 原字型一定寫得出來 */
 function swapChars(l: { chars: { ch: string; span: number }[] }): string | null {

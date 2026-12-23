@@ -7,7 +7,7 @@ import { PdfEditorEngine, useLigatures } from "../src/core/engine";
 
 const FONTS = path.join(__dirname, "../public/fonts");
 function uint8(f: string) { return new Uint8Array(fs.readFileSync(path.join(FONTS, f))); }
-const pageText = (bytes: Uint8Array) => mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText().asText().normalize("NFC");
+const pageText = (bytes: Uint8Array) => mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText("").asText().normalize("NFC");
 
 /** 每段：[字型檔, 字級, 文字矩陣 a b c d e f, 字（以 Unicode 編字形；"ﬀ" 這類連字字元直接用連字字形）] */
 type Item = [string, number, number[], string];

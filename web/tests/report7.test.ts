@@ -8,7 +8,7 @@ import { PdfEditorEngine } from "../src/core/engine";
 import { repair } from "../src/core/docinfo";
 
 const FONTS = path.join(__dirname, "../public/fonts");
-const text = (bytes: Uint8Array, p = 0) => mupdf.Document.openDocument(bytes, "application/pdf").loadPage(p).toStructuredText().asText();
+const text = (bytes: Uint8Array, p = 0) => mupdf.Document.openDocument(bytes, "application/pdf").loadPage(p).toStructuredText("").asText();
 
 describe("斜著排、疊在一起的字：改下面那段不能刪到上面那段的字", () => {
   // 仿 Canva 的「HOT -50%」貼紙：兩段都轉 12°，大字 HOT 的 H 落在「-50%」的軸對齊外框裡

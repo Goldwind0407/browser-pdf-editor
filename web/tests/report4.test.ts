@@ -23,13 +23,13 @@ function page(items: [number, number, string, number?][], size = 12): Uint8Array
 /** 每個字的位置與傾斜（字框頂邊比底邊往右多少 ÷ 字框高） */
 function chars(bytes: Uint8Array): { ch: string; x: number; y: number; lean: number }[] {
   const out: { ch: string; x: number; y: number; lean: number }[] = [];
-  mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText().walk({
+  mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText("").walk({
     onChar(ch, o, _f, _s, q) { out.push({ ch, x: o[0], y: o[1], lean: (q[0] - q[4]) / (q[5] - q[1]) }); },
   });
   return out;
 }
 // NFC：MuPDF 產生測試檔時會把部分字（行、句…）記成相容字（U+FA08、U+F906），正規化後才比得對
-const pageText = (bytes: Uint8Array) => mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText().asText().normalize("NFC");
+const pageText = (bytes: Uint8Array) => mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText("").asText().normalize("NFC");
 
 describe("LibreOffice 的段落：行距 2.17 倍字級也是同一段，加長時下方往下推", () => {
   // 12 pt 字、行距 26.1 pt（思源黑體本身行高 1.45 em，單行間距就這麼大）；每行排滿 36 個字到右邊界

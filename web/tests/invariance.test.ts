@@ -87,7 +87,7 @@ function words(text: string): Map<string, number> {
   for (const c of text.replace(/\s/g, "")) m.set(c, (m.get(c) ?? 0) + 1);
   return m;
 }
-const pageText = (doc: mupdf.Document, p: number) => doc.loadPage(p).toStructuredText().asText();
+const pageText = (doc: mupdf.Document, p: number) => doc.loadPage(p).toStructuredText("").asText();
 
 /** 同長度、同一組字：整行倒過來；倒過來一樣（迴文）就轉一格 */
 function sameLength(t: string): string {

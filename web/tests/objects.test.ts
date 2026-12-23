@@ -15,10 +15,10 @@ const open = (name: string, fallback = false) => {
   return e;
 };
 const docOf = (b: Uint8Array) => mupdf.Document.openDocument(b, "application/pdf");
-const textOf = (b: Uint8Array, page = 0) => docOf(b).loadPage(page).toStructuredText().asText();
+const textOf = (b: Uint8Array, page = 0) => docOf(b).loadPage(page).toStructuredText("").asText();
 type Line = { text: string; bbox: { x: number; y: number; w: number; h: number } };
 const lines = (b: Uint8Array, page = 0): Line[] =>
-  JSON.parse(docOf(b).loadPage(page).toStructuredText().asJSON()).blocks.flatMap((x: { lines?: Line[] }) => x.lines ?? []);
+  JSON.parse(docOf(b).loadPage(page).toStructuredText("").asJSON()).blocks.flatMap((x: { lines?: Line[] }) => x.lines ?? []);
 /** 頁面座標 (x,y) 的顏色（72 dpi） */
 function colorAt(b: Uint8Array, x: number, y: number, page = 0) {
   const pix = docOf(b).loadPage(page).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false);
@@ -280,7 +280,7 @@ describe("上一步之後再加入（MuPDF 字型／圖片快取指向已撤銷�
 describe("加文字：沿用文件裡的字型", () => {
   const fontsOf = (b: Uint8Array) => {
     const out: { text: string; font: string }[] = [];
-    for (const blk of JSON.parse(docOf(b).loadPage(0).toStructuredText().asJSON()).blocks)
+    for (const blk of JSON.parse(docOf(b).loadPage(0).toStructuredText("").asJSON()).blocks)
       for (const l of blk.lines ?? []) out.push({ text: l.text, font: l.font.name });
     return out;
   };

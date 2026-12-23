@@ -61,7 +61,7 @@ test("浮水印：文字、預覽、只加在指定頁", async ({ page }, info) 
   const doc = open(out.bytes) as mupdf.PDFDocument;
   const hasWm = (i: number) => { let f = false; (doc.loadPage(i) as mupdf.PDFPage).getObject().getInheritable("Resources").get("XObject").forEach((_v: unknown, k: string | number) => { if (String(k).startsWith("Wm")) f = true; }); return f; };
   expect([0, 1, 2, 3].map(hasWm)).toEqual([false, true, true, false]);
-  expect(doc.loadPage(1).toStructuredText().asText()).toContain("Page 2 heading");
+  expect(doc.loadPage(1).toStructuredText("").asText()).toContain("Page 2 heading");
   expect(errors).toEqual([]);
 });
 
@@ -129,9 +129,9 @@ test("加頁碼：格式、跳過封面、起始號碼", async ({ page }, info) 
   await page.check("#pnSkip");
   await page.click("#run");
   const doc = open((await download(page, info.outputDir)).bytes);
-  expect(doc.loadPage(0).toStructuredText().asText()).not.toContain("of 19");
-  expect(doc.loadPage(1).toStructuredText().asText()).toContain("Page 1 of 19");
-  expect(doc.loadPage(19).toStructuredText().asText()).toContain("Page 19 of 19");
+  expect(doc.loadPage(0).toStructuredText("").asText()).not.toContain("of 19");
+  expect(doc.loadPage(1).toStructuredText("").asText()).toContain("Page 1 of 19");
+  expect(doc.loadPage(19).toStructuredText("").asText()).toContain("Page 19 of 19");
 });
 
 test("加密後解除：密碼不一致不能送出、錯誤密碼、正確密碼", async ({ page }, info) => {
@@ -162,7 +162,7 @@ test("加密後解除：密碼不一致不能送出、錯誤密碼、正確密�
   expect(out.name).toBe("basic_protected_unlocked.pdf");
   const u = open(out.bytes);
   expect(u.needsPassword()).toBe(false);
-  expect(u.loadPage(0).toStructuredText().asText()).toContain("報價單");
+  expect(u.loadPage(0).toStructuredText("").asText()).toContain("報價單");
 });
 
 test("解除密碼：沒加密的檔顯示提示", async ({ page }) => {

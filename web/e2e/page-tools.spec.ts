@@ -11,7 +11,7 @@ const FIX = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\
 // 用記憶體裡的檔案（WebKit 在 Windows 直接給路徑偶爾會讀不到）
 const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: fs.readFileSync(path.join(FIX, name)) });
 const open = (bytes: Uint8Array | Buffer) => mupdf.Document.openDocument(bytes, "application/pdf") as mupdf.PDFDocument;
-const pageText = (doc: mupdf.Document, i: number) => doc.loadPage(i).toStructuredText().asText().trim();
+const pageText = (doc: mupdf.Document, i: number) => doc.loadPage(i).toStructuredText("").asText().trim();
 const rot = (doc: mupdf.PDFDocument, i: number) => { const r = (doc.loadPage(i) as mupdf.PDFPage).getObject().getInheritable("Rotate"); return r.isNull() ? 0 : r.asNumber(); };
 
 async function download(page: Page, out: string) {

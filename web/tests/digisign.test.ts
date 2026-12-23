@@ -48,7 +48,7 @@ describe("數位憑證簽章", () => {
     expect(v).toEqual({ ok: true, coversWholeFile: true, signer: "王小明", algorithm: "RSA SHA-256" });
     const doc = mupdf.Document.openDocument(r.bytes, "application/pdf") as mupdf.PDFDocument;
     expect(doc.countPages()).toBe(1);
-    expect(doc.loadPage(0).toStructuredText().asText()).toContain("報價單");
+    expect(doc.loadPage(0).toStructuredText("").asText()).toContain("報價單");
     const sigField = doc.getTrailer().get("Root").get("AcroForm").get("Fields").get(0).resolve();
     expect(sigField.get("FT").asName()).toBe("Sig");
     expect(sigField.get("V").resolve().get("SubFilter").asName()).toBe("adbe.pkcs7.detached");

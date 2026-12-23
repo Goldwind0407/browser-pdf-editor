@@ -32,7 +32,7 @@ test("頁面上直接改、沒點框外就按下載：先套用再下載，並�
   await expect(page.locator("#status")).toContainText("已先套用剛才的修改");
   const file = path.join(info.outputDir, "applied-first.pdf");
   await dl.saveAs(file);
-  const text = mupdf.Document.openDocument(fs.readFileSync(file), "application/pdf").loadPage(0).toStructuredText().asText();
+  const text = mupdf.Document.openDocument(fs.readFileSync(file), "application/pdf").loadPage(0).toStructuredText("").asText();
   expect(text).toContain("今天天氣");
   expect(text).not.toContain("晴朗");
 });

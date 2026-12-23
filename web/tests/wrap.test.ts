@@ -74,7 +74,7 @@ describe("依寬度自動換行", () => {
     const s = find(e, "Line B");
     const text = e.wrapText(0, s.id, "Line B with a much longer replacement text here", 100);
     e.applyEdit(0, s.id, { text, bbox: [s.bbox[0], s.bbox[1], s.bbox[0] + 100, s.bbox[3]], pushDown: true });
-    const t = mupdf.Document.openDocument(e.save(), "application/pdf").loadPage(0).toStructuredText().asText();
+    const t = mupdf.Document.openDocument(e.save(), "application/pdf").loadPage(0).toStructuredText("").asText();
     expect(t.replace(/\s+/g, " ")).toContain("Line B with a much longer replacement text here".split(" ").slice(0, 3).join(" "));
   });
 });
@@ -86,7 +86,7 @@ describe("往下推：旁邊一欄的圖片跨在這一行上", () => {
     const b = find(e, "Line B"), c = find(e, "Line C");
     e.applyEdit(0, b.id, { text: "Line B\nInserted\nMore", pushDown: true, bbox: wide(b) });
     const out = e.save();
-    const t = mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText().asText();
+    const t = mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText("").asText();
     for (const w of ["Line A", "Line B", "Inserted", "More", "Line C"]) expect(t).toContain(w);
     expect(find(e, "Line C").origin[1] - c.origin[1]).toBeCloseTo(2 * 12 * 1.2, 1);
     // 圖片只有一張，位置、大小不變

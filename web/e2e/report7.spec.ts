@@ -52,7 +52,7 @@ test("英文介面加文字打了表情符號：只略過表情符號，旁邊�
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
   const file = path.join(info.outputDir, "emoji-en.pdf");
   await dl.saveAs(file);
-  const text = mupdf.Document.openDocument(fs.readFileSync(file), "application/pdf").loadPage(0).toStructuredText().asText();
+  const text = mupdf.Document.openDocument(fs.readFileSync(file), "application/pdf").loadPage(0).toStructuredText("").asText();
   expect(text).toContain("Great job team");
 });
 

@@ -9,7 +9,7 @@ const SRC = new Uint8Array(fs.readFileSync(path.join(__dirname, "fixtures/symbol
 type Inner = { loadSpans(i: number): { spans: { id: number; text: string; symbol?: true; baseFont: string; bbox: number[] }[] } };
 const fontsNear = (b: Uint8Array) => {
   const out: string[] = [];
-  mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText().walk({
+  mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText("").walk({
     onChar(c, o, f) { if (o[1] > 125 && o[1] < 160 && c.trim()) out.push(`${c}:${f.getName().replace(/^[A-Z]{6}\+/, "")}@${Math.round(o[0])}`); },
   });
   return out.sort((a, b) => Number(a.split("@")[1]) - Number(b.split("@")[1]));
@@ -38,7 +38,7 @@ describe("符號字型（根號、分數線…）", () => {
     const root = (e as unknown as Inner).loadSpans(0).spans.find(s => s.symbol)!;
     expect(root.bbox[1]).toBeGreaterThan(124); // 字型設定的框會到 116 左右，蓋到上方的 q
     e.applyEdit(0, root.id, { text: "ab", bbox: [root.bbox[0], root.bbox[1], root.bbox[2] + 20, root.bbox[3]] });
-    const text = mupdf.Document.openDocument(e.save(), "application/pdf").loadPage(0).toStructuredText().asText();
+    const text = mupdf.Document.openDocument(e.save(), "application/pdf").loadPage(0).toStructuredText("").asText();
     expect(text).toContain("q");
   });
 

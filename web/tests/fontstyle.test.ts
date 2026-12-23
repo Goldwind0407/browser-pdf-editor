@@ -87,7 +87,7 @@ describe("原字型不能用時，依風格與粗細挑替代字型", () => {
     const bb = (s as unknown as { bbox: [number, number, number, number] }).bbox;
     e.applyEdit(0, s.id, { text: "楷書測試文件", bbox: [bb[0], bb[1], bb[2] + 40, bb[3]] });
     let newSize = 0;
-    mupdf.Document.openDocument(e.save(), "application/pdf").loadPage(0).toStructuredText().walk({
+    mupdf.Document.openDocument(e.save(), "application/pdf").loadPage(0).toStructuredText("").walk({
       onChar(c, _o, _f, size) { if (c === "件") newSize = size; },
     });
     expect(newSize).toBeCloseTo(s.size * k, 1);
@@ -112,6 +112,6 @@ describe("原字型不能用時，依風格與粗細挑替代字型", () => {
     const c = (doc.loadPage(0) as mupdf.PDFPage).getObject().get("Contents");
     if (c.isArray()) c.forEach(v => { ops += v.readStream().asString(); }); else ops = c.readStream().asString();
     expect(ops).toMatch(/RG [\d.]+ w 2 Tr \/\w+ [\d.]+ Tf .* 0 Tr/);
-    expect(doc.loadPage(0).toStructuredText().asText()).toContain("粗楷測試文件");
+    expect(doc.loadPage(0).toStructuredText("").asText()).toContain("粗楷測試文件");
   });
 });

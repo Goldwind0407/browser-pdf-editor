@@ -32,7 +32,7 @@ describe("表單", () => {
     expect(v["1:0"]).toBe("第二頁");
     // 外觀也更新了：畫出來的頁面看得到文字
     const d = open(out); d.bake(false, true);
-    expect(d.loadPage(0).toStructuredText().asText()).toContain("王小明");
+    expect(d.loadPage(0).toStructuredText("").asText()).toContain("王小明");
   });
 
   it("取消勾選；唯讀欄位不會被改", () => {
@@ -46,9 +46,9 @@ describe("表單", () => {
   it("平面化：欄位變成頁面內容，不能再修改；其他內容保留", () => {
     const out = fill(FORM, { values: { "0:0": "Alice" }, flatten: true });
     const d = open(out);
-    expect(d.loadPage(0).getWidgets().length).toBe(0);
+    expect((d.loadPage(0) as mupdf.PDFPage).getWidgets().length).toBe(0);
     expect(listFields(out)).toEqual([]);
-    const text = d.loadPage(0).toStructuredText().asText();
+    const text = d.loadPage(0).toStructuredText("").asText();
     expect(text).toContain("Alice");
     expect(text).toContain("Application form");
   });
@@ -86,12 +86,12 @@ describe("中文填入表單：外觀用嵌入的字型（其他閱讀器才看�
     expect(values(out)[nameField().id]).toBe("王小明 Ünï");
     // 平面化後頁面文字抽得出來
     const flat = fill(FORM, { values: { [nameField().id]: "王小明" }, fonts: [TC], flatten: true });
-    const text = (open(flat).loadPage(0) as mupdf.PDFPage).toStructuredText().asText();
+    const text = (open(flat).loadPage(0) as mupdf.PDFPage).toStructuredText("").asText();
     expect(text).toContain("王小明");
   });
   it("「行」抽出來是一般的字，不是相容表意字 U+FA08", () => {
     const flat = fill(FORM, { values: { [nameField().id]: "銀行" }, fonts: [TC], flatten: true });
-    const text = (open(flat).loadPage(0) as mupdf.PDFPage).toStructuredText().asText();
+    const text = (open(flat).loadPage(0) as mupdf.PDFPage).toStructuredText("").asText();
     expect(text).toContain("銀行");
     expect(text).not.toContain("\uFA08");
   });

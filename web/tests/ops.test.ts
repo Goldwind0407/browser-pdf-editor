@@ -9,7 +9,7 @@ const load = (n: string) => new Uint8Array(fs.readFileSync(path.join(FIX, n)));
 /** 每一頁的第一行文字（用來確認頁面順序） */
 const firstLines = (bytes: Uint8Array) => {
   const d = mupdf.Document.openDocument(bytes, "application/pdf");
-  return Array.from({ length: d.countPages() }, (_, i) => d.loadPage(i).toStructuredText().asText().trim().split("\n")[0]);
+  return Array.from({ length: d.countPages() }, (_, i) => d.loadPage(i).toStructuredText("").asText().trim().split("\n")[0]);
 };
 const rotations = (bytes: Uint8Array) => {
   const d = mupdf.Document.openDocument(bytes, "application/pdf").asPDF()!;

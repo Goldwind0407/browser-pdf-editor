@@ -36,7 +36,7 @@ export function pdf(file: string, items: Item[]): Uint8Array {
   return doc.saveToBuffer("compress=yes").asUint8Array().slice();
 }
 export const open = (bytes: Uint8Array) => { const e = new PdfEditorEngine(); e.open(bytes); return e; };
-export const at = (r: { width: number; data: Uint8Array }, x: number, y: number, s = 2) => {
+export const at = (r: { width: number; data: Uint8Array | Uint8ClampedArray }, x: number, y: number, s = 2) => {
   const k = (Math.round(y * s) * r.width + Math.round(x * s)) * 3;
   return [r.data[k], r.data[k + 1], r.data[k + 2]];
 };

@@ -101,17 +101,17 @@ describe("PaddleOCR 實際辨識＋文字層", () => {
     const out = applyLayers(OCR, layers);
     const d = mupdf.Document.openDocument(out, "application/pdf");
     for (const p of [0, 1]) {
-      const t = d.loadPage(p).toStructuredText().asText();
+      const t = d.loadPage(p).toStructuredText("").asText();
       expect(t.replace(/\s+/g, "")).toContain("Invoicenumber2024-117");
       expect(t).toMatch(/台北市信義區/);
       expect(t).toContain("3,480");
     }
     // 第 1 頁：「Invoice」在左上方（原圖 x≈72、y≈100 pt 附近）
-    const hit = d.loadPage(0).search("Invoice")[0][0];
+    const hit = d.loadPage(0).search("Invoice", "")[0][0];
     expect(Math.min(hit[0], hit[4])).toBeGreaterThan(55); expect(Math.min(hit[0], hit[4])).toBeLessThan(90);
     expect(Math.min(hit[1], hit[3])).toBeGreaterThan(80); expect(Math.min(hit[1], hit[3])).toBeLessThan(125);
     // 第 2 頁（/Rotate 90 轉正的掃描）：畫面上一樣在左上方、是橫的
-    const q = d.loadPage(1).search("Invoice")[0][0];
+    const q = d.loadPage(1).search("Invoice", "")[0][0];
     const xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]];
     expect(Math.min(...xs)).toBeGreaterThan(55); expect(Math.min(...xs)).toBeLessThan(90);
     expect(Math.min(...ys)).toBeGreaterThan(80); expect(Math.min(...ys)).toBeLessThan(125);
@@ -188,7 +188,7 @@ describe("頁面方向：倒著、橫躺的掃描自動轉正（12/14 報告 B7�
       const page = d.loadPage(p) as mupdf.PDFPage;
       expect(Number(page.getObject().getInheritable("Rotate"))).toBe(p === 0 ? 180 : 270);
       // 轉正後「Invoice」在畫面左上方、是橫的（和原本正的頁面一樣）
-      const q = page.search("Invoice")[0][0];
+      const q = page.search("Invoice", "")[0][0];
       const xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]];
       expect(Math.min(...xs)).toBeGreaterThan(55); expect(Math.min(...xs)).toBeLessThan(90);
       expect(Math.min(...ys)).toBeGreaterThan(80); expect(Math.min(...ys)).toBeLessThan(125);

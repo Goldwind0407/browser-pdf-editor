@@ -102,7 +102,7 @@ describe("Canva 白字加陰影、漸層背景（B1）", () => {
     e.applyLineEdit(0, line.id, { text: "Big Sav", bg: e.detectBackground(0, s.bbox) });
     const out = e.save();
     const chars: { c: string; color: number[]; x: number }[] = [];
-    mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText().walk({ onChar(c, o, _f, _s, _q, color) { if (c === "B") chars.push({ c, color: [...color], x: o[0] }); } });
+    mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText("").walk({ onChar(c, o, _f, _s, _q, color) { if (c === "B") chars.push({ c, color: [...color], x: o[0] }); } });
     expect(chars.map(o => o.color)).toEqual([[0, 0, 0], [1, 1, 1]]); // 先陰影、後白字
     expect(chars[0].x - chars[1].x).toBeCloseTo(3, 1);
     // 字框裡沒有字的地方（左上角、右下角，不同色帶）：還是原本那一條色帶的顏色（沒有補一塊實心底色）
@@ -189,7 +189,7 @@ describe("頁碼用中文字型時，「行」抽出來是一般的字（不是 
     const doc = new mupdf.PDFDocument();
     doc.insertPage(-1, doc.addPage([0, 0, 595, 842], 0, doc.newDictionary(), ""));
     const out = addPageNumbers(doc.saveToBuffer("").asUint8Array(), { format: "第 {n} 行", font: font("NotoSansTC-Regular.ttf"), position: "bottom-center", size: 12, margin: 30, start: 1 });
-    const text = mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText().asText();
+    const text = mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText("").asText();
     expect(text).toContain("第 1 行");
     expect(text).not.toContain("\uFA08");
   });

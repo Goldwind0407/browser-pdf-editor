@@ -3,6 +3,7 @@
 // 漏掉的是每張圖從檔案讀出的壓縮資料，所以要用「從檔案開的 PDF、各自不同的 JPEG 物件」才看得出來
 // （同一個物件再載入會從快取拿到同一張，記憶體內新建的未壓縮圖則不會複製資料）。
 import { it, expect } from "vitest";
+import type { PDFObject } from "mupdf"; // 只有型別，不會先載入模組
 
 it("loadImage 的圖 destroy 後真的釋放：一張張載入 50 張 JPEG，WASM 記憶體不會一路長", async () => {
   const M: { HEAPU8?: Uint8Array } = {};
@@ -31,14 +32,14 @@ it("loadImage 的圖 destroy 後真的釋放：一張張載入 50 張 JPEG，WAS
   }
   const bytes = src.saveToBuffer("").asUint8Array().slice();
   const doc = mupdf.Document.openDocument(bytes, "application/pdf").asPDF()!;
-  const refs: mupdf.PDFObject[] = [];
+  const refs: PDFObject[] = [];
   for (let i = 1; i < doc.countObjects(); i++) {
     const obj = doc.newIndirect(i);
     if (obj.isStream() && obj.resolve().get("Subtype").asName?.() === "Image") refs.push(obj);
   }
   expect(refs.length).toBe(50);
 
-  const load = (ref: mupdf.PDFObject) => {
+  const load = (ref: PDFObject) => {
     const img = doc.loadImage(ref);
     expect(img.getWidth()).toBe(1000);
     img.destroy();

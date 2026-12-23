@@ -77,7 +77,7 @@ describe("沒有 ToUnicode 的中日韓 CID 字型（Adobe 標準順序）", () 
     const ords: string[] = [];
     (d.loadPage(0) as mupdf.PDFPage).getObject().get("Resources").get("Font").forEach((v: mupdf.PDFObject) => ords.push(v.resolve().get("DescendantFonts").get(0).resolve().get("CIDSystemInfo").resolve().get("Ordering").asString()));
     expect(ords).toEqual(["CNS1"]);
-    expect(mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText().asText()).toContain("四、函數與坐標");
+    expect(mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText("").asText()).toContain("四、函數與坐標");
   });
 
   it("已載入同名的備援字型時，仍優先用原字型", () => {

@@ -19,7 +19,7 @@ const jp = () => new Uint8Array(fs.readFileSync(path.join(FONTS, "NotoSansJP-Reg
 /** 每個字的位置（從存出的檔重新抽） */
 function glyphs(bytes: Uint8Array): { ch: string; x0: number; y0: number; x1: number; size: number }[] {
   const d = mupdf.Document.openDocument(bytes, "application/pdf");
-  const st = d.loadPage(0).toStructuredText();
+  const st = d.loadPage(0).toStructuredText("");
   const out: { ch: string; x0: number; y0: number; x1: number; size: number }[] = [];
   st.walk({
     onChar(c: string, _o: mupdf.Point, _f: mupdf.Font, size: number, q: mupdf.Quad) {

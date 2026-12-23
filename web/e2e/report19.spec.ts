@@ -33,7 +33,7 @@ test("单行文字在侧边改大字级：页面上的编辑框维持一行（�
   await page.fill("#eSize", "16");
   await expect(page.locator("#editError .fit-size")).toBeVisible();
   await expect(ed).not.toHaveClass(/wrapping/);
-  const one = await ed.evaluate(el => el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight));
+  const one = await ed.evaluate(el => (el as HTMLElement).offsetHeight / parseFloat(getComputedStyle(el).lineHeight));
   expect(one).toBeLessThan(1.6);
   // 回到頁面上的編輯框打字：照舊自動換行
   await ed.click();

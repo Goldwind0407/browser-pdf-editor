@@ -2,11 +2,8 @@ import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-// @ts-expect-error 純 JS 模組
 import { LOCALES, CONTENT } from "../scripts/i18n/content.mjs";
-// @ts-expect-error 純 JS 模組
 import { ADS } from "../scripts/i18n/ads.mjs";
-// @ts-expect-error 純 JS 模組
 import { ADSENSE_CLIENT, ADSENSE_SLOT } from "../scripts/ads.config.mjs";
 
 type Loc = { code: string };

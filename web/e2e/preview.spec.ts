@@ -195,7 +195,7 @@ test("整段編輯：預覽後編輯框的行數和實際寫出的一樣（字�
   await expect.poll(async () => (ab = await after.boundingBox()) !== null).toBe(true);
   // 切回整行：數這一段實際寫成幾行
   await page.locator("#paraMode").uncheck();
-  await expect.poll(() => page.locator(".box").evaluateAll((els, r) => els.filter(e => {
+  await expect.poll(() => page.locator(".box").evaluateAll((els, r) => r && els.filter(e => {
     const q = e.getBoundingClientRect(), cy = q.y + q.height / 2;
     return cy > r.y && cy < r.y + r.height && q.x < r.x + r.width && q.x + q.width > r.x;
   }).length, ab)).toBe(rows);

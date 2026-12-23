@@ -7,6 +7,7 @@
     "dev": "node scripts/gen-pages.mjs && node scripts/copy-ocr.mjs && vite",
     "build": "node scripts/gen-pages.mjs && node scripts/copy-ocr.mjs && tsc && vite build && node scripts/pack-source.mjs",
     "preview": "vite preview",
+    "typecheck": "tsc && tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "gen": "node scripts/gen-pages.mjs"

@@ -64,7 +64,7 @@ describe("九種語言：被標成 Symbolic 的子集字型", () => {
       const plan = e.planLineEdit(0, k, newText);
       expect(plan).toMatchObject({ source: "original", exact: true, missing: [] });
       // 套用後每個字都還是原字型（和改之前同一個）
-      const fontsOf = (b: Uint8Array) => { const used = new Set<string>(); mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText().walk({ onChar(ch, _o, f) { if (ch.trim()) used.add(f.getName().replace(/^[A-Z]{6}\+/, "")); } }); return [...used]; };
+      const fontsOf = (b: Uint8Array) => { const used = new Set<string>(); mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText("").walk({ onChar(ch, _o, f) { if (ch.trim()) used.add(f.getName().replace(/^[A-Z]{6}\+/, "")); } }); return [...used]; };
       const before = fontsOf(e.save());
       expect(before).toHaveLength(1);
       e.applyLineEdit(0, k, { text: newText, bbox: [lines[k].bbox[0], lines[k].bbox[1], lines[k].bbox[2] + 200, lines[k].bbox[3]] });
@@ -117,7 +117,7 @@ describe("Word 的項目符號（私用區 U+F0B7）", () => {
   it("清單與編輯框顯示成 •；保留項目符號改字 → 完全用原字型、輸出仍是原本的項目符號字形", () => {
     const bytes = bulletDoc();
     // 原始文字裡確實是私用區字元（一般閱讀器、編輯框會顯示成方框）
-    expect(mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText().asText()).toContain(String.fromCharCode(0xf0b7));
+    expect(mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText("").asText()).toContain(String.fromCharCode(0xf0b7));
     const e = new PdfEditorEngine();
     e.open(bytes);
     const lines = e.getLines(0);
@@ -211,7 +211,7 @@ describe("Canva 匯出的樣子：字型在表單 XObject 裡、中文是 Type3 
     expect(after.getLines(0)[0].text.replace(/ /g, "")).toBe("大大");
     // 刪掉「家」後面的字往左靠（不留洞）：第二個「大」在 72 + 20 + 約 5 的位置
     const xs: number[] = [];
-    mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText().walk({ onChar(ch, o) { if (ch === "大") xs.push(o[0]); } });
+    mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText("").walk({ onChar(ch, o) { if (ch === "大") xs.push(o[0]); } });
     expect(xs).toHaveLength(2);
     expect(xs[1]).toBeGreaterThan(95);
     expect(xs[1]).toBeLessThan(100);

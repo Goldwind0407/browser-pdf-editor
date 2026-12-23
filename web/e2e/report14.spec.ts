@@ -1,7 +1,6 @@
 // 2026-12-17 Duet／Muse 第五輪報告的第三階段：壓縮幾乎沒變小、OCR 取消按鈕、編輯區捲軸、搜尋框寬度、沒寫格式的日期欄
 import { test, expect } from "./test";
 import path from "node:path";
-import fs from "node:fs";
 import * as mupdf from "mupdf";
 
 const FIX = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../tests/fixtures");

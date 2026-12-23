@@ -21,7 +21,7 @@ function colorAt(b: Uint8Array, x: number, y: number) {
 }
 const dark = (c: number[]) => c.every(v => v < 80);
 const white = (c: number[]) => c.every(v => v > 240);
-const textOf = (b: Uint8Array) => mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText().asText();
+const textOf = (b: Uint8Array) => mupdf.Document.openDocument(b, "application/pdf").loadPage(0).toStructuredText("").asText();
 
 describe("加入的物件：移動、縮放、刪除", () => {
   it("列出物件；移動圖片後畫在新位置、舊位置變空白", () => {

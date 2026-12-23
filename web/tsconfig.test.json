@@ -1,0 +1,6 @@
+{
+  // 測試與設定檔的型別檢查（npm run typecheck）；正式程式用 tsconfig.json
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["vite/client", "node"] },
+  "include": ["tests", "e2e", "vite.config.ts", "playwright.config.ts"]
+}

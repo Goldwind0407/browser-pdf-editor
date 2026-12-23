@@ -199,7 +199,7 @@ describe("斜著排的字，底下有線條圖案（Canva 的紅色圓）：重�
   it("改「-50%」成「-30%」：H 的白色筆畫一點都沒少", () => {
     const bytes = flyer();
     let hQuad: number[] = [];
-    const st = mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText();
+    const st = mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText("");
     let seen = "";
     st.walk({ onChar(c, _o, _f, _s, q) { if (c === "H" && seen.endsWith("%")) hQuad = [...q]; seen += c; } });
     expect(hQuad.length).toBe(8);
@@ -211,7 +211,7 @@ describe("斜著排的字，底下有線條圖案（Canva 的紅色圓）：重�
     const pct = e.getSpans(0).find(s => s.text === "-50%")!;
     e.applyEdit(0, pct.id, { text: "-30%", bg: e.detectBackground(0, pct.bbox) });
     const after = e.save();
-    expect(mupdf.Document.openDocument(after, "application/pdf").loadPage(0).toStructuredText().asText()).toContain("-30%");
+    expect(mupdf.Document.openDocument(after, "application/pdf").loadPage(0).toStructuredText("").asText()).toContain("-30%");
     expect(hInk(after, hQuad)).toBeGreaterThanOrEqual(before - 2);
     e.destroy();
   });

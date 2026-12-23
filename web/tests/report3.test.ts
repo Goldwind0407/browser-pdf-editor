@@ -24,7 +24,7 @@ function oneLine(fontFile: string, text: string, x0 = 56.8, size = 16): Uint8Arr
 /** 每個字的左右位置 */
 function charBoxes(bytes: Uint8Array): { ch: string; x0: number; x1: number }[] {
   const out: { ch: string; x0: number; x1: number }[] = [];
-  mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText().walk({
+  mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText("").walk({
     onChar(ch, _o, _f, _s, q) { out.push({ ch, x0: q[0], x1: q[2] }); },
   });
   return out;
@@ -141,15 +141,15 @@ describe("頁碼：中日韓的寫法（「第 1 頁，共 2 頁」）", () => {
   it("用給的字型寫、只嵌入用到的字；文字抽得出來", () => {
     const out = addPageNumbers(blank(2), { format: "第 {n} 頁，共 {total} 頁", position: "bottom-center", size: 11, margin: 28, start: 1, font: font("NotoSansTC-Regular.ttf") });
     const doc = mupdf.Document.openDocument(out, "application/pdf");
-    expect(doc.loadPage(0).toStructuredText().asText()).toContain("第 1 頁，共 2 頁");
-    expect(doc.loadPage(1).toStructuredText().asText()).toContain("第 2 頁，共 2 頁");
+    expect(doc.loadPage(0).toStructuredText("").asText()).toContain("第 1 頁，共 2 頁");
+    expect(doc.loadPage(1).toStructuredText("").asText()).toContain("第 2 頁，共 2 頁");
     // 完整的思源黑體 7 MB：子集只有幾 KB
     expect(out.length).toBeLessThan(60_000);
   });
   it("拉丁字母的格式照舊用 Helvetica（給了字型也不用）", () => {
     const out = addPageNumbers(blank(1), { format: "Page {n} of {total}", position: "bottom-center", size: 11, margin: 28, start: 1, font: font("NotoSansTC-Regular.ttf") });
     const doc = mupdf.Document.openDocument(out, "application/pdf") as mupdf.PDFDocument;
-    expect(doc.loadPage(0).toStructuredText().asText()).toContain("Page 1 of 1");
+    expect(doc.loadPage(0).toStructuredText("").asText()).toContain("Page 1 of 1");
     expect(out.length).toBeLessThan(5_000);
   });
 });

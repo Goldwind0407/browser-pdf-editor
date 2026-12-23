@@ -22,7 +22,7 @@ async function layerFor(doc: mupdf.PDFDocument, page: number) {
   const r = await worker.recognize(png, { pdfTitle: "", pdfTextOnly: true }, { pdf: true, text: true });
   return { pdf: new Uint8Array(r.data.pdf!), text: r.data.text };
 }
-const raw = (b: Uint8Array, i: number) => mupdf.Document.openDocument(b, "application/pdf").loadPage(i).toStructuredText().asText();
+const raw = (b: Uint8Array, i: number) => mupdf.Document.openDocument(b, "application/pdf").loadPage(i).toStructuredText("").asText();
 const text = (b: Uint8Array, i: number) => raw(b, i).replace(/\s+/g, "");
 
 describe("OCR", () => {
@@ -49,11 +49,11 @@ describe("OCR", () => {
       expect(raw(out, p)).toMatch(/台北市信義區/); // 中文字之間沒有多餘的空白，搜尋得到
     }
     // 第 1 頁：「Invoice」在左上方（原圖 x≈72、y≈100 pt 附近）
-    const hit = d.loadPage(0).search("Invoice")[0][0];
+    const hit = d.loadPage(0).search("Invoice", "")[0][0];
     expect(Math.min(hit[0], hit[4])).toBeGreaterThan(55); expect(Math.min(hit[0], hit[4])).toBeLessThan(90);
     expect(Math.min(hit[1], hit[3])).toBeGreaterThan(80); expect(Math.min(hit[1], hit[3])).toBeLessThan(125);
     // 第 2 頁（/Rotate 90 轉正的掃描）：畫面上的位置和第 1 頁一樣在左上方、是橫的
-    const q = d.loadPage(1).search("Invoice")[0][0];
+    const q = d.loadPage(1).search("Invoice", "")[0][0];
     const xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]];
     expect(Math.min(...xs)).toBeGreaterThan(55); expect(Math.min(...xs)).toBeLessThan(90);
     expect(Math.min(...ys)).toBeGreaterThan(80); expect(Math.min(...ys)).toBeLessThan(125);
