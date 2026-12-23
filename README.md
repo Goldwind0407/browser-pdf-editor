@@ -69,7 +69,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the engine, workers, font fallbac
 | --- | --- |
 | `web/src/core/` | PDF engine: `engine.ts` (text editing, new objects, undo/redo), `scan.ts` (scanned-page editing), `digisign.ts` (digital signatures), `mupdf-patch.ts` (MuPDF.js robustness/memory fixes), `ops.ts` (page tools, image↔PDF), `process.ts` (compress, watermark, page numbers, encryption), `pagebox.ts` (crop, resize), `docinfo.ts` (metadata, hidden data, repair), `forms.ts`, `compare.ts`, `ocr.ts` (text layer), `to-word.ts` + `docx.ts` (PDF → Word), `to-excel.ts` + `xlsx.ts` (PDF → Excel), workers and client |
 | `web/src/tools/` | Tool pages: editor, page tools, conversion and processing tools, shared framework |
-| `web/src/i18n/` | UI strings for 9 languages |
+| `web/src/i18n/` | UI strings for 9 languages (one file per language; each page loads only its own) |
 | `web/scripts/` | Static page generator (`gen-pages.mjs`), SEO content per tool and language, font catalog builder, source-zip packer |
 | `web/tests/` | Unit tests (Vitest) and fixtures |
 | `web/e2e/` | Browser tests (Playwright: Chromium, Edge, Firefox, WebKit) |
@@ -86,6 +86,7 @@ cd web
 npm install
 npm run dev        # local dev server
 npm run build      # static site → web/dist (also packs the AGPL source zip)
+npm run typecheck  # types, including the tests
 npm test           # unit tests
 npm run test:e2e   # browser tests (first run: npx playwright install)
 ```

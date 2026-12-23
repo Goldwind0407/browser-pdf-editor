@@ -50,7 +50,7 @@ web/
       framework.ts     shared tool UI: file picking, thumbnail grid, results, ZIP
       page-tools.ts, process-tools.ts, convert-tools.ts, more-tools.ts
       img-util.ts      image decoding, canvas trimming
-    i18n/              UI strings (ui.ts = editor, annot-ui.ts = editor add-ons, …)
+    i18n/              UI strings: types.ts (which strings exist), strings/<locale>.ts (one file per language), index.ts (this page's strings), all.ts (tests only)
   scripts/
     gen-pages.mjs      generates every static HTML page (all locales × all tools)
     i18n/tools.mjs     tool registry: slug, category, icon, ready flag, names, NEXT
@@ -67,13 +67,15 @@ web/
   e2e/                 Playwright tests (Chromium, Edge, Firefox, WebKit)
 ```
 
-The per-locale folders in `web/` (`zh-tw/`, `edit-pdf/`, `index.html`, …) are **generated** by `gen-pages.mjs` and gitignored. Edit the generator or `scripts/i18n/*`, not the output.
+The per-locale folders in `web/` (`zh-tw/`, `edit-pdf/`, `index.html`, …) and `404.html` are **generated** by `gen-pages.mjs` and gitignored. Edit the generator or `scripts/i18n/*`, not the output.
 
 ## Build and pages
 
 `npm run build` = `gen-pages.mjs` → `copy-ocr.mjs` → `tsc` → `vite build` → `pack-source.mjs`.
 
 - `gen-pages.mjs` writes one HTML file per (locale, page), with English at the root. Each tool page contains `<div id="app" data-tool="slug">`, and `main.ts` dynamic-imports only that tool's module. `vite.config.ts` gets the page list from `pageFiles()`.
+- Each page loads only its own language's strings (`pageScripts` adds `src/i18n/strings/<locale>.ts`). Bundling doesn't fix which script runs first, so code that needs strings starts from `whenStrings` (`src/i18n/index.ts`): `main.ts` loads the tool module there, and tool modules can then call `pageStrings()` at the top level. Page code must not import `i18n/all.ts` or a language file directly (`tests/page-strings.test.ts`).
+- `404.html` (text in `scripts/i18n/not-found.mjs`, all 9 languages) is served for unknown addresses by `not_found_handling` in `wrangler.jsonc`.
 - To add a tool:
   1. Add it to `TOOLS` in `scripts/i18n/tools.mjs` (with `ready: true`).
   2. Add its page text to `content*.mjs`.
@@ -113,6 +115,8 @@ The per-locale folders in `web/` (`zh-tw/`, `edit-pdf/`, `index.html`, …) are 
 **Per-character mixing.** Between steps 2 and 4, a line whose subset lacks only some characters is not switched wholesale: `originalRuns` keeps original-font runs for the characters it has and writes only the missing ones with the style-matched fallback (same `sizeMatch` scale and faux bold, same baseline). This is used when the missing characters are at most as many as the ones available, and when no registered full font of the same name exists (that one is exact, so it wins). If the fallback *is* the original family (e.g. the PDF already uses Noto Sans TC), the whole line uses it instead, since that is exact. Plans mark this with `mixed: true`; the UI says "only these characters use …". Symbol-font spans that need the fallback for new characters are also `mixed`.
 
 The plan's `source`, `exact`, `missing` and `fallbackName` drive the UI messages. CID fonts without ToUnicode are handled by loading Adobe CMaps (`neededOrderings` / `addOrderingMap`). Kangxi radicals and compatibility ideographs are normalized (`normalizeRadicalCMap`).
+
+The write step is split into: `write.ts` (`writeLines`, the flow, inside one journal operation), `write-layout.ts` (where the lines go; all overflow errors are thrown here, before the document changes), `write-ops.ts` (content-stream strings, pure), `bg-fill.ts` and `bg-extent.ts` (background color and area), `push.ts` (what moves down or right).
 
 `writeLines` removes the old text, draws the new text, and can push content below downward when a block grows (`captureBelow`). It only pushes when the new lines would actually hit something (`pushAmount`): if the blank space below is enough, nothing moves and the erase box simply grows. The UI previews this with `pushPreview`. Items that straddle the cut line but don't overlap the new text horizontally (a picture in the next column) stay where they are; they are erased with the rest and redrawn unmoved.
 - **Pushing the rest of the line right** (`captureRight`, `EditRequest.pushRight`, on by default): when a single line grows wider than it was (beyond the 6% squeeze), things that follow it on the same line in a tight chain (gap at most max(4, 1.2 x size): following text, superscripts, units, inline paths and images) are erased item by item and redrawn shifted right; text is rewritten in its own font. A wider gap (the next table column) ends the chain and is never moved. If the chain would hit what comes next, run off the page, contains text that cannot be rewritten exactly, or overlaps other content, the edit fails with `overflow` instead of erasing the neighbours. Paths being moved are excluded from `captureArtIn` so they are not also redrawn in place.
@@ -185,10 +189,13 @@ A single module; read it top to bottom.
 
 | What | Command (from `web/`) |
 | --- | --- |
+| Types (`src`, then `tests` + `e2e` with `tsconfig.test.json`) | `npm run typecheck` |
 | Unit (Node, real MuPDF) | `npx vitest run` |
 | E2E, all 4 browsers (builds, then serves on :4173) | `npx playwright test` |
 | E2E against the live site | `BASE_URL=https://samefontpdf.com npx playwright test` |
 
+- GitHub Actions (`.github/workflows/test.yml`) runs the build, the type check and the unit tests on every push to `main` and on pull requests. Browser tests run locally only.
+- `vite preview` sends the production headers (`scripts/site-headers.mjs`), and every browser test fails if the content security policy blocks anything (`e2e/test.ts`).
 - Damaged files (`tests/damaged.test.ts`): truncated, garbage, wrong file type, broken xref, page-tree loops, corrupt streams, absurd MediaBox, random byte flips. Each tool must either work or fail with a coded error, and the editor and the other tools must agree.
 - Browser memory (Chromium, renderer process peak): `MEM=1 npx playwright test e2e/memory.spec.ts --project=chromium` → `test-results/memory.txt`.
 - Fixtures are generated by `tests/make_*.py` (PyMuPDF, fontTools) and committed.
@@ -200,4 +207,4 @@ A single module; read it top to bottom.
 
 Every push to `main` triggers a Cloudflare Workers Build (root `web`, `npm run build`, `npx wrangler deploy`). Check the GitHub check run, then smoke-test with `BASE_URL`.
 
-Response headers are in `web/public/_headers`. Enforced: `frame-ancestors 'self'`, `X-Frame-Options`, `object-src 'none'`, `base-uri`, `Permissions-Policy` (device features off, `local-fonts` kept for the site), HSTS. The full CSP is still `Content-Security-Policy-Report-Only`; `e2e/security-headers.spec.ts` applies it as an enforced policy and runs the editor, merge, compress and both OCR engines with no violations. When the inline theme script in `index.html` changes, update its `sha256-` hash in the policy (the test checks it). Turning ads on needs Google's origins added.
+Response headers are in `web/public/_headers`: an enforced `Content-Security-Policy`, `X-Frame-Options`, `Permissions-Policy` (device features off, `local-fonts` kept for the site) and HSTS. When the inline theme script in `index.html` changes, update its `sha256-` hash in the policy (`e2e/security-headers.spec.ts` checks it). Turning ads on needs Google's origins in the policy first; `gen-pages.mjs` stops the build otherwise. Don't add `no-transform` to `Cache-Control`: it turns off Cloudflare's compression for that file.
