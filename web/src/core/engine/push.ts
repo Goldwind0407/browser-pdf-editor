@@ -136,6 +136,11 @@ export function pushPreview(this: PdfEditorEngine, i: number, id: number, text: 
   return { added: n - 1, by: this.pushAmount(i, orig[3], xs, origin, n, maxSize * LINE_HEIGHT, maxSize, dir) };
 }
 
+/**
+ * 記錄 cutY 以下要往下搬的內容：文字（用原字型重寫）、線條（路徑）、圖片。
+ * 做不到時丟錯、不動文件：內容會被推出頁面底部（push-overflow）、
+ * 有圖片或文字跨在切線上、或有字型無法原樣重寫（push-unsupported）。
+ */
 export function captureBelow(this: PdfEditorEngine, i: number, cutY: number, pushBy: number, dir: [number, number], cols: [number, number] = [-Infinity, Infinity]) {
   if (Math.abs(dir[0] - 1) > 0.01 || Math.abs(dir[1]) > 0.01) throw new EngineError("push-unsupported", "只支援橫排文字往下推", { reason: "direction" });
   const page = this.requireDoc().loadPage(i) as mupdf.PDFPage;
