@@ -21,7 +21,8 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), local-fonts=(self)
   Strict-Transport-Security: max-age=31536000
 
-# 打包後的程式與 PDF 引擎檔名含雜湊值，內容不會變：快取一年
+# 打包後的程式與 PDF 引擎檔名含雜湊值，內容不會變：快取一年。
+# 建置後 scripts/asset-headers.mjs 會把這一條換成每個檔案各一條：萬用字元會讓 404 也被瀏覽器記住一年
 /assets/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable

@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { headerRules, siteHeaders } from "../scripts/site-headers.mjs";
+import { assetHeaders } from "../scripts/asset-headers.mjs";
+import { headerRules, HEADERS_FILE, siteHeaders } from "../scripts/site-headers.mjs";
 import { NOT_FOUND, NOT_FOUND_TOOLS } from "../scripts/i18n/not-found.mjs";
 import { LOCALES } from "../scripts/i18n/content.mjs";
 import { TOOLS } from "../scripts/i18n/tools.mjs";
@@ -14,6 +15,20 @@ describe("_headers", () => {
     expect(headerRules().length).toBeGreaterThan(4);
     for (const r of headerRules()) expect(r.headers["Cache-Control"] ?? "", r.path).not.toContain("no-transform");
     expect(headerRules().find((r: { path: string }) => r.path === "/assets/*").headers["Cache-Control"]).toContain("immutable");
+  });
+  it("建置後每個 assets 檔案各一條快取一年：不存在的檔案（404）只套用「每次確認」，瀏覽器不會記住", () => {
+    const src = fs.readFileSync(HEADERS_FILE, "utf8");
+    const rules = headerRules(assetHeaders(src, ["main-abc.js", "style-def.css"])) as { path: string; headers: Record<string, string> }[];
+    const cache = (p: string) => rules.find(r => r.path === p)?.headers["Cache-Control"];
+    expect(rules.some(r => r.path === "/assets/*")).toBe(false);
+    expect(cache("/assets/main-abc.js")).toBe("public, max-age=31536000, immutable");
+    expect(cache("/assets/style-def.css")).toBe("public, max-age=31536000, immutable");
+    expect(cache("/*")).toBe("public, max-age=0, must-revalidate");
+    // 其他規則都還在，也照樣先移除「/*」的快取設定
+    expect(rules.length).toBe(headerRules(src).length + 1);
+    expect(assetHeaders(src, ["a.js"])).toMatch(/\/assets\/a\.js\r?\n {2}! Cache-Control\r?\n {2}Cache-Control: public, max-age=31536000/);
+    expect(() => assetHeaders(src, Array.from({ length: 100 }, (_, k) => `f${k}.js`))).toThrow(/上限/);
+    expect(() => assetHeaders(src, [])).toThrow();
   });
   it("內容安全政策直接生效，不是只有警告", () => {
     const h = siteHeaders();
