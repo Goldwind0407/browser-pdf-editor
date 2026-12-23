@@ -18,10 +18,11 @@ import { frenchUnits } from "../src/core/fr-units.mjs";
 import { NOT_FOUND, NOT_FOUND_TOOLS } from "./i18n/not-found.mjs";
 import { siteHeaders } from "./site-headers.mjs";
 
-/** 首頁比較圖（e2e/before-after.spec.ts 產生，2 倍解析度）的顯示高度：讀 PNG 檔頭的實際大小 */
+/** 首頁比較圖（e2e/before-after.spec.ts 產生，2 倍解析度）的顯示高度：讀 WebP 檔頭（VP8X）的實際大小 */
 function figHeight(code) {
-  const b = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public", "img", `before-after-${code.toLowerCase()}.png`));
-  return Math.round(b.readUInt32BE(20) * 692 / b.readUInt32BE(16));
+  const b = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public", "img", `before-after-${code.toLowerCase()}.webp`));
+  if (b.toString("latin1", 12, 16) !== "VP8X") throw new Error(`before-after-${code}：不是預期的 WebP 格式，讀不到大小`);
+  return Math.round((b.readUIntLE(27, 3) + 1) * 692 / (b.readUIntLE(24, 3) + 1));
 }
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -209,7 +210,7 @@ ${header(loc, "index")}
             <a class="btn primary big" href="${url(loc, "edit-pdf")}">${icon("edit", 20)}${s.featCta}</a>
             <p class="guide-link"><a href="${url(loc, GUIDE_SLUG)}">${GUIDE[loc.code].link} →</a></p>
           </div>
-          <figure class="feature-figure"><img src="/img/before-after-${loc.code.toLowerCase()}.png" width="692" height="${figHeight(loc.code)}" alt="${esc(s.featAlt)}" loading="lazy"><figcaption>${s.featAlt}</figcaption></figure>
+          <figure class="feature-figure"><img src="/img/before-after-${loc.code.toLowerCase()}.webp" width="692" height="${figHeight(loc.code)}" alt="${esc(s.featAlt)}" loading="lazy"><figcaption>${s.featAlt}</figcaption></figure>
         </div>
       </section>
       <div class="wrap tools-wrap">
@@ -316,7 +317,7 @@ ${header(loc, GUIDE_SLUG)}
     <main class="wrap doc">
       <h1>${g.h1}</h1>
       <p class="lead">${g.intro}</p>
-      <figure class="guide-figure"><img src="/img/before-after-${loc.code.toLowerCase()}.png" width="692" height="${figHeight(loc.code)}" alt="${esc(s.featAlt)}"><figcaption>${s.featAlt}</figcaption></figure>
+      <figure class="guide-figure"><img src="/img/before-after-${loc.code.toLowerCase()}.webp" width="692" height="${figHeight(loc.code)}" alt="${esc(s.featAlt)}"><figcaption>${s.featAlt}</figcaption></figure>
 ${g.sections.map(([h, body]) => `      <h2>${h}</h2>\n      ${body}`).join("\n")}
       <p class="guide-cta"><a class="btn primary big" href="${url(loc, "edit-pdf")}">${icon("edit", 20)}${g.cta}</a></p>
       <h2>${g.noticeTitle}</h2>

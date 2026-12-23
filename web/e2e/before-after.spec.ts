@@ -1,6 +1,6 @@
 // 首頁「直接改 PDF 裡的字」那張比較圖（只在 chromium、SHOTS=1 時執行）：
 //   SHOTS=1 npx playwright test e2e/before-after.spec.ts --project=chromium
-// 輸出 public/img/before-after-<語言>.png。三格都是真的檔案畫出來的：
+// 輸出 public/img/before-after-<語言>.webp（品質 0.9：和 PNG 看不出差別，大小不到一半）。三格都是真的檔案畫出來的：
 //   原本（虛構的報價單，明體、隔行底色）／常見做法（蓋白框再用 Helvetica 打字）／本站（在網站上實際改字、下載的檔案）
 import { test, expect } from "./test";
 import path from "node:path";
@@ -61,7 +61,7 @@ const png = (bytes: Uint8Array) => {
 /** 改的那一列（第二列）裡某段文字的範圍（pt，左上原點） */
 const boxOf = (bytes: Uint8Array, text: string) => {
   let r: number[] | null = null;
-  mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText().walk({
+  mupdf.Document.openDocument(bytes, "application/pdf").loadPage(0).toStructuredText("").walk({
     onChar(c, _o, _f, _s, q) {
       const xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]];
       if (!text.includes(c) || /\s/.test(c) || Math.min(...ys) < H - BASE[1] - SIZE * 1.4 || Math.max(...xs) < COLS[2]) return;
@@ -125,6 +125,13 @@ test("首頁比較圖", async ({ page }, info) => {
       ${card("bad", l.bad, l.badNote, png(m.bad))}
       ${card("good", l.good, l.goodNote, png(m.good))}
     </div></body></html>`);
-    await page.locator("#fig").screenshot({ path: path.join(OUT, `before-after-${code.toLowerCase()}.png`) });
+    const shot = (await page.locator("#fig").screenshot()).toString("base64");
+    const webp = await page.evaluate(async b64 => {
+      const im = new Image(); im.src = "data:image/png;base64," + b64; await im.decode();
+      const c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
+      c.getContext("2d")!.drawImage(im, 0, 0);
+      return c.toDataURL("image/webp", 0.9).split(",")[1];
+    }, shot);
+    fs.writeFileSync(path.join(OUT, `before-after-${code.toLowerCase()}.webp`), Buffer.from(webp, "base64"));
   }
 });
