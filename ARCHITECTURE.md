@@ -61,6 +61,8 @@ web/
     fetch_ocr_lang.mjs downloads tessdata (fast, or `best` for accurate mode with Korean)
     fetch_paddle_models.mjs downloads the PaddleOCR models, checks SHA-256, gzips them into public/ocr/paddle
     convert_korean_rec.py   converts the official PaddleOCR Korean model to ONNX (pinned paddle2onnx), checks it against Paddle, gzips it
+    asset-headers.mjs  after vite build: one long-cache rule per file in dist/assets (see Deploying)
+    reload-script.mjs  the inline script that recovers a page whose /assets/ files failed to load
     pack-source.mjs    builds dist/source.zip; fails on any file over 25 MiB
   public/              fonts/, cmaps/, ocr/, img/ (served as-is)
   tests/               vitest unit tests (Node, real MuPDF) + fixture generators (*.py)
@@ -71,7 +73,7 @@ The per-locale folders in `web/` (`zh-tw/`, `edit-pdf/`, `index.html`, …) and 
 
 ## Build and pages
 
-`npm run build` = `gen-pages.mjs` → `copy-ocr.mjs` → `tsc` → `vite build` → `pack-source.mjs`.
+`npm run build` = `gen-pages.mjs` → `copy-ocr.mjs` → `tsc` → `vite build` → `asset-headers.mjs` → `pack-source.mjs`.
 
 - `gen-pages.mjs` writes one HTML file per (locale, page), with English at the root. Each tool page contains `<div id="app" data-tool="slug">`, and `main.ts` dynamic-imports only that tool's module. `vite.config.ts` gets the page list from `pageFiles()`.
 - Each page loads only its own language's strings (`pageScripts` adds `src/i18n/strings/<locale>.ts`). Bundling doesn't fix which script runs first, so code that needs strings starts from `whenStrings` (`src/i18n/index.ts`): `main.ts` loads the tool module there, and tool modules can then call `pageStrings()` at the top level. Page code must not import `i18n/all.ts` or a language file directly (`tests/page-strings.test.ts`).
@@ -117,6 +119,8 @@ The per-locale folders in `web/` (`zh-tw/`, `edit-pdf/`, `index.html`, …) and 
 The plan's `source`, `exact`, `missing` and `fallbackName` drive the UI messages. CID fonts without ToUnicode are handled by loading Adobe CMaps (`neededOrderings` / `addOrderingMap`). Kangxi radicals and compatibility ideographs are normalized (`normalizeRadicalCMap`).
 
 The write step is split into: `write.ts` (`writeLines`, the flow, inside one journal operation), `write-layout.ts` (where the lines go; all overflow errors are thrown here, before the document changes), `write-ops.ts` (content-stream strings, pure), `bg-fill.ts` and `bg-extent.ts` (background color and area), `push.ts` (what moves down or right).
+
+Everything that records existing artwork to draw it again (`captureArtIn`, `captureBelow`, `captureRight`) or to reason about it (`artBoxes`, `pushAmount`) runs the page through a device that includes `ClipStack` (`clip-stack.ts`). A path's box is what is left of it after clipping, invisible art is skipped, and the clip is written again with the art (`MovedPath.clip`, `MovedImage.clip`). Clips that can't be written back (text, stroked paths, image masks) make the art not redrawn, or the push refused; an image's own soft mask doesn't count, because it travels with the image. Our own redrawn art is always clipped, so ignoring clips breaks the second edit of a file.
 
 `writeLines` removes the old text, draws the new text, and can push content below downward when a block grows (`captureBelow`). It only pushes when the new lines would actually hit something (`pushAmount`): if the blank space below is enough, nothing moves and the erase box simply grows. The UI previews this with `pushPreview`. Items that straddle the cut line but don't overlap the new text horizontally (a picture in the next column) stay where they are; they are erased with the rest and redrawn unmoved.
 - **Pushing the rest of the line right** (`captureRight`, `EditRequest.pushRight`, on by default): when a single line grows wider than it was (beyond the 6% squeeze), things that follow it on the same line in a tight chain (gap at most max(4, 1.2 x size): following text, superscripts, units, inline paths and images) are erased item by item and redrawn shifted right; text is rewritten in its own font. A wider gap (the next table column) ends the chain and is never moved. If the chain would hit what comes next, run off the page, contains text that cannot be rewritten exactly, or overlaps other content, the edit fails with `overflow` instead of erasing the neighbours. Paths being moved are excluded from `captureArtIn` so they are not also redrawn in place.
@@ -207,4 +211,9 @@ A single module; read it top to bottom.
 
 Every push to `main` triggers a Cloudflare Workers Build (root `web`, `npm run build`, `npx wrangler deploy`). Check the GitHub check run, then smoke-test with `BASE_URL`.
 
-Response headers are in `web/public/_headers`: an enforced `Content-Security-Policy`, `X-Frame-Options`, `Permissions-Policy` (device features off, `local-fonts` kept for the site) and HSTS. When the inline theme script in `index.html` changes, update its `sha256-` hash in the policy (`e2e/security-headers.spec.ts` checks it). Turning ads on needs Google's origins in the policy first; `gen-pages.mjs` stops the build otherwise. Don't add `no-transform` to `Cache-Control`: it turns off Cloudflare's compression for that file.
+Response headers are in `web/public/_headers`: an enforced `Content-Security-Policy`, `X-Frame-Options`, `Permissions-Policy` (device features off, `local-fonts` kept for the site) and HSTS. Pages have two inline scripts, the theme script and `scripts/reload-script.mjs`; when one changes, update its `sha256-` hash in the policy (`tests/site-headers.test.ts` checks both). Turning ads on needs Google's origins in the policy first; `gen-pages.mjs` stops the build otherwise. Don't add `no-transform` to `Cache-Control`: it turns off Cloudflare's compression for that file.
+
+While a deployment rolls out (a few seconds), a new page can ask a location that still has the old version for a new file and get a 404. Two things keep that from sticking:
+
+- `_headers` rules also apply to 404s, so a `/assets/*` rule would let browsers remember the 404 for a year. `asset-headers.mjs` replaces it in `dist/_headers` with one rule per existing file (Cloudflare allows 100 rules; the build fails above that). Missing files get the `/*` rule, which is checked every time.
+- `reload-script.mjs` refetches the page's `/assets/` files past the cache and reloads, at most three times in five minutes. It stops acting once `main.ts` or `home.ts` sets `data-ready` on `<html>`, so it never throws away a file the user has opened (`e2e/report23.spec.ts`).
