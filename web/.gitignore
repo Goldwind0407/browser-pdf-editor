@@ -31,10 +31,9 @@ tests/fixtures/big.pdf
 tests/compare/*.pdf
 .font-cache/
 
-# �� scripts/gen-pages.mjs ����
-/index.html
-/privacy/
-/terms/
+# 由 scripts/gen-pages.mjs 產生（每次建置都會重寫）：根目錄是英文頁，其他語言各一個資料夾
+/*.html
+/*/index.html
 /zh-tw/
 /zh-cn/
 /ja/
@@ -46,8 +45,6 @@ tests/compare/*.pdf
 public/sitemap.xml
 public/robots.txt
 tests/fixtures/big200.pdf
-/edit-pdf/
-/edit-pdf-text-same-font/
 .venv-docx/
 
 # wrangler dev 本機暫存
