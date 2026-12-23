@@ -1,0 +1,38 @@
+# 每次 push、PR 自動檢查：型別、建置、單元測試。
+# 瀏覽器測試（e2e，四種瀏覽器約 11 分鐘）仍在本機跑；部署由 Cloudflare 自己做，不受這裡影響。
+name: test
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # tests/excel.test.ts 用 openpyxl 打開產生的 .xlsx 檢查
+      - run: pip install openpyxl
+      - run: npm ci
+      # 建置會產生各語言的網頁、複製 OCR 引擎（單元測試也用得到），並檢查正式程式的型別
+      - run: npm run build
+      - run: npx tsc -p tsconfig.test.json
+      - run: npm test
