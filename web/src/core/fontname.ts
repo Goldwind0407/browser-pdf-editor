@@ -136,10 +136,6 @@ export function weightFromStemV(stemV: number | undefined): number | null {
   if (!stemV || stemV <= 0) return null;
   return stemV < 60 ? 300 : stemV < 100 ? 400 : stemV < 130 ? 500 : 700;
 }
-/** 在同一套替代字型的各個字重裡挑最接近的 */
-export function nearestWeight<T extends { weight?: number }>(faces: T[], weight: number): T | undefined {
-  return [...faces].sort((a, b) => Math.abs((a.weight ?? 400) - weight) - Math.abs((b.weight ?? 400) - weight))[0];
-}
 
 /** PDF 字型名稱對應到目錄裡同一套字型（含別名，例如 Source Han Sans TC = Noto Sans TC） */
 export function matchCatalog(pdfFontName: string, catalog: CatalogFace[]): CatalogFace | null {
