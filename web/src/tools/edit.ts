@@ -1,8 +1,8 @@
 import type { Rect } from "../core/engine";
 import { arrivedWithHandoff, carryOnLanguageSwitch, takeHandoff } from "../handoff";
 import { rememberCarry, takeCarry } from "./edit/lang-carry";
-import type { Mode } from "../i18n/annot-ui";
-import { a, addObj, constrainShape, layer, mode, modePanel, opts, renderModePanel, rgb, setMode, shapePreviewSvg, toPage } from "./edit/annot";
+import type { Mode } from "../i18n/types";
+import { addObj, constrainShape, layer, mode, modePanel, opts, renderModePanel, rgb, setMode, shapePreviewSvg, toPage } from "./edit/annot";
 import { apply, download, saveAll, undoRedo } from "./edit/apply";
 import { displayScale, loadPage, openFile, reload } from "./edit/file";
 import { closeFind, deselectAfterReplace, findBar, type FindHit, findInput, findQuery, hitIndex, hits, openFind, replaceHit, replaceInput, replaceParts, runSearch, stepHit } from "./edit/find";
@@ -16,7 +16,7 @@ import { renderList, renderOverlay, setSideTab, SIDE_KEY } from "./edit/side";
 import { rememberSignature, signatureImage, signatureSize } from "./edit/sign";
 import { boxLeft, engine, LINE_MODE_KEY, PARA_MODE_KEY, PUSH_KEY, S } from "./edit/state";
 import { commitText, openTextBox, textCommitting } from "./edit/textbox";
-import { $, fromHex, h, locale, MODE_ORDER, round1, SCAN_LANG_DEFAULT, status, t, toHex, withBusy } from "./edit/ui";
+import { $, a, fromHex, h, locale, MODE_ORDER, round1, SCAN_LANG_DEFAULT, status, t, toHex, withBusy } from "./edit/ui";
 import { readImage } from "./img-util";
 
 // 按過「先不用」之後：點到圖片裡（掃描頁的任何地方、混合頁的圖片上）再問一次

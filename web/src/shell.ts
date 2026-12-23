@@ -1,9 +1,6 @@
 // 每一頁都會載入的共用行為：頂部下拉選單、語言建議提示條。
-import { UI, type LocaleCode } from "./i18n/ui";
+import { pageStrings, whenStrings } from "./i18n";
 import { HANDOFF_PARAM, languageCarry, putHandoff, sweepStaleHandoff } from "./handoff";
-
-const locale = ((document.documentElement.dataset.locale as LocaleCode) in UI ? document.documentElement.dataset.locale : "en") as LocaleCode;
-const t = UI[locale];
 
 // ---------- 下拉選單：點外面或按 Esc 關閉，同時只開一個 ----------
 const dropdowns = [...document.querySelectorAll<HTMLDetailsElement>("details.dropdown")];
@@ -39,6 +36,7 @@ function siteLangFor(nav: string): string | null {
 }
 function suggestLanguage() {
   if (store.get()) return;
+  const t = pageStrings().ui;
   const current = document.documentElement.lang;
   for (const nav of navigator.languages ?? [navigator.language]) {
     const want = siteLangFor(nav);
@@ -84,7 +82,7 @@ function keepWork(e: MouseEvent, a: HTMLAnchorElement) {
   });
 }
 document.querySelectorAll<HTMLAnchorElement>(".langs a[hreflang], .footer-langs a[hreflang]").forEach(a => a.addEventListener("click", (e) => { store.set(a.hreflang); keepWork(e, a); }));
-suggestLanguage();
+whenStrings(suggestLanguage);
 // 清掉放太久、沒被取走的暫存檔案（見 handoff.ts）
 void sweepStaleHandoff();
 
@@ -113,7 +111,7 @@ function feedbackContext(): string[] {
   return [
     `Tool: ${tool}`,
     `Page: ${location.pathname}`,
-    `Language: ${locale}`,
+    `Language: ${document.documentElement.dataset.locale}`,
     `Browser: ${browserName()}`,
     `Screen: ${window.innerWidth}×${window.innerHeight}`,
     ...(lastError ? [`Last error: ${lastError}`] : []),
@@ -121,6 +119,7 @@ function feedbackContext(): string[] {
   ];
 }
 function openFeedback() {
+  const t = pageStrings().ui;
   const ctx = feedbackContext();
   const tool = ctx[0].slice(6);
   const subject = `SameFontPDF: ${tool}`;

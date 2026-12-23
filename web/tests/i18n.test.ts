@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { UI, HAN_FALLBACK } from "../src/i18n/ui";
-// @ts-expect-error 純 JS 模組
+import { HAN_FALLBACK } from "../src/i18n";
+import { UI } from "../src/i18n/all";
 import { LOCALES, CONTENT } from "../scripts/i18n/content.mjs";
 
 type Loc = { code: keyof typeof UI; dir: string; html: string };

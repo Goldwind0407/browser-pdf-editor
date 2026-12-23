@@ -2,9 +2,8 @@
 import { EngineCallError } from "../../core/client";
 import type { RGB } from "../../core/engine";
 import { noWidow } from "../../core/nowidow";
-import { ANNOT_UI, type Mode } from "../../i18n/annot-ui";
-import { TOOLS_UI } from "../../i18n/tools-ui";
-import { type LocaleCode, UI } from "../../i18n/ui";
+import { pageStrings } from "../../i18n";
+import type { LocaleCode, Mode } from "../../i18n/types";
 import { S } from "./state";
 
 /** 多行文字行距倍數（與引擎一致） */
@@ -19,8 +18,7 @@ export const MAX_BYTES = MAX_MB * 1024 * 1024;
 export const FONT_BASE = "/fonts/";
 
 // ---------------- 語言 ----------------
-export const locale = ((document.documentElement.dataset.locale as LocaleCode) in UI ? document.documentElement.dataset.locale : "en") as LocaleCode;
-export const t = UI[locale];
+export const { locale, ui: t, annot: a, tools } = pageStrings();
 
 // ---------------- 小工具 ----------------
 export const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -66,7 +64,7 @@ export function errText(err: unknown): string {
     switch (err.code) {
       case "encrypted": return t.errEncrypted;
       case "not-pdf": return t.errNotPdf;
-      case "bad-image": return ANNOT_UI[locale].errImage;
+      case "bad-image": return a.errImage;
       case "no-pages": return t.errNoPages;
       case "out-of-memory": return t.errOutOfMemory;
       case "overflow": return d.blocked ? t.errOverflowBlocked(Number(d.width), Number(d.available)) : t.errOverflow(Number(d.width), Number(d.available));
@@ -127,9 +125,9 @@ app.innerHTML = `
       </div>
       <div class="modebar-wrap" id="modebarWrap">
         <button type="button" class="mb-more left" tabindex="-1" aria-hidden="true">‹</button>
-        <div class="modebar" id="modebar" role="toolbar" aria-label="${esc(ANNOT_UI[locale].tools)}">
+        <div class="modebar" id="modebar" role="toolbar" aria-label="${esc(a.tools)}">
           ${MODE_ORDER.map(m =>
-            `<button type="button" class="mode-btn" data-mode="${m}" aria-pressed="${m === "edit"}">${MODE_ICONS[m]}<span>${esc(ANNOT_UI[locale].modes[m])}</span></button>`).join("")}
+            `<button type="button" class="mode-btn" data-mode="${m}" aria-pressed="${m === "edit"}">${MODE_ICONS[m]}<span>${esc(a.modes[m])}</span></button>`).join("")}
         </div>
         <button type="button" class="mb-more right" tabindex="-1" aria-hidden="true">›</button>
       </div>
@@ -228,7 +226,7 @@ export const status = (msg: string, kind: "info" | "ok" | "error" = "info", hint
   el.textContent = noWidow(msg);
   // 錯誤會一直顯示：給一個「×」可以自己關掉（和其他工具一樣）
   if (kind === "error" && msg) {
-    const x = h("button", { type: "button", class: "status-close", "aria-label": TOOLS_UI[locale].dismiss, title: TOOLS_UI[locale].dismiss }, "×");
+    const x = h("button", { type: "button", class: "status-close", "aria-label": tools.dismiss, title: tools.dismiss }, "×");
     x.addEventListener("click", () => el.classList.remove("show"));
     el.append(x);
   }

@@ -42,7 +42,7 @@ function pdf(f1: string, items: Item[], opts: { f2?: string; rename?: string } =
   }
   return save(doc);
 }
-const at = (r: { width: number; data: Uint8Array }, x: number, y: number, s = 2) => {
+const at = (r: { width: number; data: Uint8Array | Uint8ClampedArray }, x: number, y: number, s = 2) => {
   const k = (Math.round(y * s) * r.width + Math.round(x * s)) * 3;
   return [r.data[k], r.data[k + 1], r.data[k + 2]];
 };
@@ -168,7 +168,7 @@ describe("最後一行不只剩一個字", () => {
     expect(noWidow("已取代 2 處，可以按上一步還原。這是一段比較長的中文訊息，用來確認不受影響。")).toBe("已取代 2 處，可以按上一步還原。這是一段比較長的中文訊息，用來確認不受影響。");
   });
   it("法文：數字和 Mo 之間、「comme différent」都是不換行空格", async () => {
-    const { UI } = await import("../src/i18n/ui");
+    const { UI } = await import("../src/i18n/all");
     expect(UI.fr.tooLarge("80", 50)).toBe("Fichier trop volumineux (80\u00a0Mo). La limite est de 50\u00a0Mo.");
     expect(UI.fr.fileMismatch("A", "B")).toMatch(/comme\u00a0différent\.$/);
   });

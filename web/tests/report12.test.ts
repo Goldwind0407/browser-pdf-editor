@@ -1,7 +1,7 @@
 // 12/17 第五輪報告的第三階段：文案（單複數、法文引號、「部分字取自…」、簡中空格）與沒寫格式的日期欄
 import { describe, it, expect } from "vitest";
-import { UI, type LocaleCode } from "../src/i18n/ui";
-import { PROCESS_UI } from "../src/i18n/process-ui";
+import { PROCESS_UI, UI } from "../src/i18n/all";
+import type { LocaleCode } from "../src/i18n/types";
 import { impossibleDate } from "../src/core/date-format";
 
 describe("全部取代的單複數", () => {

@@ -1,7 +1,8 @@
 /** 編輯器：字型（網站提供的開源字型、備援字型、本機字型、自選字型檔） */
 import { type CatalogFace, type FontKind, fontKindOf, type LocalFontLike, matchCatalog, matchLocalFont } from "../../core/fontname";
 import type { HanRegion } from "../../core/script-hint";
-import { HAN_FALLBACK, type LocaleCode } from "../../i18n/ui";
+import { HAN_FALLBACK } from "../../i18n";
+import type { LocaleCode } from "../../i18n/types";
 import { updatePlan } from "./panel";
 import { fontDownloadStarted } from "./plan-pending";
 import { engine, S } from "./state";

@@ -3,7 +3,7 @@ import { EngineCallError } from "../../core/client";
 import type { RGB, Span, TextBlock } from "../../core/engine";
 import { matchCatalog } from "../../core/fontname";
 import { hanRegionOf } from "../../core/script-hint";
-import { HAN_FALLBACK } from "../../i18n/ui";
+import { HAN_FALLBACK } from "../../i18n";
 import { apply } from "./apply";
 import { displayScale, statusExtra } from "./file";
 import { getCatalog } from "./fonts";

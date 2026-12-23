@@ -1,12 +1,12 @@
 /** 編輯器：新增文字方塊 */
 import { stripEmoji } from "../../core/emoji";
 import type { Span } from "../../core/engine";
-import { a, addObj, layer, mode, opts, renderModePanel, rgb } from "./annot";
+import { addObj, layer, mode, opts, renderModePanel, rgb } from "./annot";
 import { displayScale } from "./file";
 import { ensureFallbackFont, fallbackDisplayName, fallbackDone, fallbackSpec, type FallbackWant, otherHan } from "./fonts";
 import { cssFamilies } from "./inline";
 import { engine, S } from "./state";
-import { h, status, t } from "./ui";
+import { a, h, status, t } from "./ui";
 
 // ----- 新增文字方塊 -----
 

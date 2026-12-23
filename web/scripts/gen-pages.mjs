@@ -159,6 +159,10 @@ function footer(loc, page) {
     </footer>`;
 }
 
+/** 頁面的程式：這個語言的介面文字＋入口（只下載自己語言的那一份，見 src/i18n/index.ts） */
+const pageScripts = (loc, entry) =>
+  `<script type="module" src="/src/i18n/strings/${loc.code}.ts"></script>\n    <script type="module" src="/src/${entry}.ts"></script>`;
+
 function toolCard(loc, t) {
   const tt = toolText(loc.code, t.slug);
   return `<a class="tool-card cat-${t.cat}" data-slug="${t.slug}" href="${url(loc, t.slug)}"><span class="tool-ico">${icon(t.icon)}</span><span class="tool-name">${tt.name}</span><span class="tool-desc">${tt.desc}</span></a>`;
@@ -218,7 +222,7 @@ ${groups}
       </div>
 ${adSlot(loc)}    </main>
 ${footer(loc, "index")}
-    <script type="module" src="/src/home.ts"></script>
+    ${pageScripts(loc, "home")}
   </body>
 </html>
 `;
@@ -280,7 +284,7 @@ ${header(loc, t.slug)}
 ${adSlot(loc)}      ${related.length ? `<section class="wrap related"><h2>${s.related}</h2><div class="tool-grid">${related.map(x => toolCard(loc, x)).join("")}</div></section>` : ""}
     </main>
 ${footer(loc, t.slug)}
-    <script type="module" src="/src/main.ts"></script>
+    ${pageScripts(loc, "main")}
   </body>
 </html>
 `;
@@ -299,7 +303,7 @@ ${header(loc, page)}
       ${body}
     </main>
 ${footer(loc, page)}
-    <script type="module" src="/src/home.ts"></script>
+    ${pageScripts(loc, "home")}
   </body>
 </html>
 `;
@@ -324,7 +328,7 @@ ${g.sections.map(([h, body]) => `      <h2>${h}</h2>\n      ${body}`).join("\n")
       <p>${g.notice.replace("{terms}", url(loc, "terms"))}</p>
     </main>
 ${adSlot(loc)}${footer(loc, GUIDE_SLUG)}
-    <script type="module" src="/src/home.ts"></script>
+    ${pageScripts(loc, "home")}
   </body>
 </html>
 `;
@@ -346,7 +350,7 @@ ${header(loc, NOT_FOUND_PAGE)}
       <section class="wrap related"><h2>${n.tools}</h2><div class="tool-grid">${tools.map(t => toolCard(loc, t)).join("")}</div></section>
     </main>
 ${footer(loc, NOT_FOUND_PAGE)}
-    <script type="module" src="/src/home.ts"></script>
+    ${pageScripts(loc, "home")}
   </body>
 </html>
 `;

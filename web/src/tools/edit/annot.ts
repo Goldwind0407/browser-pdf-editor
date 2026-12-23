@@ -1,6 +1,6 @@
 /** 編輯器：新增物件的模式與面板、在頁面上拖拉 */
 import type { NewObject, RGB, ShapeKind } from "../../core/engine";
-import { ANNOT_UI, type Mode } from "../../i18n/annot-ui";
+import type { Mode } from "../../i18n/types";
 import { readImage } from "../img-util";
 import { displayScale, loadPage } from "./file";
 import { closeInline, settle } from "./inline";
@@ -10,10 +10,9 @@ import { updateScanBox } from "./scan";
 import { renderSignPanel } from "./sign";
 import { engine, S } from "./state";
 import { commitText, loadDocFonts, styleTextBox, updateTextFontNote } from "./textbox";
-import { $, errText, fromHex, h, ico, locale, status, t, withBusy } from "./ui";
+import { $, a, errText, fromHex, h, ico, status, t, withBusy } from "./ui";
 
 // ---------------- 新增物件：文字方塊、圖片、簽名、螢光筆、畫筆、白底遮蓋、塗黑 ----------------
-export const a = ANNOT_UI[locale];
 export let mode: Mode = "edit";
 export const modePanel = $("#modePanel");
 export const layer = $("#drawLayer");

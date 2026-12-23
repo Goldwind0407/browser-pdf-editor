@@ -1,18 +1,16 @@
 // 第三批工具：裁切、調整頁面尺寸、擷取頁面、文件資訊與隱藏資訊、修復。
 import { mostlyNoise, tessLines, tessText, type OcrBlocks } from "../core/tess-lines";
 import { grayImage, recognizeTurned, TESS_LOW } from "../core/tess-orient";
-import { fileSize, app, c as convertText, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pageGrid, revealAtEnd, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
-import { MORE_UI } from "../i18n/more-ui";
+import { app, c as convertText, drawThumb, dropZone, errMessage, fileSize, h, type Loaded, loadFiles, locale, m, MAX_MB, mb, ops, outName, type Output, pageGrid, revealAtEnd, run, showResult, singleFile, status, t, ui, workspace } from "./framework";
 import { EngineCallError } from "../core/client";
 import { needsFormFont } from "../core/form-text";
 import { impossibleDate, validDate } from "../core/date-format";
 import { hanRegionOf } from "../core/script-hint";
-import { HAN_FALLBACK } from "../i18n/ui";
+import { HAN_FALLBACK } from "../i18n";
 import { paddleModelFor, startPaddle } from "../core/paddle-client";
 import { linesToText } from "../core/paddle-text";
 import type { OcrLayer } from "../core/ocr";
 
-const m = MORE_UI[locale];
 const MM = 72 / 25.4;
 const toMm = (pt: number) => Math.round(pt / MM * 10) / 10;
 

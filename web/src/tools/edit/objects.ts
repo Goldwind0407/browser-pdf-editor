@@ -1,11 +1,11 @@
 /** 編輯器：加入的物件（選取、移動、縮放、刪除） */
 import type { NewObject, Rect } from "../../core/engine";
-import type { Mode } from "../../i18n/annot-ui";
-import { a, mode } from "./annot";
+import type { Mode } from "../../i18n/types";
+import { mode } from "./annot";
 import { displayScale, loadPage } from "./file";
 import { settle } from "./inline";
 import { engine, S } from "./state";
-import { $, errText, h, status, t, withBusy } from "./ui";
+import { $, a, errText, h, status, t, withBusy } from "./ui";
 
 // ---------------- 加入的物件：選取、移動、縮放、刪除 ----------------
 export type ObjInfo = { oid: number; kind: NewObject["kind"]; rect: Rect; multiply?: boolean };

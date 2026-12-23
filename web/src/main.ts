@@ -1,6 +1,7 @@
 // 工具頁入口：依頁面上的 data-tool 載入對應的工具（各工具分開打包，只下載用得到的程式）
 import "./style.css";
 import "./shell";
+import { whenStrings } from "./i18n";
 
 const tool = document.getElementById("app")?.dataset.tool;
 const loaders: Record<string, () => Promise<unknown>> = {
@@ -31,4 +32,5 @@ const loaders: Record<string, () => Promise<unknown>> = {
   "ocr-pdf": () => import("./tools/more-tools").then(m => m.ocrTool()),
   "digital-sign-pdf": () => import("./tools/more-tools").then(m => m.digitalSignTool()),
 };
-loaders[tool ?? ""]?.();
+// 工具的程式一載入就會用到介面文字
+whenStrings(() => void loaders[tool ?? ""]?.());

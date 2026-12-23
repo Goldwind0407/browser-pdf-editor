@@ -2,7 +2,6 @@
 import { EngineCallError } from "../../core/client";
 import { hanRegionOf } from "../../core/script-hint";
 import { goWithFiles } from "../../handoff";
-import { TOOLS_UI } from "../../i18n/tools-ui";
 import { mode, opts, setMode } from "./annot";
 import { refreshState } from "./apply";
 import { renderHits, resetFind } from "./find";
@@ -14,7 +13,7 @@ import { hidePreview } from "./preview";
 import { autoTurned, hideScanAsk, recognizePage, scanAware, scanPages, scanRunning, showScanAsk, updateScanBox } from "./scan";
 import { buildThumbs, renderList, renderOverlay, syncThumb } from "./side";
 import { blockMode, engine, S } from "./state";
-import { $, app, errText, h, locale, MAX_BYTES, MAX_MB, mb, status, t, withBusy } from "./ui";
+import { $, app, errText, h, MAX_BYTES, MAX_MB, mb, status, t, tools, withBusy } from "./ui";
 
 // ---------------- 開檔 ----------------
 let unsavedDeclined = 0;
@@ -97,7 +96,7 @@ function showOpenError(err: unknown, file: File) {
   }
   // 有密碼的 PDF：附「前往解除密碼」，把這個檔帶到解除密碼工具（解除後再回來編輯）
   if (err instanceof EngineCallError && err.code === "encrypted") {
-    const b = h("button", { type: "button", class: "btn small status-act", id: "goUnlock" }, TOOLS_UI[locale].goUnlock);
+    const b = h("button", { type: "button", class: "btn small status-act", id: "goUnlock" }, tools.goUnlock);
     b.addEventListener("click", () => goWithFiles(location.pathname.replace(/[^/]+\/?$/, "unlock-pdf/"), [file]));
     statusExtra(b);
   }

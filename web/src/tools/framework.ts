@@ -2,17 +2,10 @@
 import { zipSync } from "fflate";
 import { createOpsClient, EngineCallError } from "../core/client";
 import { noWidow } from "../core/nowidow";
-import { TOOLS_UI } from "../i18n/tools-ui";
-import { UI, type LocaleCode } from "../i18n/ui";
-import { CONVERT_UI } from "../i18n/convert-ui";
-import { PROCESS_UI } from "../i18n/process-ui";
+import { pageStrings } from "../i18n";
 import { arrivedWithHandoff, goWithFiles, takeHandoff } from "../handoff";
 
-export const locale = ((document.documentElement.dataset.locale as LocaleCode) in UI ? document.documentElement.dataset.locale : "en") as LocaleCode;
-export const t = TOOLS_UI[locale];
-export const ui = UI[locale];
-export const c = CONVERT_UI[locale];
-export const pr = PROCESS_UI[locale];
+export const { locale, tools: t, ui, convert: c, process: pr, more: m } = pageStrings();
 export const ops = createOpsClient();
 
 // 檔案上限與編輯器相同：電腦 200 MB，手機 60–100 MB

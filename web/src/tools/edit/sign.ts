@@ -1,8 +1,8 @@
 /** 編輯器：簽名（手寫、打字、上傳、已儲存的簽名） */
 import { readImage, trimCanvas } from "../img-util";
-import { a, addObj, colorField, modePanel, opts, renderModePanel } from "./annot";
+import { addObj, colorField, modePanel, opts, renderModePanel } from "./annot";
 import { S } from "./state";
-import { h, status } from "./ui";
+import { a, h, status } from "./ui";
 
 // ----- 簽名板 -----
 export function renderSignPanel() {

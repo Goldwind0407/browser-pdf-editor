@@ -8,7 +8,7 @@ import type { Turn } from "../../core/paddle-ocr";
 import { type HanRegion, hanRegionOf } from "../../core/script-hint";
 import { mostlyNoise, type OcrBlocks, type OcrImage, tessLines, tidyOcrText } from "../../core/tess-lines";
 import { grayImage, recognizeTurned, TESS_LOW } from "../../core/tess-orient";
-import { HAN_FALLBACK } from "../../i18n/ui";
+import { HAN_FALLBACK } from "../../i18n";
 import { mode } from "./annot";
 import { loadPage } from "./file";
 import { ensureFallbackFont, fallbackDone, fallbackSpec, type FallbackWant, localFontApi, type LocalFontData } from "./fonts";

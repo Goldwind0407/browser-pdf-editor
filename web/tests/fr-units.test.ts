@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { frenchUnits, frenchUnitsDeep } from "../src/core/fr-units.mjs";
 import { renderPage, PAGES } from "../scripts/gen-pages.mjs";
 import { LOCALES } from "../scripts/i18n/content.mjs";
-import { MORE_UI } from "../src/i18n/more-ui";
+import { MORE_UI } from "../src/i18n/all";
 
 const LOOSE = /\d (Mo|Ko|Go|%|pt|€)(?![\p{L}\p{N}])/u;
 

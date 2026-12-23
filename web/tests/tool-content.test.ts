@@ -1,13 +1,7 @@
 import { describe, it, expect } from "vitest";
-// @ts-expect-error 純 JS 模組
 import { TOOL_CONTENT } from "../scripts/i18n/tool-content.mjs";
-// @ts-expect-error 純 JS 模組
 import { TOOLS, NEXT } from "../scripts/i18n/tools.mjs";
-import { TOOLS_UI } from "../src/i18n/tools-ui";
-import { CONVERT_UI } from "../src/i18n/convert-ui";
-import { PROCESS_UI } from "../src/i18n/process-ui";
-import { ANNOT_UI } from "../src/i18n/annot-ui";
-import { MORE_UI } from "../src/i18n/more-ui";
+import { ANNOT_UI, CONVERT_UI, MORE_UI, PROCESS_UI, TOOLS_UI } from "../src/i18n/all";
 
 type Tool = { slug: string; ready: boolean };
 type Content = { stepsTitle: (n: string) => string; common: [string, string][]; tools: Record<string, { title: string; desc: string; steps: string[]; faq: [string, string][] }> };

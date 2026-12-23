@@ -1,11 +1,9 @@
 // 處理工具：壓縮、浮水印、頁碼、加密、解除密碼。
 import { createOpsClient } from "../core/client";
-import { fileSize, sizePair, app, c, drawThumb, dropZone, errMessage, h, loadFiles, locale, MAX_MB, mb, ops, outName, pr, revealAtEnd, run, showResult, singleFile, status, t, ui, workspace, type Loaded, type Output } from "./framework";
+import { app, c, drawThumb, dropZone, errMessage, fileSize, h, type Loaded, loadFiles, locale, m, MAX_MB, mb, ops, outName, type Output, pr, revealAtEnd, run, showResult, singleFile, sizePair, status, t, ui, workspace } from "./framework";
 import { nativeFormat, toPng } from "./img-util";
-import { MORE_UI } from "../i18n/more-ui";
 import { rotatedBox, wmCenters, type WmPlacement, type WmPosition } from "../core/wm-layout";
 
-const m = MORE_UI[locale];
 
 // ---------- 小元件 ----------
 function radios(name: string, options: [string, string][], value: string) {

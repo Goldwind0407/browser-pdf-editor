@@ -3,7 +3,6 @@ import { EngineCallError } from "../../core/client";
 import { stripEmoji } from "../../core/emoji";
 import type { LinesLayer } from "../../core/ocr";
 import { goWithFiles } from "../../handoff";
-import { a } from "./annot";
 import { loadPage } from "./file";
 import { closeInline, offerFit, panelInUse, select, settle } from "./inline";
 import { okToLeaveUnapplied, readRange, updatePlan } from "./panel";
@@ -12,7 +11,7 @@ import { hidePreview } from "./preview";
 import { applyScanEdit, isScan, overlapRatio, scanPages } from "./scan";
 import { buildThumbs, syncThumb } from "./side";
 import { blockMode, engine, isPara, S } from "./state";
-import { $, app, errText, fromHex, h, locale, showPushToggleFor, status, t, withBusy } from "./ui";
+import { $, a, app, errText, fromHex, h, locale, showPushToggleFor, status, t, withBusy } from "./ui";
 
 // ---------------- 套用 ----------------
 export async function apply(ev: Event): Promise<boolean> {

@@ -1,14 +1,14 @@
 /** 編輯器：右側編輯面板（字級、顏色、範圍、字型說明、往下推） */
 import { stripEmoji } from "../../core/emoji";
 import type { Rect, RGB, Span } from "../../core/engine";
-import { a, mode } from "./annot";
+import { mode } from "./annot";
 import { ensureFallbackFont, fallbackDisplayName, fallbackDone, fallbackSpec, type FallbackWant, loadCatalogFont, localFontTried, offerFontOptions, otherHan, registeredFrom } from "./fonts";
 import { commitInline, committing, inlineEl, inlineOriginal, settle } from "./inline";
 import { schedulePreview, truePreview } from "./preview";
 import { isScan, updateScanBox, updateScanPlan } from "./scan";
 import { renderList, renderOverlay } from "./side";
 import { blockMode, engine, isPara, S } from "./state";
-import { $, h, LINE_HEIGHT, locale, round1, t, toHex } from "./ui";
+import { $, a, h, LINE_HEIGHT, locale, round1, t, toHex } from "./ui";
 import { whileFontLoads } from "./plan-pending";
 
 export function setColor(id: string, c: RGB) {
