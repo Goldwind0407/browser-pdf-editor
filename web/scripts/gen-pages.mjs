@@ -17,6 +17,7 @@ import { ADSENSE_CLIENT, ADSENSE_SLOT } from "./ads.config.mjs";
 import { frenchUnits } from "../src/core/fr-units.mjs";
 import { NOT_FOUND, NOT_FOUND_TOOLS } from "./i18n/not-found.mjs";
 import { siteHeaders } from "./site-headers.mjs";
+import { RELOAD_SCRIPT } from "./reload-script.mjs";
 
 /** 首頁比較圖（e2e/before-after.spec.ts 產生，2 倍解析度）的顯示高度：讀 WebP 檔頭（VP8X）的實際大小 */
 function figHeight(code) {
@@ -100,6 +101,7 @@ ${page === NOT_FOUND_PAGE ? `    <meta name="robots" content="noindex" />\n` : S
 ${LOCALES.filter(l => l !== loc).map(l => `    <meta property="og:locale:alternate" content="${l.og}" />`).join("\n")}
     <meta name="theme-color" content="#4f46e5" />
     <script>try{var t=localStorage.getItem("sfp-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+    <script>${RELOAD_SCRIPT}</script>
 ${adsHead}${extra}  </head>`;
 }
 

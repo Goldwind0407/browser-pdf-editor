@@ -32,5 +32,5 @@ const loaders: Record<string, () => Promise<unknown>> = {
   "ocr-pdf": () => import("./tools/more-tools").then(m => m.ocrTool()),
   "digital-sign-pdf": () => import("./tools/more-tools").then(m => m.digitalSignTool()),
 };
-// 工具的程式一載入就會用到介面文字
-whenStrings(() => void loaders[tool ?? ""]?.());
+// 工具的程式一載入就會用到介面文字。載入完成後設定 data-ready：之後下載失敗不會自動重新整理（scripts/reload-script.mjs）
+whenStrings(() => void loaders[tool ?? ""]?.().then(() => { document.documentElement.dataset.ready = "1"; }));

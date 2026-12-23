@@ -59,3 +59,5 @@ if (box) {
     if (fs.length) choose(fs);
   });
 }
+// 頁面的程式都載入了：之後下載失敗不會自動重新整理（scripts/reload-script.mjs）
+document.documentElement.dataset.ready = "1";

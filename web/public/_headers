@@ -9,7 +9,7 @@
 # - Permissions-Policy：用不到的裝置功能（相機、麥克風、位置…）全部關掉；local-fonts 留給本站（「其他本機字型」要用）。
 # - HSTS：只用 HTTPS（一年；不含子網域）。
 # - 內容安全政策（CSP）：允許的來源只有本站（程式、Worker、字型、OCR 模型）、WebAssembly（MuPDF、OCR）、
-#   深淺色主題那一段內嵌程式（雜湊值，改了要一起改；e2e/security-headers.spec.ts 會檢查）、Cloudflare Web Analytics。
+#   頁面裡的兩段內嵌程式（深淺色主題、載入失敗時重抓；雜湊值，改了要一起改，tests/site-headers.test.ts 會檢查）、Cloudflare Web Analytics。
 #   本機預覽套用同一份標頭（vite.config.ts），整套 e2e 都在這個政策下跑。
 #   開廣告（scripts/ads.config.mjs）時要加上 Google 的來源，沒加的話 gen-pages.mjs 會直接失敗。
 /*
@@ -17,7 +17,7 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-pUy8TIkgY3C6t/EgPCte2VgIJSHN9af9s5hG/Y4iETM=' https://static.cloudflareinsights.com; worker-src 'self' blob:; connect-src 'self' blob: data: https://cloudflareinsights.com; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-pUy8TIkgY3C6t/EgPCte2VgIJSHN9af9s5hG/Y4iETM=' 'sha256-xvN9nAQpdb3EKBUzcWhLTrpVQy/XOS6MhxVsUczH51c=' https://static.cloudflareinsights.com; worker-src 'self' blob:; connect-src 'self' blob: data: https://cloudflareinsights.com; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), local-fonts=(self)
   Strict-Transport-Security: max-age=31536000
 

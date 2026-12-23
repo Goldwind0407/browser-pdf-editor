@@ -1,6 +1,7 @@
 // 部署設定（public/_headers、404 頁）：設錯不會有錯誤訊息，只會變慢或看到空白頁，所以用測試守著
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { assetHeaders } from "../scripts/asset-headers.mjs";
@@ -29,6 +30,13 @@ describe("_headers", () => {
     expect(assetHeaders(src, ["a.js"])).toMatch(/\/assets\/a\.js\r?\n {2}! Cache-Control\r?\n {2}Cache-Control: public, max-age=31536000/);
     expect(() => assetHeaders(src, Array.from({ length: 100 }, (_, k) => `f${k}.js`))).toThrow(/上限/);
     expect(() => assetHeaders(src, [])).toThrow();
+  });
+  it("頁面裡的內嵌程式都在安全政策的雜湊值裡", () => {
+    for (const page of [...PAGES.slice(0, 3), "edit-pdf", "404"]) {
+      const inline = [...renderPage(LOCALES[1], page).matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+      expect(inline.length, page).toBe(2);
+      for (const s of inline) expect(siteHeaders()["Content-Security-Policy"], page).toContain(`'sha256-${crypto.createHash("sha256").update(s).digest("base64")}'`);
+    }
   });
   it("內容安全政策直接生效，不是只有警告", () => {
     const h = siteHeaders();
