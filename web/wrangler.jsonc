@@ -6,7 +6,8 @@
   "assets": {
     "directory": "./dist",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "none"
+    // 找不到網頁：回應最接近的 404.html（/zh-tw/… 用 /zh-tw/404.html），狀態碼仍是 404
+    "not_found_handling": "404-page"
   },
   // 只用正式網域，不開 *.workers.dev 與預覽網址（避免搜尋引擎收錄重複網站）
   "workers_dev": false,

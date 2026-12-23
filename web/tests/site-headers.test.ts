@@ -4,6 +4,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { headerRules, siteHeaders } from "../scripts/site-headers.mjs";
+import { NOT_FOUND, NOT_FOUND_TOOLS } from "../scripts/i18n/not-found.mjs";
+import { LOCALES } from "../scripts/i18n/content.mjs";
+import { TOOLS } from "../scripts/i18n/tools.mjs";
+import { pageFiles, PAGES, renderPage } from "../scripts/gen-pages.mjs";
 
 describe("_headers", () => {
   it("沒有 no-transform（有的話 Cloudflare 不壓縮，第一次開編輯器要多下載 6 MB）", () => {
@@ -20,5 +24,17 @@ describe("_headers", () => {
     const run = () => execFileSync(process.execPath, [path.join("scripts", "gen-pages.mjs")], { env: { ...process.env, ADSENSE_CLIENT: "ca-pub-0000000000000000" }, stdio: "pipe" });
     expect(run).toThrow(/Content-Security-Policy/);
     expect(fs.existsSync(path.join("public", "ads.txt"))).toBe(false);
+  });
+});
+
+describe("404 頁", () => {
+  it("每種語言都有文字和檔案，不在 sitemap 的頁面清單裡", () => {
+    for (const loc of LOCALES) {
+      for (const k of ["title", "text", "home", "tools"]) expect(NOT_FOUND[loc.code]?.[k], `${loc.code} ${k}`).toBeTruthy();
+      expect(pageFiles()).toContain(`${loc.dir}404.html`);
+      expect(renderPage(loc, "404")).toContain('content="noindex"');
+    }
+    expect(PAGES).not.toContain("404");
+    for (const s of NOT_FOUND_TOOLS) expect(TOOLS.find((t: { slug: string }) => t.slug === s)?.ready, s).toBe(true);
   });
 });

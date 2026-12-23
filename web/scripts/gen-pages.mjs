@@ -15,6 +15,7 @@ import { GUIDE, GUIDE_SLUG } from "./i18n/guide.mjs";
 import { ADS } from "./i18n/ads.mjs";
 import { ADSENSE_CLIENT, ADSENSE_SLOT } from "./ads.config.mjs";
 import { frenchUnits } from "../src/core/fr-units.mjs";
+import { NOT_FOUND, NOT_FOUND_TOOLS } from "./i18n/not-found.mjs";
 import { siteHeaders } from "./site-headers.mjs";
 
 /** 首頁比較圖（e2e/before-after.spec.ts 產生，2 倍解析度）的顯示高度：讀 PNG 檔頭的實際大小 */
@@ -59,19 +60,23 @@ const appHeight = (loc, slug) => {
   return h ? `--ph-d:${h[0]}px;--ph-m:${h[1]}px` : "";
 };
 
-/** 頁面代號 → 網址：index（首頁）、privacy、terms、或工具 slug */
+/** 找不到網頁時的頁面（wrangler.jsonc 的 not_found_handling）：不放進 sitemap、不讓搜尋引擎收錄 */
+const NOT_FOUND_PAGE = "404";
+
+/** 頁面代號 → 網址：index（首頁）、privacy、terms、或工具 slug；404 頁換語言時到那個語言的首頁 */
 function url(loc, page) {
-  if (page === "index") return `/${loc.dir}`;
+  if (page === "index" || page === NOT_FOUND_PAGE) return `/${loc.dir}`;
   return `/${loc.dir}${page}/`;
 }
 /** 頁面代號 → 輸出檔案路徑 */
 function file(loc, page) {
   if (page === "index") return path.join(ROOT, loc.dir, "index.html");
+  if (page === NOT_FOUND_PAGE) return path.join(ROOT, loc.dir, "404.html");
   return path.join(ROOT, loc.dir, page, "index.html");
 }
 
 function alternates(page) {
-  if (!SITE) return "";
+  if (!SITE || page === NOT_FOUND_PAGE) return "";
   const links = LOCALES.map(l => `    <link rel="alternate" hreflang="${l.html}" href="${SITE}${url(l, page)}" />`);
   links.push(`    <link rel="alternate" hreflang="x-default" href="${SITE}${url(LOCALES[0], page)}" />`);
   return links.join("\n") + "\n";
@@ -87,7 +92,7 @@ function head(loc, page, title, desc, extra = "") {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${esc(title)}</title>
     <meta name="description" content="${esc(desc)}" />
-${SITE ? `    <link rel="canonical" href="${SITE}${url(loc, page)}" />\n` : ""}${alternates(page)}    <meta property="og:type" content="website" />
+${page === NOT_FOUND_PAGE ? `    <meta name="robots" content="noindex" />\n` : SITE ? `    <link rel="canonical" href="${SITE}${url(loc, page)}" />\n` : ""}${alternates(page)}    <meta property="og:type" content="website" />
     <meta property="og:title" content="${esc(title)}" />
     <meta property="og:description" content="${esc(desc)}" />
     <meta property="og:locale" content="${loc.og}" />
@@ -324,15 +329,38 @@ ${adSlot(loc)}${footer(loc, GUIDE_SLUG)}
 `;
 }
 
+/** 找不到網頁：說明＋回首頁＋常用工具（以前是全白的空頁） */
+function notFoundPage(loc) {
+  const n = NOT_FOUND[loc.code];
+  const tools = NOT_FOUND_TOOLS.map(sl => READY.find(t => t.slug === sl)).filter(Boolean);
+  return `${head(loc, NOT_FOUND_PAGE, `${n.title} – ${SHELL[loc.code].site}`, n.text)}
+  <body class="page-doc page-404">
+${header(loc, NOT_FOUND_PAGE)}
+    <main>
+      <section class="wrap doc">
+        <h1>${n.title}</h1>
+        <p class="lead">${n.text}</p>
+        <p><a class="btn primary big" href="${url(loc, "index")}">${n.home}</a></p>
+      </section>
+      <section class="wrap related"><h2>${n.tools}</h2><div class="tool-grid">${tools.map(t => toolCard(loc, t)).join("")}</div></section>
+    </main>
+${footer(loc, NOT_FOUND_PAGE)}
+    <script type="module" src="/src/home.ts"></script>
+  </body>
+</html>
+`;
+}
+
 /** 所有要產生的頁面代號（Vite 也用這份清單決定打包入口） */
 export const PAGES = ["index", "privacy", "terms", GUIDE_SLUG, ...READY.map(t => t.slug)];
-export const pageFiles = () => LOCALES.flatMap(loc => PAGES.map(p => path.relative(ROOT, file(loc, p)).replace(/\\/g, "/")));
+export const pageFiles = () => LOCALES.flatMap(loc => [...PAGES, NOT_FOUND_PAGE].map(p => path.relative(ROOT, file(loc, p)).replace(/\\/g, "/")));
 
 /** 一頁的完整 HTML（法文：數字和單位之間不換行，見 src/core/fr-units.mjs） */
 export function renderPage(loc, page) {
   const html = page === "index" ? homePage(loc)
     : page === "privacy" || page === "terms" ? docPage(loc, page)
     : page === GUIDE_SLUG ? guidePage(loc)
+    : page === NOT_FOUND_PAGE ? notFoundPage(loc)
     : toolPage(loc, TOOLS.find(t => t.slug === page));
   return loc.code === "fr" ? frenchUnits(html) : html;
 }
@@ -340,7 +368,7 @@ export function renderPage(loc, page) {
 function main() {
   const written = [];
   for (const loc of LOCALES) {
-    for (const page of PAGES) {
+    for (const page of [...PAGES, NOT_FOUND_PAGE]) {
       const html = renderPage(loc, page);
       const f = file(loc, page);
       fs.mkdirSync(path.dirname(f), { recursive: true });
