@@ -1,9 +1,13 @@
 // 12/24：Canva 下載檔再改標題，深色底變成一整塊橘色；裁切過的圖片往下推時變成整張；新打的字被說成「之前補上的」。測試檔都在這裡自己產生
 import { describe, it, expect } from "vitest";
 import * as mupdf from "mupdf";
+import fs from "node:fs";
+import path from "node:path";
 import type { PdfEditorEngine } from "../src/core/engine";
-import { at, open } from "./text-fixture";
+import { faceKey } from "../src/core/engine/kept-chars";
+import { at, open, pdf } from "./text-fixture";
 
+const font = (n: string) => new Uint8Array(fs.readFileSync(path.join(__dirname, "../public/fonts", n)));
 /** 一頁（595×842，Helvetica＝F1，20×20 的黑色圖片＝Im），內容自己寫 */
 function page(ops: string): Uint8Array {
   const doc = new mupdf.PDFDocument();
@@ -91,5 +95,28 @@ describe("裁切過的圖片搬動時照樣裁切", () => {
     const icon = count(e, [170, 110, 595, 170], isBlack);
     expect(icon).toBeGreaterThan(100);
     expect(icon).toBeLessThan(260);
+  });
+});
+
+describe("「之前補上的」只說以前補的字", () => {
+  it("同一套字型的完整版寫的新字，不說是之前補的", () => {
+    const e = open(pdf("NotoSansSC-Regular.ttf", [
+      { text: "本季度营收稳定成长的原因有三：线上渠道的转化率提高、华东区新客户签下长期合", x: 72, y: 600 },
+      { text: "约，以及售后服务团队缩短了响应时间。下季度我们计划扩大华南区的销售团队，并", x: 72, y: 580 },
+      { text: "在三月底前完成新版官网上线，预计可以带来更多潜在客户。", x: 72, y: 560 },
+    ]));
+    const b = e.getBlocks(0)[0];
+    expect(b.para).toBeTruthy();
+    const name = e.getSpans(0)[0].baseFont;
+    e.registerFont(name, font("NotoSansSC-Regular.ttf"), { trustName: true, matchName: name });
+    const plan = e.planBlockEdit(0, b.id, b.text.replace("签下长期合约", "签下了 Shopify 平台的长期合约"));
+    expect(plan.source).toBe("original");
+    expect(plan.exact).toBe(true);
+    expect(plan.kept).toBeUndefined();
+  });
+  it("faceKey：思源黑體的各種名稱是同一套；字重、地區、黑體宋體不同就不是", () => {
+    for (const n of ["NotoSansCJKsc-Regular", "ABCDEF+NotoSansSC-Regular", "Noto Sans CJK SC", "SourceHanSansSC-Regular", "Source Han Sans CN"]) expect(faceKey(n), n).toBe("notosanssc");
+    expect(faceKey("NotoSansCJKsc-Bold")).toBe(faceKey("NotoSansSC-Bold"));
+    expect(new Set(["NotoSansSC-Regular", "NotoSansSC-Bold", "NotoSansTC-Regular", "NotoSerifSC-Regular", "Lato-Regular"].map(faceKey)).size).toBe(5);
   });
 });

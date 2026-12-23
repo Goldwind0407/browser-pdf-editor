@@ -209,7 +209,7 @@ export function resolveLine(this: PdfEditorEngine, i: number, spanId: number, te
   const r = this.resolveLineInner(i, spanId, text, size);
   const s = this.loadSpans(i).spans[spanId];
   const key = fontKey(s.baseFont);
-  const ours = r.plan.source === "original" && this.fallbacks.some(f => fontKey(f.font.getName()) === key) ? { ours: true as const } : {};
+  const ours = (r.plan.source === "original" || r.plan.source === "registered") && this.fallbacks.some(f => fontKey(f.font.getName()) === key) ? { ours: true as const } : {};
   return { plan: { ...r.plan, ...ours, font: { baseFont: s.baseFont, realName: s.realName, kind: s.kind, weight: s.weight } }, runs: r.runs };
 }
 
