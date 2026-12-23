@@ -3,7 +3,7 @@ import * as mupdf from "mupdf";
 import { concat, toRGB } from "./geom";
 import { pdfColor } from "./pdf-color";
 import { showOp } from "./text";
-import type { MovedPath, PathClip, RGB, StyledRun } from "./types";
+import type { MovedImage, MovedPath, PathClip, RGB, StyledRun } from "./types";
 import type { WriteJob } from "./write-layout";
 
 type Pt = [number, number];
@@ -54,8 +54,8 @@ export function pathOps(s: PageSpace, p: MovedPath, by?: Pt): string {
     : `q ${clip}${cm} cm ${colorOps(p.color, true)} ${num(p.width)} w ${p.cap} J ${p.join} j ${num(p.miter)} M [${p.dashes.map(num).join(" ")}] ${num(p.phase)} d ${p.ops}S Q`;
 }
 /** 搬動的圖片。MuPDF 回報的圖片矩陣以第一列像素在 y=0；PDF 的 Do 則在 y=1，要先上下翻轉，否則圖會倒過來、位置差一個圖高 */
-export const imageOps = (s: PageSpace, key: string, ctm: mupdf.Matrix, by: Pt) =>
-  `q ${concat(concat(concat([1, 0, 0, -1, 0, 1], ctm), [1, 0, 0, 1, by[0], by[1]]), s.inv).map(num).join(" ")} cm /${key} Do Q`;
+export const imageOps = (s: PageSpace, key: string, im: MovedImage, by: Pt) =>
+  `q ${clipOps(s, im.clip, by)}${concat(concat(concat([1, 0, 0, -1, 0, 1], im.ctm), [1, 0, 0, 1, by[0], by[1]]), s.inv).map(num).join(" ")} cm /${key} Do Q`;
 
 /** 搬動的文字：用原字型寫回新位置 */
 export const movedTextOps = (s: PageSpace, m: { origin: Pt; runs: StyledRun[] }, keys: string[], by: Pt) =>

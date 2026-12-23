@@ -321,6 +321,8 @@ export interface MovedPath {
   /** 畫的時候有裁切（見 clip-stack.ts）：畫回去、搬動時照樣裁切 */
   clip?: PathClip;
 }
+/** 要搬動的圖片。clip＝原本的裁切（Word、PowerPoint、Canva 裁切過的圖片），搬過去照樣裁切 */
+export interface MovedImage { image: mupdf.Image; ctm: mupdf.Matrix; dy?: number; clip?: PathClip }
 /** 預覽修改的結果：一塊範圍的圖（rect 是頁面座標）＋每一行實際寫出的寬度（pt） */
 export interface EditPreview { rect: Rect; width: number; height: number; data: Uint8ClampedArray; widths: number[] }
 /** 往下推的預覽：這次修改多了幾行、下方內容要往下移多少 pt（0 = 下方有空位，不用推） */
@@ -332,7 +334,7 @@ export interface MovedRight {
   dx: number; boxes: Rect[];
   texts: { origin: [number, number]; runs: StyledRun[] }[];
   paths: MovedPath[];
-  images: { image: mupdf.Image; ctm: mupdf.Matrix }[];
+  images: MovedImage[];
 }
 
 /** 文件裡某個字型子集：PDF 字型物件＋MuPDF 載入的字型 */

@@ -18,6 +18,8 @@ interface Level {
   /** 用文字、描邊、圖片遮罩裁切：形狀沒辦法原樣寫回去 */
   unknown: boolean;
   mask: boolean;
+  /** 圖片遮罩裁切的位置（圖片自己的透明背景也是這樣畫的，見 image()） */
+  maskAt?: mupdf.Matrix;
 }
 
 const NONE: Level = { box: null, rect: null, shapes: [], unknown: false, mask: false };
@@ -46,7 +48,7 @@ function pagePath(path: mupdf.Path, m: mupdf.Matrix): { ops: string; box: Rect }
 export class ClipStack {
   private readonly stack: Level[] = [];
   private get top(): Level { return this.stack.at(-1) ?? NONE; }
-  private push(l: Partial<Level>) { this.stack.push({ ...this.top, mask: false, ...l }); }
+  private push(l: Partial<Level>) { this.stack.push({ ...this.top, mask: false, maskAt: undefined, ...l }); }
 
   private pushPath(path: mupdf.Path, evenOdd: boolean, ctm: mupdf.Matrix) {
     const t = this.top, { ops, box } = pagePath(path, ctm);
@@ -63,7 +65,7 @@ export class ClipStack {
     clipStrokePath: (path: mupdf.Path, stroke: mupdf.StrokeState, ctm: mupdf.Matrix) => this.push({ box: meet(this.top.box, path.getBounds(stroke, ctm) as Rect), unknown: true }),
     clipText: () => this.push({ unknown: true }),
     clipStrokeText: () => this.push({ unknown: true }),
-    clipImageMask: (_image: mupdf.Image, ctm: mupdf.Matrix) => this.push({ box: meet(this.top.box, unitBox(ctm)), unknown: true }),
+    clipImageMask: (_image: mupdf.Image, ctm: mupdf.Matrix) => this.push({ box: meet(this.top.box, unitBox(ctm)), unknown: true, maskAt: [...ctm] as mupdf.Matrix }),
     // 遮罩（beginMask 開始）也是由對應的 popClip 結束
     beginMask: () => this.push({ mask: true }),
     popClip: () => { this.stack.pop(); },
@@ -77,18 +79,28 @@ export class ClipStack {
   get shaped(): boolean { return this.top.unknown || this.top.shapes.length > 0; }
 
   /** 外框是 b 的圖形裁切後看得到的範圍；完全看不到回傳 null。沒有被裁到就原樣回傳 b */
-  visible(b: Rect): Rect | null {
-    const c = this.top.box;
+  visible(b: Rect, level = this.top): Rect | null {
+    const c = level.box;
     if (!c || within(b, c, 0)) return b;
     const r = meet(c, b);
     return r[2] > r[0] && r[3] > r[1] ? r : null;
   }
 
   /** 外框是 b 的圖形畫到別的地方（或重畫）時要一起寫的裁切；裁切沒有切到它就不用（undefined） */
-  clipFor(b: Rect): PathClip | undefined {
-    const { rect, shapes } = this.top;
+  clipFor(b: Rect, level = this.top): PathClip | undefined {
+    const { rect, shapes } = level;
     // 圖形的外框每邊多 0.5 pt：剛好一樣大的矩形裁切不算切到
     const cut = rect && !within(b, rect, 0.51) ? { rect } : {};
     return "rect" in cut || shapes.length ? { ...cut, shapes } : undefined;
+  }
+
+  /**
+   * 圖片：看得到的範圍（完全看不到是 null）、搬動時要一起寫的裁切、能不能原樣搬。
+   * 有透明背景的圖片（簽名 PNG），MuPDF 會先用它自己的遮罩裁切再畫；遮罩跟著圖片一起寫，不算裁切
+   */
+  image(image: mupdf.Image, ctm: mupdf.Matrix): { box: Rect | null; clip?: PathClip; redrawable: boolean } {
+    const own = this.top.maskAt?.every((v, k) => Math.abs(v - ctm[k]) < 1e-3) && image.getMask();
+    const level = own ? this.stack.at(-2) ?? NONE : this.top, raw = unitBox(ctm);
+    return { box: this.visible(raw, level), clip: this.clipFor(raw, level), redrawable: !level.unknown };
   }
 }

@@ -3,7 +3,7 @@ import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { ClipStack } from "./clip-stack";
 import { type Mover, settleBelow } from "./settle";
-import { DESCENT, EngineError, LINE_HEIGHT, type MovedPath, type MovedRight, type PushPreview, type Rect, type Span, type StyledRun } from "./types";
+import { DESCENT, EngineError, LINE_HEIGHT, type MovedImage, type MovedPath, type MovedRight, type PushPreview, type Rect, type Span, type StyledRun } from "./types";
 
 const NO_PUSH: PushPreview = { added: 0, by: 0 };
 
@@ -93,11 +93,16 @@ export function pushAmount(this: PdfEditorEngine, i: number, cutY: number, xs: [
     const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [x * ctm[0] + y * ctm[2] + ctm[4], x * ctm[1] + y * ctm[3] + ctm[5]]);
     return [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
   };
+  // 裁切掉的部分看不到，不算擋到
+  const clips = new ClipStack();
+  const considerPath = (b: Rect) => { if (clips.visible(b)) consider(b); };
+  const considerImage = (ctm: mupdf.Matrix) => { const b = clips.visible(imageBox(ctm)); if (b) consider(b, true); };
   const dev = new mupdf.Device({
-    fillPath(path, _e, ctm) { consider(path.getBounds(hairline, ctm)); },
-    strokePath(path, stroke, ctm) { consider(path.getBounds(stroke, ctm)); },
-    fillImage(_im, ctm) { consider(imageBox(ctm), true); },
-    fillImageMask(_im, ctm) { consider(imageBox(ctm), true); },
+    ...clips.callbacks,
+    fillPath(path, _e, ctm) { considerPath(path.getBounds(hairline, ctm) as Rect); },
+    strokePath(path, stroke, ctm) { considerPath(path.getBounds(stroke, ctm) as Rect); },
+    fillImage(_im, ctm) { considerImage(ctm); },
+    fillImageMask(_im, ctm) { considerImage(ctm); },
   });
   try { page.runPageContents(dev, mupdf.Matrix.identity); } finally { dev.close(); }
   return need > 0.5 ? full : 0;
@@ -157,7 +162,7 @@ export function captureBelow(this: PdfEditorEngine, i: number, cutY: number, pus
   let bottom = -Infinity;
   let problem = "";
   const paths: MovedPath[] = [];
-  const images: { image: mupdf.Image; ctm: mupdf.Matrix; dy: number }[] = [];
+  const images: MovedImage[] = [];
   /** 每個要往下搬的東西：範圍與設定位移（空白吸收時，下面的東西位移比較小） */
   const movers: Mover[] = [];
   const walk = (path: mupdf.Path) => {
@@ -175,42 +180,46 @@ export function captureBelow(this: PdfEditorEngine, i: number, cutY: number, pus
     const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [x * ctm[0] + y * ctm[2] + ctm[4], x * ctm[1] + y * ctm[3] + ctm[5]]);
     return [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
   };
+  // 裁切要跟著搬，不然會露出原本裁掉的部分（裁切過的圖片變成整張、蓋住文字）；形狀寫不回去的裁切不能搬
+  const clips = new ClipStack();
+  const seen = (raw: Rect) => { const b = clips.visible(raw); if (b && !clips.redrawable) problem ||= "image"; return b; };
   const dev = new mupdf.Device({
+    ...clips.callbacks,
     fillPath(path, evenOdd, ctm, _cs, color) {
-      const b = path.getBounds(hairline, ctm);
-      if (!below(b)) return;
+      const raw = path.getBounds(hairline, ctm) as Rect, b = below(raw) ? seen(raw) : null;
+      if (!b) return;
       bottom = Math.max(bottom, b[3]);
       movedBoxes.push(b);
-      const p: MovedPath = { fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0 };
+      const p: MovedPath = { fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0, clip: clips.clipFor(raw) };
       paths.push(p); movers.push({ box: b, set: dy => { p.dy = dy; }, item: p });
     },
     strokePath(path, stroke, ctm, _cs, color) {
-      const b = path.getBounds(stroke, ctm);
-      if (!below(b)) return;
+      const raw = path.getBounds(stroke, ctm) as Rect, b = below(raw) ? seen(raw) : null;
+      if (!b) return;
       bottom = Math.max(bottom, b[3]);
       movedBoxes.push(b);
       const p: MovedPath = {
         fill: false, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd: false, color: [...color],
         width: stroke.getLineWidth(), cap: stroke.getLineCap(), join: stroke.getLineJoin(), miter: stroke.getMiterLimit(),
-        dashes: stroke.getDashes() ?? [], phase: stroke.getDashPhase(),
+        dashes: stroke.getDashes() ?? [], phase: stroke.getDashPhase(), clip: clips.clipFor(raw),
       };
       paths.push(p); movers.push({ box: b, set: dy => { p.dy = dy; }, item: p });
     },
     fillImage(image, ctm) {
-      const b = imageBox(ctm);
+      const { box: b, clip, redrawable } = clips.image(image, ctm);
+      if (!b || !(below(b) || crosses(b))) return;
+      if (!redrawable) { problem ||= "image"; return; }
+      const im: MovedImage = { image, ctm: [...ctm] as mupdf.Matrix, dy: pushBy, clip };
       if (below(b)) {
         bottom = Math.max(bottom, b[3]); movedBoxes.push(b);
-        const im = { image, ctm: [...ctm] as mupdf.Matrix, dy: pushBy };
         images.push(im); movers.push({ box: b, set: dy => { im.dy = dy; }, item: im });
       }
-      else if (crosses(b)) {
-        if (inCols(b)) problem ||= "image";
-        else { stayBoxes.push(b); images.push({ image, ctm: [...ctm] as mupdf.Matrix, dy: 0 }); }
-      }
+      else if (inCols(b)) problem ||= "image";
+      else { stayBoxes.push(b); images.push({ ...im, dy: 0 }); }
     },
     fillImageMask(_image, ctm) {
-      const b = imageBox(ctm);
-      if (below(b) || crosses(b)) problem ||= "image";
+      const b = clips.visible(imageBox(ctm));
+      if (b && (below(b) || crosses(b))) problem ||= "image";
     },
   });
   page.runPageContents(dev, mupdf.Matrix.identity);
@@ -267,7 +276,7 @@ export function captureRight(this: PdfEditorEngine, i: number, orig: Rect, dx: n
   const near = (b: Rect) => b[0] >= orig[2] - 0.5 && Math.min(b[3], bot) - Math.max(b[1], top) > 0.2;
   // 能跟著移的：上下沒有超出這一行太多（上下標可以，跨好幾行的圖、表格直線不行）
   const inLine = (b: Rect) => b[1] >= top - 0.6 * size && b[3] <= bot + 0.6 * size;
-  type Item = { box: Rect; ok: boolean; path?: MovedPath; image?: { image: mupdf.Image; ctm: mupdf.Matrix }; span?: Span };
+  type Item = { box: Rect; ok: boolean; path?: MovedPath; image?: MovedImage; span?: Span };
   const items: Item[] = [];
   const otherImages: Rect[] = [];
   const f = (v: number) => v.toFixed(3);
@@ -288,30 +297,35 @@ export function captureRight(this: PdfEditorEngine, i: number, orig: Rect, dx: n
     const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [x * ctm[0] + y * ctm[2] + ctm[4], x * ctm[1] + y * ctm[3] + ctm[5]]);
     return [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
   };
+  // 完全被裁掉的不算；裁切要跟著搬，形狀寫不回去的裁切不能移
+  const clips = new ClipStack();
   const dev = new mupdf.Device({
+    ...clips.callbacks,
     fillPath(path, evenOdd, ctm, _cs, color, alpha) {
-      const b = path.getBounds(hairline, ctm);
-      if (!near(b)) return;
-      items.push({ box: b, ok: alpha >= 0.99 && inLine(b) && !rule(b), path: { fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0 } });
+      const b = path.getBounds(hairline, ctm) as Rect;
+      if (!near(b) || !clips.visible(b)) return;
+      items.push({ box: b, ok: alpha >= 0.99 && clips.redrawable && inLine(b) && !rule(b), path: { fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0, clip: clips.clipFor(b) } });
     },
     strokePath(path, stroke, ctm, _cs, color, alpha) {
-      const b = path.getBounds(stroke, ctm);
-      if (!near(b)) return;
+      const b = path.getBounds(stroke, ctm) as Rect;
+      if (!near(b) || !clips.visible(b)) return;
       items.push({
-        box: b, ok: alpha >= 0.99 && inLine(b) && !rule(b), path: {
+        box: b, ok: alpha >= 0.99 && clips.redrawable && inLine(b) && !rule(b), path: {
           fill: false, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd: false, color: [...color],
           width: stroke.getLineWidth(), cap: stroke.getLineCap(), join: stroke.getLineJoin(), miter: stroke.getMiterLimit(),
-          dashes: stroke.getDashes() ?? [], phase: stroke.getDashPhase(),
+          dashes: stroke.getDashes() ?? [], phase: stroke.getDashPhase(), clip: clips.clipFor(b),
         },
       });
     },
     fillImage(image, ctm) {
-      const b = imageBox(ctm);
-      if (near(b)) items.push({ box: b, ok: inLine(b), image: { image, ctm: [...ctm] as mupdf.Matrix } });
+      const { box: b, clip, redrawable } = clips.image(image, ctm);
+      if (!b) return;
+      if (near(b)) items.push({ box: b, ok: inLine(b) && redrawable, image: { image, ctm: [...ctm] as mupdf.Matrix, clip } });
       else otherImages.push(b);
     },
     fillImageMask(_image, ctm) {
-      const b = imageBox(ctm);
+      const b = clips.visible(imageBox(ctm));
+      if (!b) return;
       if (near(b)) items.push({ box: b, ok: false });
       else otherImages.push(b);
     },

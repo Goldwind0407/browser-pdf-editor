@@ -8,7 +8,7 @@ import { artToRedraw, backgroundOps, colorDiffers, hugRect, isAxisRect, shouldFi
 import { toRGB } from "./geom";
 import { streamBytes, streamText } from "./glyph";
 import { needsShaping, scriptError } from "./text";
-import { DESCENT, type EditPlan, type EditRequest, EngineError, LINE_HEIGHT, type MovedPath, type MovedRight, PreviewDone, type RGB, type Rect, type Run, type Span, type StyledRun } from "./types";
+import { DESCENT, type EditPlan, type EditRequest, EngineError, LINE_HEIGHT, type MovedImage, type MovedPath, type MovedRight, PreviewDone, type RGB, type Rect, type Run, type Span, type StyledRun } from "./types";
 import { type WriteJob, fitDown, isHorizontal, measureLines, placeLine, shiftRect } from "./write-layout";
 import { imageOps, lineOps, movedTextOps, num, pageSpace, pathOps, pdfBox, polygonOps } from "./write-ops";
 
@@ -341,10 +341,10 @@ export function writeLines(this: PdfEditorEngine, i: number, g: WriteJob, lines:
       // 用軸對齊的外框的話，重畫的背景（Canva 的紅色圓）會蓋到外框角落裡別段的字（「HOT」的 H）
       art += `q ${hull ? `${hull} h` : `${box.map(num).join(" ")} re`} W n\n${redraw.map(p => pathOps(space, p)).join("\n")}\nQ\n`;
     }
-    const carry = (c: { texts: { origin: [number, number]; runs: StyledRun[]; dy?: number }[]; paths: MovedPath[]; images: { image: mupdf.Image; ctm: mupdf.Matrix; dy?: number }[] }, by: (dy?: number) => [number, number]) => {
+    const carry = (c: { texts: { origin: [number, number]; runs: StyledRun[]; dy?: number }[]; paths: MovedPath[]; images: MovedImage[] }, by: (dy?: number) => [number, number]) => {
       for (const t of c.texts) text.push(movedTextOps(space, t, t.runs.map(res.addFont), by(t.dy)));
       for (const p of c.paths) art += pathOps(space, p, by(p.dy)) + "\n";
-      for (const im of c.images) art += imageOps(space, res.addImage(im.image), im.ctm, by(im.dy)) + "\n";
+      for (const im of c.images) art += imageOps(space, res.addImage(im.image), im, by(im.dy)) + "\n";
     };
     if (moved) carry(moved, dy => [0, dy ?? pushBy]);
     if (right) carry(right, () => [right.dx, 0]);

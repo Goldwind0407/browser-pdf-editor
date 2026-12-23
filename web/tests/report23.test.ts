@@ -27,6 +27,7 @@ const count = (e: PdfEditorEngine, box: number[], ok: (c: number[]) => boolean) 
   return n;
 };
 const ORANGE = "0.976 0.451 0.086 rg", isOrange = ([r, g, b]: number[]) => r > 200 && g > 80 && g < 160 && b < 80;
+const isBlack = (c: number[]) => c.every(v => v < 60);
 const isBlue = ([r, g, b]: number[]) => b > 180 && r < 120 && g < 160;
 
 describe("裁切過的色塊", () => {
@@ -48,5 +49,47 @@ describe("裁切過的色塊", () => {
       expect(count(e, right, isBlue)).toBe(0);
       expect(Math.abs(count(e, left, isBlue) - before)).toBeLessThan(200);
     }
+  });
+});
+
+describe("裁切過的圖片搬動時照樣裁切", () => {
+  // 200×200 的黑圖只露出 60×60
+  const cropped = (y: number) => `q 72 ${y} 60 60 re W n q 200 0 0 200 20 ${y - 100} cm /Im Do Q Q\n`;
+  it("往下推：只露出原本那一塊，不會變成整張圖蓋住文字", () => {
+    const e = open(page(text("Hello world", 72, 700) + text("Second line here", 72, 680) + cropped(560)));
+    const below = [0, 200, 595, 842], n = count(e, below, isBlack);
+    editLine(e, "Hello", "Hello world\nmore\nand more\nlast", { pushDown: true });
+    expect(e.getLines(0).map(l => l.text)).toEqual(expect.arrayContaining(["Second line here", "last"]));
+    expect(Math.abs(count(e, below, isBlack) - n)).toBeLessThan(250);
+  });
+  it("裁掉的部分跨過改字的那一行、露出的部分在下面：可以往下推", () => {
+    const e = open(page(text("Hello world", 72, 700) + text("Second line here", 72, 680) + cropped(600)));
+    const n = count(e, [0, 170, 595, 842], isBlack);
+    editLine(e, "Hello", "Hello world\nmore\nand more\nlast", { pushDown: true });
+    expect(Math.abs(count(e, [0, 200, 595, 842], isBlack) - n)).toBeLessThan(250);
+  });
+  it("有透明背景的圖片（簽名）照樣可以往下推，透明的地方還是透明的", () => {
+    const doc = new mupdf.PDFDocument();
+    const res = doc.newDictionary(), fonts = doc.newDictionary(), xo = doc.newDictionary();
+    fonts.put("F1", doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin")); res.put("Font", fonts);
+    const black = (cs: string, bytes: number[]) => doc.addStream(new Uint8Array(bytes), { Type: doc.newName("XObject"), Subtype: doc.newName("Image"), Width: 2, Height: 1, BitsPerComponent: 8, ColorSpace: doc.newName(cs) });
+    const im = black("DeviceRGB", [0, 0, 0, 0, 0, 0]);
+    im.put("SMask", black("DeviceGray", [255, 0])); // 左半不透明、右半透明
+    xo.put("Im", im); res.put("XObject", xo);
+    doc.insertPage(-1, doc.addPage([0, 0, 595, 842], 0, res, text("Hello world", 72, 700) + text("Second line here", 72, 680) + "q 100 0 0 40 72 600 cm /Im Do Q"));
+    const e = open(doc.saveToBuffer("").asUint8Array().slice());
+    const below = [0, 190, 595, 842], n = count(e, below, isBlack);
+    expect(n).toBeGreaterThan(1500);
+    editLine(e, "Hello", "Hello world\nmore\nand more\nlast", { pushDown: true });
+    expect(Math.abs(count(e, [0, 215, 595, 842], isBlack) - n)).toBeLessThan(250);
+  });
+  it("往右推：行內的裁切小圖跟著移，還是一樣大", () => {
+    const e = open(page(text("Total: 5", 72, 700) + "q 128 698 12 12 re W n q 60 0 0 60 100 670 cm /Im Do Q Q\n"));
+    const row = [122, 110, 595, 170], n = count(e, row, isBlack);
+    expect(n).toBeGreaterThan(100);
+    editLine(e, "Total", "Total: 5,000,000");
+    const icon = count(e, [170, 110, 595, 170], isBlack);
+    expect(icon).toBeGreaterThan(100);
+    expect(icon).toBeLessThan(260);
   });
 });
