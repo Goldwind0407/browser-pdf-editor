@@ -4,7 +4,7 @@ import { mode, setMode } from "./annot";
 import { markThumbsFresh, refreshState } from "./apply";
 import { displayScale, loadPage } from "./file";
 import { refreshFind } from "./find";
-import { activate, closeInline, inlineEl, settle } from "./inline";
+import { activate, closeInline, cssFamilies, inlineEl, settle } from "./inline";
 import { enableBoxMove, moveJustEnded } from "./move";
 import { readRange } from "./panel";
 import { truePreview } from "./preview";
@@ -224,6 +224,7 @@ export function renderOverlay() {
     Object.assign(txt.style, {
       left: `${(x0 - r[0]) * scale}px`, top: `${(S.selected.origin[1] - r[1] - size * 0.88 - (lh - size) / 2) * scale}px`,
       fontSize: `${size * scale}px`, lineHeight: `${lh * scale}px`, color: fg ? toHex(fg) : "#000", fontWeight: S.selected.bold ? "700" : "400",
+      fontFamily: cssFamilies(S.selected), // 和編輯框同一套字型：不設的話是介面的黑體，明體字看起來像換了字型
       ...(p ? {
         whiteSpace: "pre-wrap", boxSizing: "border-box", width: `${(r[2] - x0) * scale}px`,
         paddingLeft: `${(p.left - x0) * scale}px`, textIndent: `${(p.first - p.left) * scale}px`, textAlign: p.justified ? "justify" : "",

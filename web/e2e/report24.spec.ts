@@ -5,7 +5,39 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect } from "./test";
 
+/** 兩行 Times（明體類，不內嵌） */
+const times = () => {
+  const doc = new mupdf.PDFDocument();
+  const res = doc.newDictionary(), fonts = doc.newDictionary();
+  fonts.put("F1", doc.addSimpleFont(new mupdf.Font("Times-Roman"), "Latin")); res.put("Font", fonts);
+  doc.insertPage(-1, doc.addPage([0, 0, 595.3, 841.9], 0, res, "BT /F1 12 Tf 60 740 Td (Quarterly revenue grew steadily) Tj ET BT /F1 12 Tf 60 700 Td (Price per unit) Tj ET"));
+  return { name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from(doc.saveToBuffer("").asUint8Array()) };
+};
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+test("側邊改字級、下載時按取消：頁面上的預覽是原字型的結果；還沒算好時的近似文字也是襯線字", async ({ page }) => {
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", times());
+  await page.locator('.box[title*="Quarterly"]').click();
+  await expect(page.locator(".inline-edit")).toBeVisible();
+  const inlineFont = await page.locator(".inline-edit").evaluate(el => getComputedStyle(el).fontFamily);
+  // 記下近似文字出現時用的字型（真正的預覽算好就換掉，時間很短）
+  await page.evaluate(() => {
+    const w = window as unknown as { approx: string[] };
+    w.approx = [];
+    new MutationObserver(() => document.querySelectorAll(".preview-text").forEach(el => w.approx.push(getComputedStyle(el).fontFamily))).observe(document.body, { childList: true, subtree: true });
+  });
+  await page.fill("#eSize", "16");
+  await expect(page.locator(".true-preview")).toHaveCount(1);
+  page.once("dialog", d => d.dismiss());
+  await page.click("#download");
+  await expect(page.locator(".inline-edit")).toHaveCount(0);
+  await expect(page.locator("#eSize")).toHaveValue("16");
+  await expect(page.locator(".true-preview")).toHaveCount(1);
+  await expect(page.locator(".preview-text")).toHaveCount(0);
+  const approx = await page.evaluate(() => (window as unknown as { approx: string[] }).approx);
+  expect(approx.filter(f => f !== inlineFont)).toEqual([]);
+});
 
 test("黑體已經預載、補字用的是宋體：套用後重新選取，不會再下載一次，也認得出是檔案裡的字型", async ({ page }) => {
   // 一行思源黑體（開檔後會預載黑體）＋一行 Times（補中文字要用宋體）

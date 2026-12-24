@@ -329,6 +329,12 @@ export function closeInline(redraw = true) {
   inlineEl = null; inlineFor = null; gripEl = null; moveEl = null; S.inlineW = null;
   if (redraw) renderOverlay();
 }
+/** 編輯框的字沒改就關掉。側邊改了字級、顏色還沒套用的話，頁面上仍要看得到真正的結果（關掉編輯框會一起拿掉預覽） */
+function closeUnchanged() {
+  closeInline();
+  status("");
+  schedulePreview(); // 側邊也沒改就不會畫
+}
 export function cancelInline() {
   const panel = $<HTMLTextAreaElement>("#eText");
   panel.value = inlineOriginal;
@@ -346,7 +352,7 @@ export function commitInline(explicit = false): Promise<void> {
   if (!inlineEl || !inlineFor) return Promise.resolve();
   if (committing) return committing;
   const ta = inlineEl;
-  if (!hasPendingEdit(ta.value, inlineOriginal, explicit)) { closeInline(); status(""); return Promise.resolve(); }
+  if (!hasPendingEdit(ta.value, inlineOriginal, explicit)) { closeUnchanged(); return Promise.resolve(); }
   committing = (async () => {
     const r = readRange();
     let text = ta.value, wrapped = 0;
