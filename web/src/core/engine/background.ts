@@ -20,6 +20,18 @@ export function detectBackground(this: PdfEditorEngine, i: number, bbox: Rect, p
 }
 
 /**
+ * 字後面幾乎整片是同一個顏色（例如之前補上、剛好只蓋到文字框的底色）：以框內為準，回傳那一組顏色。
+ * 否則框外那圈白色權重較大，會把黃底判成白色。
+ * 字短或字粗時，筆畫邊緣的混色很多，底色只占五、六成，但混色分散在很多組、每組都很少：
+ * 最多的那組占四成以上、又是第二多的 3 倍以上也算（第十二輪，Muse：套用後底色欄變回白色，再改長時多出來的部分是白底）。
+ */
+export function solidBehindText(groups: Map<number, number>, total: number): number | null {
+  const [top, next] = [...groups].sort((a, b) => b[1] - a[1]);
+  if (!top || total < 40) return null;
+  return top[1] >= 0.7 * total || (top[1] >= 0.4 * total && top[1] >= 3 * (next?.[1] ?? 0)) ? top[0] : null;
+}
+
+/**
  * 底色，以及背景是不是一整片同樣的顏色：spread＝框外那一圈（不算字）亮度的 10%～90% 範圍，
  * 漸層、照片會比較大（純色背景是 0）
  */
@@ -66,11 +78,7 @@ export function backgroundStats(this: PdfEditorEngine, i: number, bbox: Rect, pa
   if (buckets.size) {
     let bq = 0, bn = -1;
     for (const [q, n] of buckets) if (n > bn) { bq = q; bn = n; }
-    // 字後面幾乎整片是同一個顏色（例如之前補上、剛好只蓋到文字框的底色），就以框內為準：
-    // 否則框外那圈白色權重較大，會把黃底判成白色
-    let iq = 0, iN = -1;
-    for (const [q, n] of inBuckets) if (n > iN) { iq = q; iN = n; }
-    if (inN >= 40 && iN >= 0.7 * inN) bq = iq;
+    bq = solidBehindText(inBuckets, inN) ?? bq;
     let best = 0, bestN = -1;
     for (const [key, n] of exactBg) if (quant(key) === bq && n > bestN) { best = key; bestN = n; }
     ring.sort((a, b) => a - b);

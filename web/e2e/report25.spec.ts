@@ -1,0 +1,61 @@
+// 12/24 第十二輪報告（Muse）：底色欄不被晚到的偵測蓋掉、有韓文的頁面也能打簡體字、Esc 後不留往下推的說明、換檔案清掉清單的搜尋字、補字字型的說明和實際一致
+import * as mupdf from "mupdf";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { test, expect } from "./test";
+
+const FONTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "../public/fonts");
+/** 拿掉字型檔裡的名稱表：留著的話，網站會認出是同一套開源字型、直接用它，不會走到替代字型 */
+const nameless = (ttf: string) => {
+  const b = new Uint8Array(fs.readFileSync(path.join(FONTS, ttf)));
+  for (let k = 12; k < 12 + 16 * ((b[4] << 8) | b[5]); k += 16) if (String.fromCharCode(...b.subarray(k, k + 4)) === "name") b[k] = 0x78;
+  return b;
+};
+type Row = { font: string; text: string; y: number; size?: number };
+/** 每一行指定字型：「名稱=字型檔」內嵌並改名（網站目錄裡找不到同名的，才會用替代字型），其他是標準字型 */
+const file = (rows: Row[], name = "a.pdf") => {
+  const doc = new mupdf.PDFDocument();
+  const res = doc.newDictionary(), fonts = doc.newDictionary();
+  const made = new Map<string, { key: string; font: mupdf.Font; embedded: boolean }>();
+  for (const { font } of rows) {
+    if (made.has(font)) continue;
+    const [fam, ttf] = font.split("="), key = `F${made.size + 1}`;
+    const f = ttf ? new mupdf.Font(fam, nameless(ttf)) : new mupdf.Font(fam);
+    fonts.put(key, ttf ? doc.addFont(f) : doc.addSimpleFont(f, "Latin"));
+    made.set(font, { key, font: f, embedded: !!ttf });
+  }
+  res.put("Font", fonts);
+  const ops = rows.map(({ font, text, y, size = 12 }) => {
+    const m = made.get(font)!;
+    const str = m.embedded ? `<${[...text].map(ch => m.font.encodeCharacter(ch.codePointAt(0)!).toString(16).padStart(4, "0")).join("")}>` : `(${text})`;
+    return `BT /${m.key} ${size} Tf 60 ${y} Td ${str} Tj ET`;
+  });
+  doc.insertPage(-1, doc.addPage([0, 0, 595.3, 841.9], 0, res, ops.join("\n")));
+  doc.subsetFonts();
+  return { name, mimeType: "application/pdf", buffer: Buffer.from(doc.saveToBuffer("compress=yes").asUint8Array()) };
+};
+const helv = (rows: [string, number][], name?: string) => file(rows.map(([text, y]) => ({ font: "Helvetica", text, y })), name);
+
+test("點選後馬上選底色：晚到的偵測結果不蓋掉；套用後再點，底色欄還是選的顏色", async ({ page }) => {
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", helv([["Total price", 740], ["Another line of text", 700]]));
+  const box = page.locator('.box[title*="Total"]');
+  await box.waitFor();
+  // 點選和選顏色在同一瞬間：偵測底色的結果一定比較晚到
+  await box.evaluate(el => {
+    (el as HTMLElement).click();
+    const bg = document.querySelector<HTMLInputElement>("#eBg")!;
+    bg.value = "#fff2cc";
+    bg.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect(page.locator(".inline-edit")).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.locator("#eBg")).toHaveValue("#fff2cc");
+  await page.click("#apply");
+  await expect(page.locator("#undo")).toBeEnabled();
+  await page.locator('.box[title*="Another"]').click();
+  await expect(page.locator("#eBg")).toHaveValue("#ffffff");
+  await page.locator('.box[title*="Total"]').click();
+  await expect(page.locator("#eBg")).toHaveValue("#fff2cc");
+});

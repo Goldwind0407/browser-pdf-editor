@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import * as mupdf from "mupdf";
 import type { PdfEditorEngine, RGB } from "../src/core/engine";
 import { hugRect } from "../src/core/engine/bg-fill";
+import { solidBehindText } from "../src/core/engine/background";
 import { at, open, pdf } from "./text-fixture";
 
 const line = (e: PdfEditorEngine, start: string) => e.getLines(0).find(l => l.text.startsWith(start))!;
@@ -42,5 +43,30 @@ describe("置中的標題換底色、改長、再改短", () => {
     expect(hug(100.8, 299.8)).toBeNull();
     expect(hug(100, 200)).toEqual([100, 10, 200.5, 30]);
     expect(hug(160, 240, green)).toBeNull();
+  });
+});
+
+describe("短的粗體字後面的底色", () => {
+  it.each<[string, RGB]>([["淡紫", [0.878, 0.906, 1]], ["淡黃", [1, 0.949, 0.8]]])("%s：套用後再選取，底色還是選的那個；改長後多出來的部分也是", (_, bg) => {
+    const e = open(pdf("NotoSansTC-Bold.ttf", [{ text: "項目組別說明", x: 72, y: 700 }, { text: "第二行文字說明組別一二三四五", x: 72, y: 600 }]));
+    const near = (c: number[], w: number[]) => c.every((v, k) => Math.abs(v - w[k]) < 0.02);
+    const l = line(e, "項目");
+    e.applyLineEdit(0, l.id, { text: "組別", bg, bgChosen: true, bbox: l.bbox });
+    const m = line(e, "組別");
+    const found = e.detectBackground(0, m.bbox);
+    expect(near(found, bg), found.join()).toBe(true);
+    e.applyLineEdit(0, m.id, { text: "組別說明一二三", bg: found, bbox: m.bbox });
+    const n = line(e, "組別");
+    const px = at(shot(e), n.bbox[2] - 0.6, n.bbox[1] + 1).map(v => v / 255);
+    expect(near(px, bg), px.join()).toBe(true);
+  });
+  it("solidBehindText：混色很多時看最多的那組夠不夠突出；兩種底色各半、點太少就看不出來", () => {
+    const g = (...n: number[]) => new Map(n.map((v, k) => [k, v]));
+    expect(solidBehindText(g(20, 75, 5), 100)).toBe(1);
+    expect(solidBehindText(g(55, 8, 7, 7, 7, 6, 5, 5), 100)).toBe(0);
+    expect(solidBehindText(g(50, 45, 5), 100)).toBeNull();
+    expect(solidBehindText(g(30, 5, 5), 100)).toBeNull();
+    expect(solidBehindText(g(30), 30)).toBeNull();
+    expect(solidBehindText(g(), 0)).toBeNull();
   });
 });
