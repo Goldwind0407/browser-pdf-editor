@@ -119,3 +119,32 @@ test("換一份檔案：左側清單的搜尋字清掉，新檔案每一行都�
   await expect(page.locator("#filter")).toHaveValue("");
   await expect(page.locator("#spanList li")).toHaveCount(3);
 });
+
+const GOTHIC = "DemoGothic=NotoSansKR-Regular.ttf", BATANG = "DemoBatang=NotoSerifKR-Regular.ttf";
+test("加文字、選明體而黑體已經載好：說明寫的替代字型就是放上去後用的那套", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/ko/edit-pdf/");
+  const sans = page.waitForResponse(/NotoSansKR-Regular\.ttf/, { timeout: 60_000 });
+  await page.setInputFiles("#file", file([
+    { font: GOTHIC, text: "대한민국 서울 자료 정리", y: 740 }, { font: GOTHIC, text: "서울 자료 정리 대한민국", y: 700 }, { font: BATANG, text: "대한민국 서울", y: 640 },
+  ]));
+  await (await sans).finished();
+  await page.waitForTimeout(500);
+  await page.click('#modebar [data-mode="text"]');
+  const font = page.locator("#tbFont");
+  await font.selectOption(await font.locator("option", { hasText: "Batang" }).getAttribute("value"));
+  await page.locator("#pageBox").click({ position: { x: 200, y: 420 } });
+  await page.locator("#newText").pressSequentially("서울 회의");
+  await expect(page.locator("#tbFontNote")).toContainText("본명조");
+  await page.keyboard.press("Control+Enter");
+  await expect(page.locator("#status")).toContainText("본명조", { timeout: 60_000 });
+});
+
+test("韓文明體的文件：背景預載明體，不下載用不到的黑體", async ({ page }) => {
+  await page.goto("/ko/edit-pdf/");
+  const asked: string[] = [];
+  page.on("request", r => { const m = /\/(Noto[^/]*\.ttf)/.exec(r.url()); if (m) asked.push(m[1]); });
+  await page.setInputFiles("#file", file([{ font: BATANG, text: "대한민국 서울 자료 정리", y: 740 }, { font: BATANG, text: "서울 자료 정리", y: 700 }]));
+  await expect.poll(() => asked.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(asked).toEqual(["NotoSerifKR-Regular.ttf"]);
+});

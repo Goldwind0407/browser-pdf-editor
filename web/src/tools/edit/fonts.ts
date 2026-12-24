@@ -172,9 +172,10 @@ export function prefetchFallbackFont() {
   if (conn?.saveData || /2g/.test(conn?.effectiveType ?? "")) return;
   const text = S.spans.map(s => s.text).join("");
   if (!text.trim()) return;
-  // 預載這份文件最常見的風格與粗細（例如整份是明體，就預載思源宋體）
+  // 預載這份文件最常見的風格與粗細（例如整份是明體，就預載思源宋體）。假名、韓文字也要算：
+  // 以前只看漢字，韓文明體的文件會預載用不到的黑體，「加文字」的說明也跟著寫成黑體（第十二輪，Muse）
   const count = new Map<string, number>();
-  for (const s of S.spans) if (/[\u3400-\u9fff]/.test(s.text)) { const k = `${s.kind ?? "sans"}|${s.weight ?? 400}`; count.set(k, (count.get(k) ?? 0) + s.text.length); }
+  for (const s of S.spans) if (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]/.test(s.text)) { const k = `${s.kind ?? "sans"}|${s.weight ?? 400}`; count.set(k, (count.get(k) ?? 0) + s.text.length); }
   const top = [...count].sort((a, b) => b[1] - a[1])[0]?.[0].split("|");
   const want: FallbackWant = { bold: false, kind: (top?.[0] as FontKind) ?? undefined, weight: top ? Number(top[1]) : undefined };
   const run = () => { loadFallback(text, want).job.catch(() => {}); };

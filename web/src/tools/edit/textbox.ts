@@ -41,6 +41,17 @@ async function pickTextFont(text: string): Promise<DocFont | null> {
   }
   return best && best.miss / distinct <= 0.5 ? best.f : null;
 }
+/** 缺的字要用什麼樣的替代字型：和文件裡那個字型同風格、同粗細 */
+const wantFor = (f: DocFont | null): FallbackWant =>
+  f ? { bold: f.bold, kind: f.kind, weight: f.weight } : { bold: opts.textBold };
+/**
+ * 說明要寫哪個替代字型：同風格的那套還沒下載時，放上去之前會先下載（見 commitText），寫的就是它，
+ * 不是現在剛好載好的別套（第十二輪，Muse：說會用黑體補，實際寫的是明體）
+ */
+const substituteFor = (text: string, want: FallbackWant, loaded?: string): string => {
+  const { file, name } = fallbackSpec(text, want);
+  return fallbackDone.has(file) && loaded ? loaded : name;
+};
 let fontNoteTimer = 0;
 export function updateTextFontNote() {
   clearTimeout(fontNoteTimer);
@@ -58,7 +69,7 @@ export function updateTextFontNote() {
     else if (p.substitute || p.missing) {
       note.className = "plan warn";
       note.textContent = a.fontSubst.replace("{font}", f.label).replace("{missing}", p.substitute?.missing ?? p.missing ?? "")
-        .replace("{sub}", fallbackDisplayName(p.substitute?.name || "Noto Sans"));
+        .replace("{sub}", fallbackDisplayName(substituteFor(text, wantFor(f), p.substitute?.name)));
     } else { note.textContent = ""; note.className = "plan"; }
     addSkip();
   }, 250);
@@ -107,7 +118,7 @@ export function commitText(): Promise<void> {
     let p = await engine.planTextBox(text, opts.textBold, f?.name, S.pageIndex);
     if (p.unsupported) { status(t.errScript, "error"); el.classList.add("error"); el.focus(); return; }
     // 缺字：依文件字型的風格與粗細下載替代字型（和改字一樣）
-    const want: FallbackWant = f ? { bold: f.bold, kind: f.kind, weight: f.weight } : { bold: opts.textBold };
+    const want = wantFor(f);
     if (p.missing || (p.substitute && !fallbackDone.has(fallbackSpec(text, want).file))) {
       await ensureFallbackFont(text, want);
       p = await engine.planTextBox(text, opts.textBold, f?.name, S.pageIndex);
