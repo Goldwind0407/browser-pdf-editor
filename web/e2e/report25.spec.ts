@@ -106,3 +106,16 @@ test("改字級後按 Esc：不留「下方內容會往下移」的說明", asyn
   await expect(note).toHaveText("");
   await expect(page.locator("#eSize")).toHaveValue("12");
 });
+
+test("換一份檔案：左側清單的搜尋字清掉，新檔案每一行都列出來", async ({ page }) => {
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", helv([["Alpha report", 740], ["Price per unit", 700]]));
+  await page.click("#tabText");
+  await expect(page.locator("#spanList li")).toHaveCount(2);
+  await page.fill("#filter", "Alpha");
+  await expect(page.locator("#spanList li")).toHaveCount(1);
+  await page.setInputFiles("#file2", helv([["Second file", 740], ["Another line", 700], ["Alpha again", 660]], "b.pdf"));
+  await expect(page.locator('.box[title*="Second"]')).toHaveCount(1);
+  await expect(page.locator("#filter")).toHaveValue("");
+  await expect(page.locator("#spanList li")).toHaveCount(3);
+});

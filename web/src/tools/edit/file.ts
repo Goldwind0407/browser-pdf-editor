@@ -55,6 +55,7 @@ export async function openFile(file: File) {
       S.pageCount = info.pageCount;
       S.pageIndex = 0; S.zoom = 1; S.dirty = false; S.signedOnce = false;
       resetFind();
+      $<HTMLInputElement>("#filter").value = ""; // 左側清單的搜尋字是上一份檔案的，留著新檔案會只剩幾項或整個空白
       const sel = $<HTMLSelectElement>("#page");
       sel.innerHTML = "";
       for (let i = 0; i < S.pageCount; i++) sel.append(h("option", { value: String(i) }, `${i + 1} / ${S.pageCount}`));
