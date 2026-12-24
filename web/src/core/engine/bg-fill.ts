@@ -26,13 +26,15 @@ export function shouldFillBackground(bg: RGB, inside: BgStats, ring: BgStats, ch
 
 /**
  * 底色只蓋在字後面（框外是另一個純色）而新字比原本短：底色只畫在新字後面（回傳那一塊），舊範圍先補回框外的顏色，
- * 不會在右邊或下面留一條空的色塊。框外也是同一個底色（表格儲存格、色塊）、或不能這樣做（allowed=false）就回傳 null（整塊照舊）。
- * text：新字的右緣與最後一行的下緣（頁面座標）
+ * 不會在右邊或下面留一條空的色塊；置中的字變短時左邊也會空出來，一樣收回來（第十二輪，Muse：標題左邊留下大片綠底）。框外也是同一個底色（表格儲存格、色塊）、或不能這樣做（allowed=false）就回傳 null（整塊照舊）。
+ * text：新字的左緣、右緣與最後一行的下緣（頁面座標）
  */
-export function hugRect(paint: Rect, text: { right: number; bottom: number }, bg: RGB, ring: BgStats, allowed: boolean): Rect | null {
+export function hugRect(paint: Rect, text: { left: number; right: number; bottom: number }, bg: RGB, ring: BgStats, allowed: boolean): Rect | null {
   if (!allowed || ring.spread > 6 || !colorDiffers(bg, ring.color)) return null;
-  const r: Rect = [paint[0], paint[1], Math.min(paint[2], text.right + 0.5), Math.min(paint[3], text.bottom + 0.5)];
-  return r[2] < paint[2] - 1 || r[3] < paint[3] - 1 ? r : null;
+  // 左邊差不到 1 pt 是字框和起點的誤差，不收
+  const left = text.left - 0.5 > paint[0] + 1 ? text.left - 0.5 : paint[0];
+  const r: Rect = [left, paint[1], Math.min(paint[2], text.right + 0.5), Math.min(paint[3], text.bottom + 0.5)];
+  return left > paint[0] || r[2] < paint[2] - 1 || r[3] < paint[3] - 1 ? r : null;
 }
 
 /**

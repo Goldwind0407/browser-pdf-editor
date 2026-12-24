@@ -323,7 +323,7 @@ export function writeLines(this: PdfEditorEngine, i: number, g: WriteJob, lines:
     const covered = plainBox && !right ? coverOldBase(grown, old.bases, old.blocked) : grown;
     const paint = g.shadow ? shiftRect(covered, g.shadow) : covered;
     // 底色只蓋在字後面、新字比原本短：底色只畫在新字後面（見 hugRect）
-    const hug = hugRect(paint, { right: origin[0] + m.width, bottom: lastBottom }, bg, ringStats,
+    const hug = hugRect(paint, { left: origin[0] + m.minOff, right: origin[0] + m.width, bottom: lastBottom }, bg, ringStats,
       fillBg && horizontal && dir[0] > 0.999 && !g.shift && !g.shadow && !g.column && !moved && !right);
     // 範圍內原有的線條：哪些要畫回去見 artToRedraw
     const redraw = artToRedraw(keep, fillBg, bg, hug, fillBg && ringStats.spread <= 6 ? ringStats.color : null, paint, !!g.bgChosen);
