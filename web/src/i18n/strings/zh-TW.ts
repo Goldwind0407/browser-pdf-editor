@@ -18,7 +18,7 @@ const ui: UIStrings = {
   editBlock: t => `編輯「${t}」`,
   noMatch: "沒有符合的文字", noTextOnPage: "這一頁沒有可編輯的文字",
   opening: n => `開啟中：${n}…`, opened: (n, p) => `已開啟：${n}（${p} 頁）`,
-  scanned: "這份 PDF 是掃描檔（每頁都是圖片）。按右邊的「辨識這一頁的文字」，再點任何一行就能直接改。",
+  scanned: below => `這份 PDF 是掃描檔（每頁都是圖片）。按${below ? "頁面下方" : "右邊"}的「辨識這一頁的文字」，再點任何一行就能直接改。`,
   noEditable: "找不到可以修改的文字（頁面可能是空白的）。仍然可以加文字、圖片或簽名。",
   tooLarge: (mb, n) => `檔案太大（${mb} MB），上限 ${n} MB`, appliedFirst: "已先套用剛才的修改。", carriedNoUndo: "檔案和修改都帶過來了；換語言之前的步驟，在這裡不能用「上一步」復原。", discardUnapplied: "這段文字的修改還沒套用，切換後會捨棄。要繼續嗎？", unappliedLeave: "這段文字的修改還沒套用，檔案裡不會有這個修改。仍要繼續嗎？", leaveUnsaved: "目前有尚未下載的修改，離開這一頁會捨棄這些修改。確定要離開嗎？", unsaved: "目前有尚未下載的修改，開啟新檔案會捨棄這些修改。確定要繼續嗎？", unsavedKept: "目前的修改還沒下載，所以先不開新檔案。請先下載；或再選一次新檔案（會捨棄這些修改）。", tryRepair: "試試「修復 PDF」", noTextHint: "這一頁沒有可以改的文字。要加字請用上方的「加文字」。",
   loadingPage: "載入頁面…", zooming: "縮放中…", applying: "套用中…", applied: "已套用修改", appliedFallback: "已套用修改（部分文字改用替代字型）", appliedWrapped: n => `文字比頁面寬，已自動換成 ${n} 行；要維持一行，可以按上一步再把字級調小。`,

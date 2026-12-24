@@ -20,7 +20,9 @@ export interface UIStrings {
   left: string; top: string; right: string; bottom: string; apply: string;
   editBlock: (t: string) => string;
   noMatch: string; noTextOnPage: string;
-  opening: (name: string) => string; opened: (name: string, pages: number) => string; scanned: string;
+  opening: (name: string) => string; opened: (name: string, pages: number) => string;
+  /** below：側邊面板排在頁面下方（窄畫面），不是右邊 */
+  scanned: (below: boolean) => string;
   /** 沒有文字、也沒有掃描圖片（空白頁、內容遺失的頁） */
   noEditable: string;
   tooLarge: (mb: string, limitMb: number) => string; unsaved: string; leaveUnsaved: string; discardUnapplied: string; unappliedLeave: string; appliedFirst: string; carriedNoUndo: string; unsavedKept: string; tryRepair: string; noTextHint: string;

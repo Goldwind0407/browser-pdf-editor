@@ -18,7 +18,7 @@ const ui: UIStrings = {
   editBlock: t => `编辑“${t}”`,
   noMatch: "没有匹配的文字", noTextOnPage: "这一页没有可编辑的文字",
   opening: n => `正在打开：${n}…`, opened: (n, p) => `已打开：${n}（${p} 页）`,
-  scanned: "这个 PDF 是扫描件（每页都是图片）。点右边的“识别这一页的文字”，再点任意一行就能直接改。",
+  scanned: below => `这个 PDF 是扫描件（每页都是图片）。点${below ? "页面下方" : "右边"}的“识别这一页的文字”，再点任意一行就能直接改。`,
   noEditable: "找不到可以修改的文字（页面可能是空白的）。仍然可以添加文字、图片或签名。",
   tooLarge: (mb, n) => `文件太大（${mb} MB），上限 ${n} MB`, appliedFirst: "已先应用刚才的修改。", carriedNoUndo: "文件和修改都带过来了；切换语言之前的步骤，在这里不能用“撤销”恢复。", discardUnapplied: "这段文字的修改还没应用，切换后会丢弃。要继续吗？", unappliedLeave: "这段文字的修改还没应用，文件里不会有这个修改。仍要继续吗？", leaveUnsaved: "还有未下载的修改，离开这一页会丢弃这些修改。确定离开吗？", unsaved: "还有未下载的修改，打开新文件会丢弃这些修改。确定继续吗？", unsavedKept: "当前的修改还没下载，所以先不打开新文件。请先下载；或再选一次新文件（会丢弃这些修改）。", tryRepair: "试试“修复 PDF”", noTextHint: "这一页没有可以改的文字。要加字请用上方的“加文字”。",
   loadingPage: "加载页面…", zooming: "缩放中…", applying: "应用中…", applied: "已应用修改", appliedFallback: "已应用修改（部分文字使用替代字体）", appliedWrapped: n => `文字比页面宽，已自动换成 ${n} 行；要保持一行，可以撤销后把字号调小。`,

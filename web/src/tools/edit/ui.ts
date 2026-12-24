@@ -220,6 +220,8 @@ app.innerHTML = `
 // 「完成」類提示幾秒後淡出（文字留著給螢幕閱讀器）；觸控裝置上的操作說明也淡出，不一直擋住手機下方的畫面。
 // 錯誤和進度訊息會一直顯示。
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
+/** 窄畫面時側邊面板排在頁面下方（和 style.css 的 1000px 相同） */
+export const panelBelow = () => matchMedia("(max-width: 1000px)").matches;
 const TOUCH = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
 export const status = (msg: string, kind: "info" | "ok" | "error" = "info", hint = false) => {
   const el = $("#status");

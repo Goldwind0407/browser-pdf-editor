@@ -13,7 +13,7 @@ import { hidePreview } from "./preview";
 import { autoTurned, hideScanAsk, recognizePage, scanAware, scanPages, scanRunning, showScanAsk, updateScanBox } from "./scan";
 import { buildThumbs, renderList, renderOverlay, syncThumb } from "./side";
 import { blockMode, engine, S } from "./state";
-import { $, app, errText, h, MAX_BYTES, MAX_MB, mb, status, t, tools, withBusy } from "./ui";
+import { $, app, errText, h, MAX_BYTES, MAX_MB, mb, panelBelow, status, t, tools, withBusy } from "./ui";
 
 // ---------------- 開檔 ----------------
 let unsavedDeclined = 0;
@@ -70,8 +70,8 @@ export async function openFile(file: File) {
       await loadPage();
       // 新檔從第一頁的最上面開始看（頁面在自己的捲動區裡，不會跟著 window 捲回去；以前沿用上一份的位置，開在頁尾）
       $("#canvasWrap").scrollTo({ top: 0, left: 0 });
-      // 沒有文字：有掃描圖片才叫人按右邊的「辨識」；空白頁（或內容遺失的頁）右邊沒有那個按鈕
-      const noText = S.scanPending ? t.scanned : t.noEditable;
+      // 沒有文字：有掃描圖片才叫人按面板的「辨識」；空白頁（或內容遺失的頁）面板沒有那個按鈕
+      const noText = S.scanPending ? t.scanned(panelBelow()) : t.noEditable;
       status(info.hasText ? t.opened(file.name, S.pageCount) : noText, info.hasText ? "ok" : "info");
       // 掃描檔的說明：右邊面板已經有「辨識這一頁的文字」，提示幾秒後收起，不一直蓋住畫面下方
       if (!info.hasText) { const st = $("#status"); setTimeout(() => { if (st.textContent === noText) st.classList.remove("show"); }, 8000); }

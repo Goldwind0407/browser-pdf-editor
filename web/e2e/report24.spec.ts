@@ -65,6 +65,17 @@ for (const [part, locales] of [LOCALES.slice(0, 5), LOCALES.slice(5)].entries())
   });
 }
 
+test("掃描檔的提示：面板在右邊說右邊，窄畫面排在下面就說頁面下方", async ({ page }) => {
+  const scan = path.join(ROOT, "tests/fixtures/scanned.pdf");
+  for (const [loc, width, has, not] of [["zh-tw/", 1280, "右邊", "下方"], ["zh-tw/", 820, "頁面下方", "右邊"], ["", 1280, "on the right", "below"], ["", 820, "below the page", "right"]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/${loc}edit-pdf/`);
+    await page.setInputFiles("#file", scan);
+    await expect(page.locator("#status")).toContainText(has);
+    await expect(page.locator("#status")).not.toContainText(not);
+  }
+});
+
 test("黑體已經預載、補字用的是宋體：套用後重新選取，不會再下載一次，也認得出是檔案裡的字型", async ({ page }) => {
   // 一行思源黑體（開檔後會預載黑體）＋一行 Times（補中文字要用宋體）
   const doc = new mupdf.PDFDocument();
