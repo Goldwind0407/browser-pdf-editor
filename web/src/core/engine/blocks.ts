@@ -6,7 +6,7 @@ import { COMPLEX_SCRIPT, LIST_START, NO_END, NO_START, ZERO_WIDTH, isCJK, letter
 import { type ArtBox, pathIsAxisRect, visibleArt } from "./art-rect";
 import { ClipStack } from "./clip-stack";
 import { detachLead } from "./para-gap";
-import { columnRight, sameColumnSize } from "./column-edge";
+import { columnRight, mirroredRight, sameColumnSize } from "./column-edge";
 import { breakSpaceRun, fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
 import { DESCENT, type EditPlan, type EditRequest, EngineError, type RGB, type Rect, type StyledRun, type TextBlock, type TextLine } from "./types";
 
@@ -124,9 +124,9 @@ export function splitFull(this: PdfEditorEngine, i: number, g: TextLine[]): Text
     nearby = Math.max(nearby, l.bbox[2]);
     others++;
   }
-  const right = columnRight(own, nearby, g.length, size);
-  // 只有兩行、這一欄又沒有別的行可以確認右邊界：看不出是不是排滿換行，不當成段落
-  if (g.length === 2 && !others) return [[g[0]], [g[1]]];
+  // 只有兩行、這一欄又沒有別的行可以確認右邊界：看頁面的邊界，還是看不出是不是排滿換行就不當成段落
+  const right = g.length === 2 && !others ? mirroredRight(g[0], left, this.pageSize(i).width) : columnRight(own, nearby, g.length, size);
+  if (right === null) return [[g[0]], [g[1]]];
   for (let k = 0; k < g.length - 1; k++) {
     if (!this.lineFull(i, g[k], g[k + 1], right)) return [g.slice(0, k + 1), ...this.splitFull(i, g.slice(k + 1))];
   }

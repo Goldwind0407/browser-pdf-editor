@@ -19,3 +19,15 @@ export function sameColumnSize(paraSize: number, otherSize: number): boolean {
 export function columnRight(own: number, others: number, lines: number, size: number): number {
   return lines >= 3 && others - own <= 2 * size ? own : Math.max(own, others);
 }
+
+/**
+ * 只有兩行、附近沒有別的行時的右邊界：和左邊界對稱的地方。看不出來就回傳 null（兩行分開）。
+ * 第一行要接近頁面寬、不超出對稱的邊界，而且不是一句話剛好結束；短的兩行（「電話…」「傳真…」、標題和下一行）不會符合。
+ * （第十二輪，Duet：整頁只有一段兩行的內文，被拆成兩塊，跨行的詞搜尋不到。）
+ */
+export function mirroredRight(first: { text: string; size: number; bbox: number[] }, left: number, pageWidth: number): number | null {
+  const edge = pageWidth - left;
+  const wide = first.bbox[2] - first.bbox[0] >= 0.6 * pageWidth;
+  const inside = first.bbox[2] <= edge + 0.5 * first.size;
+  return wide && inside && !/[.。!！?？:：;；]["'”’」』）)]*\s*$/u.test(first.text) ? edge : null;
+}
