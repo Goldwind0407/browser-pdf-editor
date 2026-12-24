@@ -4,7 +4,7 @@ import * as mupdf from "mupdf";
 import type { PdfEditorEngine, RGB } from "../src/core/engine";
 import { hugRect } from "../src/core/engine/bg-fill";
 import { solidBehindText } from "../src/core/engine/background";
-import { at, open, pdf } from "./text-fixture";
+import { at, open, pdf, withSpace } from "./text-fixture";
 
 const line = (e: PdfEditorEngine, start: string) => e.getLines(0).find(l => l.text.startsWith(start))!;
 const shot = (e: PdfEditorEngine) => {
@@ -68,5 +68,25 @@ describe("短的粗體字後面的底色", () => {
     expect(solidBehindText(g(30, 5, 5), 100)).toBeNull();
     expect(solidBehindText(g(30), 30)).toBeNull();
     expect(solidBehindText(g(), 0)).toBeNull();
+  });
+});
+
+describe("空白比較寬的字型（Verdana 0.352 em、DejaVu Sans 0.318 em）", () => {
+  const LINES = ["Revenue grew eight percent this quarter because the online", "channel kept adding new customers in the central region and", "two long contracts were signed by the sales team in May."];
+  const bytes = pdf(withSpace("NotoSans-Regular.ttf", 0.352), [
+    { text: "Quarterly report", x: 72, y: 720, size: 22 }, ...LINES.map((text, k) => ({ text, x: 72, y: 660 - 20 * k, size: 14 })),
+    { text: "abcdefghijklmnopqrstuvwxyz", x: 72, y: 60, size: 8 }, // 子集裡要有全部字母，才用原字型寫
+  ]);
+  it.each([
+    "schedule summarize additional regional international regional on partners customer.",
+    "be meeting and finance the on publish international confirmed it partners additional hiring on.",
+  ])("段落加長後仍是一段：%s", (added) => {
+    const e = open(bytes);
+    const b = e.getBlocks(0).find(x => x.text.startsWith("Revenue"))!;
+    expect(b.lineIds).toHaveLength(3);
+    const text = `${b.text} ${added}`;
+    e.applyBlockEdit(0, b.id, { text, bg: [1, 1, 1], bbox: b.bbox, pushDown: true });
+    const after = e.getBlocks(0).filter(x => !/^(Quarterly|abcdef)/.test(x.text));
+    expect(after.map(x => x.text.replace(/\s+/g, " ").trim())).toEqual([text.replace(/\s+/g, " ").trim()]);
   });
 });

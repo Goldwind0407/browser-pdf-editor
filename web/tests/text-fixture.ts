@@ -8,13 +8,26 @@ import { fixFontToUnicode } from "../src/core/tounicode";
 const FONTS = path.join(__dirname, "../public/fonts");
 export type Item = { text: string; x: number; y: number; size?: number };
 
+/** 把字型的空白改成 em 寬（例如 DejaVu Sans 的空白是 0.318 em，網站的字型大多是 0.25 上下）：直接改 hmtx 表 */
+export function withSpace(file: string, em: number): Uint8Array {
+  const bytes = new Uint8Array(fs.readFileSync(path.join(FONTS, file)));
+  const gid = new mupdf.Font("F", bytes.slice()).encodeCharacter(32);
+  const v = new DataView(bytes.buffer);
+  const table = (tag: string) => {
+    for (let k = 0; k < v.getUint16(4); k++) if (String.fromCharCode(...bytes.subarray(12 + 16 * k, 16 + 16 * k)) === tag) return v.getUint32(12 + 16 * k + 8);
+    throw new Error(`沒有 ${tag} 表`);
+  };
+  v.setUint16(table("hmtx") + 4 * gid, Math.round(em * v.getUint16(table("head") + 18)));
+  return bytes;
+}
+
 /**
  * 一頁文字，一套字型。ToUnicode 自己寫、包含空白（一般文書軟體輸出的 PDF 空白也在子集裡，
  * 這樣行尾的空白才寫得回去；MuPDF 產生的 ToUnicode 沒有空白）
  */
-export function pdf(file: string, items: Item[]): Uint8Array {
+export function pdf(file: string | Uint8Array, items: Item[]): Uint8Array {
   const doc = new mupdf.PDFDocument();
-  const fo = new mupdf.Font("F", new Uint8Array(fs.readFileSync(path.join(FONTS, file))));
+  const fo = new mupdf.Font("F", typeof file === "string" ? new Uint8Array(fs.readFileSync(path.join(FONTS, file))) : file);
   const ref = doc.addFont(fo);
   fixFontToUnicode(doc, ref);
   const code = (ch: string) => fo.encodeCharacter(ch.codePointAt(0)!).toString(16).padStart(4, "0");

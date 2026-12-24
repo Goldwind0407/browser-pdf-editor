@@ -82,6 +82,17 @@ export function continuesPara(this: PdfEditorEngine, i: number, g: TextLine[], l
   return this.lineFull(i, prev, l, Math.max(...g.map(x => x.bbox[2]), l.bbox[2]));
 }
 
+/**
+ * 空白（一個或好幾個）在這個字型裡多寬：子集裡有空白就量實際的，沒有就用位移的寬度。
+ * 重排和「有沒有排滿」（lineFull）要用同一個寬度：以前後者一律算 0.25 em，DejaVu Sans 的空白是 0.32 em，
+ * 差不到 1 pt 就把剛排好的行看成沒排滿，段落拆成兩塊（第十二輪，Muse）
+ */
+function blankWidth(e: PdfEditorEngine, i: number, spanId: number, blank: string, size: number): number {
+  const s = e.loadSpans(i).spans[spanId];
+  const r = e.originalRuns(i, spanId, blank, size);
+  return r.runs.length ? r.runs.reduce((a, x) => a + x.width, 0) : (r.missing.length ? 0.25 : spaceEm(s.realName ?? s.baseFont)) * size * [...blank].length;
+}
+
 /** prev 是排滿才換行的：next 的第一個字（英文是第一個詞）放不進 prev 右邊剩下的空間 */
 export function lineFull(this: PdfEditorEngine, i: number, prev: TextLine, next: TextLine, right: number): boolean {
   const t = next.text.trimStart();
@@ -98,7 +109,7 @@ export function lineFull(this: PdfEditorEngine, i: number, prev: TextLine, next:
       try { const r = this.resolveLine(i, next.chars[at].span, word, next.size); if (r.runs.length) w = r.runs.reduce((a, x) => a + x.width, 0); } catch { /* 用估計 */ }
     }
     w ??= 0.8 * [...word].length * (next.bbox[2] - next.origin[0]) / Math.max(1, [...next.text].length);
-    need = w + (isCJK(last) ? 0 : 0.25 * next.size);
+    need = w + (isCJK(last) ? 0 : blankWidth(this, i, prev.chars.at(-1)?.span ?? next.chars[0].span, " ", next.size));
   }
   return prev.bbox[2] + need > right - 0.5;
 }
@@ -228,12 +239,8 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
     const key = `${st}|${sz}|${str}`;
     let w = memo.get(key);
     if (w !== undefined) return w;
-    const s = spans[st];
-    if ([...str].every(ch => sp(ch))) {
-      const r0 = this.originalRuns(i, st, str, sz);
-      w = r0.runs.length ? r0.runs.reduce((a, r) => a + r.width, 0)
-        : (r0.missing.length ? 0.25 : spaceEm(s.realName ?? s.baseFont)) * sz * [...str].length;
-    } else {
+    if ([...str].every(ch => sp(ch))) w = blankWidth(this, i, st, str, sz);
+    else {
       const r = this.resolveLine(i, st, str, sz);
       w = r.runs.length ? r.runs.reduce((a, x) => a + x.width, 0) : sz * [...str].reduce((a, ch) => a + (isCJK(ch) ? 1 : 0.5), 0);
     }
