@@ -14,6 +14,7 @@ const times = () => {
   return { name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from(doc.saveToBuffer("").asUint8Array()) };
 };
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const LOCALES = ["", "zh-tw/", "zh-cn/", "ja/", "ko/", "es/", "pt-br/", "de/", "fr/"];
 
 test("側邊改字級、下載時按取消：頁面上的預覽是原字型的結果；還沒算好時的近似文字也是襯線字", async ({ page }) => {
   await page.goto("/zh-tw/edit-pdf/");
@@ -38,6 +39,31 @@ test("側邊改字級、下載時按取消：頁面上的預覽是原字型的�
   const approx = await page.evaluate(() => (window as unknown as { approx: string[] }).approx);
   expect(approx.filter(f => f !== inlineFont)).toEqual([]);
 });
+
+for (const [part, locales] of [LOCALES.slice(0, 5), LOCALES.slice(5)].entries()) {
+  test(`窄畫面的工具列：「下載」不蓋住其他按鈕，按鈕的完整名稱還在（${part + 1}）`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const file = times();
+    for (const loc of locales) {
+      await page.setViewportSize({ width: 1200, height: 800 });
+      await page.goto(`/${loc}edit-pdf/`);
+      await page.setInputFiles("#file", file);
+      await expect(page.locator(".box").first()).toBeVisible();
+      const names = await page.evaluate(() => ({ open: document.querySelector("#file2")!.closest("label")!.textContent!.trim(), download: (document.querySelector("#download .full") ?? document.querySelector("#download")!).textContent! }));
+      for (const width of [320, 360, 390, 430, 480, 500, 600, 640, 720, 820]) {
+        await page.setViewportSize({ width, height: 800 });
+        const covered = await page.evaluate(() => {
+          const left = document.querySelector("#download")!.getBoundingClientRect().left;
+          return [...document.querySelectorAll<HTMLElement>(".toolbar .btn:not(#download)")]
+            .filter(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right > left + 0.5; }).map(b => b.id || "open");
+        });
+        expect(covered, `${loc || "en"} ${width}px`).toEqual([]);
+        await expect(page.getByRole("button", { name: names.download, exact: true })).toBeVisible();
+        await expect(page.locator("#file2")).toHaveAccessibleName(names.open);
+      }
+    }
+  });
+}
 
 test("黑體已經預載、補字用的是宋體：套用後重新選取，不會再下載一次，也認得出是檔案裡的字型", async ({ page }) => {
   // 一行思源黑體（開檔後會預載黑體）＋一行 Times（補中文字要用宋體）

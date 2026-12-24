@@ -654,6 +654,19 @@ body.editing .workspace-wrap { padding-top: 12px; }
   /* 工具列放不下時「下載」固定在右邊，不會被擠到畫面外 */
   .editor .toolbar #download { position: sticky; right: 0; box-shadow: -10px 0 10px -2px var(--surface); }
 }
+/* 窄畫面：「開啟其他檔案」只留圖示、「下載」用短的字，「上一步」「重做」「搜尋」才不會被固定在右邊的下載按鈕蓋住（第十二輪）。
+   完整的字只是看不見，報讀軟體照樣讀 */
+.open-other svg, #download .short { display: none; }
+@media (max-width: 640px) {
+  .open-other svg { display: block; }
+  .editor .toolbar .open-other { min-width: 38px; padding: 0 8px; }
+  .open-other .full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (max-width: 480px) {
+  #download .short { display: inline; }
+  #download .full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .editor .toolbar #keysBtn, .editor .toolbar .sep { display: none; }
+}
 /* 手機（觸控、窄螢幕）：沒有實體鍵盤，快捷鍵說明按鈕收起來 */
 @media (max-width: 720px) and (hover: none) { .editor .toolbar #keysBtn { display: none; } }
 /* 平板橫放：語言提示放右下角會撞到換頁列，移到它上面 */
