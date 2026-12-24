@@ -3,7 +3,7 @@ import { stripEmoji } from "../../core/emoji";
 import type { Span } from "../../core/engine";
 import { addObj, layer, mode, opts, renderModePanel, rgb } from "./annot";
 import { displayScale } from "./file";
-import { ensureFallbackFont, fallbackDisplayName, fallbackDone, fallbackSpec, type FallbackWant, otherHan } from "./fonts";
+import { ensureFallbackFont, fallbackDisplayName, fallbackDone, fallbackSpec, type FallbackWant, otherHans } from "./fonts";
 import { cssFamilies } from "./inline";
 import { engine, S } from "./state";
 import { a, h, status, t } from "./ui";
@@ -111,8 +111,10 @@ export function commitText(): Promise<void> {
     if (p.missing || (p.substitute && !fallbackDone.has(fallbackSpec(text, want).file))) {
       await ensureFallbackFont(text, want);
       p = await engine.planTextBox(text, opts.textBold, f?.name, S.pageIndex);
-      const alt = p.missing ? otherHan(want, text) : null;
-      if (alt && (await ensureFallbackFont(text, alt))) p = await engine.planTextBox(text, opts.textBold, f?.name, S.pageIndex);
+      for (const alt of otherHans(want, text)) {
+        if (!p.missing || !(await ensureFallbackFont(text, alt))) break;
+        p = await engine.planTextBox(text, opts.textBold, f?.name, S.pageIndex);
+      }
     }
     // 還是有寫不出來的字（例如表情符號 😀，沒有字型能寫成 PDF 文字）：只略過那幾個字，其他字照常加上，並說明略過了哪些
     let skipped = stripped.skipped;

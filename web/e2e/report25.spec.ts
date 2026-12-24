@@ -59,3 +59,22 @@ test("點選後馬上選底色：晚到的偵測結果不蓋掉；套用後再�
   await page.locator('.box[title*="Total"]').click();
   await expect(page.locator("#eBg")).toHaveValue("#fff2cc");
 });
+
+test("同一頁有韓文：簡中文件打原檔沒有的簡體字也寫得出來", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/zh-cn/edit-pdf/");
+  await page.setInputFiles("#file", file([
+    { font: "DemoSong=NotoSansSC-Regular.ttf", text: "一、研究背景", y: 740 }, { font: "DemoSong=NotoSansSC-Regular.ttf", text: "二、研究方法", y: 700 },
+    { font: "DemoGothic=NotoSansKR-Regular.ttf", text: "대한민국 서울 회의 자료", y: 640 },
+  ]));
+  await page.locator('.box[title*="研究背景"]').click();
+  const ed = page.locator(".inline-edit");
+  await ed.fill("一、研究背景与说明内容");
+  await expect(page.locator("#planNote")).toContainText("思源黑体", { timeout: 60_000 });
+  await expect(page.locator("#planNote")).not.toHaveClass(/error/);
+  await ed.press("Escape");
+  await page.locator('.box[title*="研究背景"]').click();
+  await ed.fill("一、研究背景与说明内容");
+  await ed.press("Control+Enter");
+  await expect(page.locator('.box[title*="研究背景与说明内容"]')).toHaveCount(1, { timeout: 30_000 });
+});

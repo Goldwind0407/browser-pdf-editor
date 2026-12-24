@@ -118,11 +118,16 @@ export function fallbackSpec(text: string, want: FallbackWant) {
   return { file: `${fb.file}-${bold ? "Bold" : "Regular"}.ttf`, name: `${fb.family}${bold ? " Bold" : ""}`,
     aliases: bold ? [] : [...fb.aliases], meta: { kind: "sans" as FontKind, weight: bold ? 700 : 400, region } };
 }
-/** 備援字型是繁中（或簡中）時，換成另一套的要求；不是繁簡中文就回傳 null */
-export function otherHan(want: FallbackWant, text: string): FallbackWant | null {
-  if (!/[㐀-鿿]/.test(text)) return null;
+/**
+ * 挑好的備援字型缺漢字時，依序改試哪幾套（沒有漢字就是空的）。
+ * 繁中 ↔ 簡中互換；日文、韓文字型只收自己用的漢字（簡體字缺四成），先試介面語言那套，再試簡中（繁、簡、日的常用字都有）。
+ * 以前日文、韓文沒有別套可試：同一頁有韓文時打簡體字會被擋，還建議裝韓文字型（第十二輪，Muse）
+ */
+export function otherHans(want: FallbackWant, text: string): FallbackWant[] {
+  if (!/[㐀-鿿]/.test(text)) return [];
   const region = fallbackSpec(text, want).meta.region;
-  return region === "TC" ? { ...want, region: "SC" } : region === "SC" ? { ...want, region: "TC" } : null;
+  const next: HanRegion[] = region === "TC" ? ["SC"] : region === "SC" ? ["TC"] : [HAN_FALLBACK[locale], "SC"];
+  return [...new Set(next)].filter(r => r !== region).map(r => ({ ...want, region: r }));
 }
 /** 備援字型下載工作（同一個檔只下載一次；背景預載與使用者觸發共用） */
 const fallbackJobs = new Map<string, Promise<void>>();

@@ -2,7 +2,7 @@
 import { stripEmoji } from "../../core/emoji";
 import type { Rect, RGB, Span } from "../../core/engine";
 import { mode } from "./annot";
-import { ensureFallbackFont, fallbackDisplayName, fallbackDone, fallbackSpec, type FallbackWant, loadCatalogFont, localFontTried, offerFontOptions, otherHan, registeredFrom } from "./fonts";
+import { ensureFallbackFont, fallbackDisplayName, fallbackDone, fallbackSpec, type FallbackWant, loadCatalogFont, localFontTried, offerFontOptions, otherHans, registeredFrom } from "./fonts";
 import { commitInline, committing, inlineEl, inlineOriginal, settle } from "./inline";
 import { schedulePreview, truePreview } from "./preview";
 import { isScan, updateScanBox, updateScanPlan } from "./scan";
@@ -83,9 +83,9 @@ export async function updatePlan() {
     p = await plan(text);
     loaded = true;
   }
-  // 依文件挑的是繁中字型、打的卻是簡體字（例如簡體文件用了繁中字型名稱），或反過來：改用另一套再試
-  const alt = otherHan(want, text);
-  if (!p.source && p.needFontFor && alt && (await whileFontLoads(ensureFallbackFont(text, alt), current))) {
+  // 依文件挑的字型沒有這些漢字（例如簡體文件用了繁中字型名稱，或同一頁有韓文而挑了韓文字型）：改用別套再試
+  for (const alt of otherHans(want, text)) {
+    if (p.source || !p.needFontFor || !(await whileFontLoads(ensureFallbackFont(text, alt), current))) break;
     p = await plan(text);
     loaded = true;
   }
