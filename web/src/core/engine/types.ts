@@ -261,6 +261,8 @@ export interface PdfFontInfo {
   baseFont: string;
   /** 嵌入字型檔內部的真實名稱 */
   realName?: string;
+  /** 嵌入字型檔的 PostScript 名稱：MuPDF 讀出的文字用這個名稱，可能和 baseFont 不同（見 matchPdfFont） */
+  psName?: string;
   embedded: boolean;
   type0: boolean;
   /** Type3 字型：字形畫在 PDF 裡，沒有字型檔可以檢查筆畫 */

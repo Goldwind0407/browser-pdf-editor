@@ -105,7 +105,7 @@ export function readPageFonts(this: PdfEditorEngine, i: number): PdfFontInfo[] {
     const descendant = type0 ? obj.get("DescendantFonts").get(0).resolve() : obj;
     const fd = descendant.get("FontDescriptor");
     const embedded = type3 || (!fd.isNull() && ["FontFile", "FontFile2", "FontFile3"].some(k => !fd.resolve().get(k).isNull()));
-    const realName = embedded ? this.embeddedFontName(fd.resolve()) : undefined;
+    const { name: realName, ps: psName } = embedded ? this.embeddedFontNames(fd.resolve()) : {};
     const noCmap = !type0 && !type3 && !fd.isNull() && (!fd.resolve().get("FontFile").isNull() || !fd.resolve().get("FontFile3").isNull());
     const type1File = !type0 && !type3 && !fd.isNull() && !fd.resolve().get("FontFile").isNull();
     const type1Names = type1File ? type1NamesOf(fd.resolve(), obj) : undefined;
@@ -170,7 +170,7 @@ export function readPageFonts(this: PdfEditorEngine, i: number): PdfFontInfo[] {
     // 要複製一份：asUint8Array() 只是 WASM 記憶體上的檢視，緩衝區被回收後內容會變（瀏覽器裡會讀到錯的字形編號）
     const c2gBytes = c2g && c2g.isStream() ? streamBytes(c2g) : null;
     list.push({
-      ref, baseFont: baseName, realName, embedded, type0, type3: type3 || undefined, toUnicode, widths, tuFromPdf, symbolic, noCmap: noCmap || undefined, type1File: type1File || undefined, type1Names, kind, weight,
+      ref, baseFont: baseName, realName, psName, embedded, type0, type3: type3 || undefined, toUnicode, widths, tuFromPdf, symbolic, noCmap: noCmap || undefined, type1File: type1File || undefined, type1Names, kind, weight,
       gidOf: (code) => {
         const cid = parseInt(code, 16);
         // 超出 CIDToGIDMap 範圍的 CID 沒有字形（回傳 0＝.notdef）
@@ -188,28 +188,37 @@ export function readPageFonts(this: PdfEditorEngine, i: number): PdfFontInfo[] {
   return list;
 }
 
-/** 讀嵌入字型檔（TrueType / OpenType）的 name 表，取得真實字型名稱；結果依字型檔物件編號快取 */
-export function embeddedFontName(this: PdfEditorEngine, fd: mupdf.PDFObject): string | undefined {
+/** 讀嵌入字型檔（TrueType / OpenType）的 name 表，取得真實字型名稱與 PostScript 名稱；結果依字型檔物件編號快取 */
+export function embeddedFontNames(this: PdfEditorEngine, fd: mupdf.PDFObject): { name?: string; ps?: string } {
+  const some = (n: { name: string; ps: string }) => ({ name: n.name || undefined, ps: n.ps || undefined });
   for (const k of ["FontFile2", "FontFile3", "FontFile"]) {
     const ff = fd.get(k);
     if (ff.isNull()) continue;
     const id = ff.isIndirect() ? ff.asIndirect() : -1;
-    if (id >= 0 && this.fontNameCache.has(id)) return this.fontNameCache.get(id) || undefined;
-    let name = "";
+    const hit = id >= 0 ? this.fontNameCache.get(id) : undefined;
+    if (hit) return some(hit);
+    let name = "", ps = "";
     try {
       // readStream 要在間接參照上呼叫；resolve() 之後只剩字典，讀不到串流
       const face = readFontNames(streamBytes(ff))[0];
       name = stripSubset(face?.full || face?.postscript || face?.family || "");
+      ps = stripSubset(face?.postscript || "");
     } catch { /* 非 sfnt 格式（例如純 CFF、Type1）：沒有 name 表 */ }
-    if (id >= 0) this.fontNameCache.set(id, name);
-    return name || undefined;
+    if (id >= 0) this.fontNameCache.set(id, { name, ps });
+    return some({ name, ps });
   }
-  return undefined;
+  return {};
 }
 
+/**
+ * 文字的字型名稱（MuPDF 讀出來的）→ 這一頁的哪個字型。
+ * 字型檔有 PostScript 名稱時 MuPDF 會用那個名稱：我們補字用的字型在 PDF 裡叫「Noto Serif KR」，讀出來卻是「NotoSerifKR-Regular」。
+ * 只比 baseFont 就認不出自己剛寫的字型，再編輯時不知道它是明體，會挑到黑體（第十二輪）
+ */
 export function matchPdfFont(this: PdfEditorEngine, list: PdfFontInfo[], stextName: string): PdfFontInfo | null {
   const target = normalizeFontName(stextName);
   return list.find(f => normalizeFontName(f.baseFont) === target)
+    ?? list.find(f => !!f.psName && normalizeFontName(f.psName) === target)
     ?? list.find(f => normalizeFontName(f.baseFont).startsWith(target))
     ?? null;
 }

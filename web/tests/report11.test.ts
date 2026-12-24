@@ -91,7 +91,7 @@ describe("之前用替代字型補過的字", () => {
     expect(plan.source).toBe("original");
     expect(plan.exact).toBe(true);
     expect(plan.kept?.chars).toBe("Ea"); // 子集裡沒有 E、a
-    expect(plan.kept?.name).toMatch(/NotoSerif/);
+    expect(plan.kept?.name).toMatch(/^Noto ?Serif$/);
     e.destroy();
   });
 });

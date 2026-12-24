@@ -59,7 +59,7 @@ export class PdfEditorEngine {
   static readonly ORDERINGS = ["Adobe-CNS1", "Adobe-GB1", "Adobe-Japan1", "Adobe-Korea1"];
   get pageCount() { return this.requireDoc().countPages(); }
   pageFontsCache = new Map<number, PdfFontInfo[]>();
-  fontNameCache = new Map<number, string>();
+  fontNameCache = new Map<number, { name: string; ps: string }>();
   fallbacks: { name: string; font: mupdf.Font; aliases: Set<string>; kind?: FontKind; weight?: number; region?: HanRegion; manual?: boolean }[] = [];
   /** 可以自動挑的備援字型（使用者自己選的字型除外） */
   get autoFallbacks() { return this.fallbacks.filter(f => !f.manual); }
