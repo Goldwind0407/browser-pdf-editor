@@ -78,3 +78,31 @@ test("同一頁有韓文：簡中文件打原檔沒有的簡體字也寫得出�
   await ed.press("Control+Enter");
   await expect(page.locator('.box[title*="研究背景与说明内容"]')).toHaveCount(1, { timeout: 30_000 });
 });
+
+const PARA: [string, number][] = [
+  ["Revenue grew steadily this quarter. The team will review the budget,", 740], ["the hiring plan and the feedback from every customer during the next", 722],
+  ["week before the final approval of the plan.", 704], ["Price per unit", 680],
+];
+test("改字級的第一下就說明下方內容會往下移", async ({ page }) => {
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", helv(PARA));
+  await page.locator('.box[title*="Revenue"]').first().click();
+  await expect(page.locator(".inline-edit")).toBeVisible();
+  await page.fill("#eSize", "16"); // 只有一次 input 事件
+  await expect(page.locator("#overlapNote")).toContainText("往下");
+});
+
+test("改字級後按 Esc：不留「下方內容會往下移」的說明", async ({ page }) => {
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", helv(PARA));
+  const note = page.locator("#overlapNote"), ed = page.locator(".inline-edit");
+  await page.locator('.box[title*="Revenue"]').first().click();
+  await expect(ed).toBeVisible();
+  for (const v of ["15", "16"]) await page.fill("#eSize", v);
+  await expect(note).toContainText("往下");
+  await ed.press("Escape");
+  await expect(ed).toHaveCount(0);
+  await page.waitForTimeout(800); // 引擎晚到的結果也過了
+  await expect(note).toHaveText("");
+  await expect(page.locator("#eSize")).toHaveValue("12");
+});

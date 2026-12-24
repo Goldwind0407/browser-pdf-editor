@@ -27,7 +27,7 @@ export function showEditor(s: Span | null) {
   $<HTMLInputElement>("#eSize").value = String(round1(s.size));
   setColor("eColor", s.color);
   setRange(s.bbox);
-  $("#overlapNote").textContent = "";
+  clearPushNote();
   $("#pushWrap").hidden = true;
   S.pushOffered = false;
   S.sizeTouched = S.colorTouched = S.bgTouched = false;
@@ -164,8 +164,11 @@ export const pushNote = (p: { added: number; by: number }) => (p.by > 0 ? t.push
 
 /** 多行時把範圍的「下」自動延伸到放得下所有行（只延伸、不縮小），再檢查會不會蓋到其他文字 */
 let pushSeq = 0;
+/** 清掉「下方內容會往下移」，還在算的結果也作廢：按 Esc 放棄後，晚到的結果會把說明又寫回去（第十二輪） */
+function clearPushNote() { pushSeq++; $("#overlapNote").textContent = ""; }
 export function fitLines() {
   if (!S.selected) return;
+  pushSeq++; // 重新算：前一次還在算的結果作廢
   if (isScan(S.selected)) { $("#pushWrap").hidden = true; $("#overlapNote").textContent = ""; return; }
   const para = isPara(S.selected);
   // 段落重排後行數由引擎決定：一律當成可能多行
@@ -181,7 +184,7 @@ export function fitLines() {
     $("#overlapNote").className = "plan info";
     $("#overlapNote").textContent = para ? "" : t.pushInfo(round1((lines - 1) * size * LINE_HEIGHT));
     // 下方有空位就不推：問引擎實際要推多少
-    const sel = S.selected, text = $<HTMLTextAreaElement>("#eText").value, seq = ++pushSeq;
+    const sel = S.selected, text = $<HTMLTextAreaElement>("#eText").value, seq = pushSeq;
     engine.pushPreview(S.pageIndex, sel.id, text, { line: S.lineMode, block: blockMode(), size: S.lineMode && !S.sizeTouched ? undefined : size, ...(r ? { bbox: r } : {}) })
       .then(p => { if (seq === pushSeq && S.selected === sel) $("#overlapNote").textContent = pushNote(p); })
       .catch(() => { /* 字型還沒準備好等：維持預估 */ });

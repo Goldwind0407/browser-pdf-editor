@@ -276,6 +276,8 @@ $("#eText").addEventListener("keydown", (e) => {
   status("");
 });
 $("#eText").addEventListener("input", () => { hidePreview(); if (inlineEl && inlineEl.value !== $<HTMLTextAreaElement>("#eText").value) { inlineEl.value = $<HTMLTextAreaElement>("#eText").value; autosizeInline(); } fitLines(); renderOverlay(); clearTimeout(planTimer); planTimer = window.setTimeout(updatePlan, 250); schedulePreview(); });
+// 要排在最前面：下面的 fitLines 看它決定用哪個字級算「會往下移多少」（以前第一下是用舊字級算的，什麼都沒說）
+$("#eSize").addEventListener("input", () => { S.sizeTouched = true; });
 for (const id of ["eSize", "eColor", "eColorPick", "eBg", "eBgPick"]) $(`#${id}`).addEventListener("input", () => { styleInline(); schedulePreview(); });
 for (const id of ["eSize", "eX0", "eY0", "eX1", "eY1"]) $(`#${id}`).addEventListener("input", () => { if (id === "eSize") fitLines(); else checkOverlap(); renderOverlay(); });
 // 面板改了範圍右緣：直接編輯的框跟著變寬／變窄（自動換行）
@@ -285,7 +287,6 @@ $("#eX1").addEventListener("input", () => {
   S.inlineW = x1 - boxLeft(inlineFor);
   autosizeInline();
 });
-$("#eSize").addEventListener("input", () => { S.sizeTouched = true; });
 for (const id of ["eColor", "eColorPick"]) $(`#${id}`).addEventListener("input", () => { S.colorTouched = true; });
 for (const id of ["eBg", "eBgPick"]) $(`#${id}`).addEventListener("input", () => { S.bgTouched = true; });
 pushToggle.checked = S.pushDown;
