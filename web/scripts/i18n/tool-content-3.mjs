@@ -135,7 +135,16 @@ export const TOOL_CONTENT_3 = {
         desc: "Adicione números de página ao seu PDF: escolha formato, posição e número inicial, e pule a capa. Grátis, sem upload, em qualquer navegador.",
         steps: ["Escolha seu PDF.", "Escolha o formato (1, 1 / N, Página 1 de N…) e a posição.", "Clique em “Numerar páginas” e baixe."],
         faq: [["Posso começar por um número diferente de 1?", "Sim. Defina o primeiro número e marque “Pular a primeira página” se houver capa."],
-          ["Funciona em páginas giradas?", "Sim. Os números são posicionados conforme a página aparece na tela."]],
+          ["Funciona em páginas giradas?", "Sim. Os números são posicionados conforme a página aparece na tela."],
+          ["O PDF já tem numeração. Ela é substituída?", "Não. Os números novos são acrescentados e os antigos continuam na página. Para tirá-los, apague-os antes no editor de PDF."],
+          ["Dá para usar algarismos romanos?", "Não, só algarismos arábicos (1, 2, 3…)."]],
+        // 和工具實際的行為一致（tests/page-claims.test.ts 核對起始號碼、頁面範圍與離頁邊的距離）；{url:頁面} 換成該頁網址
+        more: [
+          ["Numerar um PDF sem contar a capa", "<p>Marque “Pular a primeira página (capa)”. A capa fica sem número, e o campo “Primeiro número” define o que aparece na página seguinte:</p><ul><li><strong>1</strong>: a página depois da capa recebe o número 1.</li><li><strong>2</strong>: ela recebe o número 2, ou seja, a capa conta, mas o número não aparece nela.</li></ul>"],
+          ["Numerar a partir da introdução (TCC, monografia, relatório)", "<p>Em “Páginas”, indique o intervalo que deve receber números, por exemplo <strong>12-60</strong>. Em “Primeiro número”, coloque o número que a página 12 deve mostrar. As páginas anteriores ficam sem número.</p><p>Nos trabalhos que seguem a ABNT, a contagem costuma começar na folha de rosto, sem a capa, e o número só aparece a partir da introdução, no canto superior direito. Se a capa é a página 1 do arquivo e a introdução é a página 12, o primeiro número é <strong>11</strong>; em posição, escolha “Superior direito”.</p><p>O número fica a cerca de 1 cm da borda da folha. Se a sua instituição exige os 2 cm da norma, numere no editor de texto antes de gerar o PDF.</p>"],
+          ["Paginar vários PDFs em sequência", "<p>Primeiro use <a href=\"{url:merge-pdf}\">Juntar PDF</a> para reunir os arquivos na ordem certa. Depois numere o arquivo único: a sequência fica contínua do começo ao fim.</p>"],
+          ["Formatos disponíveis", "<ul><li><strong>1</strong> ou <strong>- 1 -</strong>: só o número da página.</li><li><strong>1 / N</strong>, <strong>1 de N</strong> ou <strong>Página 1 de N</strong>: N é o último número da sequência, útil para o leitor saber se falta alguma folha.</li></ul><p>O número pode ficar em cima ou embaixo, à esquerda, no centro ou à direita, com letra de 6 a 48 pt.</p>"],
+        ],
       },
       "merge-pdf": {
         title: "Juntar PDF grátis – combinar arquivos PDF sem upload",

@@ -246,6 +246,8 @@ function toolArticle(loc, slug) {
   return {
     title: tc ? `${tc.title} | ${SHELL[loc.code].site}` : `${tt.name} – ${SHELL[loc.code].site}`, desc: tc?.desc ?? tt.desc,
     stepsTitle: lc?.stepsTitle?.(tt.name), steps: tc?.steps ?? [], featuresTitle: null, features: [],
+    // 個別工具另外寫的說明段落（[小標題, HTML]）；{url:頁面} 換成同語言那一頁的網址
+    more: (tc?.more ?? []).map(([h, body]) => [h, body.replace(/\{url:([\w-]+)\}/g, (_, p) => url(loc, p))]),
     faqTitle: c.faqTitle, faq: tc ? [...tc.faq, ...(lc.common ?? [])] : [], notice: null,
   };
 }
@@ -264,6 +266,7 @@ function toolPage(loc, t) {
   const nextTpl = next.length ? `<template id="next-tools"><section class="next-tools"><h3>${s.next}</h3><div class="next-grid">${next.map(x => toolCard(loc, x)).join("")}</div></section></template>` : "";
   const sections = [
     a.steps.length ? `<section><h2>${a.stepsTitle}</h2><ol class="steps">${a.steps.map(x => `<li>${x}</li>`).join("")}</ol></section>` : "",
+    ...(a.more ?? []).map(([h, body]) => `<section><h2>${h}</h2>${body}</section>`),
     a.features.length ? `<section><h2>${a.featuresTitle}</h2><ul class="features">${a.features.map(x => `<li>${x}</li>`).join("")}</ul></section>` : "",
     a.faq.length ? `<section><h2>${a.faqTitle}</h2>${a.faq.map(([q, ans]) => `<details><summary>${q}</summary><p>${ans}</p></details>`).join("")}</section>` : "",
     t.slug === "edit-pdf" ? `<p class="guide-link"><a href="${url(loc, GUIDE_SLUG)}">${GUIDE[loc.code].link} →</a></p>` : "",
