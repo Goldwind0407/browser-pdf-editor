@@ -6,6 +6,7 @@ import { COMPLEX_SCRIPT, LIST_START, NO_END, NO_START, ZERO_WIDTH, isCJK, letter
 import { type ArtBox, pathIsAxisRect, visibleArt } from "./art-rect";
 import { ClipStack } from "./clip-stack";
 import { detachLead } from "./para-gap";
+import { paraGrowth } from "./para-growth";
 import { columnRight, mirroredRight, sameColumnSize } from "./column-edge";
 import { breakSpaceRun, fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
 import { DESCENT, type EditPlan, type EditRequest, EngineError, type RGB, type Rect, type StyledRun, type TextBlock, type TextLine } from "./types";
@@ -412,6 +413,7 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
     plan: mergePlans(plans, weights, segs), lines, tc, tcGaps, origin, region: box, right, lh, maxSize: maxSize || b.size,
     xs: out.map(l => l.x - origin[0]),
     added: out.length - region.length,
+    grow: paraGrowth(region.length, out.length - region.length, lh, para.lineHeight),
   };
 }
 
@@ -442,7 +444,7 @@ export function applyBlockEdit(this: PdfEditorEngine, i: number, blockId: number
     // 沒勾往下推：下方有空位就直接寫進去；會蓋到下方內容才擋下來
     const ends = L.lines.map((rs, k) => rs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0) + L.xs[k]);
     const xs: [number, number] = [Math.min(L.origin[0] + Math.min(0, ...L.xs), L.region[0]), Math.max(L.origin[0] + Math.max(...ends), L.region[2], L.right)];
-    if (this.pushAmount(i, L.region[3], xs, L.origin, L.lines.length, L.lh, L.maxSize, b.dir, L.added) > 0) {
+    if (this.pushAmount(i, L.region[3], xs, L.origin, L.lines.length, L.lh, L.maxSize, b.dir, L.added, L.grow) > 0) {
       const bottom = L.origin[1] + (L.lines.length - 1) * L.lh + L.maxSize * DESCENT;
       throw new EngineError("overflow-height", `段落多了 ${L.added} 行，會蓋到下方內容`, { extra: Math.ceil((bottom - L.region[3]) * 10) / 10, bottom: Math.ceil(bottom * 10) / 10 });
     }
@@ -450,7 +452,7 @@ export function applyBlockEdit(this: PdfEditorEngine, i: number, blockId: number
   }
   this.writeLines(i, {
     origin: L.origin, dir: b.dir, bbox, orig: L.region, bg: req.bg, bgChosen: req.bgChosen, lineHeight: L.lh, maxSize: L.maxSize,
-    push, shift: req.offset, xs: L.xs, tc: L.tc, tcGaps: L.tcGaps, added: L.added, fit: true,
+    push, shift: req.offset, xs: L.xs, tc: L.tc, tcGaps: L.tcGaps, added: L.added, grow: L.grow, fit: true,
     own: b.lineIds.flatMap(id => this.getLines(i)[id]?.spanIds ?? []),
   }, L.lines);
   this.record(true, i, blockId, req, origB, true);

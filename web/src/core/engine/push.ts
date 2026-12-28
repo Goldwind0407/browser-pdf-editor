@@ -1,4 +1,5 @@
 /** 引擎方法：往下推、往右推（量要推多少、抓出要搬的文字、線條、圖片） */
+import { needsRoom } from "./para-growth";
 import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { ClipStack } from "./clip-stack";
@@ -64,10 +65,11 @@ export function captureArtIn(this: PdfEditorEngine, i: number, r: Rect, skip: Re
 /**
  * 新增的行要不要把下方內容往下推：只看左右和新文字重疊的東西。
  * 下方的文字：基線要離新的最後一行至少一個行距（容許 10%）；線條、圖片：上緣要在新最後一行的字母下緣以下。
- * 有東西擋到 → 推「多出來的行數 × 行距」（和原本一樣，下方的間距不變）；都沒擋到 → 0，直接寫進空位。橫排以外的文字一律推。
+ * 有東西擋到 → 推「最後一行往下移了多少」（grow，和下方的間距不變）；都沒擋到 → 0，直接寫進空位。橫排以外的文字一律推。
+ * grow 省略＝多出來的行數 × 行距；字級放大時每一行都變高，要另外算（見 paraGrowth）。
  */
-export function pushAmount(this: PdfEditorEngine, i: number, cutY: number, xs: [number, number], origin: [number, number], n: number, lh: number, maxSize: number, dir: [number, number], added = n - 1): number {
-  const full = added * lh;
+export function pushAmount(this: PdfEditorEngine, i: number, cutY: number, xs: [number, number], origin: [number, number], n: number, lh: number, maxSize: number, dir: [number, number], added = n - 1, grow = added * lh): number {
+  const full = grow;
   if (Math.abs(dir[0] - 1) > 0.01 || Math.abs(dir[1]) > 0.01) return full;
   const last = origin[1] + (n - 1) * lh;
   const inX = (b: Rect) => b[0] < xs[1] - 0.5 && b[2] > xs[0] + 0.5;
@@ -118,10 +120,10 @@ export function pushPreview(this: PdfEditorEngine, i: number, id: number, text: 
     if (!b) return NO_PUSH;
     if (!b.para) return this.pushPreview(i, b.lineIds[0], text, { size: opts.size, bbox: opts.bbox, line: true });
     const L = this.layoutBlock(i, b, text.replace(/\r/g, ""), { size: opts.size, right: opts.bbox?.[2] });
-    if (L.added <= 0) return NO_PUSH;
+    if (!needsRoom(L)) return NO_PUSH;
     const ends = L.lines.map((rs, k) => rs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0) + L.xs[k]);
     const xs: [number, number] = [Math.min(L.origin[0] + Math.min(0, ...L.xs), L.region[0]), Math.max(L.origin[0] + Math.max(...ends), L.region[2], L.right)];
-    return { added: L.added, by: this.pushAmount(i, L.region[3], xs, L.origin, L.lines.length, L.lh, L.maxSize, b.dir, L.added) };
+    return { added: L.added, by: this.pushAmount(i, L.region[3], xs, L.origin, L.lines.length, L.lh, L.maxSize, b.dir, L.added, L.grow) };
   }
   const n = text.split(/\r?\n/).length;
   if (n < 2) return NO_PUSH;

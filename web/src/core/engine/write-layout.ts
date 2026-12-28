@@ -1,5 +1,6 @@
 /** 寫字前的排位（不動文件）：新字從哪裡開始、範圍多大、要不要往右或往下推；放不下時在這裡丟錯 */
 import type { PdfEditorEngine } from "../engine";
+import { needsRoom } from "./para-growth";
 import { DESCENT, EngineError, type MovedRight, type RGB, type Rect, type StyledRun } from "./types";
 
 type Pt = [number, number];
@@ -15,6 +16,8 @@ export interface WriteJob {
   ys?: number[];
   /** 比原本多出幾行（決定要不要往下推、推多少）；省略 = 行數 − 1（原本是一行） */
   added?: number;
+  /** 最後一行的基線比原本低多少（往下推就推這麼多）；省略 = added × lineHeight。字級放大時比較多，見 paraGrowth */
+  grow?: number;
   /** 寬度已經排好（段落重排）：稍微超出就壓縮，不丟 overflow */
   fit?: boolean;
   /** 單行變寬時，同一行緊接在後面的東西一起往右移 */
@@ -104,13 +107,15 @@ export function measureLines(g: WriteJob, lines: StyledRun[][], origin: Pt, bbox
  */
 export function fitDown(e: PdfEditorEngine, i: number, g: WriteJob, n: number, origin: Pt, bbox: Rect, m: LineWidths): { bbox: Rect; pushBy: number } {
   const added = g.added ?? n - 1;
-  if (added <= 0) return { bbox, pushBy: 0 };
+  const grow = g.grow ?? added * g.lineHeight;
+  // 沒有多行但字級放大：最後一行還是會往下移，勾了往下推就要讓出空間
+  if (!needsRoom({ added, grow }) || (added <= 0 && !g.push)) return { bbox, pushBy: 0 };
   const { dir, lineHeight } = g;
   const down: Pt = [-dir[1], dir[0]];
   let pushBy = 0;
   if (g.push) {
     const xs: Pt = [Math.min(origin[0] + m.minOff, g.orig[0], bbox[0]), Math.max(origin[0] + m.width, g.orig[2], bbox[2])];
-    pushBy = e.pushAmount(i, g.orig[3], xs, origin, n, lineHeight, g.maxSize, dir, added);
+    pushBy = e.pushAmount(i, g.orig[3], xs, origin, n, lineHeight, g.maxSize, dir, added, grow);
     if (pushBy === 0) {
       // 不推：範圍往下延伸到新的最後一行（那裡是空的），底色與刪字範圍跟著涵蓋
       const lastBottom = origin[1] + (n - 1) * lineHeight + g.maxSize * DESCENT;
