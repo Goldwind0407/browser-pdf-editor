@@ -10,7 +10,7 @@ import { prefetchFallbackFont } from "./fonts";
 import { closeInline, settle, styleInline } from "./inline";
 import { renderObjects } from "./objects";
 import { showEditor } from "./panel";
-import { hidePreview } from "./preview";
+import { hidePreview, schedulePreview } from "./preview";
 import { autoTurned, hideScanAsk, recognizePage, scanAware, scanPages, scanRunning, showScanAsk, updateScanBox } from "./scan";
 import { buildThumbs, renderList, renderOverlay, syncThumb } from "./side";
 import { blockMode, engine, S } from "./state";
@@ -178,6 +178,9 @@ export async function loadPage() {
   renderObjects();
   await refreshState();
   updateScanBox();
+  // 還有沒套用的修改（改了視窗大小、縮放）：照新的比例重畫預覽。上面把舊的拿掉了，不重畫的話頁面上只剩沒有換行的字，
+  // 長的行會一路畫到頁面外面（第十三輪，Duet）；沒有修改就不會畫
+  if (S.selected) schedulePreview();
   // 這一頁有圖片裡的字、還沒決定要不要辨識：問一次（先讓使用者看到頁面）
   if (S.scanPending && !S.scanAsked && !(S.scanMixed ? S.scanAutoMixed : S.scanAuto) && mode === "edit") showScanAsk();
   // 辨識過一頁之後，換到其他還沒辨識的掃描頁就自動辨識

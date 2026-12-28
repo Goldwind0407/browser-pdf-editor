@@ -101,3 +101,25 @@ for (const [id, value, back] of [["eSize", "20", "12"], ["eColor", "#ff0000", "#
     expect(asked).toBe(false);
   });
 }
+
+test("改字級還沒套用就把視窗變窄：預覽照新的大小重畫，不會畫到頁面外面", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", file(BODY));
+  await page.locator('.box[title*="Revenue"]').click();
+  await expect(page.locator(".inline-edit")).toBeVisible();
+  await page.fill("#eSize", "16");
+  const preview = page.locator(".true-preview");
+  await expect(preview).toHaveCount(1);
+  // 關掉編輯框，只留側邊還沒套用的字級（和下載時按取消之後一樣）
+  page.once("dialog", d => d.dismiss());
+  await page.click("#download");
+  await expect(page.locator(".inline-edit")).toHaveCount(0);
+  const wide = (await page.locator("#pageBox").boundingBox())!.width;
+  await page.setViewportSize({ width: 560, height: 900 });
+  await expect.poll(async () => (await page.locator("#pageBox").boundingBox())!.width).toBeLessThan(wide * 0.8);
+  await expect(preview).toHaveCount(1);
+  const p = (await page.locator("#pageBox").boundingBox())!, v = (await preview.boundingBox())!;
+  expect(v.x + v.width).toBeLessThanOrEqual(p.x + p.width + 2);
+  await expect(page.locator(".preview-text")).toHaveCount(0); // 沒有換行的近似文字已經換掉
+});
