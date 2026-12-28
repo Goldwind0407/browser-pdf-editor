@@ -1,6 +1,7 @@
 /** 編輯器：開檔、載入頁面 */
 import { EngineCallError } from "../../core/client";
 import { hanRegionOf } from "../../core/script-hint";
+import { whenSlow } from "../../early-view";
 import { goWithFiles } from "../../handoff";
 import { mode, opts, setMode } from "./annot";
 import { refreshState } from "./apply";
@@ -17,7 +18,8 @@ import { $, app, errText, h, MAX_BYTES, MAX_MB, mb, panelBelow, status, t, tools
 
 // ---------------- 開檔 ----------------
 let unsavedDeclined = 0;
-export async function openFile(file: File) {
+/** now＝不等就先切到「開啟中」的畫面（從首頁或別的工具帶檔案過來） */
+export async function openFile(file: File, now = false) {
   await settle();
   closeInline(false);
   // 有未下載的修改：先確認新檔案打得開（有密碼、壞掉的檔），打不開就直接說原因，不先問要不要捨棄
@@ -42,11 +44,14 @@ export async function openFile(file: File) {
   if (file.size > MAX_BYTES) { status(t.tooLarge(mb(file.size), MAX_MB), "error"); return; }
   // 開檔途中（編輯器已經顯示、頁面還在載入）使用者自己選了工具：開完不要把它切回「改文字」
   const modeBefore = mode;
+  // 第一次開檔開得慢：先切到編輯器的版面（轉圈），不要等開好了整個畫面才跳上來。已經開著一份時版面不會變，不用
+  const opened = $("#editor").hidden ? whenSlow(showOpening, now) : () => {};
   try {
     await withBusy(t.opening(file.name), async () => {
       await engine.ready;
       const bytes = new Uint8Array(await file.arrayBuffer());
       const info = await engine.open(bytes);
+      const first = await engine.pageSize(0);
       // 中日韓 CID 字型沒有 ToUnicode（排版軟體輸出的書籍、講義常見）：下載 Adobe 標準字集表，才能沿用原字型改字
       if (info.cmaps?.length) await Promise.all(info.cmaps.map(async (n) => {
         try { const r = await fetch(`/cmaps/${n}.json`); if (r.ok) await engine.addOrderingMap(n, await r.json()); } catch { /* 沒有就退回備援字型 */ }
@@ -59,10 +64,15 @@ export async function openFile(file: File) {
       const sel = $<HTMLSelectElement>("#page");
       sel.innerHTML = "";
       for (let i = 0; i < S.pageCount; i++) sel.append(h("option", { value: String(i) }, `${i + 1} / ${S.pageCount}`));
+      opened();
+      $("#opening").hidden = true;
       $("#drop").hidden = true;
       $("#editor").hidden = false;
       // 編輯中：收起工具標題區，編輯器佔滿畫面（像文件編輯器）
       document.body.classList.add("editing");
+      // 頁面還沒畫好就先照它的大小留位置：手機上右邊的面板排在頁面下面，不會等頁面畫好才被往下推
+      S.pageW = first.width; S.pageH = first.height;
+      sizePageBox();
       $("#nextBar").hidden = true;
       window.scrollTo({ top: 0 });
       $("#docName").textContent = file.name;
@@ -85,8 +95,24 @@ export async function openFile(file: File) {
       if (app.dataset.tool === "redact-pdf" && mode === "edit") await setMode("redact");
     });
   } catch (err) {
+    opened();
+    hideOpening();
     showOpenError(err, file);
   }
+}
+/** 「開啟中」的畫面：收起標題和選檔區，留出編輯器的高度 */
+function showOpening() {
+  $("#drop").hidden = true;
+  $("#opening").hidden = false;
+  document.body.classList.add("editing");
+  window.scrollTo({ top: 0 });
+}
+/** 開不了：回到選檔的畫面（編輯器已經出現就不動） */
+function hideOpening() {
+  if ($("#opening").hidden) return;
+  $("#opening").hidden = true;
+  $("#drop").hidden = false;
+  document.body.classList.remove("editing");
 }
 /** 開不了檔：說原因；壞掉的檔指引到修復、有密碼的檔指引到解除密碼 */
 function showOpenError(err: unknown, file: File) {
@@ -116,6 +142,12 @@ export function displayScale() {
   return Math.min(fit, 2) * S.zoom;
 }
 
+/** 依目前的頁面大小和縮放，設定頁面框的大小 */
+function sizePageBox() {
+  const scale = displayScale(), box = $("#pageBox");
+  box.style.width = `${S.pageW * scale}px`; box.style.height = `${S.pageH * scale}px`;
+}
+
 export async function loadPage() {
   hidePreview();
   const size = await engine.pageSize(S.pageIndex);
@@ -128,8 +160,7 @@ export async function loadPage() {
   canvas.style.width = `${S.pageW * scale}px`;
   canvas.style.height = `${S.pageH * scale}px`;
   canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
-  const box = $("#pageBox");
-  box.style.width = `${S.pageW * scale}px`; box.style.height = `${S.pageH * scale}px`;
+  sizePageBox();
   const raw = blockMode() ? await engine.getBlocks(S.pageIndex) : S.lineMode ? await engine.getLines(S.pageIndex) : await engine.getSpans(S.pageIndex);
   S.spans = await scanAware(raw);
   S.pageHan = hanRegionOf(S.spans.map(s => s.text), S.spans.flatMap(s => [s.baseFont, s.realName ?? ""]));

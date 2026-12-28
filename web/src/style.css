@@ -630,6 +630,10 @@ textarea.form-field { resize: none; padding-top: calc(2px * var(--k)); font-size
 .nav-btn:hover { background: rgba(255, 255, 255, 0.14); }
 .nav-sep { width: 1px; height: 20px; background: rgba(255, 255, 255, 0.25); margin: 0 4px; }
 body.editing .tool-hero { display: none; }
+/* 開檔中（還沒開好就先切過來，early-view.ts）：高度和編輯器差不多，下方的說明一開始就在畫面外 */
+.opening { display: flex; justify-content: center; padding-top: 30vh; min-height: calc(100vh - 80px); }
+.opening[hidden] { display: none; }
+.opening .spinner { width: 32px; height: 32px; }
 /* 浮動換頁列在下方：提示訊息移到它上面 */
 body.editing .status { bottom: 76px; }
 body:not(.editing) .page-nav { display: none; }

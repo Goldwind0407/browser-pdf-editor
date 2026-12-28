@@ -196,7 +196,7 @@ if (arrivedWithHandoff()) takeHandoff().then(async files => {
   const f = files?.find(x => /\.pdf$/i.test(x.name) || x.type === "application/pdf");
   const carried = takeCarry();
   if (!f) return;
-  await openFile(f);
+  await openFile(f, true);
   if (S.fileName !== f.name) return;
   // 換語言帶過來、還沒下載的修改：離開前照樣提醒；之前的步驟不能「上一步」了，說一聲（見 edit/lang-carry.ts）
   if (carried.dirty) S.dirty = true;

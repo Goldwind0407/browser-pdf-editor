@@ -110,6 +110,7 @@ app.innerHTML = `
     <label class="btn primary">${esc(t.choose)}<input id="file" type="file" accept="application/pdf,.pdf" class="file-in"></label>
     <p class="drop-note">${esc(t.dropNote(MAX_MB))}</p>
   </section>
+  <section id="opening" class="opening" aria-hidden="true" hidden><span class="spinner"></span></section>
   <section id="editor" class="editor" hidden>
     <div class="ed-head">
       <div class="toolbar">
