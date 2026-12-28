@@ -300,7 +300,7 @@ export function writeLines(this: PdfEditorEngine, i: number, g: WriteJob, lines:
     const page = doc.loadPage(i) as mupdf.PDFPage;
     const pageBox = page.getBounds() as Rect;
     // 1. 刪掉要搬走的東西（下方整片、同一行後面的），再刪舊字
-    if (moved) eraseAll(this, page, [[pageBox[0] - 1, moved.cutY, pageBox[2] + 1, moved.bottomY ?? pageBox[3] + 1]]);
+    if (moved) eraseAll(this, page, moved.erase);
     if (right?.boxes.length) eraseAll(this, page, right.boxes.map(b => [b[0] - 0.2, b[1] - 0.2, b[2] + 0.2, b[3] + 0.2]));
     const own = g.own ? new Set(g.own) : undefined;
     // 斜著排的字（Canva 貼紙轉 12°）：軸對齊的外框比字本身大很多，四個角會壓到旁邊的字（「-50%」的框蓋到「HOT」的 H）。

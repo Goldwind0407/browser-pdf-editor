@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { PdfEditorEngine } from "../src/core/engine";
 import { columnBreak, columnOf, sideBySideColumns } from "../src/core/engine/column-layout";
+import { pushedArea, pushScope, staysPut } from "../src/core/engine/column-push";
 import { needsRoom, paraGrowth } from "../src/core/engine/para-growth";
 import { type Item, open, pdf } from "./text-fixture";
 const font = (n: string) => new Uint8Array(fs.readFileSync(path.join(__dirname, "../public/fonts", n)));
@@ -71,6 +72,33 @@ describe("兩欄排版", () => {
     expect(now.bbox[2]).toBeLessThan(l.bbox[2] + 2);
     expect(e.getLines(0).filter(x => x.origin[0] > 300).map(x => [x.text, ...x.origin.map(Math.round)])).toEqual(right);
   });
+  it("加長左欄：左欄下面的跟著往下推，右欄和上面都不動；橫跨兩欄的東西開始才整頁推", () => {
+    const wide = "This table covers both columns and lists the number of households in every district of the survey for each month";
+    const body = (right: string): Item[] => [...para(LATO, LEFT, 60, 700, 226), { text: "Sample size", x: 60, y: 610, size: 10 }, ...para(LATO, RIGHT, 326, 700, 226), ...para(LATO, right, 326, 610, 226),
+      { text: wide, x: 60, y: 480, size: 10 }, { text: "Source", x: 326, y: 460, size: 10 }];
+    const e = open(pdf(LATO, body(LEFT)));
+    const rows = () => e.getLines(0).map(l => [l.text.slice(0, 14), Math.round(l.origin[0]), l.origin[1]] as const);
+    const before = rows(), b = block(e, "The survey");
+    e.applyBlockEdit(0, b.id, { text: `${LEFT} The second round looked at rural districts and asked about the price of fuel.`, bg: [1, 1, 1], bbox: b.bbox, pushDown: true });
+    const after = rows(), added = e.getLines(0).length - before.length;
+    const y = (list: typeof after, start: string, x: number) => list.filter(l => l[0].startsWith(start) && l[1] === x).map(l => l[2]).at(-1)!;
+    expect(added).toBeGreaterThan(0);
+    for (const [start, x] of [["Sample size", 60], ["This table", 60], ["Source", 326]] as const) expect(y(after, start, x) - y(before, start, x), start).toBeCloseTo(14 * added, 0);
+    // 右欄：表格以上每一行都在原位，一行不多、一行不少
+    const right = (list: typeof after) => list.filter(l => l[1] === 326 && l[0] !== "Source").map(l => `${l[0]} ${l[2].toFixed(2)}`);
+    expect(right(after)).toEqual(right(before));
+  });
+  it("右欄有搬不動的東西（圖片遮罩）：不影響左欄往下推", () => {
+    const doc = mupdf.PDFDocument.openDocument(pdf(LATO, [...para(LATO, LEFT, 60, 700, 226), { text: "Sample size", x: 60, y: 610, size: 10 }, ...para(LATO, RIGHT, 326, 700, 226)]), "application/pdf").asPDF()!;
+    const mask = doc.addRawStream(new Uint8Array([0x0f, 0xf0]), { Type: "XObject", Subtype: "Image", Width: 8, Height: 2, ImageMask: true, BitsPerComponent: 1 });
+    const page = (doc.loadPage(0) as mupdf.PDFPage).getObject(), res = page.get("Resources"), xo = doc.newDictionary();
+    xo.put("Im1", mask); res.put("XObject", xo);
+    const old = page.get("Contents"), list = doc.newArray(); list.push(old); list.push(doc.addStream("q 60 0 0 40 400 540 cm /Im1 Do Q", {})); page.put("Contents", list);
+    const e = open(doc.saveToBuffer("").asUint8Array().slice());
+    const b = block(e, "The survey"), y0 = block(e, "Sample").origin[1];
+    e.applyBlockEdit(0, b.id, { text: `${LEFT} The second round looked at rural districts and asked about the price of fuel.`, bg: [1, 1, 1], bbox: b.bbox, pushDown: true });
+    expect(block(e, "Sample").origin[1]).toBeGreaterThan(y0 + 10);
+  });
   it("兩欄靠得很近，同一個高度的字不併成一行", () => {
     const e = two(5);
     expect(e.getLines(0).every(l => l.bbox[2] < 310 || l.origin[0] > 300)).toBe(true);
@@ -91,6 +119,17 @@ describe("兩欄排版", () => {
     // 圖說最後一行、內文第一行和第二行都在同一欄（以前圖說自己一欄，段落從第一行後面斷開）
     expect([L(320, 550, 156, 8), L(330, 550, 180), L(320, 550, 194)].map(l => columnOf(cols, l))).toEqual([1, 1, 1]);
     expect(columnOf(cols, L(60, 550, 80))).toBe(-1); // 跨欄的標題
+  });
+  it("pushScope：只有同一欄；單欄、字比這一欄寬時整頁推", () => {
+    const cols = sideBySideColumns([...col(60, 290, 100, 20), ...col(320, 550, 100, 20)]);
+    const table: [number, number, number, number] = [60, 420, 550, 440];
+    const s = pushScope(cols, [60, 280], 200, [[60, 210, 280, 222], [320, 210, 550, 222], table])!;
+    expect([s.left, s.right, s.limit]).toEqual([-Infinity, 302, 420]);
+    expect([staysPut(s, [320, 210, 550, 222]), staysPut(s, [60, 210, 280, 222]), staysPut(s, table), staysPut(s, [320, 450, 400, 462])]).toEqual([true, false, false, false]);
+    expect(pushedArea(s, 200, 700, [0, 0, 612, 792])).toEqual([[-1, 200, 302, 700], [-1, 420, 613, 700]]);
+    expect(pushScope([], [60, 280], 200, [])).toBeNull();
+    expect(pushScope(cols, [60, 340], 200, [])).toBeNull();
+    expect(pushedArea(null, 200, 700, [0, 0, 612, 792])).toEqual([[-1, 200, 613, 700]]);
   });
   it("columnBreak：從右欄的左緣切開；同一欄裡的好幾段不切", () => {
     const cols = sideBySideColumns([...col(60, 290, 100, 10), ...col(300, 550, 100, 10)]);

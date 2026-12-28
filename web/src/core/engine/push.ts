@@ -3,6 +3,8 @@ import { needsRoom } from "./para-growth";
 import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { ClipStack } from "./clip-stack";
+import { sideBySideColumns } from "./column-layout";
+import { pushedArea, pushScope, staysPut } from "./column-push";
 import { type Mover, settleBelow } from "./settle";
 import { DESCENT, EngineError, LINE_HEIGHT, type MovedImage, type MovedPath, type MovedRight, type PushPreview, type Rect, type Span, type StyledRun } from "./types";
 
@@ -149,6 +151,7 @@ export function pushPreview(this: PdfEditorEngine, i: number, id: number, text: 
  * 記錄 cutY 以下要往下搬的內容：文字（用原字型重寫）、線條（路徑）、圖片。
  * 做不到時丟錯、不動文件：內容會被推出頁面底部（push-overflow）、
  * 有圖片或文字跨在切線上、或有字型無法原樣重寫（push-unsupported）。
+ * 兩欄排版只搬同一欄的（見 column-push.ts）。erase：要塗除的範圍（搬走的東西原本的位置）
  */
 export function captureBelow(this: PdfEditorEngine, i: number, cutY: number, pushBy: number, dir: [number, number], cols: [number, number] = [-Infinity, Infinity]) {
   if (Math.abs(dir[0] - 1) > 0.01 || Math.abs(dir[1]) > 0.01) throw new EngineError("push-unsupported", "只支援橫排文字往下推", { reason: "direction" });
@@ -161,12 +164,15 @@ export function captureBelow(this: PdfEditorEngine, i: number, cutY: number, pus
   const stayBoxes: Rect[] = [];
   const movedBoxes: Rect[] = [];
   const f = (v: number) => v.toFixed(3);
-  let bottom = -Infinity;
   let problem = "";
+  /** 搬不動的東西（裁切寫不回去、圖片遮罩）：留在原位的那一欄裡有沒有關係 */
+  const stuck: Rect[] = [];
   const paths: MovedPath[] = [];
   const images: MovedImage[] = [];
   /** 每個要往下搬的東西：範圍與設定位移（空白吸收時，下面的東西位移比較小） */
   const movers: Mover[] = [];
+  /** 跨在切線上、在旁邊一欄的圖片：留在原位 */
+  const straddling: { box: Rect; im: MovedImage }[] = [];
   const walk = (path: mupdf.Path) => {
     let s = "";
     path.walk({
@@ -184,22 +190,18 @@ export function captureBelow(this: PdfEditorEngine, i: number, cutY: number, pus
   };
   // 裁切要跟著搬，不然會露出原本裁掉的部分（裁切過的圖片變成整張、蓋住文字）；形狀寫不回去的裁切不能搬
   const clips = new ClipStack();
-  const seen = (raw: Rect) => { const b = clips.visible(raw); if (b && !clips.redrawable) problem ||= "image"; return b; };
+  const seen = (raw: Rect) => { const b = clips.visible(raw); if (b && !clips.redrawable) stuck.push(b); return b; };
   const dev = new mupdf.Device({
     ...clips.callbacks,
     fillPath(path, evenOdd, ctm, _cs, color) {
       const raw = path.getBounds(hairline, ctm) as Rect, b = below(raw) ? seen(raw) : null;
       if (!b) return;
-      bottom = Math.max(bottom, b[3]);
-      movedBoxes.push(b);
       const p: MovedPath = { fill: true, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd, color: [...color], width: 0, cap: 0, join: 0, miter: 10, dashes: [], phase: 0, clip: clips.clipFor(raw) };
       paths.push(p); movers.push({ box: b, set: dy => { p.dy = dy; }, item: p });
     },
     strokePath(path, stroke, ctm, _cs, color) {
       const raw = path.getBounds(stroke, ctm) as Rect, b = below(raw) ? seen(raw) : null;
       if (!b) return;
-      bottom = Math.max(bottom, b[3]);
-      movedBoxes.push(b);
       const p: MovedPath = {
         fill: false, ops: walk(path), ctm: [...ctm] as mupdf.Matrix, evenOdd: false, color: [...color],
         width: stroke.getLineWidth(), cap: stroke.getLineCap(), join: stroke.getLineJoin(), miter: stroke.getMiterLimit(),
@@ -210,22 +212,37 @@ export function captureBelow(this: PdfEditorEngine, i: number, cutY: number, pus
     fillImage(image, ctm) {
       const { box: b, clip, redrawable } = clips.image(image, ctm);
       if (!b || !(below(b) || crosses(b))) return;
-      if (!redrawable) { problem ||= "image"; return; }
+      if (!redrawable) { stuck.push(b); return; }
       const im: MovedImage = { image, ctm: [...ctm] as mupdf.Matrix, dy: pushBy, clip };
-      if (below(b)) {
-        bottom = Math.max(bottom, b[3]); movedBoxes.push(b);
-        images.push(im); movers.push({ box: b, set: dy => { im.dy = dy; }, item: im });
-      }
+      if (below(b)) { images.push(im); movers.push({ box: b, set: dy => { im.dy = dy; }, item: im }); }
       else if (inCols(b)) problem ||= "image";
-      else { stayBoxes.push(b); images.push({ ...im, dy: 0 }); }
+      else { im.dy = 0; images.push(im); straddling.push({ box: b, im }); }
     },
     fillImageMask(_image, ctm) {
       const b = clips.visible(imageBox(ctm));
-      if (b && (below(b) || crosses(b))) problem ||= "image";
+      if (b && (below(b) || crosses(b))) stuck.push(b);
     },
   });
   page.runPageContents(dev, mupdf.Matrix.identity);
   dev.close();
+
+  // 兩欄排版：只搬同一欄的，另一欄不塗除、不重寫
+  const spans = this.loadSpans(i).spans;
+  const lines = this.getLines(i).filter(l => !l.vertical && Math.abs(l.dir[0] - 1) < 0.01).map(l => ({ x: l.origin[0], right: l.bbox[2], base: l.origin[1], size: l.size }));
+  const scope = pushScope(sideBySideColumns(lines), cols, cutY, [...movers.map(m => m.box), ...stuck, ...spans.filter(s => s.text.trim() && below(s.bbox)).map(s => s.bbox)]);
+  // 留在原位、但碰到 limit 以下那片塗除範圍的，會一起被刪掉：原位畫回去
+  const erased = (b: Rect) => !scope || !(b[2] <= scope.left || b[0] >= scope.right) || b[3] > scope.limit + 0.5;
+  if (stuck.some(b => !staysPut(scope, b) || erased(b))) problem ||= "image";
+  const stay = new Set<object>();
+  for (const m of movers) {
+    if (!staysPut(scope, m.box)) { movedBoxes.push(m.box); continue; }
+    stay.add(m.item);
+    const im = images.find(x => x === m.item);
+    if (im) { im.dy = 0; straddling.push({ box: m.box, im }); }
+  }
+  const moving = movers.filter(m => !stay.has(m.item));
+  const untouched = new Set<object>(straddling.filter(s => !erased(s.box)).map(s => s.im));
+  stayBoxes.push(...straddling.filter(s => erased(s.box)).map(s => s.box));
 
   const texts: { origin: [number, number]; runs: StyledRun[]; dy: number }[] = [];
   const rewrite = (s: Span, dy: number) => {
@@ -235,12 +252,12 @@ export function captureBelow(this: PdfEditorEngine, i: number, cutY: number, pus
     texts.push(t);
     return t;
   };
-  for (const s of this.loadSpans(i).spans) {
+  for (const s of spans) {
+    if (staysPut(scope, s.bbox)) { if (below(s.bbox) || crosses(s.bbox)) { if (erased(s.bbox)) rewrite(s, 0); } continue; }
     if (below(s.bbox)) {
       const t = rewrite(s, pushBy);
-      if (t) movers.push({ box: s.bbox, set: dy => { t.dy = dy; }, item: t });
+      if (t) moving.push({ box: s.bbox, set: dy => { t.dy = dy; }, item: t });
       movedBoxes.push(s.bbox);
-      bottom = Math.max(bottom, s.bbox[3]);
     } else if (crosses(s.bbox)) {
       if (inCols(s.bbox)) problem ||= "text";
       else { stayBoxes.push(s.bbox); rewrite(s, 0); }
@@ -251,16 +268,17 @@ export function captureBelow(this: PdfEditorEngine, i: number, cutY: number, pus
   if (stayBoxes.some(sb => movedBoxes.some(mb => overlap(sb, mb)))) problem ||= "image";
   if (problem) throw new EngineError("push-unsupported", `無法往下推（${problem}）`, { reason: problem });
   // 頁尾固定；超出頁面時用段落間的空白吸收
-  const { left, footTop } = settleBelow(movers, pushBy, pageBox[3]);
+  const { left, footTop } = settleBelow(moving, pushBy, pageBox[3]);
   if (left > 0.5) {
     throw new EngineError("push-overflow", `往下推會超出頁面底部 ${left.toFixed(1)} pt`, { extra: Math.ceil(left * 10) / 10 });
   }
   // 頁尾不動：不刪也不重寫（重寫可能換成同字的另一個字碼，寬度略有不同）
-  if (footTop !== undefined) {
-    const fixed = new Set(movers.filter(m => m.fixed).map(m => m.item));
-    return { cutY, bottomY: footTop - 0.5, paths: paths.filter(p => !fixed.has(p)), images: images.filter(im => !fixed.has(im)), texts: texts.filter(t => !fixed.has(t)) };
-  }
-  return { cutY, bottomY: undefined as number | undefined, paths, images, texts };
+  const fixed = new Set(moving.filter(m => m.fixed).map(m => m.item));
+  return {
+    erase: pushedArea(scope, cutY, footTop === undefined ? pageBox[3] + 1 : footTop - 0.5, pageBox),
+    // 別欄留在原位的線條不必畫回去：只塗掉整條都在範圍裡的
+    paths: paths.filter(p => !fixed.has(p) && !stay.has(p)), images: images.filter(im => !fixed.has(im) && !untouched.has(im)), texts: texts.filter(t => !fixed.has(t)),
+  };
 }
 
 /**
