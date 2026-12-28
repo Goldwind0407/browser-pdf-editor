@@ -234,3 +234,28 @@ describe("陰影字混用兩種字型", () => {
     expect(e.getLines(0).map(l => l.text.replace(/\s/gu, " "))).toEqual([text]);
   });
 });
+
+describe("存檔", () => {
+  /** 整套嵌入、沒有子集化的字型（Canva 會留著沒用到的字） */
+  const whole = () => {
+    const doc = new mupdf.PDFDocument(), f = new mupdf.Font("Brand", font(LATO)), fd = doc.newDictionary(), res = doc.newDictionary();
+    fd.put("F1", doc.addFont(f)); res.put("Font", fd);
+    const hex = (t: string) => [...t].map(ch => f.encodeCharacter(ch.codePointAt(0)!).toString(16).padStart(4, "0")).join("");
+    doc.insertPage(-1, doc.addPage([0, 0, 612, 792], 0, res, `BT /F1 20 Tf 72 700 Td <${hex("Big Savings")}> Tj ET BT /F1 12 Tf 72 600 Td <${hex("Off")}> Tj ET`));
+    return doc.saveToBuffer("compress=yes").asUint8Array().slice();
+  };
+  it("原檔字型裡沒用到的字留著：下載後再改字仍用原字型", () => {
+    const e = open(whole());
+    const off = e.getLines(0).find(l => l.text === "Off")!;
+    e.applyLineEdit(0, off.id, { text: "On", bg: [1, 1, 1], bbox: off.bbox });
+    const r = open(e.save()), l = r.getLines(0).find(x => x.text.startsWith("Big"))!;
+    expect(r.planLineEdit(0, l.id, "Big Deals")).toMatchObject({ source: "original", exact: true });
+  });
+  it("改字時加進去的字型仍然只留用到的字", () => {
+    const e = open(whole());
+    e.addFallbackFont("Noto Sans TC", font("NotoSansTC-Regular.ttf"), [], { kind: "sans", weight: 400, region: "TC" });
+    const l = e.getLines(0).find(x => x.text.startsWith("Big"))!;
+    e.applyLineEdit(0, l.id, { text: "Big 特價", bg: [1, 1, 1], bbox: l.bbox });
+    expect(e.save().length).toBeLessThan(whole().length + 60_000);
+  });
+});

@@ -8,6 +8,7 @@
  *   3. 原字型就是 PDF 標準字型（Helvetica/Times/Courier）且文字是 Latin-1 → 完全一致
  *   4. 呼叫端註冊的備援字型（思源黑體）→ 不一致，exact=false，UI 必須提示
  */
+import { subsetAddedFonts } from "./engine/save-fonts";
 import * as mupdf from "mupdf";
 import { stripSubset } from "./engine/text";
 import { type EditPreview, EngineError, type GlyphSrc, type LogEntry, type PdfFontInfo, type RGB, type Rect, type RegisteredFont, type Span, type SubsetCandidate, type TextBlock, type TextLine } from "./engine/types";
@@ -97,6 +98,8 @@ export class PdfEditorEngine {
   /** 目前的修改清單裡有移動／刪除物件時，journal 和清單對不上，一律重放 */
   get canRedo() { return this.pos < this.log.length; }
 
+  /** 原檔有幾個物件：改字時加的物件編號都在後面（存檔只縮小加進去的字型，見 save-fonts.ts） */
+  private originalObjects = 0;
   /** 已註冊同名字型的 PDF 字型名稱（normalize 後） */
   hasExactFontFor(pdfFontName: string) { return this.fonts.some(f => f.exactFor === normalizeFontName(stripSubset(pdfFontName))); }
 
@@ -116,6 +119,7 @@ export class PdfEditorEngine {
     this.doc?.destroy();
     this.original?.destroy();
     this.doc = pdf;
+    this.originalObjects = pdf.countObjects();
     pdf.enableJournal();
     this.original = buf;
     this.log = []; this.pos = 0; this.group = 0; this.journalValid = true; this.freeExtraFonts();
@@ -201,7 +205,7 @@ export class PdfEditorEngine {
     try {
       copy = mupdf.Document.openDocument(raw, "application/pdf").asPDF()!;
       for (const l of layers) if (l.page >= 0 && l.page < copy.countPages()) addLinesLayer(copy, l.page, l.lines);
-      copy.subsetFonts();
+      subsetAddedFonts(copy, this.originalObjects);
       outBuf = copy.saveToBuffer("garbage=4,compress=yes");
       const out = outBuf.asUint8Array().slice(); // 從 WASM 記憶體複製出來（之後要傳給主執行緒）
       this.dirty = false;

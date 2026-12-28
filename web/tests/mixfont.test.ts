@@ -89,8 +89,8 @@ describe("只有缺的字用備援字型", () => {
     expect(added.fontName).not.toContain("SomeHei");
     expect(added.bbox[0]).toBeGreaterThan(orig.bbox[2] - 0.5);
     const out = e.save();
-    // 存檔時子集化會照字型檔的真實名稱改名：原字型（粉圓）＋補字用的思源黑體
-    expect(pageFonts(out).map(n => n.replace(/^[A-Z]{6}\+/, "")).sort()).toEqual(["Huninn", "Noto Sans TC"]);
+    // 原字型原樣保留（以前存檔也會縮它，名稱跟著變成字型檔裡的「Huninn」），加上補字用的思源黑體
+    expect(pageFonts(out).map(n => n.replace(/^[A-Z]{6}\+/, "")).sort()).toEqual(["Noto Sans TC", "SomeHei"]);
     expect(mupdf.Document.openDocument(out, "application/pdf").loadPage(0).toStructuredText("").asText()).toContain("四、坐標與函數圖");
   });
 
