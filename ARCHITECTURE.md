@@ -21,6 +21,7 @@ web/
     main.ts            tool pages: reads data-tool and lazy-loads one tool module
     home.ts            homepage drop zone (drop a file → suggest tools → hand off)
     shell.ts           shared header, menus, theme, language hint, feedback dialog
+    early-view.ts      switches the layout within 250 ms of picking a file when opening is slow, so nothing jumps later (CLS)
     handoff.ts         passes files between pages via IndexedDB (deleted after read; every page load sweeps one older than 10 minutes)
     style.css          all styles (light and dark themes via CSS variables)
     core/              PDF logic, no DOM; runs in workers and in Node tests
