@@ -6,17 +6,17 @@ import { addObj, constrainShape, layer, mode, modePanel, opts, renderModePanel, 
 import { apply, download, saveAll, undoRedo } from "./edit/apply";
 import { displayScale, loadPage, openFile, reload } from "./edit/file";
 import { closeFind, deselectAfterReplace, findBar, type FindHit, findInput, findQuery, hitIndex, hits, openFind, replaceHit, replaceInput, replaceParts, runSearch, stepHit } from "./edit/find";
-import { autosizeInline, closeInline, commitInline, inlineEl, inlineFor, settle, styleInline } from "./edit/inline";
+import { abandonPanel, autosizeInline, commitInline, inlineEl, inlineFor, settle, styleInline } from "./edit/inline";
 import { goPage, showKeys } from "./edit/keys";
 import { deleteSelected, nudgeSelected, renderObjects } from "./edit/objects";
-import { checkOverlap, discardPanelChanges, fitLines, hasPendingWork, keepUnapplied, lineToggle, paraToggle, pushToggle, setRange, updatePlan } from "./edit/panel";
+import { checkOverlap, fitLines, hasPendingWork, keepUnapplied, lineToggle, paraToggle, pushToggle, setRange, updatePlan } from "./edit/panel";
 import { hidePreview, schedulePreview } from "./edit/preview";
 import { pickScanLocalFont, recognizePage, scanRunning, showScanAsk } from "./edit/scan";
 import { renderList, renderOverlay, setSideTab, SIDE_KEY } from "./edit/side";
 import { rememberSignature, signatureImage, signatureSize } from "./edit/sign";
 import { boxLeft, engine, LINE_MODE_KEY, PARA_MODE_KEY, PUSH_KEY, S } from "./edit/state";
 import { commitText, openTextBox, textCommitting } from "./edit/textbox";
-import { $, a, fromHex, h, locale, MODE_ORDER, round1, SCAN_LANG_DEFAULT, status, t, toHex, withBusy } from "./edit/ui";
+import { $, a, fromHex, h, locale, MODE_ORDER, SCAN_LANG_DEFAULT, status, t, toHex, withBusy } from "./edit/ui";
 import { readImage } from "./img-util";
 
 // 按過「先不用」之後：點到圖片裡（掃描頁的任何地方、混合頁的圖片上）再問一次
@@ -259,21 +259,17 @@ $("#editForm").addEventListener("submit", apply);
 $("#resetRange").addEventListener("click", () => { if (S.selected) { setRange(S.selected.bbox); fitLines(); renderOverlay(); } });
 
 let planTimer = 0;
-// 側邊文字框按 Esc：放棄還沒套用的修改（文字、字級回到原本的樣子）
 $("#eText").addEventListener("keydown", (e) => {
   const k = e as KeyboardEvent;
   // Ctrl+Enter：和頁面上的編輯框一樣直接套用
-  if (k.key === "Enter" && (k.ctrlKey || k.metaKey) && S.selected) { e.preventDefault(); $<HTMLFormElement>("#editForm").requestSubmit(); return; }
-  if (k.key !== "Escape" || !S.selected) return;
+  if (k.key === "Enter" && (k.ctrlKey || k.metaKey) && S.selected) { e.preventDefault(); $<HTMLFormElement>("#editForm").requestSubmit(); }
+});
+// 側邊的文字、字級、顏色、範圍，按 Esc 都是放棄還沒套用的修改（以前只有文字框有反應；第十三輪，Duet）
+$("#editForm").addEventListener("keydown", (e) => {
+  const k = e as KeyboardEvent;
+  if (k.key !== "Escape" || k.isComposing || !S.selected || !(e.target as HTMLElement).matches("input, textarea")) return;
   e.preventDefault();
-  if (S.sizeTouched) { $<HTMLInputElement>("#eSize").value = String(round1(S.selected.size)); S.sizeTouched = false; }
-  discardPanelChanges();
-  $("#editError").textContent = "";
-  const panel = $<HTMLTextAreaElement>("#eText");
-  panel.value = S.panelOriginal;
-  panel.dispatchEvent(new Event("input")); // 頁面上的編輯框也跟著回去
-  closeInline();
-  status("");
+  abandonPanel();
 });
 $("#eText").addEventListener("input", () => { hidePreview(); if (inlineEl && inlineEl.value !== $<HTMLTextAreaElement>("#eText").value) { inlineEl.value = $<HTMLTextAreaElement>("#eText").value; autosizeInline(); } fitLines(); renderOverlay(); clearTimeout(planTimer); planTimer = window.setTimeout(updatePlan, 250); schedulePreview(); });
 // 要排在最前面：下面的 fitLines 看它決定用哪個字級算「會往下移多少」（以前第一下是用舊字級算的，什麼都沒說）

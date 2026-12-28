@@ -8,7 +8,7 @@ import { apply } from "./apply";
 import { displayScale, statusExtra } from "./file";
 import { getCatalog } from "./fonts";
 import { startMove } from "./move";
-import { checkOverlap, discardPanelChanges, fitLines, keepsPanelChanges, readRange, setColor, setDetectedBg, showEditor, updatePlan } from "./panel";
+import { checkOverlap, discardPanelChanges, fitLines, keepsPanelChanges, readRange, setColor, setDetectedBg, setRange, showEditor, updatePlan } from "./panel";
 import { hidePreview, schedulePreview } from "./preview";
 import { styleFallback } from "./preview-font";
 import { findMoved } from "./reselect";
@@ -335,6 +335,20 @@ function closeUnchanged() {
   closeInline();
   status("");
   schedulePreview(); // 側邊也沒改就不會畫
+}
+/** 在側邊面板按 Esc（文字、字級、顏色、範圍哪一欄都一樣）：放棄還沒套用的修改，全部回到原本的樣子 */
+export function abandonPanel() {
+  const s = S.selected;
+  if (!s) return;
+  if (S.sizeTouched) { $<HTMLInputElement>("#eSize").value = String(round1(s.size)); S.sizeTouched = false; }
+  discardPanelChanges();
+  if (!isScan(s)) setRange(s.bbox); // 只改了範圍時，上一行不會動到
+  $("#editError").textContent = "";
+  const panel = $<HTMLTextAreaElement>("#eText");
+  panel.value = S.panelOriginal;
+  panel.dispatchEvent(new Event("input")); // 頁面上的編輯框也跟著回去
+  closeInline();
+  status("");
 }
 export function cancelInline() {
   const panel = $<HTMLTextAreaElement>("#eText");

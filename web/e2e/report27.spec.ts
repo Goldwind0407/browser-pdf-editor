@@ -75,3 +75,29 @@ test("改長一段、接著點下面那一段：編輯框開在它往下移之�
   expect(after).toBeGreaterThan(before + 10);
   expect(Math.abs(await top(".inline-edit") - after)).toBeLessThan(6);
 });
+for (const [id, value, back] of [["eSize", "20", "12"], ["eColor", "#ff0000", "#000000"], ["eBg", "#fff2cc", "#ffffff"], ["eX1", "400", null]] as const) {
+  test(`側邊的欄位按 Esc 放棄修改：${id}`, async ({ page }) => {
+    await page.goto("/zh-tw/edit-pdf/");
+    await page.setInputFiles("#file", file([{ text: "Quarterly report", y: 740 }, { text: "Price per unit", y: 700 }]));
+    await page.locator('.box[title*="Quarterly"]').click();
+    await expect(page.locator(".inline-edit")).toBeVisible();
+    const field = page.locator(`#${id}`);
+    if (id === "eX1") await page.locator("#rangeBox").evaluate(el => { for (let p: HTMLElement | null = el as HTMLElement; p; p = p.parentElement) if (p instanceof HTMLDetailsElement) p.open = true; });
+    const was = back ?? await field.inputValue();
+    await expect(field).toHaveValue(was);
+    await field.fill(value);
+    if (back) await expect(page.locator(".true-preview")).toHaveCount(1);
+    await field.press("Escape");
+    await expect(field).toHaveValue(was);
+    await expect(page.locator(".inline-edit")).toHaveCount(0);
+    await page.waitForTimeout(600); // 預覽最慢 0.35 秒後才畫
+    await expect(page.locator(".true-preview")).toHaveCount(0);
+    // 沒有沒套用的修改了：下載不再詢問
+    let asked = false;
+    page.on("dialog", d => { asked = true; void d.dismiss(); });
+    const down = page.waitForEvent("download");
+    await page.click("#download");
+    await down;
+    expect(asked).toBe(false);
+  });
+}
