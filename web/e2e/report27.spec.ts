@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect } from "./test";
+
 const FONTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "../public/fonts");
 /** 拿掉字型檔裡的名稱表：網站認不出是同一套開源字型，才會走到替代字型 */
 const nameless = (ttf: string) => {
@@ -75,6 +76,7 @@ test("改長一段、接著點下面那一段：編輯框開在它往下移之�
   expect(after).toBeGreaterThan(before + 10);
   expect(Math.abs(await top(".inline-edit") - after)).toBeLessThan(6);
 });
+
 for (const [id, value, back] of [["eSize", "20", "12"], ["eColor", "#ff0000", "#000000"], ["eBg", "#fff2cc", "#ffffff"], ["eX1", "400", null]] as const) {
   test(`側邊的欄位按 Esc 放棄修改：${id}`, async ({ page }) => {
     await page.goto("/zh-tw/edit-pdf/");
@@ -122,4 +124,37 @@ test("改字級還沒套用就把視窗變窄：預覽照新的大小重畫，�
   const p = (await page.locator("#pageBox").boundingBox())!, v = (await preview.boundingBox())!;
   expect(v.x + v.width).toBeLessThanOrEqual(p.x + p.width + 2);
   await expect(page.locator(".preview-text")).toHaveCount(0); // 沒有換行的近似文字已經換掉
+});
+
+test("同一頁有韓文、打簡體字：建議安裝的是簡中字型，不是韓文字型", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/zh-cn/edit-pdf/");
+  await page.setInputFiles("#file", file([
+    { font: "DemoSong=NotoSansSC-Regular.ttf", text: "一、研究背景", y: 740 }, { font: "DemoGothic=NotoSansKR-Regular.ttf", text: "대한민국 서울 회의 자료", y: 640 },
+  ]));
+  await page.locator('.box[title*="研究背景"]').click();
+  await page.locator(".inline-edit").fill("一、研究背景与说明内容");
+  const alt = page.locator("#planNote .alt-fonts");
+  await expect(alt).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("#planNote")).toContainText("思源黑体");
+  await expect(alt).not.toContainText("KR");
+  await expect(alt).toContainText("思源宋体"); // DemoSong 是宋體
+});
+
+test("段落裡有之前補的字：再改別處時說明哪個字是補的，不說「完全一致」", async ({ page }) => {
+  test.setTimeout(120_000);
+  const font = "DemoText=Lato-Regular.ttf";
+  await page.goto("/zh-tw/edit-pdf/");
+  await page.setInputFiles("#file", file(BODY.map(r => ({ ...r, font }))));
+  const box = page.locator('.box[title*="Revenue"]'), ed = page.locator(".inline-edit"), note = page.locator("#planNote");
+  await box.click();
+  const text = await ed.inputValue();
+  await ed.fill(text.replace("steadily", "steadily Ö"));
+  await expect(note).toHaveClass(/warn/, { timeout: 60_000 });
+  await ed.press("Control+Enter");
+  await expect(page.locator('.box[title*="steadily Ö"]')).toHaveCount(1, { timeout: 30_000 });
+  await box.click();
+  await ed.fill(`${await ed.inputValue()} The team will review the plan.`);
+  await expect(note).toContainText("「Ö」是用");
+  await expect(note).not.toContainText("完全一致");
 });

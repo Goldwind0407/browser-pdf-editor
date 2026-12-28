@@ -204,12 +204,17 @@ export function resolve(this: PdfEditorEngine, i: number, spanId: number, text: 
   return { plan, lines: results.map(r => r.runs) };
 }
 
+/** 這個字型是不是網站的替代字型（思源黑體…，之前改字時寫進去的） */
+export function isOurFont(this: PdfEditorEngine, baseFont: string): boolean {
+  const key = fontKey(baseFont);
+  return this.fallbacks.some(f => fontKey(f.font.getName()) === key);
+}
+
 /** 決定一行文字的字型來源並組出要寫入的各段；plan.font 記錄這段屬於哪個原字型（介面提示要提供哪個字型用） */
 export function resolveLine(this: PdfEditorEngine, i: number, spanId: number, text: string, size: number): { plan: EditPlan; runs: Run[] } {
   const r = this.resolveLineInner(i, spanId, text, size);
   const s = this.loadSpans(i).spans[spanId];
-  const key = fontKey(s.baseFont);
-  const ours = (r.plan.source === "original" || r.plan.source === "registered") && this.fallbacks.some(f => fontKey(f.font.getName()) === key) ? { ours: true as const } : {};
+  const ours = (r.plan.source === "original" || r.plan.source === "registered") && this.isOurFont(s.baseFont) ? { ours: true as const } : {};
   return { plan: { ...r.plan, ...ours, font: { baseFont: s.baseFont, realName: s.realName, kind: s.kind, weight: s.weight } }, runs: r.runs };
 }
 

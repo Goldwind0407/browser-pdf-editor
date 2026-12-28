@@ -2,13 +2,13 @@
 import { stripEmoji } from "../../core/emoji";
 import type { Rect, RGB, Span } from "../../core/engine";
 import { mode } from "./annot";
-import { ensureFallbackFont, fallbackDisplayName, fallbackDone, fallbackSpec, type FallbackWant, loadCatalogFont, localFontTried, offerFontOptions, otherHans, registeredFrom } from "./fonts";
+import { ensureFallbackFont, fallbackDisplayName, fallbackDone, fallbackSpec, type FallbackWant, loadCatalogFont, localFontTried, offerFontOptions, otherHans, regionOfFont, registeredFrom } from "./fonts";
 import { commitInline, committing, inlineEl, inlineOriginal, settle } from "./inline";
 import { schedulePreview, truePreview } from "./preview";
 import { isScan, updateScanBox, updateScanPlan } from "./scan";
 import { renderList, renderOverlay } from "./side";
 import { blockMode, engine, isPara, S } from "./state";
-import { $, a, h, LINE_HEIGHT, locale, round1, t, toHex } from "./ui";
+import { $, a, h, LINE_HEIGHT, round1, t, toHex } from "./ui";
 import { whileFontLoads } from "./plan-pending";
 
 export function setColor(id: string, c: RGB) {
@@ -108,7 +108,7 @@ export async function updatePlan() {
   } else if (p.exact) {
     cls = "plan ok";
     msg = p.nearby ? t.okNearby(p.nearby)
-      : p.source === "original" ? (p.fromOtherSubset ? t.okOriginalOther : t.okOriginal) + (p.kept ? (/^(zh|ja)/.test(locale) ? "" : " ") + t.okKept(p.kept.chars, p.kept.name) : "")
+      : p.source === "original" ? (p.kept ? t.okKept(p.kept.chars, p.kept.name) : p.fromOtherSubset ? t.okOriginalOther : t.okOriginal)
       : p.source === "standard" ? t.okStandard
       : registeredFrom.get(baseFont) === "catalog" ? t.okCatalog(label)
       : t.okSame;
@@ -153,7 +153,7 @@ export async function updatePlan() {
     });
     note.append(h("br"), b);
   }
-  if (!p.exact) offerFontOptions(note, baseFont, label, want.kind, /[㐀-鿿]/.test(text), want.region ?? null);
+  if (!p.exact) offerFontOptions(note, baseFont, label, want.kind, /[㐀-鿿]/.test(text), regionOfFont(p.fallbackName) ?? want.region ?? null);
 }
 
 /**

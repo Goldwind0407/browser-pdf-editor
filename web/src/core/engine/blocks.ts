@@ -7,6 +7,7 @@ import { type ArtBox, pathIsAxisRect, visibleArt } from "./art-rect";
 import { ClipStack } from "./clip-stack";
 import { detachLead } from "./para-gap";
 import { paraGrowth } from "./para-growth";
+import { keptInBlock } from "./kept-chars";
 import { wordWidth } from "./word-width";
 import { type Column, columnOf, sideBySideColumns } from "./column-layout";
 import { columnRight, mirroredRight, sameColumnSize } from "./column-edge";
@@ -442,7 +443,9 @@ export function planBlockEdit(this: PdfEditorEngine, i: number, blockId: number,
   if (!b) throw new EngineError("no-span", "找不到這一段");
   if (!b.para) return this.planLineEdit(i, b.lineIds[0], text);
   if (needsShaping(text, b.text)) return unsupportedPlan();
-  return this.layoutBlock(i, b, text.replace(/\r/g, ""), {}).plan;
+  const plan = this.layoutBlock(i, b, text.replace(/\r/g, ""), {}).plan;
+  const { spans } = this.loadSpans(i);
+  return keptInBlock(plan, b.chars.map(c => ({ ch: c.ch, font: spans[c.span], ours: this.isOurFont(spans[c.span].baseFont) })), text);
 }
 
 /** 套用整段修改：段落自動重排（只有一行的照整行處理）。req.bbox 的右緣 = 段落寬度（拉過拉桿就整段重排） */

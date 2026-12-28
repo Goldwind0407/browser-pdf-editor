@@ -129,6 +129,11 @@ export function otherHans(want: FallbackWant, text: string): FallbackWant[] {
   const next: HanRegion[] = region === "TC" ? ["SC"] : region === "SC" ? ["TC"] : [HAN_FALLBACK[locale], "SC"];
   return [...new Set(next)].filter(r => r !== region).map(r => ({ ...want, region: r }));
 }
+/**
+ * 補字實際用的那一套是哪一區的（「Noto Sans SC」→ 簡中）：建議安裝的免費字型要和它同一區。
+ * 同一頁有韓文時打簡體字，補字已經改用簡中那套，卻還建議安裝 Noto Sans KR（第十三輪，Muse）
+ */
+export const regionOfFont = (name?: string) => (/\b(TC|SC|JP|KR)\b/.exec(name ?? "")?.[1] ?? null) as HanRegion | null;
 /** 備援字型下載工作（同一個檔只下載一次；背景預載與使用者觸發共用） */
 const fallbackJobs = new Map<string, Promise<void>>();
 export const fallbackDone = new Set<string>();

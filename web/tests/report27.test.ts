@@ -10,6 +10,7 @@ import { needsRoom, paraGrowth } from "../src/core/engine/para-growth";
 import { inkIsPage, plainRing } from "../src/core/engine/ring-color";
 import { findApplied, findMoved } from "../src/tools/edit/reselect";
 import { at, type Item, open, pdf, withSpace } from "./text-fixture";
+
 const font = (n: string) => new Uint8Array(fs.readFileSync(path.join(__dirname, "../public/fonts", n)));
 const block = (e: PdfEditorEngine, start: string) => e.getBlocks(0).find(b => b.text.startsWith(start))!;
 const shot = (e: PdfEditorEngine) => {
@@ -32,6 +33,7 @@ function wrap(file: string, text: string, width: number, size: number): string[]
 /** 一段文字排成好幾行（y 是第一行的基線，由下往上算） */
 const para = (file: string, text: string, x: number, y: number, width: number, size = 10, lead = 14): Item[] =>
   wrap(file, text, width, size).map((t, k) => ({ text: t, x, y: y - k * lead, size }));
+
 const LATO = "Lato-Regular.ttf";
 const LEFT = "The survey covered twelve hundred households across six districts and asked about daily travel habits, preferred routes and the reasons people gave for choosing one mode of transport over another during the week.";
 const RIGHT = "Results show that shorter journeys are mostly made on foot, while longer ones depend on the season, the weather and the price of a monthly ticket, which rose twice during the period we looked at in this report.";
@@ -211,6 +213,18 @@ describe("同一段裡有好幾份字型", () => {
       if (r.getBlocks(0).length !== 1) split.push(`${pad}: ${r.getBlocks(0).map(x => x.text.slice(0, 12)).join(" | ")}`);
     }
     expect(split).toEqual([]);
+  });
+  it("之前補過的字在上面幾行、這次的新字都有：說明仍說出補過的字，不說完全一致", () => {
+    const e = open(pdf(LATO, para(LATO, LEFT, 60, 700, 300, 12, 16)));
+    e.addFallbackFont("Noto Serif", font("NotoSerif-Regular.ttf"), [], { kind: "serif", weight: 400 });
+    const b = block(e, "The survey");
+    e.applyBlockEdit(0, b.id, { text: LEFT.replace("twelve", "Ötzi twelve"), bg: [1, 1, 1], bbox: b.bbox, pushDown: true });
+    const n = block(e, "The survey");
+    const plan = e.planBlockEdit(0, n.id, n.text + " The end.");
+    expect([plan.source, plan.exact]).toEqual(["original", true]);
+    expect(plan.kept?.chars).toContain("Ö");
+    // 把補的字刪掉：說明不再提它
+    expect(e.planBlockEdit(0, n.id, n.text.replace("Ötzi ", "") + " The end.").kept).toBeUndefined();
   });
 });
 
