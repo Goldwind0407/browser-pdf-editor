@@ -8,7 +8,7 @@ import { columnBreak, columnOf, sideBySideColumns } from "../src/core/engine/col
 import { pushedArea, pushScope, staysPut } from "../src/core/engine/column-push";
 import { needsRoom, paraGrowth } from "../src/core/engine/para-growth";
 import { inkIsPage, plainRing } from "../src/core/engine/ring-color";
-import { at, type Item, open, pdf } from "./text-fixture";
+import { at, type Item, open, pdf, withSpace } from "./text-fixture";
 const font = (n: string) => new Uint8Array(fs.readFileSync(path.join(__dirname, "../public/fonts", n)));
 const block = (e: PdfEditorEngine, start: string) => e.getBlocks(0).find(b => b.text.startsWith(start))!;
 const shot = (e: PdfEditorEngine) => {
@@ -177,5 +177,24 @@ describe("換過底色的標題", () => {
     expect(inkIsPage(100, 80)).toBe(false);
     expect(inkIsPage(4, 0)).toBe(false);
     expect(plainRing([0xffffff, 0xffffff, 0xffffff, 0x14532d]).color).toEqual([1, 1, 1]);
+  });
+});
+
+describe("同一段裡有好幾份字型", () => {
+  it("日文段落加長三次：每一行都在段落的範圍裡，不會擠成一行", () => {
+    const JP = "NotoSerifJP-Regular.ttf";
+    const text = "本見積書にはソフトウェアのライセンス、設置作業、一年間の保守サービスが含まれます。お支払いは契約時に半額、検収後に残額をお願いいたします。";
+    const adds = ["納品は発注日から三週間後を予定しております。", "有効期限は本書発行日より三十日間です。", "追加の研修をご希望の場合は別途ご相談ください。"];
+    const e = open(pdf(JP, para(JP, text, 72, 700, 468, 12, 20)));
+    const name = e.getSpans(0)[0].baseFont;
+    // 完整版裡，原檔已經有的字寬度不同：真實的檔子集重新編號過，拿原檔的字碼去查完整版會查到別的字，效果一樣
+    e.registerFont(name, withSpace(JP, 0.37, [...new Set(text)].join("")), { trustName: true, matchName: name });
+    for (const add of adds) {
+      const b = block(e, "本見積書");
+      e.applyBlockEdit(0, b.id, { text: b.text + add, bg: [1, 1, 1], bbox: b.bbox, pushDown: true });
+    }
+    const lines = e.getLines(0).map(l => [...l.text].length);
+    expect(Math.max(...lines), lines.join()).toBeLessThanOrEqual(40); // 468 / 12 = 39 個字，行尾標點可以多一個
+    expect(block(e, "本見積書").text.endsWith("ご相談ください。")).toBe(true);
   });
 });

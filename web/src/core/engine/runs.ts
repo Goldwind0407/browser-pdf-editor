@@ -15,7 +15,7 @@ export function originalRuns(this: PdfEditorEngine, i: number, spanId: number, t
   const s = spans[spanId];
   const own = this.matchPdfFont(this.pageFonts(i), s.fontName);
   const cands: SubsetCandidate[] = [];
-  if (own && own.embedded) cands.push({ info: own, font: fonts[spanId] });
+  if (own && own.embedded) cands.push({ info: own, font: this.fontFileOf(this.pageFonts(i), own, s.fontName, fonts[spanId]) });
   const chars = useLigatures([...text], ch => cands.some(c => this.subsetHas(c, ch)));
   // 符號字型（根號、分數線…，PDF 裡記成 a、l 這種字母）：原本就有的字照原樣留著（還是那個符號），
   // 新打的字不能用符號字型寫（會變成別的符號或缺字），改用這一頁附近一般文字的字型（例如講義裡的 Times New Roman 斜體）
@@ -133,7 +133,7 @@ export function nearbyFonts(this: PdfEditorEngine, i: number, spanId: number): S
     const [ox, oy] = mid(o.bbox);
     const d = Math.hypot(ox - x, oy - y);
     const prev = best.get(o.fontName);
-    if (!prev || d < prev.d) best.set(o.fontName, { c: { info, font: fonts[k] }, d });
+    if (!prev || d < prev.d) best.set(o.fontName, { c: { info, font: this.fontFileOf(pf, info, o.fontName, fonts[k]) }, d });
   });
   return [...best.values()].sort((a, b) => a.d - b.d).map(v => v.c);
 }

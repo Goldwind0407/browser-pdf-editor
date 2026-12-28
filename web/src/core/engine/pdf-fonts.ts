@@ -318,7 +318,7 @@ export function familySubsets(this: PdfEditorEngine, baseFont: string): SubsetCa
       const id = info.ref.isIndirect() ? info.ref.asIndirect() : -1 - list.length;
       if (seen.has(id)) return;
       seen.add(id);
-      list.push({ info, font: fonts[k] });
+      list.push({ info, font: this.fontFileOf(pf, info, s.fontName, fonts[k]) });
     });
     // 同名的字型可能不只一個（Word 會把同一字型拆成中文用的 CID 字型＋英數字用的 WinAnsi 字型，名稱完全相同），
     // 上面只看得到第一個；資源裡其他同家族的嵌入字型直接讀字型檔加進來
@@ -332,6 +332,17 @@ export function familySubsets(this: PdfEditorEngine, baseFont: string): SubsetCa
   }
   this.familyCache.set(key, list);
   return list;
+}
+
+/**
+ * info 這一份字型的字型檔。這一頁有好幾份同名的嵌入字型時（原檔的子集，加上改字時補進去的完整版），
+ * 文字回報的 Font 不一定是同一份：拿這一份的字碼去查另一份，字寬、有沒有這個字都是錯的
+ * （日文段落加長三次，「の」量成 4.4 pt（實際 12 pt），一行塞了 46 個字；第十三輪，Duet）→ 直接讀這一份的字型檔。
+ */
+export function fontFileOf(this: PdfEditorEngine, page: PdfFontInfo[], info: PdfFontInfo, stextName: string, reported: mupdf.Font): mupdf.Font {
+  const name = normalizeFontName(stextName);
+  const same = page.filter(f => f.embedded && [f.baseFont, f.psName ?? ""].some(n => normalizeFontName(n) === name));
+  return same.length > 1 ? this.loadEmbeddedFont(info) ?? reported : reported;
 }
 
 /** 直接讀 PDF 字型的內嵌字型檔（給 stext 沒有提供 Font 物件的同名字型用） */

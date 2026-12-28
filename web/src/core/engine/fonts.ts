@@ -110,7 +110,7 @@ export function sizeMatch(this: PdfEditorEngine, i: number, spanId: number, fb: 
   const key = `${own.ref.isIndirect() ? own.ref.asIndirect() : s.fontName}|${fb.getName()}`;
   const hit = this.sizeMatchCache.get(key);
   if (hit !== undefined) return hit;
-  const cand: SubsetCandidate = { info: own, font: fonts[spanId] };
+  const cand: SubsetCandidate = { info: own, font: this.fontFileOf(this.pageFonts(i), own, s.fontName, fonts[spanId]) };
   // 取這一段原文裡的中日韓字或英文字母（標點、數字高度差異大，不適合比）
   const sample = [...new Set([...s.text].filter(c => /[\p{Script=Han}\p{L}]/u.test(c) && !/\s/.test(c)))].slice(0, 8);
   const ratios: number[] = [];
