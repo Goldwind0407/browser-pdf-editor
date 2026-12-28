@@ -7,6 +7,7 @@ import { type ArtBox, pathIsAxisRect, visibleArt } from "./art-rect";
 import { ClipStack } from "./clip-stack";
 import { detachLead } from "./para-gap";
 import { paraGrowth } from "./para-growth";
+import { type Column, columnOf, sideBySideColumns } from "./column-layout";
 import { columnRight, mirroredRight, sameColumnSize } from "./column-edge";
 import { breakSpaceRun, fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
 import { DESCENT, type EditPlan, type EditRequest, EngineError, type RGB, type Rect, type StyledRun, type TextBlock, type TextLine } from "./types";
@@ -37,17 +38,32 @@ export function artBoxes(this: PdfEditorEngine, i: number): ArtBox[] {
   return out;
 }
 
+const asColumnLine = (l: TextLine) => ({ x: l.origin[0], right: l.bbox[2], base: l.origin[1], size: l.size });
+/** 這一頁並排的欄（同一份行清單只算一次） */
+const columnCache = new WeakMap<TextLine[], Column[]>();
+function columnsOf(lines: TextLine[]): Column[] {
+  let c = columnCache.get(lines);
+  if (!c) columnCache.set(lines, c = sideBySideColumns(lines.filter(l => !l.vertical && Math.abs(l.dir[0] - 1) < 0.01).map(asColumnLine)));
+  return c;
+}
+
 /** 這一頁的文字，依段落分組（給「整段編輯」）：能重排的段落有 para，其他是一行一個 */
 export function getBlocks(this: PdfEditorEngine, i: number): TextBlock[] {
   const cached = this.blockCache.get(i);
   if (cached) return cached;
-  const groups: TextLine[][] = [];
+  let groups: TextLine[][] = [];
+  // 並排的兩欄：左右欄的行交錯排列，每一欄各自接（見 column-layout.ts）；單欄時只有一組，照順序接上一行
+  const cols = columnsOf(this.getLines(i));
+  const open = new Map<number, TextLine[]>();
   for (const l of this.getLines(i)) {
-    const g = groups.at(-1);
-    if (g && this.continuesPara(i, g, l)) g.push(l);
+    const c = cols.length ? columnOf(cols, asColumnLine(l)) : -1;
+    const g = open.get(c);
+    if (g && this.continuesPara(i, g, l)) { g.push(l); continue; }
+    let next = [l];
     // 單行段落後面有段後間距：第一行自己一段（見 para-gap.ts）
-    else if (g && detachLead(g, l, (a, b) => this.continuesPara(i, a, b))) { groups.pop(); groups.push([g[0]], [g[1], l]); }
-    else groups.push([l]);
+    if (g && detachLead(g, l, (a, b) => this.continuesPara(i, a, b))) { next = [g[1], l]; groups = groups.flatMap(q => (q === g ? [[g[0]], next] : [q])); }
+    else groups.push(next);
+    open.set(c, next);
   }
   const final: TextLine[][] = [];
   for (const g of groups) {
@@ -127,8 +143,11 @@ export function splitFull(this: PdfEditorEngine, i: number, g: TextLine[]): Text
   const own = Math.max(...g.map(x => x.bbox[2]));
   let nearby = own;
   let others = 0;
+  // 並排的兩欄：只看同一欄的行（跨欄的摘要左緣和左欄一樣，寬度卻是整頁）
+  const cols = columnsOf(this.getLines(i));
+  const col = (l: TextLine) => (cols.length ? columnOf(cols, asColumnLine(l)) : -1), here = col(g[0]);
   for (const l of this.getLines(i)) {
-    if (g.includes(l) || !l.text.trim()) continue;
+    if (g.includes(l) || !l.text.trim() || col(l) !== here) continue;
     if (Math.abs(l.origin[0] - left) > Math.max(2, 0.2 * size) || l.origin[1] < top - win || l.origin[1] > bottom + win) continue;
     if (Math.abs(l.dir[0] - 1) > 0.01 || Math.abs(l.dir[1]) > 0.01) continue;
     // 字級不一樣的行（上面的大標題、改過字級的行）不算這一欄的右邊界：比內文寬時，內文排滿的行會被當成沒排滿、段落被切開（見 column-edge.ts）

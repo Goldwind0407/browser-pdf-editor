@@ -1,9 +1,14 @@
 /** 引擎方法：整行編輯（把同一行的區塊合成一行、搜尋反白範圍、換行、套用整行修改） */
+import { columnBreak, sideBySideColumns } from "./column-layout";
 import type { PdfEditorEngine } from "../engine";
 import { NO_START, letterCount, mergePlans, needsShaping, scriptError, unsupportedPlan } from "./text";
 import { type EditPlan, type EditRequest, EngineError, LINE_HEIGHT, type RGB, type Rect, type Span, type StyledRun, type TextLine } from "./types";
 
 // ---------------- 整行編輯 ----------------
+const isHorizontal = (dir: [number, number]) => Math.abs(dir[0] - 1) < 0.01 && Math.abs(dir[1]) < 0.01;
+/** 判斷並排的欄用：一行的起點、右緣、基線、字級 */
+const columnLine = (m: Span[]) => ({ x: m[0].origin[0], right: Math.max(...m.map(s => s.bbox[2])), base: m[0].origin[1], size: m[0].size });
+
 /**
  * 把同一行、彼此很近的區塊合成一行（例如「保密 CONFIDENTIAL」中英文用不同字型被拆開）。
  * 回傳的 TextLine 與 Span 欄位相同，介面可以共用；樣式欄位取第一段。
@@ -30,7 +35,13 @@ export function getLines(this: PdfEditorEngine, i: number): TextLine[] {
     if (g && last && this.sameLine(last, s)) g.members.push(s);
     else groups.push({ members: [s] });
   }
-  const out = groups.map(({ members, vertical }, id): TextLine => {
+  // 並排的兩欄靠得太近、同一個高度的字被併成一行：從右邊那一欄的左緣切開（見 column-layout.ts）
+  const cols = sideBySideColumns(groups.filter(g => !g.vertical && isHorizontal(g.members[0].dir)).map(g => columnLine(g.members)));
+  const cut = !cols.length ? groups : groups.flatMap(g => {
+    const k = g.vertical || !isHorizontal(g.members[0].dir) ? -1 : columnBreak(cols, g.members.map(m => m.origin[0]), g.members[0].origin[1], g.members[0].size);
+    return k > 0 ? [{ members: g.members.slice(0, k) }, { members: g.members.slice(k) }] : [g];
+  });
+  const out = cut.map(({ members, vertical }, id): TextLine => {
     if (vertical) {
       const first = members[0];
       const steps = members.slice(1).map((x, k) => x.origin[1] - members[k].origin[1]).sort((p, q) => p - q);
