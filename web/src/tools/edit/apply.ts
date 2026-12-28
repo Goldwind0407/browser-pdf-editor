@@ -8,6 +8,7 @@ import { closeInline, offerFit, panelInUse, select, settle } from "./inline";
 import { okToLeaveUnapplied, readRange, updatePlan } from "./panel";
 import { refreshFind } from "./find";
 import { hidePreview } from "./preview";
+import { findApplied } from "./reselect";
 import { applyScanEdit, isScan, overlapRatio, scanPages } from "./scan";
 import { buildThumbs, syncThumb } from "./side";
 import { blockMode, engine, isPara, S } from "./state";
@@ -43,11 +44,11 @@ export async function apply(ev: Event): Promise<boolean> {
         : S.lineMode
         ? await engine.applyLineEdit(S.pageIndex, S.selected!.id, lreq)
         : await engine.applyEdit(S.pageIndex, S.selected!.id, { text: write, size, color, bg, bgChosen: S.bgTouched, bbox, pushDown: multi && S.pushDown });
-      const keep = { origin: S.selected!.origin };
+      const keep = { origin: S.selected!.origin, bbox: S.selected!.bbox };
       S.selected = null;
       await loadPage();
       // 套用後重新選回同一位置的新區塊，方便繼續微調
-      const again = S.spans.find(s => Math.abs(s.origin[0] - keep.origin[0]) < 1 && Math.abs(s.origin[1] - keep.origin[1]) < 1);
+      const again = findApplied(S.spans, keep, write);
       closeInline();
       if (again) await select(again);
       // 重新選回的這一行已經是寫好的新字，右邊的字型說明會變成「完全一致」；

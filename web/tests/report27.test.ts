@@ -8,6 +8,7 @@ import { columnBreak, columnOf, sideBySideColumns } from "../src/core/engine/col
 import { pushedArea, pushScope, staysPut } from "../src/core/engine/column-push";
 import { needsRoom, paraGrowth } from "../src/core/engine/para-growth";
 import { inkIsPage, plainRing } from "../src/core/engine/ring-color";
+import { findApplied, findMoved } from "../src/tools/edit/reselect";
 import { at, type Item, open, pdf, withSpace } from "./text-fixture";
 const font = (n: string) => new Uint8Array(fs.readFileSync(path.join(__dirname, "../public/fonts", n)));
 const block = (e: PdfEditorEngine, start: string) => e.getBlocks(0).find(b => b.text.startsWith(start))!;
@@ -257,5 +258,25 @@ describe("存檔", () => {
     const l = e.getLines(0).find(x => x.text.startsWith("Big"))!;
     e.applyLineEdit(0, l.id, { text: "Big 特價", bg: [1, 1, 1], bbox: l.bbox });
     expect(e.save().length).toBeLessThan(whole().length + 60_000);
+  });
+});
+
+describe("套用後選回同一段", () => {
+  const s = (text: string, x: number, y: number, w = 100) => ({ text, origin: [x, y], bbox: [x, y - 10, x + w, y + 3] });
+  const was = { origin: [200, 100], bbox: [200, 90, 400, 103] as const };
+  it("置中的字改短，起點往右移：同一條基線、範圍重疊、字一樣的那一段", () => {
+    const row = [s("左邊的標籤", 50, 100), s("報告", 280, 100, 40), s("報告", 280, 130, 40)];
+    expect(findApplied(row, was, "報告")).toBe(row[1]);
+  });
+  it("起點沒變的優先；旁邊的欄位、清空後剩下的字都不選", () => {
+    const row = [s("A", 200, 100), s("新的字", 230, 100)];
+    expect(findApplied(row, was, "新的字")).toBe(row[0]);
+    expect(findApplied([s("隔壁欄", 390, 100, 200)], was, "新的字")).toBeUndefined();
+    expect(findApplied([s("別的字", 210, 100)], was, "")).toBeUndefined();
+  });
+  it("findMoved：被往下推的那一段，用文字和左右位置找", () => {
+    const row = [s("小計", 60, 100), s("小計", 60, 260), s("小計", 300, 118)];
+    expect(findMoved(row, { origin: [60, 240], text: "小計" })).toBe(row[1]);
+    expect(findMoved(row, { origin: [60, 240], text: "合計" })).toBeUndefined();
   });
 });

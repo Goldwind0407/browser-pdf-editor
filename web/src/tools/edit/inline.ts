@@ -11,6 +11,7 @@ import { startMove } from "./move";
 import { checkOverlap, discardPanelChanges, fitLines, keepsPanelChanges, readRange, setColor, setDetectedBg, showEditor, updatePlan } from "./panel";
 import { hidePreview, schedulePreview } from "./preview";
 import { styleFallback } from "./preview-font";
+import { findMoved } from "./reselect";
 import { ensureLook, isScan, SCAN_CSS } from "./scan";
 import { hasPendingEdit, inlineMayWrap, layoutLikeInline, wrappedLines } from "./inline-layout";
 import { renderList, renderOverlay } from "./side";
@@ -56,7 +57,7 @@ export async function activate(s: Span, clientX?: number, scroll = false, client
     const was = { origin: s.origin, text: s.text };
     await commitInline();
     // 套用後頁面重新載入，區塊 id 可能變了：用位置與文字找回同一段
-    s = S.spans.find(x => x.text === was.text && Math.abs(x.origin[0] - was.origin[0]) < 1 && Math.abs(x.origin[1] - was.origin[1]) < 1) ?? s;
+    s = findMoved(S.spans, was) ?? s;
     if (inlineEl) return; // 套用失敗：留在原本的編輯框
   }
   // 側邊改了還沒套用、又點同一段：打開編輯框，側邊的修改照舊（見 keepsPanelChanges）
