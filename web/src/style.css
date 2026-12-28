@@ -169,6 +169,10 @@ textarea.field { resize: vertical; }
 .tool-hero h1 { font-size: clamp(24px, 3.2vw, 32px); letter-spacing: -.01em; }
 .tool-hero p { margin: 4px 0 0; color: var(--muted); }
 .workspace-wrap { padding-top: 16px; padding-bottom: 8px; }
+/* 工具頁在開檔、處理檔案、看結果時：下方的說明移到畫面外，工作區變高變矮都不會推著它跳（166px＝上方的標題區）。
+   兩條分開寫：不認得 :has 的舊瀏覽器只略過第二條 */
+body.opening-file .workspace-wrap { min-height: calc(100vh - 166px); }
+.workspace-wrap:has(.tool-work, .result) { min-height: calc(100vh - 166px); }
 /* 廣告位置（scripts/ads.config.mjs 有設定才會出現）：先佔高度，廣告載入時版面不會跳動 */
 .ad-slot { margin: 8px auto 24px; text-align: center; }
 .ad-slot .ad-label { margin: 0 0 4px; font-size: 11px; color: var(--muted); letter-spacing: .04em; }
@@ -425,6 +429,8 @@ textarea.field { resize: vertical; }
 .file-card img.thumb { object-fit: contain; pointer-events: none; }
 .tool-side select.field { min-height: 38px; }
 .preview-box { display: flex; justify-content: center; align-items: flex-start; padding: 8px; }
+/* 圖還沒畫好時照頁面大小留位置（framework.ts 的 reserveThumb），不套小縮圖的固定大小 */
+.thumb.big:not([data-loaded]) { width: auto; height: auto; }
 .thumb.big { max-width: 100%; max-height: 70vh; }
 .slider { display: flex; align-items: center; gap: 10px; }
 .slider input[type="range"] { flex: 1; accent-color: var(--primary); }

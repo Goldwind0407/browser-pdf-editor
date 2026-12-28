@@ -4,6 +4,7 @@ import { createOpsClient, EngineCallError } from "../core/client";
 import { noWidow } from "../core/nowidow";
 import { pageStrings } from "../i18n";
 import { arrivedWithHandoff, goWithFiles, takeHandoff } from "../handoff";
+import { openingFile } from "../early-view";
 
 export const { locale, tools: t, ui, convert: c, process: pr, more: m } = pageStrings();
 export const ops = createOpsClient();
@@ -187,7 +188,7 @@ function claimHandoff(multiple: boolean): Promise<File[]> | null {
 }
 
 /** 選檔區（按鈕＋拖放）；onFiles 拿到使用者選的檔案 */
-export function dropZone(opts: { multiple: boolean; accept?: string; label?: string; title?: string; note?: string; onFiles: (files: File[]) => void }): HTMLElement {
+export function dropZone(opts: { multiple: boolean; accept?: string; label?: string; title?: string; note?: string; onFiles: (files: File[]) => unknown }): HTMLElement {
   const input = h("input", { type: "file", accept: opts.accept ?? "application/pdf,.pdf", class: "file-in" }) as HTMLInputElement;
   input.multiple = opts.multiple;
   input.id = "file";
@@ -195,16 +196,18 @@ export function dropZone(opts: { multiple: boolean; accept?: string; label?: str
     h("label", { class: "btn primary big" }, opts.label ?? (opts.multiple ? t.chooseFiles : t.chooseFile), input),
     h("p", { class: "drop-title after" }, opts.title ?? (opts.multiple ? t.dropFiles : t.dropFile)),
     h("p", { class: "drop-note" }, ui.dropNote(MAX_MB), ...(opts.note ? [h("br"), opts.note] : [])));
-  input.addEventListener("change", () => { if (input.files?.length) opts.onFiles([...input.files]); input.value = ""; });
+  // 開得慢就先把版面換好（早一點動，不要等開好了才跳）；onFiles 結束（工作區已經放上去，或開不了）就收掉
+  const take = (files: File[], now = false) => { const done = openingFile(now); void (async () => opts.onFiles(files))().finally(done); };
+  input.addEventListener("change", () => { if (input.files?.length) take([...input.files]); input.value = ""; });
   zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
   zone.addEventListener("dragleave", () => zone.classList.remove("over"));
   zone.addEventListener("drop", (e) => {
     e.preventDefault();
     zone.classList.remove("over");
     const files = [...(e.dataTransfer?.files ?? [])];
-    if (files.length) opts.onFiles(opts.multiple ? files : files.slice(0, 1));
+    if (files.length) take(opts.multiple ? files : files.slice(0, 1));
   });
-  claimHandoff(opts.multiple)?.then(files => { if (files.length) opts.onFiles(files); });
+  claimHandoff(opts.multiple)?.then(files => { if (files.length) take(files, true); });
   return zone;
 }
 
@@ -242,6 +245,22 @@ export function drawThumb(canvas: HTMLCanvasElement, th: { width: number; height
   canvas.width = th.width; canvas.height = th.height;
   canvas.dataset.loaded = "1";
   canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(th.data), th.width, th.height), 0, 0);
+}
+
+/** 大的單頁預覽：先照頁面的長寬比留好位置，圖畫好時下面的東西不會被往下推 */
+export function bigThumb(file: Loaded, page = 0): HTMLCanvasElement {
+  const canvas = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
+  reserveThumb(canvas, file, page);
+  ops.thumbnails(file.key, BIG_THUMB, [page]).then(([th]) => drawThumb(canvas, th)).catch(() => {});
+  return canvas;
+}
+export const BIG_THUMB = 360;
+/** 照頁面的長寬比先設好 canvas 的大小（圖還沒畫）；比 width 窄的頁面不放大，和 renderThumbs 一樣 */
+export function reserveThumb(canvas: HTMLCanvasElement, file: Loaded, page: number, width = BIG_THUMB) {
+  const s = file.sizes[page];
+  if (!s?.width || !s.height) return;
+  const w = Math.min(width, s.width);
+  canvas.width = Math.round(w); canvas.height = Math.max(1, Math.round(w * s.height / s.width));
 }
 
 /** 拖曳排序：在 container 的子元素之間拖放，完成後呼叫 onReorder */

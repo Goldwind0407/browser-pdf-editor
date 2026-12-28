@@ -2,7 +2,7 @@
 import { jpegOrientation } from "../core/exif";
 import { nativeFormat, toPng } from "./img-util";
 import { EngineCallError } from "../core/client";
-import { fileSize, app, c, drawThumb, dropZone, h, makeSortable, MAX_MB, mb, ops, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Output } from "./framework";
+import { fileSize, app, c, bigThumb, dropZone, h, makeSortable, MAX_MB, mb, ops, pageGrid, run, showResult, singleFile, status, t, ui, workspace, type Output } from "./framework";
 
 // ---------- 圖片轉 PDF ----------
 interface Picked { id: number; name: string; bytes: Uint8Array; orientation: number; url: string }
@@ -142,8 +142,7 @@ const SCAN_WARN = () => ({ title: t.noTextTitle, action: { label: t.ocrFirst, sl
 // ---------- PDF 轉 Word ----------
 export function pdfToWord() {
   singleFile((file, restart) => {
-    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
-    ops.thumbnails(file.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
+    const first = bigThumb(file);
     const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, c.runToWord) as HTMLButtonElement;
     runBtn.addEventListener("click", () => run(runBtn, async () => {
       const base = file.name.replace(/\.pdf$/i, "");
@@ -159,8 +158,7 @@ export function pdfToWord() {
 // ---------- PDF 轉 Excel ----------
 export function pdfToExcel() {
   singleFile((file, restart) => {
-    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
-    ops.thumbnails(file.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
+    const first = bigThumb(file);
     const radio = (v: string, label: string, checked = false) => {
       const input = h("input", { type: "radio", name: "sheetMode", value: v }) as HTMLInputElement;
       input.checked = checked;

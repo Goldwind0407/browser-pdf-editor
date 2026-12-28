@@ -1,7 +1,7 @@
 // 第三批工具：裁切、調整頁面尺寸、擷取頁面、文件資訊與隱藏資訊、修復。
 import { mostlyNoise, tessLines, tessText, type OcrBlocks } from "../core/tess-lines";
 import { grayImage, recognizeTurned, TESS_LOW } from "../core/tess-orient";
-import { app, c as convertText, drawThumb, dropZone, errMessage, fileSize, h, type Loaded, loadFiles, locale, m, MAX_MB, mb, ops, outName, type Output, pageGrid, revealAtEnd, run, showResult, singleFile, status, t, ui, workspace } from "./framework";
+import { app, c as convertText, drawThumb, bigThumb, reserveThumb, dropZone, errMessage, fileSize, h, type Loaded, loadFiles, locale, m, MAX_MB, mb, ops, outName, type Output, pageGrid, revealAtEnd, run, showResult, singleFile, status, t, ui, workspace } from "./framework";
 import { EngineCallError } from "../core/client";
 import { needsFormFont } from "../core/form-text";
 import { impossibleDate, validDate } from "../core/date-format";
@@ -68,6 +68,7 @@ export function cropTool() {
     const pageSel = h("select", { class: "field", id: "previewPage" }) as HTMLSelectElement;
     for (let i = 0; i < file.pages; i++) pageSel.append(h("option", { value: String(i) }, `${i + 1} / ${file.pages}`));
     const canvas = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
+    reserveThumb(canvas, file, 0, 480);
     const boxEl = h("div", { class: "crop-box", id: "cropBox" });
     const loadingEl = h("div", { class: "preview-loading", id: "previewLoading", role: "status" }, h("span", { class: "spinner", "aria-hidden": "true" }), m.previewLoading);
     const wrap = h("div", { class: "crop-preview" }, canvas, boxEl, loadingEl);
@@ -170,8 +171,7 @@ export function resizeTool() {
       const label = p ? p[0] : `${lw} × ${lh} mm`;
       showResult([{ name: outName(file.name, `_${p ? p[0] : "resized"}`), bytes }], m.resultResized(pages?.length ?? file.pages, label), restart);
     }));
-    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
-    ops.thumbnails(file.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
+    const first = bigThumb(file);
     const sz = file.sizes[0];
     return {
       main: h("div", { class: "preview-box" }, first),
@@ -325,7 +325,7 @@ const looksLikeDate = (name: string, label: string) => /(^|[^a-z])(date|datum|fe
 export function fillFormTool() {
   singleFile((file, restart) => {
     const pagesBox = h("div", { class: "form-pages", id: "formPages" });
-    const count = h("p", { class: "hint", id: "fieldCount" });
+    const count = h("p", { class: "hint", id: "fieldCount" }, "\u00a0"); // 先留一行：數完欄位時下面的選項不會往下移
     const flat = check("flatten", m.flatten, false);
     const runBtn = h("button", { type: "button", class: "btn primary big wide", id: "run" }, m.runFill) as HTMLButtonElement;
     const side = [h("h2", {}, m.runFill), count, flat.el, runBtn];
@@ -802,8 +802,7 @@ export function ocrTool() {
       } finally { if (tempKey !== null) ops.drop(tempKey); }
       } finally { cancelBtn.hidden = true; stop = null; }
     }));
-    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
-    ops.thumbnails(file.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
+    const first = bigThumb(file);
     // 預覽跟著選的方向轉，使用者一眼看得出字是不是正的
     const preview = h("div", { class: "preview-box ocr-preview" }, first);
     rotate.addEventListener("change", () => {
@@ -877,8 +876,7 @@ export function digitalSignTool() {
         status(msg, "error");
       }
     }));
-    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
-    ops.thumbnails(file.key, 360, [file.pages - 1]).then(([th]) => drawThumb(first, th)).catch(() => {});
+    const first = bigThumb(file, file.pages - 1);
     return {
       main: h("div", { class: "preview-box" }, first),
       side: [h("h2", {}, m.dsRun), field(m.dsCert, certIn), field(m.dsPassword, pw), field(m.dsReason, reason), field(m.dsLocation, place), visible.el,

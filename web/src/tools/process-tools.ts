@@ -1,6 +1,6 @@
 // 處理工具：壓縮、浮水印、頁碼、加密、解除密碼。
 import { createOpsClient } from "../core/client";
-import { app, c, drawThumb, dropZone, errMessage, fileSize, h, type Loaded, loadFiles, locale, m, MAX_MB, mb, ops, outName, type Output, pr, revealAtEnd, run, showResult, singleFile, sizePair, status, t, ui, workspace } from "./framework";
+import { app, c, drawThumb, bigThumb, reserveThumb, dropZone, errMessage, fileSize, h, type Loaded, loadFiles, locale, m, MAX_MB, mb, ops, outName, type Output, pr, revealAtEnd, run, showResult, singleFile, sizePair, status, t, ui, workspace } from "./framework";
 import { nativeFormat, toPng } from "./img-util";
 import { rotatedBox, wmCenters, type WmPlacement, type WmPosition } from "../core/wm-layout";
 
@@ -68,8 +68,7 @@ export function compress() {
     let main: HTMLElement;
     if (files.length === 1) {
       const f = files[0];
-      const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
-      ops.thumbnails(f.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
+      const first = bigThumb(f);
       const head = h("div", { class: "file-head" }, h("strong", { class: "file-name", title: f.name }, f.name), h("span", { class: "hint small" }, ` ${t.pages(f.pages)} · ${fileSize(f.size)}`));
       main = h("div", {}, head, h("div", { class: "preview-box" }, first), more);
       runBtn.textContent = pr.runCompress;
@@ -208,6 +207,7 @@ export function watermark() {
 
     // ----- 預覽：第一頁縮圖＋浮水印（位置計算與輸出共用 wm-layout.ts） -----
     const canvas = h("canvas", { class: "thumb big wm-canvas", id: "wmPreview", tabindex: "0", "aria-label": pr.wmDragHint }) as HTMLCanvasElement;
+    reserveThumb(canvas, file, 0, 420);
     const pageW = file.sizes[0]?.width || 595;
     let base: ImageData | null = null;
     let stamp: { bytes: Uint8Array; widthPt?: number; bmp: ImageBitmap } | null = null;
@@ -366,9 +366,8 @@ export function pageNumbers() {
       showResult([{ name: outName(file.name, "_numbered"), bytes }], t.resultPages(file.pages), restart);
     }));
     const grid = h("div", { class: "preview-box" });
-    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
+    const first = bigThumb(file);
     grid.append(first);
-    ops.thumbnails(file.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
     return {
       main: grid,
       side: [h("h2", {}, pr.runNumbers), field(pr.pnFormat, fmt), field(pr.position, pos), h("div", { class: "row" }, field(pr.pnStart, start), field(pr.pnSize, size)),
@@ -396,8 +395,7 @@ export function protect() {
       const bytes = await ops.protect(file.key, { userPassword: pw.value, allowPrint: print.input.checked, allowCopy: copy.input.checked, allowEdit: edit.input.checked });
       showResult([{ name: outName(file.name, "_protected"), bytes }], pr.protectNote, restart);
     }).then(validate));
-    const first = h("canvas", { class: "thumb big", "aria-hidden": "true" }) as HTMLCanvasElement;
-    ops.thumbnails(file.key, 360, [0]).then(([th]) => drawThumb(first, th)).catch(() => {});
+    const first = bigThumb(file);
     return {
       main: h("div", { class: "preview-box" }, first),
       side: [h("h2", {}, pr.runProtect), field(pr.password, pw), field(pr.confirm, pw2), err, print.el, copy.el, edit.el,
