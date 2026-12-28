@@ -129,6 +129,14 @@ Everything that records existing artwork to draw it again (`captureArtIn`, `capt
 
 Paragraph reflow (`applyBlockEdit` → `layoutBlock`): the edited text is diffed against the paragraph. Lines before the first change are left untouched; from there the text is re-broken greedily (CJK per character with line-start/line-end punctuation rules, Latin per word) to the paragraph width, calibrated by how much the original lines were squeezed. Once a break lands on an original line start and the rest of the text is unchanged, the remaining lines are kept (not rewritten at all if the line count didn't change). Justified paragraphs get character spacing (`Tc`, CJK) or word spacing (`TJ` offsets, Latin) on full lines. `writeLines` takes per-line x offsets (first-line indent) and `added` (extra lines) so push-down works the same way. Changing the width or the size reflows the whole paragraph. The log records the unwrapped text, so replay re-runs the same layout.
 
+Push-down moves what is below by how much the last baseline moved (`paraGrowth` in `para-growth.ts`): the extra lines plus the larger spacing of the existing ones, so making the size bigger pushes even when no line is added.
+
+Grouping lines into paragraphs (`getBlocks`): normally each line is compared with the one before it. On pages with columns side by side the lines of the columns alternate, so `column-layout.ts` (pure) first finds the columns, and each line is compared with the previous line of its own column. A column needs at least three wide lines (14 em) next to three wide lines of the other one; that is what keeps table rows from becoming a paragraph. `getLines` uses the same columns to cut lines that were merged across a narrow gutter.
+
+Push-down also works per column (`column-push.ts`, pure): what is in another column is neither erased nor redrawn. From the first item that spans the columns (a full-width table, the next section), everything moves as on a single-column page.
+
+One page can hold several embedded fonts with the same name: the original subset and the full copy an edit added. The `Font` that structured text reports may be the other one, and its glyph codes don't match. Always go through `fontFileOf` before looking up codes or widths. A word can also span two fonts; `wordWidth` measures each part with its own.
+
 Scanned pages (`scanLook` → `planScan` → `applyScan`): the editor runs tesseract.js on the rendered page (PSM 4, lines split at wide gaps so table cells stay separate) or, for files that were already OCR'd, uses the invisible GlyphLessFont layer. `scanLook` renders the line's surroundings at the scan's own resolution and `eraseLine` (scan.ts) builds the patch: per-column paper level, ink = clearly darker pixels minus long horizontal/vertical runs (underlines, table rules), only components touching the OCR box, grown over anti-aliasing and JPEG ringing, filled with paper colour plus texture sampled nearby. The patch is stored as a full-colour PNG plus a separate mask (an SMask), so downscaled rendering doesn't show a dark seam. `planScan` picks a font (Helvetica/Times for ASCII, otherwise a style-matched fallback), derives size and baseline from the original ink box and the OCR text's glyph extents in that font, and letter spacing (`Tc` for CJK) or horizontal scale (`Tz` for Latin) from the ink width; bold is decided from vertical stroke width ÷ size (different thresholds for CJK and Latin). The result is an added object of kind `scan` (patch + text, values precomputed so replay is identical); editing the same line again replaces it through a `change` entry. On already-OCR'd pages the invisible text under the line is removed with a text-only redaction.
 
 Wrapping: outside paragraphs the engine doesn't wrap on its own; lines come from newline characters in the text. The editor's inline box wraps visually (drag handle or page margin), and on commit calls `wrapText(page, id, text, width)`, which breaks lines using the same fonts and widths `writeLines` will use. The wrapped text (with its newlines) is what gets logged, so replay is deterministic.
@@ -151,7 +159,9 @@ Every change is appended to `log` (`edit`, `add`, `change`, `page`), and `pos` m
 
 ### Saving
 
-`save()` works on a copy: it subsets fonts and saves with `garbage=4,compress=yes`. The live document is never rewritten.
+`save()` works on a copy: it subsets the fonts that edits added and saves with `garbage=4,compress=yes`. The live document is never rewritten.
+
+Fonts of the original file are left alone (`save-fonts.ts`), including characters it doesn't use: with them removed, the next edit of the downloaded file would need a substitute font. Fonts added by edits are recognized by their object number, which is above the object count at open. Don't call `resolve()` on every object before saving: MuPDF then merges Form XObjects that are not the same and text disappears.
 
 ## Editor UI (`tools/edit.ts`)
 
