@@ -212,3 +212,25 @@ describe("同一段裡有好幾份字型", () => {
     expect(split).toEqual([]);
   });
 });
+
+describe("陰影字混用兩種字型", () => {
+  it("陰影不會變成重複的碎塊", () => {
+    const text = "Big Deals", doc = new mupdf.PDFDocument(), f = new mupdf.Font("Lato", font("Lato-Bold.ttf")), g = new mupdf.Font("Noto Sans Bold", font("NotoSans-Bold.ttf"));
+    const fd = doc.newDictionary(); fd.put("F1", doc.addFont(f)); fd.put("F2", doc.addFont(g));
+    // 「Big D」用原字型，e、a、l、s 各自一段（兩種字型輪流）
+    const parts: [string, 1 | 2][] = [["Big D", 1], ["e", 2], ["a", 1], ["l", 2], ["s", 1]];
+    const draw = (dx: number, c: number) => {
+      let x = 72 + dx;
+      return parts.map(([t, k]) => {
+        const q = k === 1 ? f : g, gids = [...t].map(ch => q.encodeCharacter(ch.codePointAt(0)!));
+        const op = `BT ${c} g /F${k} 40 Tf ${x} ${600 - dx} Td <${gids.map(n => n.toString(16).padStart(4, "0")).join("")}> Tj ET`;
+        x += gids.reduce((a, n) => a + q.advanceGlyph(n, 0), 0) * 40;
+        return op;
+      }).join("\n");
+    };
+    const res = doc.newDictionary(); res.put("Font", fd);
+    doc.insertPage(-1, doc.addPage([0, 0, 612, 792], 0, res, `0.1 0.1 0.3 rg 0 0 612 792 re f\n${draw(3, 0)}\n${draw(0, 1)}`));
+    const e = open(doc.saveToBuffer("").asUint8Array().slice());
+    expect(e.getLines(0).map(l => l.text.replace(/\s/gu, " "))).toEqual([text]);
+  });
+});

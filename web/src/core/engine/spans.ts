@@ -6,6 +6,13 @@ import { flipBackwardQuad, textDrawOrder, toRGB } from "./geom";
 import { TIGHT_QUOTE, cjk, numeric, shownChar, stripSubset, wordy } from "./text";
 import type { RGB, Rect, Span } from "./types";
 
+/**
+ * 陰影和本體之間最多隔幾段：陰影整行先畫、本體整行後畫，一行混用兩種字型時會分成好幾段
+ * （「Big D」「e」「a」「l」「s」），同一個字的陰影和本體就隔了五段。以前只往後看 4 段，
+ * 認不出陰影，標題變成一堆重複的碎塊（第十三輪，Duet 的 Canva 檔）
+ */
+const SHADOW_REACH = 40;
+
 // ---------------- 文字區塊 ----------------
 export function getSpans(this: PdfEditorEngine, i: number): Span[] {
   return this.loadSpans(i).spans;
@@ -100,7 +107,7 @@ export function loadSpans(this: PdfEditorEngine, i: number) {
   const pairs: [number, number][] = [];
   spans.forEach((a, k) => {
     if (!a.text.trim()) return;
-    for (let j = k + 1; j < spans.length && j <= k + 4; j++) {
+    for (let j = k + 1; j < spans.length && j <= k + SHADOW_REACH; j++) {
       const b = spans[j];
       if (b.text !== a.text || b.fontName !== a.fontName || Math.abs(b.size - a.size) > 0.01) continue;
       const dx = a.origin[0] - b.origin[0], dy = a.origin[1] - b.origin[1];
