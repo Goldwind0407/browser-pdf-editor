@@ -109,3 +109,13 @@ test.describe("瀏覽器語言是日文", () => {
     await expect(page.locator("#langSuggest")).toBeHidden();
   });
 });
+
+test("工具頁的「更多工具」只列和這個工具有關的四個，和結果畫面「接著處理」的一樣", async ({ page }) => {
+  for (const p of ["/merge-pdf/", "/pt-br/add-page-numbers/", "/zh-tw/edit-pdf/"]) {
+    await page.goto(p);
+    const shown = await page.locator(".related .tool-card").evaluateAll(els => els.map(e => e.getAttribute("href")));
+    const next = await page.locator("#next-tools").evaluate(t => [...(t as HTMLTemplateElement).content.querySelectorAll(".tool-card")].map(e => e.getAttribute("href")));
+    expect(shown, p).toHaveLength(4);
+    expect(shown, p).toEqual(next);
+  }
+});

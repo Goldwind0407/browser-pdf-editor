@@ -261,7 +261,7 @@ function toolPage(loc, t) {
   if (a.faq.length) ld.push({ "@context": "https://schema.org", "@type": "FAQPage", inLanguage: loc.html,
     mainEntity: a.faq.map(([q, ans]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: strip(ans) } })) });
   const next = (NEXT[t.slug] ?? []).map(sl => READY.find(x => x.slug === sl)).filter(Boolean);
-  const related = [...next, ...READY.filter(x => x.slug !== t.slug && !next.includes(x))].slice(0, 8);
+  // 頁尾「更多工具」只放和這個工具有關的四個（全部工具在上方選單）：以前補到八個，後面四個每一頁幾乎都一樣
   // 結果畫面「接著處理」用的卡片（前端複製這個 template）
   const nextTpl = next.length ? `<template id="next-tools"><section class="next-tools"><h3>${s.next}</h3><div class="next-grid">${next.map(x => toolCard(loc, x)).join("")}</div></section></template>` : "";
   const sections = [
@@ -286,7 +286,7 @@ ${header(loc, t.slug)}
       <article class="wrap content">
         ${sections}
       </article>
-${adSlot(loc)}      ${related.length ? `<section class="wrap related"><h2>${s.related}</h2><div class="tool-grid">${related.map(x => toolCard(loc, x)).join("")}</div></section>` : ""}
+${adSlot(loc)}      ${next.length ? `<section class="wrap related"><h2>${s.related}</h2><div class="tool-grid">${next.map(x => toolCard(loc, x)).join("")}</div></section>` : ""}
     </main>
 ${footer(loc, t.slug)}
     ${pageScripts(loc, "main")}
