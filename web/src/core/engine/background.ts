@@ -2,6 +2,7 @@
 import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { BG_SCALE } from "./geom";
+import { inkIsPage, plainRing } from "./ring-color";
 import type { RGB, Rect } from "./types";
 
 /**
@@ -56,6 +57,7 @@ export function backgroundStats(this: PdfEditorEngine, i: number, bbox: Rect, pa
   let inN = 0;
   const exact = new Map<number, number>(), exactBg = new Map<number, number>();
   const ring: number[] = [];
+  const outside: number[] = [];
   const quant = (key: number) => (((key >> 20) & 15) << 8) | (((key >> 12) & 15) << 4) | ((key >> 4) & 15);
   const step = Math.max(1, Math.floor(((x1 - x0) * (y1 - y0)) / 4000));
   let k = 0;
@@ -64,8 +66,9 @@ export function backgroundStats(this: PdfEditorEngine, i: number, bbox: Rect, pa
     const p = y * c.stride + x * c.n, r = c.px[p], g = c.px[p + 1], b = c.px[p + 2];
     const key = (r << 16) | (g << 8) | b;
     exact.set(key, (exact.get(key) ?? 0) + 1);
-    if (isInk(r, g, b)) continue;
     const inside = x >= ix0 && x < ix1 && y >= iy0 && y < iy1;
+    if (ringOnly && !inside) outside.push(key);
+    if (isInk(r, g, b)) continue;
     if (inside && ringOnly) continue;
     const w = inside ? 1 : 4;
     if (inside) { inN++; inBuckets.set(quant(key), (inBuckets.get(quant(key)) ?? 0) + 1); }
@@ -74,6 +77,8 @@ export function backgroundStats(this: PdfEditorEngine, i: number, bbox: Rect, pa
     buckets.set(q, (buckets.get(q) ?? 0) + w);
     exactBg.set(key, (exactBg.get(key) ?? 0) + w);
   }
+  // 只看框外那一圈、而那一圈大半和字同色：那是頁面，不是字
+  if (ringOnly && inkIsPage(outside.length, ring.length)) return plainRing(outside);
   const rgb = (key: number): RGB => [(key >> 16) / 255, ((key >> 8) & 255) / 255, (key & 255) / 255];
   if (buckets.size) {
     let bq = 0, bn = -1;

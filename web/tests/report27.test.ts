@@ -3,13 +3,18 @@ import { describe, it, expect } from "vitest";
 import * as mupdf from "mupdf";
 import fs from "node:fs";
 import path from "node:path";
-import type { PdfEditorEngine } from "../src/core/engine";
+import type { PdfEditorEngine, RGB } from "../src/core/engine";
 import { columnBreak, columnOf, sideBySideColumns } from "../src/core/engine/column-layout";
 import { pushedArea, pushScope, staysPut } from "../src/core/engine/column-push";
 import { needsRoom, paraGrowth } from "../src/core/engine/para-growth";
-import { type Item, open, pdf } from "./text-fixture";
+import { inkIsPage, plainRing } from "../src/core/engine/ring-color";
+import { at, type Item, open, pdf } from "./text-fixture";
 const font = (n: string) => new Uint8Array(fs.readFileSync(path.join(__dirname, "../public/fonts", n)));
 const block = (e: PdfEditorEngine, start: string) => e.getBlocks(0).find(b => b.text.startsWith(start))!;
+const shot = (e: PdfEditorEngine) => {
+  const p = e.requireDoc().loadPage(0).toPixmap(mupdf.Matrix.scale(2, 2), mupdf.ColorSpace.DeviceRGB, false);
+  return { width: p.getWidth(), data: p.getPixels().slice() };
+};
 /** 照字型的字寬把文字排成 width 寬的行（英文以詞為單位、中日文以字為單位） */
 const fonts = new Map<string, mupdf.Font>();
 function wrap(file: string, text: string, width: number, size: number): string[] {
@@ -136,5 +141,34 @@ describe("兩欄排版", () => {
     expect(columnBreak(cols, [60, 150, 300, 420], 128, 10)).toBe(2);
     expect(columnBreak(cols, [60, 150, 220], 128, 10)).toBe(-1);
     expect(columnBreak(cols, [300, 420], 128, 10)).toBe(-1);
+  });
+});
+
+describe("換過底色的標題", () => {
+  const SC = "NotoSansSC-Bold.ttf";
+  const near = (px: number[], c: RGB) => px.every((v, k) => Math.abs(v - 255 * c[k]) < 4);
+  /** 標題和副標題都以 306 為中心，下面一行內文 */
+  const file = (size = 20) => {
+    const t = "华东区客户研究报告", sub = "受访者组别与人数统计说明";
+    return open(pdf(SC, [{ text: t, x: 306 - (t.length * size) / 2, y: 700, size }, { text: sub, x: 306 - sub.length * 5, y: 670, size: 10 }, { text: "修订版组别划分方式与人数统计受访者一二三四五六七八九十说明".repeat(2).slice(0, 41), x: 60, y: 600, size: 12 }])); // 內文 60～552：標題改長後放得下
+  };
+  const edit = (e: PdfEditorEngine, from: string, text: string, o: { bg?: RGB; color?: RGB } = {}) => {
+    const l = e.getLines(0).find(x => x.text.startsWith(from))!;
+    e.applyLineEdit(0, l.id, { text, bg: o.bg ?? e.detectBackground(0, l.bbox), bgChosen: !!o.bg, bbox: l.bbox, ...(o.color ? { color: o.color } : {}) });
+    return e.getLines(0).find(x => x.text.startsWith(text.slice(0, 3)) && Math.abs(x.origin[1] - l.origin[1]) < 1)!;
+  };
+  it("深綠底白字改短：兩邊不留舊的綠底", () => {
+    const GREEN: RGB = [0.078, 0.325, 0.176], e = file();
+    const long = edit(e, "华东区", "华东区客户研究报告修订版", { bg: GREEN, color: [1, 1, 1] });
+    const short = edit(e, "华东区", "华东区");
+    const s = shot(e), y = (long.bbox[1] + long.bbox[3]) / 2;
+    for (const x of [long.bbox[0] + 4, short.bbox[0] - 6, short.bbox[2] + 6, long.bbox[2] - 4]) expect(at(s, x, y), `x=${x.toFixed(0)}`).toEqual([255, 255, 255]);
+    expect(near(at(s, short.bbox[0] + 1, short.bbox[1] + 1), GREEN)).toBe(true);
+  });
+  it("inkIsPage、plainRing：大半和字同色時，同色的是頁面", () => {
+    expect(inkIsPage(100, 20)).toBe(true);
+    expect(inkIsPage(100, 80)).toBe(false);
+    expect(inkIsPage(4, 0)).toBe(false);
+    expect(plainRing([0xffffff, 0xffffff, 0xffffff, 0x14532d]).color).toEqual([1, 1, 1]);
   });
 });
