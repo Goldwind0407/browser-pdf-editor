@@ -165,6 +165,13 @@ describe("換過底色的標題", () => {
     for (const x of [long.bbox[0] + 4, short.bbox[0] - 6, short.bbox[2] + 6, long.bbox[2] - 4]) expect(at(s, x, y), `x=${x.toFixed(0)}`).toEqual([255, 255, 255]);
     expect(near(at(s, short.bbox[0] + 1, short.bbox[1] + 1), GREEN)).toBe(true);
   });
+  it("改短再改長：底色是連續的一整塊", () => {
+    const BLUE: RGB = [0.878, 0.906, 1], e = file(12);
+    edit(e, "华东区", "华东区", { bg: BLUE });
+    const long = edit(e, "华东区", "华东区受访者组别划分方式");
+    const s = shot(e);
+    for (let x = long.bbox[0] + 1; x < long.bbox[2] - 1; x += 3) expect(near(at(s, x, long.bbox[1] + 0.8), BLUE), `x=${x.toFixed(0)} ${at(s, x, long.bbox[1] + 0.8)}`).toBe(true);
+  });
   it("inkIsPage、plainRing：大半和字同色時，同色的是頁面", () => {
     expect(inkIsPage(100, 20)).toBe(true);
     expect(inkIsPage(100, 80)).toBe(false);

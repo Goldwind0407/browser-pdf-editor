@@ -47,18 +47,23 @@ export function hugRect(paint: Rect, text: { left: number; right: number; bottom
  * - 使用者自己選了新底色（chosen）：蓋住補色範圍一半以上的色塊是這一段原本的底（之前選的底色、表格儲存格），
  *   不管什麼顏色都不畫回去，見 replacedBackground（第九輪：第二次換底色，舊的黃底畫回去蓋住新的綠底）。
  * - 不畫回去的底，墊在它下面的色塊也不畫回去；圓形徽章照原本的順序整疊畫回去（見 bg-extent.ts，第十一輪）。
- * page：頁面本來的顏色（框外那圈是純色時才有）；paint：補底色的範圍
+ * - 蓋住舊字一半以上、頁面顏色或底色的矩形，是上一次補在舊字後面的底（改短時補回的白色比新字寬很多）：
+ *   再改長時它不到新範圍的九成寬，以前會畫回去，底色中間缺一大段（第十三輪，Duet），見 behindOldText。
+ * page：頁面本來的顏色（框外那圈是純色時才有）；paint：補底色的範圍；old：舊字的範圍
  */
-export function artToRedraw(keep: MovedPath[], fill: boolean, bg: RGB, hug: Rect | null, page: RGB | null = null, paint: Rect | null = null, chosen = false): MovedPath[] {
+export function artToRedraw(keep: MovedPath[], fill: boolean, bg: RGB, hug: Rect | null, page: RGB | null = null, paint: Rect | null = null, chosen = false, old: Rect | null = null): MovedPath[] {
   if (!fill) return keep;
   const sameAs = (p: MovedPath, c: RGB | null) => !!c && !colorDiffers(toRGB(p.color), c);
   const spansWidth = (p: MovedPath) => !!paint && !!p.box && Math.min(p.box[2], paint[2]) - Math.max(p.box[0], paint[0]) >= 0.9 * (paint[2] - paint[0]);
   if (!hug && !chosen && curvedBaseOnTop(keep, paint, p => sameAs(p, bg))) return keep;
   const hidden = hiddenFills(keep, paint);
-  const dropped = new Set(keep.filter(p => p.fill && ((hug && sameAs(p, bg)) || ((sameAs(p, bg) || sameAs(p, page)) && spansWidth(p)) || (chosen && replacedBackground(p, paint)))));
+  const dropped = new Set(keep.filter(p => p.fill && ((hug && sameAs(p, bg)) || ((sameAs(p, bg) || sameAs(p, page)) && (spansWidth(p) || behindOldText(p, old))) || (chosen && replacedBackground(p, paint)))));
   const under = underDropped(keep, dropped, paint);
   return keep.filter(p => !hidden.has(p) && !dropped.has(p) && !under.has(p));
 }
+
+/** 墊在舊字後面的矩形：蓋住舊字範圍的一半以上（圖形、小方塊不會） */
+export const behindOldText = (p: MovedPath, old: Rect | null): boolean => isAxisRect(p) && replacedBackground(p, old);
 
 /** 路徑是不是一個軸對齊的矩形（m＋三到四個 l，可能有 h；座標轉換沒有旋轉，也沒有被裁成別的形狀）：外框就是它蓋住的範圍 */
 export function isAxisRect(p: Pick<MovedPath, "fill" | "ops" | "ctm" | "clip">): boolean {

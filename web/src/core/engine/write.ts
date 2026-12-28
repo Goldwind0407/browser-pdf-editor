@@ -326,7 +326,7 @@ export function writeLines(this: PdfEditorEngine, i: number, g: WriteJob, lines:
     const hug = hugRect(paint, { left: origin[0] + m.minOff, right: origin[0] + m.width, bottom: lastBottom }, bg, ringStats,
       fillBg && horizontal && dir[0] > 0.999 && !g.shift && !g.shadow && !g.column && !moved && !right);
     // 範圍內原有的線條：哪些要畫回去見 artToRedraw
-    const redraw = artToRedraw(keep, fillBg, bg, hug, fillBg && ringStats.spread <= 6 ? ringStats.color : null, paint, !!g.bgChosen);
+    const redraw = artToRedraw(keep, fillBg, bg, hug, fillBg && ringStats.spread <= 6 ? ringStats.color : null, paint, !!g.bgChosen, g.orig);
 
     // 4. 內容串流：補底色 → 畫回原有的線條 → 搬動的線條與圖片 → 陰影 → 新字 → 搬動的文字
     const space = pageSpace(page, dir);
