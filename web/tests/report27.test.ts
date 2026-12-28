@@ -197,4 +197,18 @@ describe("同一段裡有好幾份字型", () => {
     expect(Math.max(...lines), lines.join()).toBeLessThanOrEqual(40); // 468 / 12 = 39 個字，行尾標點可以多一個
     expect(block(e, "本見積書").text.endsWith("ご相談ください。")).toBe(true);
   });
+  it("行首的詞用到兩種字型：下載後重開還是一整段", () => {
+    const text = "Le chiffre d’affaires progresse de douze pour cent ce trimestre, surtout dans les magasins du sud et sur le site internet.";
+    const split: string[] = [];
+    // 前面多放幾個詞，讓「Zoé」落在各種位置，一定有幾次剛好在行首
+    for (const pad of ["", " net", " bien", " encore", " toujours", " doucement", " net bien", " encore net", " toujours bien", " doucement net", " encore toujours", " doucement encore"]) {
+      const e = open(pdf(LATO, para(LATO, text, 60, 700, 300, 12, 16)));
+      e.addFallbackFont("Noto Serif", font("NotoSerif-Regular.ttf"), [], { kind: "serif", weight: 400 });
+      const b = block(e, "Le chiffre");
+      e.applyBlockEdit(0, b.id, { text: `${text}${pad} WWune formation est prévue dans les magasins pour toute la saison.`, bg: [1, 1, 1], bbox: b.bbox, pushDown: true });
+      const r = open(e.save());
+      if (r.getBlocks(0).length !== 1) split.push(`${pad}: ${r.getBlocks(0).map(x => x.text.slice(0, 12)).join(" | ")}`);
+    }
+    expect(split).toEqual([]);
+  });
 });

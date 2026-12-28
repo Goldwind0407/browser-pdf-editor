@@ -7,6 +7,7 @@ import { type ArtBox, pathIsAxisRect, visibleArt } from "./art-rect";
 import { ClipStack } from "./clip-stack";
 import { detachLead } from "./para-gap";
 import { paraGrowth } from "./para-growth";
+import { wordWidth } from "./word-width";
 import { type Column, columnOf, sideBySideColumns } from "./column-layout";
 import { columnRight, mirroredRight, sameColumnSize } from "./column-edge";
 import { breakSpaceRun, fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
@@ -123,7 +124,7 @@ export function lineFull(this: PdfEditorEngine, i: number, prev: TextLine, next:
     const at = next.chars.findIndex(c => !/\s/.test(c.ch));
     let w: number | null = null;
     if (at >= 0) {
-      try { const r = this.resolveLine(i, next.chars[at].span, word, next.size); if (r.runs.length) w = r.runs.reduce((a, x) => a + x.width, 0); } catch { /* 用估計 */ }
+      try { w = wordWidth(this, i, next.chars.slice(at, at + [...word].length), next.size); } catch { /* 用估計 */ }
     }
     w ??= 0.8 * [...word].length * (next.bbox[2] - next.origin[0]) / Math.max(1, [...next.text].length);
     need = w + (isCJK(last) ? 0 : blankWidth(this, i, prev.chars.at(-1)?.span ?? next.chars[0].span, " ", next.size));
