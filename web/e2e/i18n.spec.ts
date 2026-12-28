@@ -51,7 +51,7 @@ test("說明頁（改字不換字型）：9 種語言都能從首頁與編輯器
     await page.locator(".feature-edit .guide-link a").click();
     await expect(page).toHaveURL(new RegExp(`${url}edit-pdf-text-same-font/$`));
     await expect(page.locator("html")).toHaveAttribute("lang", lang);
-    await expect(page.locator("main h2")).toHaveCount(5);
+    await expect(page.locator("main h2")).toHaveCount(6);
     const img = page.locator(".guide-figure img");
     await img.scrollIntoViewIfNeeded();
     await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), url).toBe(true);

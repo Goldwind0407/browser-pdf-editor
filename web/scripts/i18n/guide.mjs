@@ -2,16 +2,31 @@
 // 內容要和實際功能一致（engine.ts 的字型順序、預覽、縮小到放得下）；{edit} 換成編輯器網址，{terms} 換成使用條款網址。
 export const GUIDE_SLUG = "edit-pdf-text-same-font";
 
+/** 說明頁的例子（舊文字、新文字）：same 只用到舊文字已有的字；miss 多用到 missing 這幾個字。tests/page-claims.test.ts 用引擎核對 */
+export const GUIDE_CASES = {
+  en: { same: ["Total due: $1,250.00", "Total due: $1,520.00"], miss: ["Order no. A-1250", "Order no. Q-1250"], missing: ["Q"] },
+  "zh-TW": { same: ["應付金額：NT$12,500", "應付金額：NT$15,200"], miss: ["聯絡人：王小明", "聯絡人：王大華"], missing: ["大", "華"] },
+  "zh-CN": { same: ["应付金额：¥12,500", "应付金额：¥15,200"], miss: ["联系人：王小明", "联系人：王大华"], missing: ["大", "华"] },
+  ja: { same: ["ご請求金額：¥12,500", "ご請求金額：¥15,200"], miss: ["担当：山田太郎", "担当：山本太郎"], missing: ["本"] },
+  ko: { same: ["청구 금액: 12,500원", "청구 금액: 15,200원"], miss: ["담당자: 김민수", "담당자: 김지영"], missing: ["지", "영"] },
+  es: { same: ["Total: 1.250,00 €", "Total: 1.520,00 €"], miss: ["Pedido n.º A-1250", "Pedido n.º Q-1250"], missing: ["Q"] },
+  "pt-BR": { same: ["Total: R$ 1.250,00", "Total: R$ 1.520,00"], miss: ["Pedido A-1250", "Pedido Q-1250"], missing: ["Q"] },
+  de: { same: ["Gesamtbetrag: 1.250,00 €", "Gesamtbetrag: 1.520,00 €"], miss: ["Auftrag A-1250", "Auftrag Q-1250"], missing: ["Q"] },
+  fr: { same: ["Total : 1 250,00 €", "Total : 1 520,00 €"], miss: ["Commande A-1250", "Commande Q-1250"], missing: ["Q"] },
+};
+const arrow = ([a, b]) => `<strong>${a} → ${b}</strong>`;
+
 export const GUIDE = {
   en: {
-    metaTitle: "How to Edit PDF Text Without Changing the Font – SameFontPDF",
+    metaTitle: "Why the Font Changes When You Edit a PDF (and How to Stop It)",
     metaDesc: "Why most PDF editors switch your text to Arial or cover it with a white box, and how to edit a PDF so the new text keeps the original embedded font. Free, in your browser.",
-    h1: "How to edit PDF text without changing the font",
+    h1: "Why the font changes when you edit a PDF, and how to keep the same font",
     intro: "You fix one typo in a PDF, and the corrected word comes out in a different font, at a slightly different size, or sitting on a white box. Here is why that happens and how to avoid it.",
     sections: [
       ["Why the font changes", `<p>A PDF usually doesn't contain whole fonts. To keep the file small, it embeds a <strong>subset</strong>: only the characters the document actually uses. When an editor can't reuse that subset, or doesn't try, it writes your new text in a font it has itself, usually Arial, Helvetica or a system default. That is the switch you notice.</p>`],
       ["The usual shortcuts, and how to spot them", `<ul><li><strong>White box plus new text.</strong> The old text is covered, not removed. The box shows on coloured or textured backgrounds, and the original text is often still in the file, so search or copy-paste finds it.</li><li><strong>Replace with a standard font.</strong> The old text is removed, but the new text is in a different typeface, so the edited word stands out next to its neighbours.</li><li><strong>Convert to Word and back.</strong> Fonts, line breaks and spacing change across the whole document, not just where you edited.</li></ul>`],
       ["How SameFontPDF keeps the original font", `<ul><li><strong>It reuses the embedded font.</strong> If the characters you type are already in the PDF's font, the new text is written with that exact font, at the same size, colour and baseline. The old text is removed from the page, not covered.</li><li><strong>Only missing characters change.</strong> If a character isn't in the subset, the editor first looks for the complete font: the same font elsewhere in the PDF, a matching open-source font from this site, the same font on your computer (with your permission), or a font file you choose. If none is found, only the missing characters use the closest-looking free font, matched for style, weight and height, and the editor tells you exactly which characters differ.</li><li><strong>You see the real result before applying.</strong> Pause while typing and the page shows the edit in the PDF's own font, including longer text pushing the rest of the line or re-wrapping the paragraph. If it doesn't fit, you're told before anything changes, with a one-click option to shrink the text until it fits.</li></ul>`],
+      ["Three examples: what happens to the font", `<ul><li>${arrow(GUIDE_CASES.en.same)}: Every digit in the new amount is already in the document, so it uses the embedded font. You can’t see a difference.</li><li>${arrow(GUIDE_CASES.en.miss)}: If nothing else in that font uses the letter “Q”, the subset doesn’t have it. When the font is open source, such as Lato, the editor loads the complete font from this site and the text still matches. When it’s a commercial font, you can choose its font file; otherwise only that letter uses a look-alike, and the editor tells you which one.</li><li><strong>A sentence added to a paragraph</strong>: The lines re-wrap to the paragraph’s width. If there isn’t enough empty space below, the content underneath moves down, and you see how far before applying.</li></ul>`],
       ["Tips for a clean edit", `<ul><li>Digits and common letters are almost always in the subset, so fixing dates, amounts and typos usually keeps the font exactly.</li><li>If the editor says a character is missing, install the original font or choose its font file, and the whole edit uses the complete font.</li><li>Scanned PDFs have no font to reuse: the editor recognises the text, erases the old line and writes the new one in a close-looking font at the same size, position and colour.</li><li>Everything runs in your browser. Your PDF is never uploaded.</li></ul>`],
     ],
     cta: "Open the PDF editor",
@@ -20,14 +35,15 @@ export const GUIDE = {
     link: "Why do other editors change the font?",
   },
   "zh-TW": {
-    metaTitle: "改 PDF 文字不換字型：為什麼字型會跑掉、怎樣沿用原字型 – SameFontPDF",
+    metaTitle: "改 PDF 文字後字型跑掉？原因、避免方法與實例 – SameFontPDF",
     metaDesc: "為什麼大多數 PDF 編輯器改字後會變成 Arial、新細明體，或蓋一塊白框？說明原因，以及怎樣讓新文字沿用 PDF 原本內嵌的字型。免費、在瀏覽器裡處理。",
-    h1: "改 PDF 文字，怎樣不換掉字型",
+    h1: "改 PDF 文字後，字型為什麼會跑掉？怎樣避免？",
     intro: "PDF 上改一個錯字，改完的字卻換成別的字型、大小差一點，或底下多了一塊白框。這一頁說明為什麼會這樣，以及怎樣避免。",
     sections: [
       ["為什麼字型會跑掉", `<p>PDF 通常不會放入完整的字型。為了讓檔案小一點，只內嵌<strong>子集</strong>：文件實際用到的那些字。編輯器沒辦法沿用這份子集（或根本沒試）時，就用它自己有的字型寫新字，常見的是 Arial、Helvetica、新細明體或系統預設字型，所以一眼就看得出來。</p>`],
       ["常見的三種做法，以及怎麼看出來", `<ul><li><strong>蓋白框再打字</strong>：舊字只是被蓋住，沒有刪掉。白框在有底色或花紋的地方會露出來，而且舊字常常還在檔案裡，搜尋或複製貼上就找得到。</li><li><strong>換成標準字型</strong>：舊字有刪掉，但新字是另一種字體，改過的字和旁邊的字一比就不一樣。</li><li><strong>轉成 Word 再轉回 PDF</strong>：整份文件的字型、換行、間距都會變，不只是改過的地方。</li></ul>`],
       ["SameFontPDF 怎麼沿用原字型", `<ul><li><strong>直接用 PDF 內嵌的字型</strong>：你打的字原字型裡就有時，新字用同一套字型、同樣的大小、顏色與基線寫進去。舊字會從頁面真正移除，不是蓋住。</li><li><strong>只有缺的字才換</strong>：子集裡沒有的字，會先找完整的字型：同一份 PDF 其他地方的同一套字型、本站提供的同名開源字型、你電腦上的同名字型（需你同意）、或你自己選的字型檔。都沒有時，只有缺的那幾個字改用風格、粗細、字高最接近的免費字型，編輯器會清楚告訴你是哪幾個字。</li><li><strong>套用前先看到實際結果</strong>：打字停下來，頁面就用 PDF 自己的字型顯示改好的樣子，包括字變長時把同一行後面的字往右推、整段重新換行。放不下時會先提醒，並提供「縮小到放得下」的按鈕，按一下就好。</li></ul>`],
+      ["三個例子：字型會怎麼變", `<ul><li>${arrow(GUIDE_CASES["zh-TW"].same)}：新金額用到的數字，文件裡都已經有了，所以直接用內嵌的字型，看不出差別。</li><li>${arrow(GUIDE_CASES["zh-TW"].miss)}：如果文件裡沒有其他地方用這套字型寫過「大」「華」，子集裡就缺這些字。原字型是思源黑體這類開源字型時，編輯器會從本站載入完整的字型，改完仍然一致；是商用字型時，可以選它的字型檔，否則只有這些字改用相近的字型，編輯器會標示出來。</li><li><strong>在段落裡多加一句</strong>：整段照原本的寬度重新換行。下方空位不夠時，下面的內容會往下移，套用前就看得到會移多少。</li></ul>`],
       ["讓修改自然一致的小技巧", `<ul><li>數字和常用字幾乎都在子集裡，改日期、金額、錯字通常能完全沿用原字型。</li><li>編輯器說缺字時，安裝原本的字型或選它的字型檔，整段就會用完整的原字型。</li><li>掃描檔沒有字型可以沿用：編輯器會先辨識文字，擦掉原本那一行，再用相近的字型照原本的大小、位置、顏色寫上新字。</li><li>全部在你的瀏覽器裡處理，PDF 不會上傳。</li></ul>`],
     ],
     cta: "開啟 PDF 文字修改",
@@ -36,14 +52,15 @@ export const GUIDE = {
     link: "為什麼其他編輯器改字後字型會跑掉？",
   },
   "zh-CN": {
-    metaTitle: "改 PDF 文字不换字体：为什么字体会变、怎样沿用原字体 – SameFontPDF",
+    metaTitle: "改 PDF 文字后字体变了？原因、避免方法与实例 – SameFontPDF",
     metaDesc: "为什么大多数 PDF 编辑器改字后会变成 Arial、宋体，或盖一块白框？说明原因，以及怎样让新文字沿用 PDF 原本内嵌的字体。免费、在浏览器里处理。",
-    h1: "改 PDF 文字，怎样不换掉字体",
+    h1: "改 PDF 文字后，字体为什么会变？怎样避免？",
     intro: "在 PDF 上改一个错字，改完的字却换成别的字体、大小差一点，或底下多了一块白框。这一页说明为什么会这样，以及怎样避免。",
     sections: [
       ["为什么字体会变", `<p>PDF 通常不会放入完整的字体。为了让文件小一点，只内嵌<strong>子集</strong>：文档实际用到的那些字。编辑器没办法沿用这份子集（或者根本没尝试）时，就用它自己有的字体写新字，常见的是 Arial、Helvetica、宋体或系统默认字体，所以一眼就能看出来。</p>`],
       ["常见的三种做法，以及怎么看出来", `<ul><li><strong>盖白框再打字</strong>：旧字只是被盖住，并没有删掉。白框在有底色或花纹的地方会露出来，而且旧字常常还在文件里，搜索或复制粘贴就能找到。</li><li><strong>换成标准字体</strong>：旧字删掉了，但新字是另一种字体，改过的字和旁边的字一比就不一样。</li><li><strong>转成 Word 再转回 PDF</strong>：整份文档的字体、换行、间距都会变，不只是改过的地方。</li></ul>`],
       ["SameFontPDF 怎么沿用原字体", `<ul><li><strong>直接用 PDF 内嵌的字体</strong>：你输入的字原字体里就有时，新字用同一套字体、同样的大小、颜色和基线写进去。旧字会从页面上真正删除，而不是盖住。</li><li><strong>只有缺的字才换</strong>：子集里没有的字，会先找完整的字体：同一份 PDF 其他地方的同一套字体、本站提供的同名开源字体、你电脑上的同名字体（需你同意）、或你自己选的字体文件。都没有时，只有缺的那几个字改用风格、粗细、字高最接近的免费字体，编辑器会明确告诉你是哪几个字。</li><li><strong>应用前先看到实际结果</strong>：停止输入后，页面就用 PDF 自己的字体显示改好的样子，包括字变长时把同一行后面的字往右推、整段重新换行。放不下时会先提醒，并提供“缩小到放得下”的按钮，点一下就行。</li></ul>`],
+      ["三个例子：字体会怎么变", `<ul><li>${arrow(GUIDE_CASES["zh-CN"].same)}：新金额用到的数字，文档里都已经有了，所以直接用内嵌的字体，看不出差别。</li><li>${arrow(GUIDE_CASES["zh-CN"].miss)}：如果文档里没有其他地方用这套字体写过“大”“华”，子集里就缺这些字。原字体是思源黑体这类开源字体时，编辑器会从本站载入完整的字体，改完仍然一致；是商用字体时，可以选择它的字体文件，否则只有这些字改用相近的字体，编辑器会标示出来。</li><li><strong>在段落里多加一句</strong>：整段按原来的宽度重新换行。下方空位不够时，下面的内容会往下移，应用前就看得到会移多少。</li></ul>`],
       ["让修改自然一致的小技巧", `<ul><li>数字和常用字几乎都在子集里，改日期、金额、错字通常能完全沿用原字体。</li><li>编辑器提示缺字时，安装原来的字体或选择它的字体文件，整段就会用完整的原字体。</li><li>扫描件没有字体可以沿用：编辑器会先识别文字，擦掉原来那一行，再用相近的字体按原来的大小、位置、颜色写上新字。</li><li>全部在你的浏览器里处理，PDF 不会上传。</li></ul>`],
     ],
     cta: "打开 PDF 文字修改",
@@ -52,14 +69,15 @@ export const GUIDE = {
     link: "为什么其他编辑器改字后字体会变？",
   },
   ja: {
-    metaTitle: "フォントを変えずに PDF の文字を編集する方法 – SameFontPDF",
+    metaTitle: "PDF を編集するとフォントが変わる理由と対処法 – SameFontPDF",
     metaDesc: "多くの PDF エディタで文字を直すと Arial や MS ゴシックに変わったり白い四角で隠されたりするのはなぜか。新しい文字に PDF 埋め込みの元のフォントを使う方法を解説します。無料、ブラウザ内で処理。",
-    h1: "フォントを変えずに PDF の文字を編集する方法",
+    h1: "PDF の文字を編集するとフォントが変わるのはなぜ？変えずに直す方法",
     intro: "PDF の誤字を一つ直しただけなのに、直した文字だけ別のフォントになったり、大きさが少し違ったり、白い四角の上に乗っていたりします。その理由と避け方をまとめました。",
     sections: [
       ["なぜフォントが変わるのか", `<p>PDF には通常、フォント全体は入っていません。ファイルを小さくするため、文書で実際に使われている文字だけの<strong>サブセット</strong>を埋め込みます。エディタがこのサブセットを再利用できない（あるいは試さない）と、自分が持っているフォント、たいていは Arial、Helvetica、MS ゴシックなどの標準フォントで新しい文字を書きます。これが目立つ原因です。</p>`],
       ["よくある 3 つのやり方と見分け方", `<ul><li><strong>白い四角で隠して上に書く</strong>：元の文字は隠れているだけで削除されていません。色や模様のある背景では四角が見え、元の文字がファイルに残っていることも多く、検索やコピーで見つかります。</li><li><strong>標準フォントで置き換える</strong>：元の文字は削除されますが、新しい文字は別の書体なので、周りの文字と並べると違いが目立ちます。</li><li><strong>Word に変換して戻す</strong>：編集した箇所だけでなく、文書全体のフォント、改行、間隔が変わります。</li></ul>`],
       ["SameFontPDF が元のフォントを使える仕組み", `<ul><li><strong>埋め込みフォントをそのまま使う</strong>：入力した文字が PDF のフォントにあれば、同じフォント・同じサイズ・同じ色・同じベースラインで書き込みます。元の文字は隠すのではなく、ページから実際に削除します。</li><li><strong>足りない文字だけを置き換える</strong>：サブセットにない文字は、まず完全なフォントを探します。同じ PDF の別の場所にある同じフォント、当サイトの同名オープンソースフォント、お使いのパソコンの同名フォント（許可が必要）、自分で選んだフォントファイルの順です。どれもない場合は、足りない文字だけを書体・太さ・字高が最も近い無料フォントで書き、どの文字が違うかをはっきり表示します。</li><li><strong>適用前に実際の仕上がりを確認</strong>：入力の手を止めると、PDF 自身のフォントで編集結果をページに表示します。文字が長くなったときに同じ行の後ろを右へ送ったり、段落を折り返し直したりする様子も含みます。収まらない場合は変更前に知らせ、ワンクリックで「収まるサイズに縮小」できます。</li></ul>`],
+      ["3 つの例：フォントはどうなるか", `<ul><li>${arrow(GUIDE_CASES.ja.same)}：新しい金額に使う数字はすべて文書内にあるので、埋め込みフォントをそのまま使います。見た目の違いはありません。</li><li>${arrow(GUIDE_CASES.ja.miss)}：同じフォントで「本」が文書のほかの場所に使われていなければ、サブセットには入っていません。Noto Sans のようなオープンソースフォントなら、当サイトの完全なフォントを読み込むので、見た目は揃ったままです。市販フォントの場合は、フォントファイルを選べます。選ばなければ、その文字だけを近いフォントで書き、どの文字かを表示します。</li><li><strong>段落に 1 文を追加する</strong>：段落の幅に合わせて折り返し直します。下に十分な空きがなければ下の内容が下へ移動し、どれだけ動くかは適用前に確認できます。</li></ul>`],
       ["きれいに編集するコツ", `<ul><li>数字やよく使う文字はほぼサブセットに含まれているので、日付・金額・誤字の修正はたいてい元のフォントのままでできます。</li><li>足りない文字があると表示されたら、元のフォントをインストールするかフォントファイルを選ぶと、全体が完全な元のフォントになります。</li><li>スキャンした PDF には再利用できるフォントがありません。エディタが文字を認識して元の行を消し、近いフォントで同じ大きさ・位置・色の新しい文字を書きます。</li><li>すべてブラウザ内で処理され、PDF はアップロードされません。</li></ul>`],
     ],
     cta: "PDF 文字編集を開く",
@@ -68,14 +86,15 @@ export const GUIDE = {
     link: "ほかのエディタでフォントが変わるのはなぜ？",
   },
   ko: {
-    metaTitle: "글꼴을 바꾸지 않고 PDF 텍스트 수정하는 방법 – SameFontPDF",
+    metaTitle: "PDF 수정 후 글꼴이 바뀌는 이유와 해결 방법 – SameFontPDF",
     metaDesc: "대부분의 PDF 편집기에서 글자를 고치면 Arial이나 굴림으로 바뀌거나 흰 상자로 가려지는 이유와, 새 텍스트가 PDF에 포함된 원래 글꼴을 그대로 쓰도록 편집하는 방법을 설명합니다. 무료, 브라우저에서 처리.",
-    h1: "글꼴을 바꾸지 않고 PDF 텍스트 수정하는 방법",
+    h1: "PDF를 수정하면 왜 글꼴이 바뀔까요? 그대로 유지하는 방법",
     intro: "PDF에서 오타 하나를 고쳤는데 고친 글자만 다른 글꼴이 되거나, 크기가 살짝 다르거나, 흰 상자 위에 올라가 있습니다. 왜 그런지, 어떻게 피할 수 있는지 정리했습니다.",
     sections: [
       ["글꼴이 바뀌는 이유", `<p>PDF에는 보통 글꼴 전체가 들어 있지 않습니다. 파일을 작게 유지하려고 문서에 실제로 쓰인 글자만 담은 <strong>부분 글꼴(서브셋)</strong>을 포함합니다. 편집기가 이 서브셋을 다시 쓰지 못하거나 시도하지 않으면, 자기가 가진 글꼴(대개 Arial, Helvetica, 굴림 같은 기본 글꼴)로 새 텍스트를 씁니다. 그래서 눈에 띄는 것입니다.</p>`],
       ["흔한 세 가지 방식과 구별하는 법", `<ul><li><strong>흰 상자로 가리고 새로 쓰기</strong>: 원래 글자는 가려졌을 뿐 지워지지 않습니다. 색이나 무늬가 있는 배경에서는 상자가 드러나고, 원래 글자가 파일에 남아 있어 검색이나 복사로 찾을 수 있는 경우가 많습니다.</li><li><strong>표준 글꼴로 바꾸기</strong>: 원래 글자는 지워지지만 새 글자는 다른 서체라서 옆 글자와 비교하면 달라 보입니다.</li><li><strong>Word로 변환했다가 다시 PDF로</strong>: 고친 부분만이 아니라 문서 전체의 글꼴, 줄바꿈, 간격이 바뀝니다.</li></ul>`],
       ["SameFontPDF가 원래 글꼴을 유지하는 방법", `<ul><li><strong>포함된 글꼴을 그대로 사용</strong>: 입력한 글자가 PDF 글꼴에 있으면 같은 글꼴, 같은 크기, 같은 색, 같은 기준선으로 씁니다. 원래 글자는 가리는 것이 아니라 페이지에서 실제로 지웁니다.</li><li><strong>없는 글자만 바꿈</strong>: 서브셋에 없는 글자는 먼저 완전한 글꼴을 찾습니다. 같은 PDF의 다른 곳에 있는 같은 글꼴, 이 사이트에서 제공하는 같은 이름의 오픈소스 글꼴, 내 컴퓨터의 같은 글꼴(허용 필요), 직접 고른 글꼴 파일 순입니다. 모두 없으면 없는 글자만 스타일, 굵기, 글자 높이가 가장 비슷한 무료 글꼴로 쓰고, 어떤 글자가 다른지 정확히 알려 줍니다.</li><li><strong>적용 전에 실제 결과 확인</strong>: 입력을 멈추면 페이지가 PDF 자체 글꼴로 수정 결과를 보여 줍니다. 글자가 길어져 같은 줄 뒤쪽을 오른쪽으로 밀거나 문단을 다시 줄바꿈하는 모습도 포함됩니다. 들어가지 않으면 바꾸기 전에 알려 주고, 한 번의 클릭으로 들어갈 크기로 줄일 수 있습니다.</li></ul>`],
+      ["세 가지 예: 글꼴은 어떻게 될까", `<ul><li>${arrow(GUIDE_CASES.ko.same)}: 새 금액에 쓰는 숫자가 모두 문서 안에 있으므로 포함된 글꼴을 그대로 씁니다. 차이가 보이지 않습니다.</li><li>${arrow(GUIDE_CASES.ko.miss)}: 문서의 다른 곳에서 같은 글꼴로 ‘지’, ‘영’ 글자를 쓴 적이 없으면 서브셋에 없습니다. Noto Sans 같은 오픈소스 글꼴이면 이 사이트에서 완전한 글꼴을 불러오므로 그대로 똑같이 보입니다. 상용 글꼴이면 글꼴 파일을 직접 고를 수 있고, 고르지 않으면 그 글자만 비슷한 글꼴로 쓰고 어떤 글자인지 알려 줍니다.</li><li><strong>문단에 문장 하나를 추가할 때</strong>: 문단 너비에 맞춰 다시 줄바꿈합니다. 아래 빈 공간이 부족하면 아래 내용이 내려가며, 얼마나 움직이는지 적용 전에 볼 수 있습니다.</li></ul>`],
       ["깔끔하게 고치는 팁", `<ul><li>숫자와 자주 쓰는 글자는 거의 항상 서브셋에 들어 있어서 날짜, 금액, 오타 수정은 대개 원래 글꼴 그대로 됩니다.</li><li>없는 글자가 있다고 나오면 원래 글꼴을 설치하거나 글꼴 파일을 고르세요. 그러면 전체가 완전한 원래 글꼴로 써집니다.</li><li>스캔한 PDF에는 다시 쓸 글꼴이 없습니다. 편집기가 글자를 인식해 원래 줄을 지우고, 비슷한 글꼴로 같은 크기, 위치, 색의 새 글자를 씁니다.</li><li>모든 처리는 브라우저에서 이루어지며 PDF는 업로드되지 않습니다.</li></ul>`],
     ],
     cta: "PDF 텍스트 수정 열기",
@@ -84,14 +103,15 @@ export const GUIDE = {
     link: "다른 편집기에서는 왜 글꼴이 바뀔까요?",
   },
   es: {
-    metaTitle: "Cómo editar texto de un PDF sin cambiar la fuente – SameFontPDF",
+    metaTitle: "Por qué cambia la fuente al editar un PDF y cómo evitarlo",
     metaDesc: "Por qué la mayoría de los editores de PDF cambian tu texto a Arial o lo tapan con un recuadro blanco, y cómo editar un PDF para que el texto nuevo use la fuente incrustada original. Gratis, en tu navegador.",
-    h1: "Cómo editar texto de un PDF sin cambiar la fuente",
+    h1: "Por qué cambia la fuente al editar un PDF y cómo evitarlo",
     intro: "Corriges una errata en un PDF y la palabra corregida sale con otra fuente, con un tamaño un poco distinto o encima de un recuadro blanco. Aquí explicamos por qué pasa y cómo evitarlo.",
     sections: [
       ["Por qué cambia la fuente", `<p>Un PDF normalmente no contiene fuentes completas. Para que el archivo sea pequeño, incrusta un <strong>subconjunto</strong>: solo los caracteres que usa el documento. Cuando un editor no puede reutilizar ese subconjunto, o ni lo intenta, escribe el texto nuevo con una fuente propia, normalmente Arial, Helvetica o la fuente predeterminada del sistema. Ese es el cambio que se nota.</p>`],
       ["Los atajos habituales y cómo detectarlos", `<ul><li><strong>Recuadro blanco y texto nuevo.</strong> El texto antiguo queda tapado, no eliminado. El recuadro se ve sobre fondos de color o con textura, y el texto original suele seguir en el archivo: una búsqueda o un copiar y pegar lo encuentra.</li><li><strong>Sustituir por una fuente estándar.</strong> El texto antiguo se elimina, pero el nuevo tiene otro tipo de letra y la palabra editada destaca junto a las demás.</li><li><strong>Convertir a Word y volver a PDF.</strong> Cambian las fuentes, los saltos de línea y los espacios de todo el documento, no solo donde editaste.</li></ul>`],
       ["Cómo mantiene SameFontPDF la fuente original", `<ul><li><strong>Reutiliza la fuente incrustada.</strong> Si los caracteres que escribes ya están en la fuente del PDF, el texto nuevo se escribe con esa misma fuente, con el mismo tamaño, color y línea base. El texto antiguo se elimina de la página, no se tapa.</li><li><strong>Solo cambian los caracteres que faltan.</strong> Si un carácter no está en el subconjunto, el editor busca primero la fuente completa: la misma fuente en otra parte del PDF, una fuente de código abierto equivalente de este sitio, la misma fuente instalada en tu equipo (con tu permiso) o un archivo de fuente que elijas. Si no encuentra ninguna, solo los caracteres que faltan usan la fuente gratuita más parecida en estilo, grosor y altura, y el editor te indica exactamente cuáles son.</li><li><strong>Ves el resultado real antes de aplicar.</strong> Al dejar de escribir, la página muestra la edición con la propia fuente del PDF, incluso cuando un texto más largo empuja el resto de la línea o vuelve a repartir el párrafo. Si no cabe, se te avisa antes de cambiar nada y puedes reducir el texto hasta que quepa con un solo clic.</li></ul>`],
+      ["Tres ejemplos: qué pasa con la fuente", `<ul><li>${arrow(GUIDE_CASES.es.same)}: Todos los números del nuevo importe ya están en el documento, así que se usa la fuente incrustada. No se nota ninguna diferencia.</li><li>${arrow(GUIDE_CASES.es.miss)}: Si ninguna otra palabra escrita con esa fuente contiene la letra «Q», el subconjunto no la tiene. Si la fuente es de código abierto, como Lato, el editor carga la fuente completa desde este sitio y el texto sigue siendo idéntico. Si es una fuente comercial, puedes elegir su archivo; si no, solo esa letra usa una fuente parecida y el editor te dice cuál es.</li><li><strong>Añadir una frase a un párrafo</strong>: Las líneas se reajustan al ancho del párrafo. Si debajo no hay espacio libre suficiente, el contenido siguiente baja, y antes de aplicar ves cuánto.</li></ul>`],
       ["Consejos para una edición limpia", `<ul><li>Los números y las letras comunes casi siempre están en el subconjunto, así que corregir fechas, importes y erratas suele mantener la fuente exacta.</li><li>Si el editor indica que falta un carácter, instala la fuente original o elige su archivo de fuente, y toda la edición usará la fuente completa.</li><li>Los PDF escaneados no tienen fuente que reutilizar: el editor reconoce el texto, borra la línea antigua y escribe la nueva con una fuente parecida, con el mismo tamaño, posición y color.</li><li>Todo se procesa en tu navegador. Tu PDF nunca se sube.</li></ul>`],
     ],
     cta: "Abrir el editor de PDF",
@@ -100,14 +120,15 @@ export const GUIDE = {
     link: "¿Por qué otros editores cambian la fuente?",
   },
   "pt-BR": {
-    metaTitle: "Como editar texto de PDF sem mudar a fonte – SameFontPDF",
+    metaTitle: "Por que a fonte muda ao editar um PDF e como evitar",
     metaDesc: "Por que a maioria dos editores de PDF troca seu texto por Arial ou cobre com uma caixa branca, e como editar um PDF para que o texto novo use a fonte incorporada original. Grátis, no navegador.",
-    h1: "Como editar texto de PDF sem mudar a fonte",
+    h1: "Por que a fonte muda ao editar um PDF e como evitar",
     intro: "Você corrige um erro de digitação no PDF e a palavra corrigida sai com outra fonte, com um tamanho um pouco diferente ou em cima de uma caixa branca. Veja por que isso acontece e como evitar.",
     sections: [
       ["Por que a fonte muda", `<p>Um PDF normalmente não contém fontes completas. Para manter o arquivo pequeno, ele incorpora um <strong>subconjunto</strong>: só os caracteres que o documento usa. Quando um editor não consegue reutilizar esse subconjunto, ou nem tenta, ele escreve o texto novo com uma fonte própria, geralmente Arial, Helvetica ou a fonte padrão do sistema. É essa troca que aparece.</p>`],
       ["Os atalhos comuns e como identificá-los", `<ul><li><strong>Caixa branca e texto novo.</strong> O texto antigo é coberto, não removido. A caixa aparece em fundos coloridos ou com textura, e o texto original muitas vezes continua no arquivo: uma busca ou um copiar e colar encontra.</li><li><strong>Trocar por uma fonte padrão.</strong> O texto antigo é removido, mas o novo usa outro tipo de letra, então a palavra editada se destaca ao lado das outras.</li><li><strong>Converter para Word e voltar.</strong> Fontes, quebras de linha e espaçamentos mudam no documento inteiro, não só onde você editou.</li></ul>`],
       ["Como o SameFontPDF mantém a fonte original", `<ul><li><strong>Reutiliza a fonte incorporada.</strong> Se os caracteres digitados já estão na fonte do PDF, o texto novo é escrito com essa mesma fonte, no mesmo tamanho, cor e linha de base. O texto antigo é removido da página, não coberto.</li><li><strong>Só os caracteres que faltam mudam.</strong> Se um caractere não está no subconjunto, o editor procura primeiro a fonte completa: a mesma fonte em outra parte do PDF, uma fonte de código aberto equivalente deste site, a mesma fonte instalada no seu computador (com sua permissão) ou um arquivo de fonte que você escolher. Se nenhuma for encontrada, só os caracteres que faltam usam a fonte gratuita mais parecida em estilo, peso e altura, e o editor mostra exatamente quais são.</li><li><strong>Você vê o resultado real antes de aplicar.</strong> Ao parar de digitar, a página mostra a edição com a própria fonte do PDF, inclusive quando um texto mais longo empurra o resto da linha ou redistribui o parágrafo. Se não couber, você é avisado antes de qualquer mudança e pode reduzir o texto até caber com um clique.</li></ul>`],
+      ["Três exemplos: o que acontece com a fonte", `<ul><li>${arrow(GUIDE_CASES["pt-BR"].same)}: Todos os números do novo valor já estão no documento, então a fonte incorporada é usada. Não dá para notar diferença.</li><li>${arrow(GUIDE_CASES["pt-BR"].miss)}: Se nenhuma outra palavra escrita com essa fonte tiver a letra “Q”, ela não está no subconjunto. Se a fonte for de código aberto, como Lato, o editor carrega a fonte completa deste site e o texto continua idêntico. Se for uma fonte comercial, você pode escolher o arquivo dela; caso contrário, só essa letra usa uma fonte parecida, e o editor mostra qual é.</li><li><strong>Acrescentar uma frase a um parágrafo</strong>: As linhas são reajustadas na largura do parágrafo. Se não houver espaço livre suficiente abaixo, o conteúdo seguinte desce, e você vê quanto antes de aplicar.</li></ul>`],
       ["Dicas para uma edição limpa", `<ul><li>Números e letras comuns quase sempre estão no subconjunto, então corrigir datas, valores e erros de digitação costuma manter a fonte exata.</li><li>Se o editor avisar que falta um caractere, instale a fonte original ou escolha o arquivo da fonte, e toda a edição usará a fonte completa.</li><li>PDFs digitalizados não têm fonte para reutilizar: o editor reconhece o texto, apaga a linha antiga e escreve a nova com uma fonte parecida, no mesmo tamanho, posição e cor.</li><li>Tudo é processado no seu navegador. Seu PDF nunca é enviado.</li></ul>`],
     ],
     cta: "Abrir o editor de PDF",
@@ -116,14 +137,15 @@ export const GUIDE = {
     link: "Por que outros editores mudam a fonte?",
   },
   de: {
-    metaTitle: "PDF-Text bearbeiten, ohne die Schriftart zu ändern – SameFontPDF",
-    metaDesc: "Warum die meisten PDF-Editoren deinen Text in Arial umwandeln oder mit einem weißen Kasten überdecken, und wie du ein PDF so bearbeiten, dass der neue Text die eingebettete Originalschrift verwendet. Kostenlos, im Browser.",
-    h1: "PDF-Text bearbeiten, ohne die Schriftart zu ändern",
+    metaTitle: "Warum sich die Schrift beim Bearbeiten einer PDF ändert",
+    metaDesc: "Warum die meisten PDF-Editoren deinen Text in Arial umwandeln oder mit einem weißen Kasten überdecken, und wie du ein PDF so bearbeitest, dass der neue Text die eingebettete Originalschrift verwendet. Kostenlos, im Browser.",
+    h1: "Warum sich die Schrift beim Bearbeiten einer PDF ändert – und wie sie gleich bleibt",
     intro: "Du korrigierst einen Tippfehler im PDF, und das korrigierte Wort erscheint in einer anderen Schrift, etwas größer oder kleiner oder auf einem weißen Kasten. Hier erfährst du, warum das passiert und wie du es vermeidest.",
     sections: [
       ["Warum sich die Schrift ändert", `<p>Ein PDF enthält meist keine vollständigen Schriften. Damit die Datei klein bleibt, wird nur eine <strong>Teilmenge</strong> eingebettet: die Zeichen, die das Dokument tatsächlich verwendet. Kann ein Editor diese Teilmenge nicht wiederverwenden oder versucht es gar nicht, schreibt er den neuen Text mit einer eigenen Schrift, meist Arial, Helvetica oder der Systemschrift. Genau diesen Wechsel sieht man.</p>`],
       ["Die üblichen Notlösungen und wie man sie erkennt", `<ul><li><strong>Weißer Kasten und neuer Text.</strong> Der alte Text wird nur überdeckt, nicht entfernt. Auf farbigen oder gemusterten Hintergründen sieht man den Kasten, und der Originaltext steckt oft noch in der Datei: Suche oder Kopieren findet ihn.</li><li><strong>Ersatz durch eine Standardschrift.</strong> Der alte Text wird entfernt, aber der neue steht in einer anderen Schriftart, sodass das geänderte Wort neben den anderen auffällt.</li><li><strong>Nach Word umwandeln und zurück.</strong> Schriften, Zeilenumbrüche und Abstände ändern sich im ganzen Dokument, nicht nur an der bearbeiteten Stelle.</li></ul>`],
       ["Wie SameFontPDF die Originalschrift beibehält", `<ul><li><strong>Die eingebettete Schrift wird wiederverwendet.</strong> Sind die eingegebenen Zeichen bereits in der Schrift des PDFs enthalten, wird der neue Text genau mit dieser Schrift geschrieben, in gleicher Größe, Farbe und Grundlinie. Der alte Text wird von der Seite entfernt, nicht überdeckt.</li><li><strong>Nur fehlende Zeichen ändern sich.</strong> Fehlt ein Zeichen in der Teilmenge, sucht der Editor zuerst die vollständige Schrift: dieselbe Schrift an anderer Stelle im PDF, eine passende Open-Source-Schrift dieser Website, dieselbe Schrift auf deinem Computer (mit deiner Erlaubnis) oder eine Schriftdatei deiner Wahl. Wird keine gefunden, verwenden nur die fehlenden Zeichen die ähnlichste kostenlose Schrift, abgestimmt auf Stil, Stärke und Höhe, und der Editor zeigt genau an, welche Zeichen abweichen.</li><li><strong>Du siehst das echte Ergebnis vor dem Übernehmen.</strong> Sobald du beim Tippen innehältst, zeigt die Seite die Änderung in der Schrift des PDFs, auch wenn längerer Text den Rest der Zeile verschiebt oder den Absatz neu umbricht. Passt er nicht, erfährst du es, bevor sich etwas ändert, und kannst den Text mit einem Klick so weit verkleinern, dass er passt.</li></ul>`],
+      ["Drei Beispiele: Was mit der Schrift passiert", `<ul><li>${arrow(GUIDE_CASES.de.same)}: Alle Ziffern des neuen Betrags kommen im Dokument schon vor, also wird die eingebettete Schrift verwendet. Ein Unterschied ist nicht zu sehen.</li><li>${arrow(GUIDE_CASES.de.miss)}: Kommt der Buchstabe „Q“ sonst nirgends in dieser Schrift vor, fehlt er in der Teilmenge. Bei einer Open-Source-Schrift wie Lato lädt der Editor die vollständige Schrift von dieser Website, und der Text passt weiterhin genau. Bei einer kommerziellen Schrift kannst du die Schriftdatei auswählen; sonst verwendet nur dieser Buchstabe eine ähnliche Schrift, und der Editor nennt ihn dir.</li><li><strong>Einen Satz in einem Absatz ergänzen</strong>: Die Zeilen werden in der Breite des Absatzes neu umbrochen. Reicht der freie Platz darunter nicht, rückt der folgende Inhalt nach unten; wie weit, siehst du vor dem Übernehmen.</li></ul>`],
       ["Tipps für eine saubere Änderung", `<ul><li>Ziffern und häufige Buchstaben sind fast immer in der Teilmenge enthalten. Korrekturen von Datum, Beträgen und Tippfehlern behalten daher meist exakt die Schrift.</li><li>Meldet der Editor ein fehlendes Zeichen, installiere die Originalschrift oder wähle ihre Schriftdatei aus, dann verwendet die ganze Änderung die vollständige Schrift.</li><li>Gescannte PDFs haben keine Schrift zum Wiederverwenden: Der Editor erkennt den Text, entfernt die alte Zeile und schreibt die neue in einer ähnlichen Schrift mit gleicher Größe, Position und Farbe.</li><li>Alles läuft in deinem Browser. Dein PDF wird nie hochgeladen.</li></ul>`],
     ],
     cta: "PDF-Editor öffnen",
@@ -132,14 +154,15 @@ export const GUIDE = {
     link: "Warum ändern andere Editoren die Schrift?",
   },
   fr: {
-    metaTitle: "Modifier le texte d’un PDF sans changer la police – SameFontPDF",
+    metaTitle: "Pourquoi la police change quand on modifie un PDF",
     metaDesc: "Pourquoi la plupart des éditeurs PDF passent votre texte en Arial ou le cachent sous un cadre blanc, et comment modifier un PDF pour que le nouveau texte garde la police intégrée d’origine. Gratuit, dans votre navigateur.",
-    h1: "Modifier le texte d’un PDF sans changer la police",
+    h1: "Pourquoi la police change quand on modifie un PDF, et comment l’éviter",
     intro: "Vous corrigez une faute dans un PDF et le mot corrigé apparaît dans une autre police, un peu plus grand ou plus petit, ou posé sur un cadre blanc. Voici pourquoi, et comment l’éviter.",
     sections: [
       ["Pourquoi la police change", `<p>Un PDF ne contient généralement pas les polices complètes. Pour rester léger, il intègre un <strong>sous-ensemble</strong> : uniquement les caractères utilisés par le document. Quand un éditeur ne peut pas réutiliser ce sous-ensemble, ou n’essaie même pas, il écrit le nouveau texte avec sa propre police, souvent Arial, Helvetica ou la police par défaut du système. C’est ce changement qui se voit.</p>`],
       ["Les raccourcis habituels et comment les repérer", `<ul><li><strong>Cadre blanc et nouveau texte.</strong> L’ancien texte est masqué, pas supprimé. Le cadre se voit sur un fond coloré ou texturé, et le texte d’origine reste souvent dans le fichier : une recherche ou un copier-coller le retrouve.</li><li><strong>Remplacement par une police standard.</strong> L’ancien texte est supprimé, mais le nouveau est dans un autre caractère, et le mot modifié ressort à côté des autres.</li><li><strong>Conversion en Word puis retour en PDF.</strong> Les polices, les retours à la ligne et les espacements changent dans tout le document, pas seulement à l’endroit modifié.</li></ul>`],
       ["Comment SameFontPDF garde la police d’origine", `<ul><li><strong>Il réutilise la police intégrée.</strong> Si les caractères saisis existent déjà dans la police du PDF, le nouveau texte est écrit avec cette police exacte, à la même taille, dans la même couleur et sur la même ligne de base. L’ancien texte est supprimé de la page, pas masqué.</li><li><strong>Seuls les caractères manquants changent.</strong> Si un caractère n’est pas dans le sous-ensemble, l’éditeur cherche d’abord la police complète : la même police ailleurs dans le PDF, une police open source équivalente fournie par ce site, la même police installée sur votre ordinateur (avec votre accord) ou un fichier de police que vous choisissez. S’il n’en trouve aucune, seuls les caractères manquants utilisent la police gratuite la plus proche en style, graisse et hauteur, et l’éditeur indique précisément lesquels diffèrent.</li><li><strong>Vous voyez le vrai résultat avant d’appliquer.</strong> Dès que vous faites une pause dans la saisie, la page affiche la modification dans la police du PDF, y compris quand un texte plus long décale la suite de la ligne ou remet le paragraphe en forme. Si le texte ne tient pas, vous êtes prévenu avant tout changement et pouvez le réduire jusqu’à ce qu’il tienne en un clic.</li></ul>`],
+      ["Trois exemples : ce que devient la police", `<ul><li>${arrow(GUIDE_CASES.fr.same)} : Tous les chiffres du nouveau montant figurent déjà dans le document : la police intégrée est donc utilisée. Aucune différence visible.</li><li>${arrow(GUIDE_CASES.fr.miss)} : Si aucun autre mot écrit avec cette police ne contient la lettre « Q », elle manque dans le sous-ensemble. Avec une police libre comme Lato, l’éditeur charge la police complète depuis ce site et le texte reste identique. Avec une police commerciale, vous pouvez choisir son fichier ; sinon, seule cette lettre utilise une police proche, et l’éditeur vous dit laquelle.</li><li><strong>Ajouter une phrase à un paragraphe</strong> : Les lignes sont réajustées à la largeur du paragraphe. S’il n’y a pas assez d’espace libre en dessous, le contenu suivant descend ; vous voyez de combien avant d’appliquer.</li></ul>`],
       ["Conseils pour une modification propre", `<ul><li>Les chiffres et les lettres courantes sont presque toujours dans le sous-ensemble : corriger une date, un montant ou une faute garde donc généralement la police exacte.</li><li>Si l’éditeur signale un caractère manquant, installez la police d’origine ou choisissez son fichier de police, et toute la modification utilisera la police complète.</li><li>Les PDF numérisés n’ont pas de police à réutiliser : l’éditeur reconnaît le texte, efface l’ancienne ligne et écrit la nouvelle dans une police proche, à la même taille, position et couleur.</li><li>Tout se passe dans votre navigateur. Votre PDF n’est jamais envoyé.</li></ul>`],
     ],
     cta: "Ouvrir l’éditeur PDF",
