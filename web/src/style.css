@@ -341,8 +341,14 @@ body.opening-file .workspace-wrap { min-height: calc(100vh - 166px); }
   .tool-grid { grid-template-columns: 1fr; }
   .content section { padding: 16px; }
 }
-/* 很窄的手機（約 360px 以下）：頁首只留 logo，選單才放得下 */
-@media (max-width: 360px) { .brand span { display: none; } }
+/* 手機頁首放不下時只留 logo：站名換到第二行，被固定的高度裁掉。照實際寬度決定，不看語言（「所有工具」在葡、西、德、法、日文比較長） */
+@media (max-width: 720px) {
+  .brand { flex: 0 1 auto; min-width: 28px; height: 28px; flex-wrap: wrap; overflow: hidden; }
+  .brand span { line-height: 28px; white-space: nowrap; }
+  .header-in > .dropdown { flex: none; }
+}
+/* 320px 的手機：只留 logo 後，西、葡文的選單還差一點 */
+@media (max-width: 360px) { .header-in { gap: 2px; padding-inline: 12px; } .header-in > .dropdown > summary { padding-inline: 5px; } }
 
 /* ============ 頁面工具（合併、分割、整理…） ============ */
 .drop-title.after { margin: 14px 0 0; }

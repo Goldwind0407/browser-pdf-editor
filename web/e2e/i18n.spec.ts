@@ -119,3 +119,24 @@ test("工具頁的「更多工具」只列和這個工具有關的四個，和�
     expect(shown, p).toEqual(next);
   }
 });
+
+test("手機寬度：9 種語言的頁首都不超出畫面，站名放不下時整個收起來", async ({ page }) => {
+  for (const [url] of PAGES) {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(`${url}merge-pdf/`);
+    for (const w of [320, 360, 361, 390, 414, 430, 720]) {
+      await page.setViewportSize({ width: w, height: 800 });
+      const r = await page.evaluate(() => {
+        const box = (s: string) => document.querySelector(`.site-header ${s}`)!.getBoundingClientRect();
+        const brand = box(".brand"), name = box(".brand span");
+        return { over: document.documentElement.scrollWidth - document.documentElement.clientWidth, menuRight: box(".lang-menu").right,
+          shown: name.top < brand.bottom - 1, whole: name.right <= brand.right + 1 };
+      });
+      expect(r.over, `${url} ${w}px`).toBeLessThanOrEqual(0);
+      expect(r.menuRight, `${url} ${w}px 語言選單`).toBeLessThanOrEqual(w);
+      if (r.shown) expect(r.whole, `${url} ${w}px 站名沒有被切一半`).toBe(true);
+      // 放得下的語言照舊顯示站名
+      if (w >= 390 && ["/", "/zh-tw/", "/zh-cn/", "/ko/"].includes(url)) expect(r.shown, `${url} ${w}px`).toBe(true);
+    }
+  }
+});
