@@ -269,7 +269,7 @@ const T = {
   "pt-BR": [
     ["Editar PDF", "Altere o texto existente na página, com a fonte original sempre que possível."],
     ["Assinar PDF", "Desenhe, digite ou envie sua assinatura e posicione na página."],
-    ["Adicionar marca d’água", "Carimbe texto ou uma imagem (como um logotipo) com o ângulo e a opacidade que quiser."],
+    ["Adicionar marca d’água", "Aplique um texto ou uma imagem (como um logotipo) com o ângulo e a opacidade que quiser."],
     ["Numerar páginas", "Numere as páginas com posição e formato à sua escolha."],
     ["Juntar PDF", "Combine vários PDFs em um, na ordem que quiser."],
     ["Dividir PDF", "Extraia intervalos de páginas ou salve cada página separada."],

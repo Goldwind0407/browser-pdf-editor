@@ -34,8 +34,8 @@ describe("說明頁的三個例子", () => {
 describe("編輯器頁的問答", () => {
   it("提到的選項、工具名稱和介面上的一字不差（9 種語言）", () => {
     for (const [code, c] of Object.entries(CONTENT as Record<string, { faq: [string, string][] }>)) {
-      const t = (UI as Record<string, { paraMode: string; pushDown: string }>)[code], text = c.faq.map(f => f[1]).join("\n");
-      for (const name of [t.paraMode, t.pushDown, toolText(code, "unlock-pdf").name]) expect(text, `${code} ${name}`).toContain(name);
+      const t = (UI as Record<string, { paraMode: string; pushDown: string; fitSize: (s: number) => string }>)[code], text = c.faq.map(f => f[1]).join("\n");
+      for (const name of [t.paraMode, t.pushDown, t.fitSize(8).replace("8", "N"), toolText(code, "unlock-pdf").name]) expect(text, `${code} ${name}`).toContain(name);
     }
   });
 });
