@@ -9,7 +9,7 @@ import { toRGB } from "./geom";
 import { streamBytes, streamText } from "./glyph";
 import { needsShaping, scriptError } from "./text";
 import { DESCENT, type EditPlan, type EditRequest, EngineError, LINE_HEIGHT, type MovedImage, type MovedPath, type MovedRight, PreviewDone, type RGB, type Rect, type Run, type Span, type StyledRun } from "./types";
-import { type WriteJob, fitDown, isHorizontal, measureLines, placeLine, shiftRect } from "./write-layout";
+import { type WriteJob, fitDown, isCondensed, isHorizontal, measureLines, placeLine, shiftRect } from "./write-layout";
 import { imageOps, lineOps, movedTextOps, num, pageSpace, pathOps, pdfBox, polygonOps } from "./write-ops";
 
 /** 把記下的「字形 → 字」寫成字型的 ToUnicode（在同一個 journal 操作裡呼叫） */
@@ -73,7 +73,7 @@ export function applyEdit(this: PdfEditorEngine, i: number, spanId: number, req:
   const origS = { text: s.text, bbox: [...s.bbox] as Rect };
   const letter = this.letterFor(i, [s.id], req.text, size / s.size);
   const center = req.origin || req.bbox && Math.abs(req.bbox[0] - s.bbox[0]) > 0.5 ? undefined : this.centerOf(i, s.bbox, [s.id]);
-  this.writeLines(i, { origin: req.origin ?? s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, bgChosen: req.bgChosen, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow: s.shadow, own: [s.id], letter, center }, styled);
+  this.writeLines(i, { origin: req.origin ?? s.origin, dir: s.dir, bbox: req.bbox ?? s.bbox, orig: s.bbox, bg: req.bg, bgChosen: req.bgChosen, lineHeight: req.lineHeight ?? size * LINE_HEIGHT, maxSize: size, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow: s.shadow, own: [s.id], letter, center, condensed: () => isCondensed(this.resolve(i, spanId, s.text, s.size).lines[0], s.bbox[2] - s.origin[0]) }, styled);
   this.record(false, i, spanId, req, origS);
   return plan;
 }

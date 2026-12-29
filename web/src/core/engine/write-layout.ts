@@ -11,6 +11,8 @@ export interface WriteJob {
   origin: Pt; dir: Pt; bbox: Rect; orig: Rect; bg?: RGB; bgChosen?: boolean; lineHeight: number; maxSize: number; push?: boolean; shift?: Pt;
   /** 沒勾往下推、但下方有空位：照 push 寫進空位，下方內容一定不動 */
   stay?: boolean;
+  /** 原檔是不是把字距壓得比字型窄（Word、「列印成 PDF」常見）；省略＝不知道 */
+  condensed?: () => boolean;
   /** 段落重排：每一行起點相對 origin 沿文字方向的位移（首行縮排）、每一行的字距（Tc，左右對齊用） */
   xs?: number[]; tc?: number[];
   /** 每一行有幾個字距（Tc）把這一行撐寬了：量這一行實際寫到哪裡（補底色、塗除範圍）要算進去 */
@@ -47,6 +49,8 @@ const cornersOf = (b: Rect): Pt[] => [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], 
 export const shiftRect = (r: Rect, d: { dx: number; dy: number }): Rect => [Math.min(r[0], r[0] + d.dx), Math.min(r[1], r[1] + d.dy), Math.max(r[2], r[2] + d.dx), Math.max(r[3], r[3] + d.dy)];
 
 const runsWidth = (runs: StyledRun[]) => runs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0);
+/** 原本的字照字型量，比頁面上實際的寬度寬：原檔把字距壓窄了 */
+export const isCondensed = (runs: { width: number; pre?: number }[] | undefined, actual: number) => !!runs && runs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0) > actual * 1.005 + 0.1;
 /** 固定字距讓第 k 行多出來的寬度（最後一個字後面的不算） */
 const letterWidth = (g: WriteJob, k: number) => (g.letter ? g.letter.tc * Math.max(0, (g.letter.counts[k] ?? 0) - 1) : 0);
 
@@ -74,8 +78,25 @@ export function placeLine(e: PdfEditorEngine, i: number, g: WriteJob, lines: Sty
       const right = e.captureRight(i, g.orig, origin[0] + w - g.orig[2], g.maxSize, w, origin[0]);
       if (right) return { origin, bbox: [bbox[0], bbox[1], Math.max(g.orig[2], origin[0] + w + 0.5), bbox[3]], right };
     }
+    const wider = widenIntoSpace(e, i, g, w);
+    if (wider) return { origin, bbox: wider, right: null };
   }
   return { origin, bbox, right: null };
+}
+
+/**
+ * 新字只比原本寬一點點（6% 以內）、右邊是空的：範圍跟著變寬，不壓縮。以前一律壓進原本的寬度，
+ * 字級欄從 12 變成 11.9，同一行每改一次就再小一點（第十四輪，Duet）。
+ * 原檔本來就把字距壓窄的（condensed）照舊壓縮，才和旁邊的字一樣；使用者自己縮小了範圍也照舊。
+ */
+function widenIntoSpace(e: PdfEditorEngine, i: number, g: WriteJob, w: number): Rect | null {
+  const { origin, bbox, orig } = g;
+  if (w <= bbox[2] - origin[0] || bbox[2] < orig[2] - 0.5 || !g.condensed || g.condensed()) return null;
+  try {
+    const r = e.captureRight(i, orig, origin[0] + w - orig[2], g.maxSize, w, origin[0]);
+    if (r && !r.boxes.length) return [bbox[0], bbox[1], Math.max(bbox[2], origin[0] + w + 0.5), bbox[3]];
+  } catch (err) { if (!(err instanceof EngineError)) throw err; }
+  return null;
 }
 
 export interface LineWidths {

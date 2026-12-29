@@ -1,5 +1,6 @@
 /** 引擎方法：整行編輯（把同一行的區塊合成一行、搜尋反白範圍、換行、套用整行修改） */
 import { columnBreak, sideBySideColumns } from "./column-layout";
+import { isCondensed } from "./write-layout";
 import type { PdfEditorEngine } from "../engine";
 import { NO_START, letterCount, mergePlans, needsShaping, scriptError, unsupportedPlan } from "./text";
 import { type EditPlan, type EditRequest, EngineError, LINE_HEIGHT, type RGB, type Rect, type Span, type StyledRun, type TextLine } from "./types";
@@ -336,7 +337,7 @@ export function applyLineEdit(this: PdfEditorEngine, i: number, lineId: number, 
   const shadow = sh && lineSpans.every(o => o.shadow && o.shadow.dx === sh.dx && o.shadow.dy === sh.dy) ? sh : undefined;
   const letter = this.letterFor(i, line.spanIds, req.text, req.size ? req.size / line.size : 1);
   const center = req.bbox && Math.abs(req.bbox[0] - line.bbox[0]) > 0.5 ? undefined : this.centerOf(i, line.bbox, line.spanIds);
-  this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, bgChosen: req.bgChosen, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow, own: line.spanIds, letter, center }, visual);
+  this.writeLines(i, { origin: line.origin, dir: line.dir, bbox: req.bbox ?? line.bbox, orig: line.bbox, bg: req.bg, bgChosen: req.bgChosen, lineHeight: req.lineHeight ?? maxSize * LINE_HEIGHT, maxSize, push: req.pushDown && !req.offset, shift: req.offset, pushRight: req.pushRight !== false, shadow, own: line.spanIds, letter, center, condensed: () => isCondensed(this.resolveLineGroup(i, lineId, line.text, {}).visual[0], line.bbox[2] - line.origin[0]) }, visual);
   this.record(true, i, lineId, req, origL);
   return plan;
 }
