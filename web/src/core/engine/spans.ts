@@ -24,7 +24,7 @@ export function loadSpans(this: PdfEditorEngine, i: number) {
   const page = this.requireDoc().loadPage(i);
   const spans: Span[] = [];
   const fonts: mupdf.Font[] = [];
-  let cur: (Span & { lastRight: number; lastLo: number; lastWide: boolean; keys: string[]; boxes: Rect[]; quads: mupdf.Quad[] }) | null = null;
+  let cur: (Span & { lastRight: number; lastLo: number; lastWide: boolean; keys: string[]; boxes: Rect[]; quads: mupdf.Quad[]; origins: [number, number][] }) | null = null;
   // 每個字的位置（找符號字型的精確範圍用）
   const charKey = (c: string, o: mupdf.Point) => `${c}@${o[0].toFixed(2)},${o[1].toFixed(2)}`;
   let lineDir: [number, number] = [1, 0];
@@ -72,6 +72,7 @@ export function loadSpans(this: PdfEditorEngine, i: number) {
         cur.keys.push(charKey(c, origin));
         cur.boxes.push(box);
         cur.quads.push([...quad] as mupdf.Quad);
+        cur.origins.push([origin[0], origin[1]]);
         cur.bbox = [Math.min(cur.bbox[0], box[0]), Math.min(cur.bbox[1], box[1]), Math.max(cur.bbox[2], box[2]), Math.max(cur.bbox[3], box[3])];
         cur.lastRight = hi;
         cur.lastLo = lo; cur.lastWide = wideQuote;
@@ -81,7 +82,7 @@ export function loadSpans(this: PdfEditorEngine, i: number) {
           id: spans.length, text: c, bbox: box, fontName: name, baseFont: name, size, color: rgb,
           origin: [origin[0], origin[1]], dir: [...lineDir], bold: font.isBold(), italic: font.isItalic(), lastRight: hi,
           lastLo: lo, lastWide: wideQuote,
-          inkOrigin: c.trim() ? [origin[0], origin[1]] : undefined, keys: [charKey(c, origin)], boxes: [box], quads: [[...quad] as mupdf.Quad],
+          inkOrigin: c.trim() ? [origin[0], origin[1]] : undefined, keys: [charKey(c, origin)], boxes: [box], quads: [[...quad] as mupdf.Quad], origins: [[origin[0], origin[1]]],
           ...(lean > 0.05 ? { slant: lean } : {}),
         };
         spans.push(cur);
@@ -96,6 +97,7 @@ export function loadSpans(this: PdfEditorEngine, i: number) {
   const keysOf: string[][] = [];
   const boxesOf: Rect[][] = [];
   const quadsOf: mupdf.Quad[][] = [];
+  const originsOf: [number, number][][] = [];
   // 有些產生器（字型名 CIDFont+F1、F2…）把每個字型都標成 Symbolic，連內文的 Times New Roman 也是：
   // 這一頁用這個字型寫出真正的英文單字（3 個字母以上、至少 3 種不同字母）就是一般文字字型，不當符號。
   // 真正的符號字型（根號、分數線）在 PDF 裡只會是 a、l、llll 這種
@@ -129,7 +131,7 @@ export function loadSpans(this: PdfEditorEngine, i: number) {
   }
   spans.forEach((s, k) => {
     if (!s.text.trim() || isShadow.has(k)) return;
-    const { lastRight: _drop, lastLo: _lo, lastWide: _w, keys: _keys, boxes: _boxes, quads: _quads, ...clean } = s as Span & { lastRight: number; lastLo: number; lastWide: boolean; keys: string[]; boxes: Rect[]; quads: mupdf.Quad[] };
+    const { lastRight: _drop, lastLo: _lo, lastWide: _w, keys: _keys, boxes: _boxes, quads: _quads, origins: _origins, ...clean } = s as Span & { origins: [number, number][]; lastRight: number; lastLo: number; lastWide: boolean; keys: string[]; boxes: Rect[]; quads: mupdf.Quad[] };
     const info = this.matchPdfFont(pdfFonts, s.fontName);
     // MuPDF 讀 Type3 等簡單字型時，ToUnicode 對到 BMP 以外的字（📖 U+1F4D6）只留下低 16 位元（U+F4D6，私用區、顯示成方框）：
     // 字型的 ToUnicode 裡有低位相同的 BMP 以外的字，就換回那個字
@@ -153,6 +155,7 @@ export function loadSpans(this: PdfEditorEngine, i: number) {
     keysOf.push((s as Span & { keys: string[] }).keys);
     boxesOf.push((s as Span & { boxes: Rect[] }).boxes);
     quadsOf.push((s as Span & { quads: mupdf.Quad[] }).quads);
+    originsOf.push((s as Span & { origins: [number, number][] }).origins);
   });
   // 符號字型的字框是依字型設定算的，常比畫出來的符號高很多（12 pt 的根號框高 31 pt，會蓋到上一行的分子）：
   // 改用實際筆畫的範圍，框才對得上、改字時也不會把旁邊的字一起刪掉
@@ -180,7 +183,7 @@ export function loadSpans(this: PdfEditorEngine, i: number) {
     return sameLine ? A[0] - B[0] : A[1] - B[1];
   });
   const sorted = order.map((k, id) => ({ ...out[k], id }));
-  const result = { spans: sorted, fonts: order.map(k => outFonts[k]), boxes: order.map(k => boxesOf[k]), quads: order.map(k => quadsOf[k]) };
+  const result = { spans: sorted, fonts: order.map(k => outFonts[k]), boxes: order.map(k => boxesOf[k]), quads: order.map(k => quadsOf[k]), origins: order.map(k => originsOf[k]) };
   this.spanCache.set(i, result);
   return result;
 }

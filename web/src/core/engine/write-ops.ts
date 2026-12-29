@@ -3,7 +3,7 @@ import * as mupdf from "mupdf";
 import { concat, toRGB } from "./geom";
 import { pdfColor } from "./pdf-color";
 import { showOp } from "./text";
-import type { MovedImage, MovedPath, PathClip, RGB, StyledRun } from "./types";
+import type { MovedImage, MovedPath, MovedText, PathClip, RGB, StyledRun } from "./types";
 import type { WriteJob } from "./write-layout";
 
 type Pt = [number, number];
@@ -11,8 +11,9 @@ export const num = (v: number) => v.toFixed(3);
 
 /** 頁面座標（左上原點）→ PDF 座標；d＝文字方向在 PDF 座標的單位向量 */
 export interface PageSpace { inv: mupdf.Matrix; d: Pt }
-export function pageSpace(page: mupdf.PDFPage, dir: Pt): PageSpace {
-  const inv = mupdf.Matrix.invert(page.getTransform());
+export const pageSpace = (page: mupdf.PDFPage, dir: Pt): PageSpace => turned(mupdf.Matrix.invert(page.getTransform()), dir);
+/** 同一頁、另一個文字方向 */
+function turned(inv: mupdf.Matrix, dir: Pt): PageSpace {
   // 只取線性部分
   const dx = dir[0] * inv[0] + dir[1] * inv[2], dy = dir[0] * inv[1] + dir[1] * inv[3];
   const len = Math.hypot(dx, dy) || 1;
@@ -57,10 +58,13 @@ export function pathOps(s: PageSpace, p: MovedPath, by?: Pt): string {
 export const imageOps = (s: PageSpace, key: string, im: MovedImage, by: Pt) =>
   `q ${clipOps(s, im.clip, by)}${concat(concat(concat([1, 0, 0, -1, 0, 1], im.ctm), [1, 0, 0, 1, by[0], by[1]]), s.inv).map(num).join(" ")} cm /${key} Do Q`;
 
-/** 搬動的文字：用原字型寫回新位置 */
-export const movedTextOps = (s: PageSpace, m: { origin: Pt; runs: StyledRun[] }, keys: string[], by: Pt) =>
-  textMatrix(s, [m.origin[0] + by[0], m.origin[1] + by[1]], m.runs[0]?.slant ?? 0) + "100 Tz " +
-  m.runs.map((r, j) => `${pdfColor(r.color)} rg /${keys[j]} ${num(r.size)} Tf ${showOp(r)}`).join(" ");
+/** 搬動的文字：用原字型寫回新位置，斜放的照原本的方向 */
+export const movedTextOps = (s: PageSpace, m: MovedText, keys: string[], by: Pt) =>
+  textMatrix(m.dir ? turned(s.inv, m.dir) : s, [m.origin[0] + by[0], m.origin[1] + by[1]], m.runs[0]?.slant ?? 0) + "100 Tz " +
+  m.runs.map((r, j) => {
+    const p = r.paint, line = p && p.mode < 3 ? `${pdfColor(p.color)} RG ${num(p.width)} w ` : "";
+    return `${pdfColor(r.color)} rg ${line}${p ? `${p.mode} Tr ` : ""}/${keys[j]} ${num(r.size)} Tf ${showOp(r)}${p ? " 0 Tr" : ""}`;
+  }).join(" ");
 
 /** 一段字：先設顏色與字型字級再寫 */
 function runOps(r: StyledRun, key: string, color?: RGB): string {

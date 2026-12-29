@@ -291,7 +291,11 @@ export interface PdfFontInfo {
 export interface RegisteredFont { font: mupdf.Font; exactFor: string | null; exact: boolean }
 
 /** 一段用同一個字型寫的文字（一句話可能由好幾段組成） */
+/** 字怎麼畫（一般填色的不記）：1 描邊、2 填色＋描邊、3 看不見；width：描邊的寬度（pt）（見 text-paint.ts） */
+export interface TextPaint { mode: 1 | 2 | 3; width: number; color: RGB }
 export interface Run {
+  /** 搬動的文字：照原本的畫法寫 */
+  paint?: TextPaint;
   makeRef: () => mupdf.PDFObject; hex: string; width: number;
   /** 替代字型的字面大小和原字型不同時，字級乘上這個比例讓字高對齊（寬度已照比例算進 width） */
   scale?: number;
@@ -334,9 +338,11 @@ export interface PushPreview { added: number; by: number }
 /** 預覽寫完、畫好圖之後，用這個中斷並還原整個操作 */
 export class PreviewDone {}
 /** 同一行往右推：要搬的東西（全部右移 dx）＋每個東西原本的範圍（塗除用） */
+/** 搬動的一段文字。dir：斜放、旋轉的才有（見 movedDir） */
+export interface MovedText { origin: [number, number]; runs: StyledRun[]; dir?: [number, number]; dy?: number }
 export interface MovedRight {
   dx: number; boxes: Rect[];
-  texts: { origin: [number, number]; runs: StyledRun[] }[];
+  texts: MovedText[];
   paths: MovedPath[];
   images: MovedImage[];
 }

@@ -1,12 +1,14 @@
 /** 引擎方法：往下推、往右推（量要推多少、抓出要搬的文字、線條、圖片） */
 import { needsRoom } from "./para-growth";
+import { movedText } from "./moved-text";
+import { textPaints } from "./text-paint";
 import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { ClipStack } from "./clip-stack";
 import { sideBySideColumns } from "./column-layout";
 import { pushedArea, pushScope, staysPut } from "./column-push";
 import { type Mover, settleBelow } from "./settle";
-import { DESCENT, EngineError, LINE_HEIGHT, type MovedImage, type MovedPath, type MovedRight, type PushPreview, type Rect, type Span, type StyledRun } from "./types";
+import { DESCENT, EngineError, LINE_HEIGHT, type MovedImage, type MovedPath, type MovedRight, type MovedText, type PushPreview, type Rect, type Span } from "./types";
 
 const NO_PUSH: PushPreview = { added: 0, by: 0 };
 
@@ -244,11 +246,11 @@ export function captureBelow(this: PdfEditorEngine, i: number, cutY: number, pus
   const untouched = new Set<object>(straddling.filter(s => !erased(s.box)).map(s => s.im));
   stayBoxes.push(...straddling.filter(s => erased(s.box)).map(s => s.box));
 
-  const texts: { origin: [number, number]; runs: StyledRun[]; dy: number }[] = [];
+  const texts: MovedText[] = [], paintAt = textPaints(page);
   const rewrite = (s: Span, dy: number) => {
-    const r = this.resolveLine(i, s.id, s.text, s.size);
-    if (!(r.plan.source === "standard" || (r.plan.source === "original" && !r.plan.missing.length))) { problem ||= "font"; return null; }
-    const t = { origin: s.origin, runs: r.runs.map(run => ({ ...run, size: s.size, color: s.color, slant: s.slant })), dy };
+    const m = movedText(this, i, s, paintAt);
+    if (!m) { problem ||= "font"; return null; }
+    const t: MovedText = { ...m, dy };
     texts.push(t);
     return t;
   };
@@ -362,14 +364,14 @@ export function captureRight(this: PdfEditorEngine, i: number, orig: Rect, dx: n
 
   // 從原範圍右緣開始，一個接一個靠得很近的就是要一起移的；遇到大空隙或不能移的東西就停
   const chain: Item[] = [];
-  const texts: MovedRight["texts"] = [];
+  const texts: MovedRight["texts"] = [], paintAt = textPaints(page);
   let reach = orig[2], stop = Infinity;
   for (const it of items) {
     if (it.box[0] - reach > gapMax) { stop = it.box[0]; break; }
     if (it.ok && it.span) {
       const s = it.span;
-      const r = this.resolveLine(i, s.id, s.text, s.size);
-      if (r.plan.source === "standard" || (r.plan.source === "original" && !r.plan.missing.length)) texts.push({ origin: s.origin, runs: r.runs.map(run => ({ ...run, size: s.size, color: s.color, slant: s.slant })) });
+      const m = movedText(this, i, s, paintAt);
+      if (m) texts.push(m);
       else it.ok = false;
     }
     if (!it.ok) { stop = it.box[0]; break; }

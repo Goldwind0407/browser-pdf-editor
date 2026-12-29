@@ -47,7 +47,7 @@ export class PdfEditorEngine {
   doc: mupdf.PDFDocument | null = null;
   bgCache = new Map<number, { w: number; h: number; stride: number; n: number; px: Uint8Array }>();
   /** boxes：每個字的軸對齊字框；quads：每個字的四角形（左上、右上、左下、右下，斜著排的字刪除範圍用） */
-  spanCache = new Map<number, { spans: Span[]; fonts: mupdf.Font[]; boxes: Rect[][]; quads: mupdf.Quad[][] }>();
+  spanCache = new Map<number, { spans: Span[]; fonts: mupdf.Font[]; boxes: Rect[][]; quads: mupdf.Quad[][]; origins: [number, number][][] }>();
   fonts: RegisteredFont[] = [];
   inkCache = new WeakMap<mupdf.Font, Map<number, boolean>>();
   dirty = false;
