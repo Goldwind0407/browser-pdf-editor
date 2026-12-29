@@ -195,6 +195,20 @@ function eraseText(e: PdfEditorEngine, page: mupdf.PDFPage, r: Rect, quads?: mup
   page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_NONE, mupdf.PDFPage.REDACT_TEXT_REMOVE);
 }
 
+/**
+ * 之前補在字後面的底色，這次改短後不要了：從頁面拿掉，不只是用頁面顏色蓋住。
+ * 只蓋住的話，縮放時兩塊的邊緣對不齊像素，舊底色會透出一條很淡的線（第十四輪，Duet）。
+ * 只動整塊落在補色範圍裡的矩形；裡面要留的線條已經記下來（redraw），之後會畫回去。
+ */
+function removeOldBases(e: PdfEditorEngine, page: mupdf.PDFPage, gone: MovedPath[], paint: Rect) {
+  const inside = (b: Rect) => b[0] >= paint[0] - 1 && b[1] >= paint[1] - 1 && b[2] <= paint[2] + 1 && b[3] <= paint[3] + 1;
+  const rects = gone.filter(p => p.box && isAxisRect(p) && inside(p.box)).map(p => p.box!);
+  if (!rects.length) return;
+  for (const b of rects) page.createAnnotation("Redact").setRect([b[0] - 0.3, b[1] - 0.3, b[2] + 0.3, b[3] + 0.3]);
+  e.protectTextStrokeWidths(page);
+  page.applyRedactions(false, mupdf.PDFPage.REDACT_IMAGE_NONE, mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED, mupdf.PDFPage.REDACT_TEXT_NONE);
+}
+
 /** 字型、圖片掛進頁面資源，回傳內容串流裡用的名字（EdF0、EdIm0…，跳過已經有的） */
 function pageResources(e: PdfEditorEngine, pageObj: mupdf.PDFObject) {
   const doc = e.requireDoc();
@@ -313,12 +327,7 @@ export function writeLines(this: PdfEditorEngine, i: number, g: WriteJob, lines:
     const was = placed.bbox;
     eraseText(this, page, clear([Math.min(was[0], g.orig[0]), Math.min(was[1], g.orig[1]), Math.max(was[2], g.orig[2]), Math.max(was[3], g.orig[3])]), tilted?.quads);
 
-    // 2. 字型、圖片掛回資源（redaction 可能把沒人用的原字型清掉）
-    const pageObj = page.getObject();
-    const res = pageResources(this, pageObj);
-    const keys = lines.map(runs => runs.map(res.addFont));
-
-    // 3. 底色範圍：段落變長時跟著長、舊底色比範圍大一點點時整塊蓋住（見 bg-extent.ts）
+    // 2. 底色範圍：段落變長時跟著長、舊底色比範圍大一點點時整塊蓋住（見 bg-extent.ts）
     const painted = clear(bbox);
     const plainBox = fillBg && horizontal && !g.shift && !g.column && !tilted;
     const grown = growWithText(painted, lastBottom, plainBox && !!moved && ringStats.spread <= 6 && colorDiffers(bg, ringStats.color));
@@ -329,6 +338,13 @@ export function writeLines(this: PdfEditorEngine, i: number, g: WriteJob, lines:
       fillBg && horizontal && dir[0] > 0.999 && !g.shift && !g.shadow && !g.column && !moved && !right);
     // 範圍內原有的線條：哪些要畫回去見 artToRedraw
     const redraw = artToRedraw(keep, fillBg, bg, hug, fillBg && ringStats.spread <= 6 ? ringStats.color : null, paint, !!g.bgChosen, g.orig);
+    // 之前補的底色這次不畫回去：真的從頁面拿掉（見 removeOldBases）
+    if (hug) removeOldBases(this, page, keep.filter(p => !redraw.includes(p)), paint);
+
+    // 3. 字型、圖片掛回資源（redaction 可能把沒人用的原字型清掉）
+    const pageObj = page.getObject();
+    const res = pageResources(this, pageObj);
+    const keys = lines.map(runs => runs.map(res.addFont));
 
     // 4. 內容串流：補底色 → 畫回原有的線條 → 搬動的線條與圖片 → 陰影 → 新字 → 搬動的文字
     const space = pageSpace(page, dir);
