@@ -1,5 +1,6 @@
 /** 引擎方法：整行編輯（把同一行的區塊合成一行、搜尋反白範圍、換行、套用整行修改） */
 import { columnBreak, sideBySideColumns } from "./column-layout";
+import { cellBreaks } from "./table-cells";
 import { isCondensed } from "./write-layout";
 import type { PdfEditorEngine } from "../engine";
 import { NO_START, letterCount, mergePlans, needsShaping, scriptError, unsupportedPlan } from "./text";
@@ -36,6 +37,8 @@ export function getLines(this: PdfEditorEngine, i: number): TextLine[] {
     if (g && last && this.sameLine(last, s)) g.members.push(s);
     else groups.push({ members: [s] });
   }
+  // 表格裡靠得很近的兩格被併成一行：從下一格切開（見 table-cells.ts）
+  splitCells(groups);
   // 並排的兩欄靠得太近、同一個高度的字被併成一行：從右邊那一欄的左緣切開（見 column-layout.ts）
   const cols = sideBySideColumns(groups.filter(g => !g.vertical && isHorizontal(g.members[0].dir)).map(g => columnLine(g.members)));
   const cut = !cols.length ? groups : groups.flatMap(g => {
@@ -103,6 +106,18 @@ export function textRanges(this: PdfEditorEngine, i: number, queries: { id: numb
     const got = list.slice(start, start + len).filter((b): b is Rect => !!b);
     if (!got.length) return null;
     return [Math.min(...got.map(b => b[0])), Math.min(...got.map(b => b[1])), Math.max(...got.map(b => b[2])), Math.max(...got.map(b => b[3]))];
+  });
+}
+
+/** 表格的列：併在一起的兩格拆開（直接改 groups） */
+function splitCells(groups: { members: Span[]; vertical?: true }[]) {
+  const flat = groups.filter(g => !g.vertical && isHorizontal(g.members[0].dir));
+  if (!flat.some(g => g.members.length > 1)) return;
+  const breaks = cellBreaks(flat.map(g => g.members.map(m => ({ x: m.origin[0], right: m.bbox[2], base: m.origin[1], size: m.size, text: m.text }))));
+  flat.forEach((g, k) => {
+    if (!breaks[k].length) return;
+    const at = [0, ...breaks[k], g.members.length];
+    groups.splice(groups.indexOf(g), 1, ...at.slice(1).map((e, j) => ({ members: g.members.slice(at[j], e) })));
   });
 }
 
