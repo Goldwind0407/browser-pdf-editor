@@ -361,7 +361,7 @@ export function pageNumbers() {
       }
       const bytes = await ops.addPageNumbers(file.key, {
         format: fmt.value, position: pos.value as "bottom-center", size: Math.min(48, Math.max(6, Number(size.value) || 11)),
-        margin: 28, start: Math.max(0, Math.round(Number(start.value) || 1)), pages, font,
+        margin: 28, start: startNumber(start.value), pages, font,
       });
       showResult([{ name: outName(file.name, "_numbered"), bytes }], t.resultPages(file.pages), restart);
     }));
@@ -374,6 +374,12 @@ export function pageNumbers() {
         skip.el, field(c.pagesLabel, pagesIn), runBtn],
     };
   });
+}
+
+/** 起始號碼：0 也可以（封面算第 0 頁）；空白或不是數字才用 1 */
+export function startNumber(value: string): number {
+  const n = value.trim() ? Math.round(Number(value)) : 1;
+  return Number.isFinite(n) ? Math.max(0, n) : 1;
 }
 
 // ---------- 加密 ----------
