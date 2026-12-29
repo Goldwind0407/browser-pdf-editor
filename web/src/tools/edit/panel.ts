@@ -272,5 +272,8 @@ export async function keepUnapplied(toggle: HTMLInputElement): Promise<boolean> 
   await settle();
   if (!sidePanelChanged() || confirm(t.discardUnapplied)) return false;
   toggle.checked = !toggle.checked;
+  // 剛才套用不了的那次，已經把自動換行寫進側邊的文字框：還原成使用者打的
+  const box = $<HTMLTextAreaElement>("#eText");
+  if (inlineEl && box.value !== inlineEl.value) { box.value = inlineEl.value; fitLines(); }
   return true;
 }

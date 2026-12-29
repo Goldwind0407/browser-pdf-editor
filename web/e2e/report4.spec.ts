@@ -48,6 +48,8 @@ test("改的字套用不了（往下推會超出頁面）就切換「整段自�
   await page.locator(".span-item", { hasText: "The last line" }).click();
   await expect(page.locator(".inline-edit")).toBeVisible();
   await page.locator(".inline-edit").fill(LONG + LONG + LONG);
+  // 等字型準備好：準備好才會先自動換行、再發現放不下（太早按就測不到側邊的文字被插入換行）
+  await expect(page.locator("#planNote")).toHaveClass(/plan (ok|warn)/);
   const messages: string[] = [];
   page.once("dialog", d => { messages.push(d.message()); void d.dismiss(); });
   await page.locator("#paraMode").click();
