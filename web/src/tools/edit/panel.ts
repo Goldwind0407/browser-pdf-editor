@@ -9,7 +9,8 @@ import { isScan, updateScanBox, updateScanPlan } from "./scan";
 import { renderList, renderOverlay } from "./side";
 import { blockMode, engine, isPara, S } from "./state";
 import { $, a, h, LINE_HEIGHT, round1, t, toHex } from "./ui";
-import { whileFontLoads } from "./plan-pending";
+import { exactNote } from "./exact-note";
+import { hasUnchecked, planChecked, QUICK_DELAY, whileFontLoads } from "./plan-pending";
 
 export function setColor(id: string, c: RGB) {
   $<HTMLInputElement>(`#${id}`).value = toHex(c);
@@ -50,6 +51,19 @@ export function readRange(): Rect | null {
 }
 
 export let planSeq = 0;
+let planTimer = 0;
+/**
+ * 打字後更新字型說明：停一下才查。打了還沒查過的字就馬上查，這時留著的「✓ 完全一致」不包含那個字；
+ * 電腦慢、等太久時先改成「正在準備字型…」（第十四輪）。輸入法還在組字（composing）時照舊等停下來：注音、拼音不是最後的字
+ */
+export function planSoon(composing = false) {
+  clearTimeout(planTimer);
+  const quick = !composing && !!S.selected && hasUnchecked(S.selected, $<HTMLTextAreaElement>("#eText").value);
+  planTimer = window.setTimeout(() => {
+    const job = updatePlan(), seq = planSeq;
+    if (quick) void whileFontLoads(job, () => seq === planSeq && !!S.selected);
+  }, quick ? QUICK_DELAY : 250);
+}
 export async function updatePlan() {
   if (!S.selected) return;
   const seq = ++planSeq;
@@ -90,6 +104,7 @@ export async function updatePlan() {
     loaded = true;
   }
   if (seq !== planSeq || !S.selected) return;
+  planChecked(S.selected, text);
   // 剛下載好字型：預覽可能剛才因為缺字型做不出來，現在重做（不然要再打一個字才會出現）
   if (loaded && !truePreview) schedulePreview();
   // 「會不會往下推」也重算：字型還沒到時寬度是估的，多幾行可能估錯
@@ -107,11 +122,7 @@ export async function updatePlan() {
     cls = "plan error"; msg = "✕ " + t.errScript;
   } else if (p.exact) {
     cls = "plan ok";
-    msg = p.nearby ? t.okNearby(p.nearby)
-      : p.source === "original" ? (p.kept ? t.okKept(p.kept.chars, p.kept.name) : p.fromOtherSubset ? t.okOriginalOther : t.okOriginal)
-      : p.source === "standard" ? t.okStandard
-      : registeredFrom.get(baseFont) === "catalog" ? t.okCatalog(label)
-      : t.okSame;
+    msg = exactNote(p, baseFont, label);
   } else if (p.source === "registered") {
     cls = "plan warn"; msg = t.warnUserFile(missing, label);
   } else if (p.source === "fallback") {

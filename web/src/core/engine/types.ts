@@ -165,6 +165,8 @@ export interface EditPlan {
   unsupported?: "script";
   /** 原字型：有些字取自同一份文件其他頁的同名子集 */
   fromOtherSubset?: boolean;
+  /** fromOtherSubset 時：那一份是這次開檔後補字寫進去的（替代字型的名稱；使用者或字型目錄提供的是空字串） */
+  added?: string;
   /** source 為 fallback 時用的備援字型名稱 */
   fallbackName?: string;
   /** 改的是符號（根號等）區塊：新打的字改用這一頁附近一般文字的字型（這裡是它的名稱） */

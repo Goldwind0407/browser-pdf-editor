@@ -3,14 +3,14 @@ import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { fontKey, normalizeFontName } from "../fontname";
 import { fauxBoldFor, glyphInkX } from "./glyph";
-import { GAP, LATIN_NEAR, TIGHT_QUOTE, ZERO_WIDTH, allMixed, cjk, isLatin1, needsShaping, numeric, spaceEm, unsupportedPlan, useLigatures, wordy } from "./text";
+import { GAP, LATIN_NEAR, TIGHT_QUOTE, ZERO_WIDTH, addedInAll, allMixed, cjk, isLatin1, needsShaping, numeric, spaceEm, unsupportedPlan, useLigatures, wordy } from "./text";
 import { type EditPlan, EngineError, type FontSource, type Rect, type Run, type SubsetCandidate } from "./types";
 
 /**
  * 用原字型（含同一份文件其他頁的同名子集）組出整段文字。
  * 每個字取第一個有這個字的子集；全部字都找得到才成功。
  */
-export function originalRuns(this: PdfEditorEngine, i: number, spanId: number, text: string, size: number): { runs: Run[]; missing: string[]; usedOther: boolean; nearby?: string; fallback?: { name: string; missing: string[]; mixed?: true; fauxBold?: true } } {
+export function originalRuns(this: PdfEditorEngine, i: number, spanId: number, text: string, size: number): { runs: Run[]; missing: string[]; usedOther: boolean; added?: string; nearby?: string; fallback?: { name: string; missing: string[]; mixed?: true; fauxBold?: true } } {
   const { spans, fonts } = this.loadSpans(i);
   const s = spans[spanId];
   const own = this.matchPdfFont(this.pageFonts(i), s.fontName);
@@ -33,13 +33,16 @@ export function originalRuns(this: PdfEditorEngine, i: number, spanId: number, t
   let chosen = pick(cands);
   let missing = [...new Set(chars.filter((_, k) => !chosen[k]))];
   let usedOther = false;
+  let added: string | undefined;
   if (missing.length && own && own.embedded) {
     const ownId = own.ref.isIndirect() ? own.ref.asIndirect() : null;
     const others = this.familySubsets(own.baseFont).filter(c => !(c.info.ref.isIndirect() && c.info.ref.asIndirect() === ownId));
     if (others.length) {
       chosen = pick([...cands, ...others]);
       missing = [...new Set(chars.filter((_, k) => !chosen[k]))];
-      usedOther = missing.length === 0 && chosen.some(c => c && c !== GAP && c !== cands[0]);
+      const borrowed = chosen.filter((c): c is SubsetCandidate => !!c && c !== GAP && c !== cands[0]);
+      usedOther = missing.length === 0 && borrowed.length > 0;
+      if (usedOther) added = this.addedBy(borrowed);
     }
   }
   // 符號區塊：附近的字型也沒有的新字，只有這些字用備援字型（符號本身仍用原字型，不會整段被換掉）
@@ -106,7 +109,7 @@ export function originalRuns(this: PdfEditorEngine, i: number, spanId: number, t
   if (cur) runs.push(toRun(cur));
   flushFb(chars.length);
   const nearby = isNew ? chosen.find((c, k) => isNew![k] && c && c !== GAP) as SubsetCandidate | undefined : undefined;
-  return { runs, missing: [], usedOther, nearby: nearby?.info.baseFont, fallback: fb ? { name: fb.name, missing, ...(mixed ? { mixed: true as const } : {}), ...(mixed?.bolden ? { fauxBold: true as const } : {}) } : undefined };
+  return { runs, missing: [], usedOther, added, nearby: nearby?.info.baseFont, fallback: fb ? { name: fb.name, missing, ...(mixed ? { mixed: true as const } : {}), ...(mixed?.bolden ? { fauxBold: true as const } : {}) } : undefined };
   function toRun(r: Cur): Run {
     return { makeRef: () => r.c.info.ref, hex: r.hex, width: r.width, space: () => spaceIn(r.c),
       ...(r.gaps ? { tj: r.parts.map(x => (typeof x === "number" ? String(x) : `<${x}>`)).join(" ") } : {}) };
@@ -166,7 +169,10 @@ export function fullFontRun(this: PdfEditorEngine, font: mupdf.Font, text: strin
   return {
     makeRef: () => {
       const ref = this.safeRef(d => d.addFont(font));
-      if (ref.isIndirect()) this.dirtyFonts.set(ref.asIndirect(), font);
+      if (ref.isIndirect()) {
+        this.dirtyFonts.set(ref.asIndirect(), font);
+        this.addedFonts.set(ref.asIndirect(), this.fallbacks.find(f => f.font === font)?.name ?? "");
+      }
       return ref;
     },
     hex: gids.map(g => g.toString(16).padStart(4, "0")).join(""),
@@ -197,11 +203,21 @@ export function resolve(this: PdfEditorEngine, i: number, spanId: number, text: 
     exact: results.every(r => r.plan.exact),
     missing: [...new Set(results.filter(r => r.plan.source !== "original" && r.plan.source !== "standard").flatMap(r => r.plan.missing))],
     fromOtherSubset: results.some(r => r.plan.fromOtherSubset) || undefined,
+    added: addedInAll(results.map(r => r.plan)),
     nearby: results.find(r => r.plan.nearby)?.plan.nearby,
     fallbackName: results.find(r => r.plan.fallbackName)?.plan.fallbackName,
     mixed: allMixed(results.map(r => r.plan)),
   };
   return { plan, lines: results.map(r => r.runs) };
+}
+
+/**
+ * 取自另一份同名字型的字，是不是都來自這次開檔後寫進去的那一份（同一套完整字型）：是的話回傳它的替代字型名稱（不是替代字型就是空字串）。
+ * 原檔本來就有的另一份：undefined。
+ */
+export function addedBy(this: PdfEditorEngine, borrowed: SubsetCandidate[]): string | undefined {
+  const names = borrowed.map(c => (c.info.ref.isIndirect() ? this.addedFonts.get(c.info.ref.asIndirect()) : undefined));
+  return names.every(n => n !== undefined) ? names[0] : undefined;
 }
 
 /** 這個字型是不是網站的替代字型（思源黑體…，之前改字時寫進去的） */
@@ -229,7 +245,7 @@ export function resolveLineInner(this: PdfEditorEngine, i: number, spanId: numbe
   const missing = orig.fallback?.missing ?? orig.missing;
   // 符號區塊：符號本身仍是原字型，只有新打、附近字型也沒有的字用備援字型
   if (orig.fallback && !orig.fallback.mixed) return { plan: { source: "fallback", exact: false, missing: orig.fallback.missing, fallbackName: orig.fallback.name, nearby: orig.nearby, mixed: true }, runs: orig.runs };
-  if (orig.runs.length && !orig.fallback) return { plan: { source: "original", exact: true, missing: [], fromOtherSubset: orig.usedOther, nearby: orig.nearby }, runs: orig.runs };
+  if (orig.runs.length && !orig.fallback) return { plan: { source: "original", exact: true, missing: [], fromOtherSubset: orig.usedOther, added: orig.added, nearby: orig.nearby }, runs: orig.runs };
 
   // 2. 註冊的完整字型（本機字型 / 使用者選的字型檔 / 網站提供的同名開源字型）
   const key = normalizeFontName(s.baseFont);

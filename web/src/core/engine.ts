@@ -70,6 +70,8 @@ export class PdfEditorEngine {
   glyphNotes = new Map<mupdf.Font, Map<number, string>>();
   /** 這次修改用到、需要更新 ToUnicode 的字型物件 */
   dirtyFonts = new Map<number, mupdf.Font>();
+  /** 這次開檔後寫進去的完整字型（物件編號 → 替代字型的名稱；不是替代字型就是空字串），字型說明用（見 fullFontRun） */
+  addedFonts = new Map<number, string>();
   get hasFallbackFont() { return this.autoFallbacks.length > 0; }
   get fallbackNames() { return this.autoFallbacks.map(f => f.name); }
   familyCache = new Map<string, SubsetCandidate[]>();
@@ -126,7 +128,7 @@ export class PdfEditorEngine {
     this.log = []; this.pos = 0; this.group = 0; this.journalValid = true; this.freeExtraFonts();
     this.invalidate();
     // 整頁內文筆畫粗細量的是原圖：改字後不必重量（invalidate 不清），換檔才清
-    this.scanBodyCache.clear(); this.glyphSrcCache.clear(); forgetWords(this);
+    this.scanBodyCache.clear(); this.glyphSrcCache.clear(); forgetWords(this); this.addedFonts.clear();
     this.dirty = false;
     let hasText = false;
     for (let i = 0; i < Math.min(pageCount, 5) && !hasText; i++) hasText = this.getSpans(i).length > 0;

@@ -8,7 +8,7 @@ import { apply } from "./apply";
 import { displayScale, statusExtra } from "./file";
 import { getCatalog } from "./fonts";
 import { startMove } from "./move";
-import { checkOverlap, discardPanelChanges, fitLines, keepsPanelChanges, readRange, setColor, setDetectedBg, setRange, showEditor, updatePlan } from "./panel";
+import { checkOverlap, discardPanelChanges, fitLines, keepsPanelChanges, planSoon, readRange, setColor, setDetectedBg, setRange, showEditor, updatePlan } from "./panel";
 import { hidePreview, schedulePreview } from "./preview";
 import { styleFallback } from "./preview-font";
 import { findMoved } from "./reselect";
@@ -308,13 +308,14 @@ export function openInline(s: Span, clientX?: number, clientY?: number) {
   }
   status(isScan(s) ? t.scanInline : isPara(s) ? t.paraInline : t.inlineHint, "info", true);
   loadCatalogCss(s);
-  ta.addEventListener("input", () => {
+  ta.addEventListener("input", (e) => {
     ta.classList.remove("error");
     const panel = $<HTMLTextAreaElement>("#eText");
     panel.value = ta.value;
-    panel.dispatchEvent(new Event("input"));
+    panel.dispatchEvent(new InputEvent("input", { isComposing: (e as InputEvent).isComposing }));
     autosizeInline();
   });
+  ta.addEventListener("compositionend", () => planSoon());
   ta.addEventListener("compositionstart", () => hidePreview()); // 輸入法組字時用瀏覽器字型顯示
   ta.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); cancelInline(); }

@@ -9,7 +9,7 @@ import { closeFind, deselectAfterReplace, findBar, type FindHit, findInput, find
 import { abandonPanel, autosizeInline, commitInline, inlineEl, inlineFor, settle, styleInline } from "./edit/inline";
 import { goPage, showKeys } from "./edit/keys";
 import { deleteSelected, nudgeSelected, renderObjects } from "./edit/objects";
-import { checkOverlap, fitLines, hasPendingWork, keepUnapplied, lineToggle, paraToggle, pushToggle, setRange, updatePlan } from "./edit/panel";
+import { checkOverlap, fitLines, hasPendingWork, keepUnapplied, lineToggle, paraToggle, planSoon, pushToggle, setRange, updatePlan } from "./edit/panel";
 import { hidePreview, schedulePreview } from "./edit/preview";
 import { pickScanLocalFont, recognizePage, scanRunning, showScanAsk } from "./edit/scan";
 import { renderList, renderOverlay, setSideTab, SIDE_KEY } from "./edit/side";
@@ -258,7 +258,6 @@ $("#filter").addEventListener("input", renderList);
 $("#editForm").addEventListener("submit", apply);
 $("#resetRange").addEventListener("click", () => { if (S.selected) { setRange(S.selected.bbox); fitLines(); renderOverlay(); } });
 
-let planTimer = 0;
 $("#eText").addEventListener("keydown", (e) => {
   const k = e as KeyboardEvent;
   // Ctrl+Enter：和頁面上的編輯框一樣直接套用
@@ -271,7 +270,8 @@ $("#editForm").addEventListener("keydown", (e) => {
   e.preventDefault();
   abandonPanel();
 });
-$("#eText").addEventListener("input", () => { hidePreview(); if (inlineEl && inlineEl.value !== $<HTMLTextAreaElement>("#eText").value) { inlineEl.value = $<HTMLTextAreaElement>("#eText").value; autosizeInline(); } fitLines(); renderOverlay(); clearTimeout(planTimer); planTimer = window.setTimeout(updatePlan, 250); schedulePreview(); });
+$("#eText").addEventListener("input", (e) => { hidePreview(); if (inlineEl && inlineEl.value !== $<HTMLTextAreaElement>("#eText").value) { inlineEl.value = $<HTMLTextAreaElement>("#eText").value; autosizeInline(); } fitLines(); renderOverlay(); planSoon((e as InputEvent).isComposing); schedulePreview(); });
+$("#eText").addEventListener("compositionend", () => planSoon()); // 輸入法選好字了
 // 要排在最前面：下面的 fitLines 看它決定用哪個字級算「會往下移多少」（以前第一下是用舊字級算的，什麼都沒說）
 $("#eSize").addEventListener("input", () => { S.sizeTouched = true; });
 for (const id of ["eSize", "eColor", "eColorPick", "eBg", "eBgPick"]) $(`#${id}`).addEventListener("input", () => { styleInline(); schedulePreview(); });

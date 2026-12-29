@@ -141,11 +141,17 @@ export function mergePlans(plans: EditPlan[], weights?: number[], segs?: string[
     exact: plans.every(p => p.exact),
     missing: [...new Set(plans.filter(p => p.source !== "original" && p.source !== "standard").flatMap(p => p.missing))],
     fromOtherSubset: plans.some(p => p.fromOtherSubset) || undefined,
+    added: addedInAll(plans),
     nearby: plans.find(p => p.nearby)?.nearby,
     fallbackName: plans.find(p => p.fallbackName)?.fallbackName,
     mixed: allMixed(plans),
     ...keptChars(worst, plans, segs),
   };
+}
+/** 取自另一份同名字型的每一段都來自這次寫進去的那一份：它的名稱（見 addedBy）；有一段是原檔本來就有的就不算 */
+export function addedInAll(plans: EditPlan[]): string | undefined {
+  const other = plans.filter(p => p.fromOtherSubset);
+  return other.length && other.every(p => p.added !== undefined) ? other[0].added : undefined;
 }
 /** 用到備援字型的每一段都只有缺的字換掉（其他字仍是原字型） */
 export function allMixed(plans: EditPlan[]): true | undefined {

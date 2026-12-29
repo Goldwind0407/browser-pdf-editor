@@ -5,9 +5,24 @@
  * 真的開始下載（下方出現「正在下載字型」）時馬上改，不等那一下下：以前提示條先出現、說明晚 0.3 秒才改，
  * 這段時間兩者同時在畫面上，看起來像下載中還寫著「完全一致」（第十輪）。
  */
+import type { Span } from "../../core/engine";
 import { t } from "./ui";
 
 export const PENDING_DELAY = 150;
+/** 打了還沒查過的字：過這麼久就查（毫秒）。連續打字時只查最後一次 */
+export const QUICK_DELAY = 40;
+
+/** 目前這一段，字型說明已經算進去的字 */
+let checkedSpan: Span | null = null;
+const checked = new Set<string>();
+/** 字型檢查做完了：這些字的結果已經寫在說明裡 */
+export function planChecked(span: Span, text: string) {
+  if (checkedSpan !== span) { checkedSpan = span; checked.clear(); }
+  for (const ch of text) checked.add(ch);
+}
+/** 有沒有說明還沒算進去的字（原文就有的字不算） */
+export const hasUnchecked = (span: Span, text: string) =>
+  [...text].some(ch => /\S/u.test(ch) && !span.text.includes(ch) && !(checkedSpan === span && checked.has(ch)));
 
 export function showPlanPending() {
   const note = document.getElementById("planNote");
