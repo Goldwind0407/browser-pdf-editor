@@ -2,6 +2,7 @@
 import { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { fontKey, fontKindOf, normalizeFontName, readFontNames, weightFromName, weightFromStemV } from "../fontname";
+import { differencesOf, otherCodes, preferDrawnCodes } from "./code-choice";
 import { glyphHasInk, streamBytes, streamText, type1NamesOf } from "./glyph";
 import { ZERO_WIDTH, parseToUnicode, stripSubset, winAnsiMap } from "./text";
 import type { PdfFontInfo, SubsetCandidate } from "./types";
@@ -119,7 +120,8 @@ export function readPageFonts(this: PdfEditorEngine, i: number): PdfFontInfo[] {
     // 名稱裡的粗細（W5、Medium…）最可靠：很多排版軟體的 FontWeight 一律寫 400
     const weight = weightFromName(baseName) ?? weightFromName(realName) ?? (fw && fw >= 100 && fw <= 900 ? fw : null) ?? weightFromStemV(fdNum("StemV")) ?? undefined;
     const tu = obj.get("ToUnicode");
-    let toUnicode = tu.isNull() || !tu.isStream() ? new Map<string, string>() : parseToUnicode(streamText(tu));
+    const allCodes = new Map<string, string[]>();
+    let toUnicode = tu.isNull() || !tu.isStream() ? new Map<string, string>() : parseToUnicode(streamText(tu), allCodes);
     // 簡單字型（非 Type0）的字碼只有 1 個位元組；有些 ToUnicode 寫成 4 位數（<0020>），照抄會多寫一個 00 字碼
     // （畫面上多一個看不見的字、之後抽出來是「�」，再推一次就判成字型不能重寫）
     if (!type0 && [...toUnicode.values()].some(c => c.length !== 2)) {
@@ -158,6 +160,8 @@ export function readPageFonts(this: PdfEditorEngine, i: number): PdfFontInfo[] {
       const hasDiff = !enc.isNull() && !enc.isName() && !enc.resolve().get("Differences").isNull();
       if (encName === "WinAnsiEncoding" && !hasDiff) toUnicode = winAnsiMap();
     }
+    // 同一個字有好幾個字碼（LaTeX 的「-」有 2D 和 AD）：用真的有字形的那個
+    if (!type0 && !type3 && tuFromPdf) preferDrawnCodes(toUnicode, allCodes, { names: differencesOf(obj), charSet: type1Names?.charSet, widths });
     // 簡單字型只寫得出 FirstChar～LastChar 範圍內、寬度不是 0 的字碼。Word 常另外放一套只有空白的子集
     // （FirstChar＝LastChar＝32），照編碼表當成全都寫得出來的話，其他字寬度都是 0、疊成一團（也沒有字形）
     if (!type0 && widths) {
@@ -170,7 +174,7 @@ export function readPageFonts(this: PdfEditorEngine, i: number): PdfFontInfo[] {
     // 要複製一份：asUint8Array() 只是 WASM 記憶體上的檢視，緩衝區被回收後內容會變（瀏覽器裡會讀到錯的字形編號）
     const c2gBytes = c2g && c2g.isStream() ? streamBytes(c2g) : null;
     list.push({
-      ref, baseFont: baseName, realName, psName, embedded, type0, type3: type3 || undefined, toUnicode, widths, tuFromPdf, symbolic, noCmap: noCmap || undefined, type1File: type1File || undefined, type1Names, kind, weight,
+      ref, baseFont: baseName, realName, psName, embedded, type0, type3: type3 || undefined, toUnicode, otherCodes: otherCodes(toUnicode, allCodes, type0), widths, tuFromPdf, symbolic, noCmap: noCmap || undefined, type1File: type1File || undefined, type1Names, kind, weight,
       gidOf: (code) => {
         const cid = parseInt(code, 16);
         // 超出 CIDToGIDMap 範圍的 CID 沒有字形（回傳 0＝.notdef）

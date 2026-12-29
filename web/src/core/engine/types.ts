@@ -268,6 +268,8 @@ export interface PdfFontInfo {
   /** Type3 字型：字形畫在 PDF 裡，沒有字型檔可以檢查筆畫 */
   type3?: boolean;
   toUnicode: Map<string, string>;
+  /** 同一個字的其他字碼（只有不只一個字碼的字才有） */
+  otherCodes?: Map<string, string[]>;
   gidOf: (code: string) => number;
   /** 簡單字型：PDF 裡記錄的每個字碼寬度（1/1000 em） */
   widths?: Map<number, number>;

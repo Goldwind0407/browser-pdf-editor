@@ -1,5 +1,6 @@
 /** 字形量測（有沒有筆畫、筆畫範圍）、Type1 字形名稱、讀串流 */
 import * as mupdf from "mupdf";
+import { differencesOf } from "./code-choice";
 
 /** 字形是否真的有筆畫：畫到小畫布上看有沒有墨跡（子集字型常保留空字形位置） */
 export function glyphHasInk(font: mupdf.Font, gid: number): boolean {
@@ -87,14 +88,6 @@ export function type1NamesOf(fd: mupdf.PDFObject, font: mupdf.PDFObject): { char
   const cs = fd.get("CharSet");
   if (!cs.isString()) return undefined;
   const charSet = new Set(cs.asString().split("/").map(n => n.trim()).filter(Boolean));
-  const diff = font.get("Encoding").get("Differences");
-  if (!charSet.size || !diff.isArray()) return undefined;
-  const byCode = new Map<number, string>();
-  let code = 0;
-  for (let k = 0; k < diff.length; k++) {
-    const v = diff.get(k);
-    if (v.isNumber()) code = v.asNumber();
-    else if (v.isName()) byCode.set(code++, v.asName());
-  }
-  return byCode.size ? { charSet, byCode } : undefined;
+  const byCode = differencesOf(font);
+  return charSet.size && byCode.size ? { charSet, byCode } : undefined;
 }

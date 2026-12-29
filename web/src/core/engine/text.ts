@@ -51,13 +51,18 @@ export function useLigatures(chars: string[], has: (ch: string) => boolean): str
   }
   return out;
 }
-export function parseToUnicode(txt: string): Map<string, string> {
+/** ToUnicode → 字：字碼（同一個字有好幾個字碼時取第一個）。all：順便收集每個字的所有字碼 */
+export function parseToUnicode(txt: string, all?: Map<string, string[]>): Map<string, string> {
   const map = new Map<string, string>();
   const uni = (h: string) => {
     const units = h.match(/.{4}/g)?.map(x => parseInt(x, 16)) ?? [];
     return String.fromCharCode(...units);
   };
-  const put = (text: string, code: string) => { if ([...text].length === 1 && !map.has(text)) map.set(text, code.toUpperCase()); };
+  const put = (text: string, code: string) => {
+    if ([...text].length !== 1) return;
+    if (!map.has(text)) map.set(text, code.toUpperCase());
+    if (all) { const list = all.get(text); if (list) list.push(code.toUpperCase()); else all.set(text, [code.toUpperCase()]); }
+  };
   for (const [, body] of txt.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))
     for (const [, src, dst] of body.matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) put(uni(dst), src);
   for (const [, raw] of txt.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
