@@ -308,8 +308,10 @@ export function writeLines(this: PdfEditorEngine, i: number, g: WriteJob, lines:
     const tilted = !horizontal && !moved && own ? this.tiltedArea(i, own, origin, dir, m.minOff, m.width, lines.length, g.lineHeight, g.shadow) : null;
     // 範圍上下碰到別行的字（PowerPoint 匯出的行框常上下重疊幾 pt）時往內縮，否則 MuPDF 會連那一行一起刪掉
     const clear = (r: Rect) => this.clearOfNeighbours(i, r, g.orig, origin[1], lastBase, horizontal && !moved, own, g.column);
-    // 刪除範圍 = 使用者調整的範圍 ∪ 原始偵測範圍：就算使用者把框縮小，原文字也一定清乾淨（沿用 Python 版做法）
-    eraseText(this, page, clear([Math.min(bbox[0], g.orig[0]), Math.min(bbox[1], g.orig[1]), Math.max(bbox[2], g.orig[2]), Math.max(bbox[3], g.orig[3])]), tilted?.quads);
+    // 刪除範圍 = 使用者調整的範圍 ∪ 原始偵測範圍：就算使用者把框縮小，原文字也一定清乾淨（沿用 Python 版做法）。
+    // 不含為了多出來的行往下延伸的部分：那裡沒有要刪的舊字，下一行字級較大、字框伸進來時，整行會被刪掉（第十四輪，Canva 傳單）
+    const was = placed.bbox;
+    eraseText(this, page, clear([Math.min(was[0], g.orig[0]), Math.min(was[1], g.orig[1]), Math.max(was[2], g.orig[2]), Math.max(was[3], g.orig[3])]), tilted?.quads);
 
     // 2. 字型、圖片掛回資源（redaction 可能把沒人用的原字型清掉）
     const pageObj = page.getObject();
