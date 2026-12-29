@@ -2,6 +2,7 @@
 import { needsRoom } from "./para-growth";
 import { movedText } from "./moved-text";
 import { textPaints } from "./text-paint";
+import { minGap, pushDistance } from "./push-room";
 import type { PdfEditorEngine } from "../engine";
 import * as mupdf from "mupdf";
 import { ClipStack } from "./clip-stack";
@@ -72,7 +73,7 @@ export function captureArtIn(this: PdfEditorEngine, i: number, r: Rect, skip: Re
  * 有東西擋到 → 推「最後一行往下移了多少」（grow，和下方的間距不變）；都沒擋到 → 0，直接寫進空位。橫排以外的文字一律推。
  * grow 省略＝多出來的行數 × 行距；字級放大時每一行都變高，要另外算（見 paraGrowth）。
  */
-export function pushAmount(this: PdfEditorEngine, i: number, cutY: number, xs: [number, number], origin: [number, number], n: number, lh: number, maxSize: number, dir: [number, number], added = n - 1, grow = added * lh): number {
+export function pushAmount(this: PdfEditorEngine, i: number, cutY: number, xs: [number, number], origin: [number, number], n: number, lh: number, maxSize: number, dir: [number, number], added = n - 1, grow = added * lh, keepSpace = false): number {
   const full = grow;
   if (Math.abs(dir[0] - 1) > 0.01 || Math.abs(dir[1]) > 0.01) return full;
   const last = origin[1] + (n - 1) * lh;
@@ -84,7 +85,7 @@ export function pushAmount(this: PdfEditorEngine, i: number, cutY: number, xs: [
   for (const s of this.loadSpans(i).spans) {
     if (s.text.trim() && crosses(s.bbox) && inX(s.bbox)) { need = Infinity; continue; }
     if (!s.text.trim() || !below(s.bbox) || !inX(s.bbox)) continue;
-    need = Math.max(need, last + lh * 0.9 - s.origin[1]);
+    need = Math.max(need, last + minGap(s.origin[1] - (last - grow), lh, keepSpace, { size: maxSize, next: s.size }) - s.origin[1]);
   }
   const artTop = last + maxSize * DESCENT + 1;
   const page = this.requireDoc().loadPage(i) as mupdf.PDFPage;
@@ -111,7 +112,8 @@ export function pushAmount(this: PdfEditorEngine, i: number, cutY: number, xs: [
     fillImageMask(_im, ctm) { considerImage(ctm); },
   });
   try { page.runPageContents(dev, mupdf.Matrix.identity); } finally { dev.close(); }
-  return need > 0.5 ? full : 0;
+  // keepSpace：放得下，只是離下一段太近 → 只推差的那一點，不必整段多出來的高度都推
+  return need <= 0.5 ? 0 : keepSpace ? Math.min(need, full) : full;
 }
 
 /**
@@ -127,7 +129,7 @@ export function pushPreview(this: PdfEditorEngine, i: number, id: number, text: 
     if (!needsRoom(L)) return NO_PUSH;
     const ends = L.lines.map((rs, k) => rs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0) + L.xs[k]);
     const xs: [number, number] = [Math.min(L.origin[0] + Math.min(0, ...L.xs), L.region[0]), Math.max(L.origin[0] + Math.max(...ends), L.region[2], L.right)];
-    return { added: L.added, by: this.pushAmount(i, L.region[3], xs, L.origin, L.lines.length, L.lh, L.maxSize, b.dir, L.added, L.grow) };
+    return { added: L.added, by: pushDistance(this, i, { cutY: L.region[3], xs, origin: L.origin, n: L.lines.length, lh: L.lh, maxSize: L.maxSize, dir: b.dir, added: L.added, grow: L.grow }) };
   }
   const n = text.split(/\r?\n/).length;
   if (n < 2) return NO_PUSH;
@@ -146,7 +148,7 @@ export function pushPreview(this: PdfEditorEngine, i: number, id: number, text: 
   }
   const b = opts.bbox ?? orig;
   const xs: [number, number] = [Math.min(origin[0], orig[0], b[0]), Math.max(origin[0] + Math.max(...widths), orig[2], b[2])];
-  return { added: n - 1, by: this.pushAmount(i, orig[3], xs, origin, n, maxSize * LINE_HEIGHT, maxSize, dir) };
+  return { added: n - 1, by: pushDistance(this, i, { cutY: orig[3], xs, origin, n, lh: maxSize * LINE_HEIGHT, maxSize, dir, added: n - 1, grow: (n - 1) * maxSize * LINE_HEIGHT }) };
 }
 
 /**

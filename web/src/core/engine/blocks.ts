@@ -462,7 +462,7 @@ export function applyBlockEdit(this: PdfEditorEngine, i: number, blockId: number
   const para = b.para;
   const bbox: Rect = [Math.min(L.region[0], para.left, para.first), L.region[1], Math.max(L.region[2], L.right), L.region[3]];
   const origB = { text: b.text, bbox: [...b.bbox] as Rect };
-  let push = !!req.pushDown && !req.offset;
+  let push = !!req.pushDown && !req.offset, stay = false;
   if (!push && !req.offset && L.added > 0) {
     // 沒勾往下推：下方有空位就直接寫進去；會蓋到下方內容才擋下來
     const ends = L.lines.map((rs, k) => rs.reduce((w, r) => w + r.width + (r.pre ?? 0), 0) + L.xs[k]);
@@ -471,11 +471,11 @@ export function applyBlockEdit(this: PdfEditorEngine, i: number, blockId: number
       const bottom = L.origin[1] + (L.lines.length - 1) * L.lh + L.maxSize * DESCENT;
       throw new EngineError("overflow-height", `段落多了 ${L.added} 行，會蓋到下方內容`, { extra: Math.ceil((bottom - L.region[3]) * 10) / 10, bottom: Math.ceil(bottom * 10) / 10 });
     }
-    push = true;
+    push = stay = true;
   }
   this.writeLines(i, {
     origin: L.origin, dir: b.dir, bbox, orig: L.region, bg: req.bg, bgChosen: req.bgChosen, lineHeight: L.lh, maxSize: L.maxSize,
-    push, shift: req.offset, xs: L.xs, tc: L.tc, tcGaps: L.tcGaps, added: L.added, grow: L.grow, fit: true,
+    push, stay, shift: req.offset, xs: L.xs, tc: L.tc, tcGaps: L.tcGaps, added: L.added, grow: L.grow, fit: true,
     own: b.lineIds.flatMap(id => this.getLines(i)[id]?.spanIds ?? []),
   }, L.lines);
   this.record(true, i, blockId, req, origB, true);

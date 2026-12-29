@@ -1,6 +1,7 @@
 /** 寫字前的排位（不動文件）：新字從哪裡開始、範圍多大、要不要往右或往下推；放不下時在這裡丟錯 */
 import type { PdfEditorEngine } from "../engine";
 import { needsRoom } from "./para-growth";
+import { pushDistance } from "./push-room";
 import { DESCENT, EngineError, type MovedRight, type RGB, type Rect, type StyledRun } from "./types";
 
 type Pt = [number, number];
@@ -8,6 +9,8 @@ type Pt = [number, number];
 /** writeLines 要寫的一段：位置、原本的範圍、底色、每一行的排法 */
 export interface WriteJob {
   origin: Pt; dir: Pt; bbox: Rect; orig: Rect; bg?: RGB; bgChosen?: boolean; lineHeight: number; maxSize: number; push?: boolean; shift?: Pt;
+  /** 沒勾往下推、但下方有空位：照 push 寫進空位，下方內容一定不動 */
+  stay?: boolean;
   /** 段落重排：每一行起點相對 origin 沿文字方向的位移（首行縮排）、每一行的字距（Tc，左右對齊用） */
   xs?: number[]; tc?: number[];
   /** 每一行有幾個字距（Tc）把這一行撐寬了：量這一行實際寫到哪裡（補底色、塗除範圍）要算進去 */
@@ -115,7 +118,7 @@ export function fitDown(e: PdfEditorEngine, i: number, g: WriteJob, n: number, o
   let pushBy = 0;
   if (g.push) {
     const xs: Pt = [Math.min(origin[0] + m.minOff, g.orig[0], bbox[0]), Math.max(origin[0] + m.width, g.orig[2], bbox[2])];
-    pushBy = e.pushAmount(i, g.orig[3], xs, origin, n, lineHeight, g.maxSize, dir, added, grow);
+    pushBy = pushDistance(e, i, { cutY: g.orig[3], xs: [xs[0], xs[1]], origin, n, lh: lineHeight, maxSize: g.maxSize, dir, added, grow }, g.stay);
     if (pushBy === 0) {
       // 不推：範圍往下延伸到新的最後一行（那裡是空的），底色與刪字範圍跟著涵蓋
       const lastBottom = origin[1] + (n - 1) * lineHeight + g.maxSize * DESCENT;
