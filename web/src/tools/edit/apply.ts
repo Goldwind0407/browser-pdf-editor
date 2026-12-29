@@ -6,6 +6,7 @@ import { goWithFiles } from "../../handoff";
 import { loadPage } from "./file";
 import { closeInline, offerFit, panelInUse, select, settle } from "./inline";
 import { okToLeaveUnapplied, readRange, updatePlan } from "./panel";
+import { signatureForgotten } from "./sign-check";
 import { refreshFind } from "./find";
 import { hidePreview } from "./preview";
 import { findApplied } from "./reselect";
@@ -132,7 +133,7 @@ export const saveAll = async () => engine.save(await searchLayers());
 const outFileName = () => S.fileName.replace(/\.pdf$/i, "") + ({ "redact-pdf": "_redacted", "sign-pdf": S.signedOnce ? "_signed" : "_edited" }[app.dataset.tool ?? ""] ?? "_edited") + ".pdf";
 export async function download() {
   if (!await okToLeaveUnapplied()) return;
-  if (app.dataset.tool === "sign-pdf" && !S.signedOnce && !confirm(a.noSignatureYet)) return;
+  if (app.dataset.tool === "sign-pdf" && await signatureForgotten() && !confirm(a.noSignatureYet)) return;
   await withBusy(t.generating, async () => {
     const bytes = await saveAll();
     const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });

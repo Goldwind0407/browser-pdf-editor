@@ -140,7 +140,7 @@ function clearOfPageNav(el: HTMLElement) {
 // ----- 已儲存的簽名：只存在這個瀏覽器（localStorage），不會上傳 -----
 const SIG_KEY = "sfp-signatures";
 type SavedSig = { png: string; w: number; h: number };
-function loadSavedSigs(): SavedSig[] {
+export function loadSavedSigs(): SavedSig[] {
   try { const v = JSON.parse(localStorage.getItem(SIG_KEY) ?? "[]"); return Array.isArray(v) ? v.filter(x => x && typeof x.png === "string") : []; } catch { return []; }
 }
 function storeSavedSigs(list: SavedSig[]) {
