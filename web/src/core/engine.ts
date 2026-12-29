@@ -16,6 +16,7 @@ import { type FontKind, normalizeFontName } from "./fontname";
 import { isOutOfMemory, noCopy } from "./mupdf-patch";
 import { type LinesLayer, addLinesLayer } from "./ocr";
 import { fillMissingPages } from "./pdf-fix";
+import { forgetWords } from "./hyphen";
 import type { HanRegion } from "./script-hint";
 import * as M_background from "./engine/background";
 import * as M_blocks from "./engine/blocks";
@@ -125,7 +126,7 @@ export class PdfEditorEngine {
     this.log = []; this.pos = 0; this.group = 0; this.journalValid = true; this.freeExtraFonts();
     this.invalidate();
     // 整頁內文筆畫粗細量的是原圖：改字後不必重量（invalidate 不清），換檔才清
-    this.scanBodyCache.clear(); this.glyphSrcCache.clear();
+    this.scanBodyCache.clear(); this.glyphSrcCache.clear(); forgetWords(this);
     this.dirty = false;
     let hasText = false;
     for (let i = 0; i < Math.min(pageCount, 5) && !hasText; i++) hasText = this.getSpans(i).length > 0;

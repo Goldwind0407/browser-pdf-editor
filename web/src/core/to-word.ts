@@ -5,6 +5,7 @@
 import * as mupdf from "mupdf";
 import { openPdf } from "./ops";
 import { buildDocx, MARGIN, type DocxCell, type DocxPage, type DocxPara, type DocxRun, type DocxTable } from "./docx";
+import { hyphenBetween, type WordList, wordsNear } from "./hyphen";
 import { cellAt, findTables, type FoundTable } from "./tables";
 
 /** cx：每個字的水平中心（與 runs 串起來的文字逐字對應），表格裡一行跨好幾格時用來切開 */
@@ -78,8 +79,8 @@ function readPage(page: mupdf.Page): Block[] {
   return blocks;
 }
 
-/** 一個文字區塊 → 一或多個段落（行距明顯變大或縮排改變時切開） */
-function toParas(b: Extract<Block, { kind: "text" }>, pageW: number): DocxPara[] {
+/** 一個文字區塊 → 一或多個段落（行距明顯變大或縮排改變時切開）。words：文件裡的詞，行尾有連字號時才需要 */
+export function toParas(b: Extract<Block, { kind: "text" }>, pageW: number, words: () => WordList): DocxPara[] {
   const paras: { lines: Line[] }[] = [];
   let cur: Line[] = [];
   b.lines.forEach((l, k) => {
@@ -96,11 +97,13 @@ function toParas(b: Extract<Block, { kind: "text" }>, pageW: number): DocxPara[]
     const runs: DocxRun[] = [];
     p.lines.forEach((l, k) => {
       if (k > 0) {
-        // 換行接起來：中日韓文字之間、連字號結尾不加空白
+        // 換行接起來：中日韓文字之間、連字號結尾不加空白；斷字的連字號拿掉（transduc-／tion，見 hyphen.ts）
+        const how = hyphenBetween(runs.slice(-6).map(r => r.text).join("").slice(-40), l.runs.map(r => r.text).join(""), words);
+        if (how === "join") runs[runs.length - 1].text = runs[runs.length - 1].text.slice(0, -1);
         const prevText = runs[runs.length - 1]?.text ?? "";
         const nextChar = l.runs[0]?.text[0] ?? "";
         const lastChar = prevText[prevText.length - 1] ?? "";
-        if (!(isCJK(lastChar) && isCJK(nextChar)) && !/[\s-]$/.test(prevText)) runs[runs.length - 1].text += " ";
+        if (how === "space" || (how !== "join" && !(isCJK(lastChar) && isCJK(nextChar)) && !/[\s-]$/.test(prevText))) runs[runs.length - 1].text += " ";
       }
       for (const r of l.runs) {
         const last = runs[runs.length - 1];
@@ -235,7 +238,7 @@ export function pdfToDocx(bytes: Uint8Array, title = ""): WordResult {
           images++;
           items.push({ kind: "img", png: blk.png, width: blk.bbox[2] - blk.bbox[0], height: blk.bbox[3] - blk.bbox[1], indent: Math.max(0, blk.bbox[0] - MARGIN), _top: blk.bbox[1], _bottom: blk.bbox[3] });
         } else {
-          for (const p of toParas(blk, w)) { chars += p.runs.reduce((n, r) => n + r.text.trim().length, 0); items.push(p); }
+          for (const p of toParas(blk, w, () => wordsNear(doc, i))) { chars += p.runs.reduce((n, r) => n + r.text.trim().length, 0); items.push(p); }
         }
       }
       found.forEach((t, k) => {

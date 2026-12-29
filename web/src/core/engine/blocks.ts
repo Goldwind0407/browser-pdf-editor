@@ -9,6 +9,7 @@ import { detachLead } from "./para-gap";
 import { paraGrowth } from "./para-growth";
 import { keptInBlock } from "./kept-chars";
 import { wordWidth } from "./word-width";
+import { hyphenBetween, wordsNear } from "../hyphen";
 import { type Column, columnOf, sideBySideColumns } from "./column-layout";
 import { columnRight, mirroredRight, sameColumnSize } from "./column-edge";
 import { breakSpaceRun, fitTrail, hangulWordEnd, isHangul, keepsBreakSpace, trailGaps } from "./korean-wrap";
@@ -74,7 +75,7 @@ export function getBlocks(this: PdfEditorEngine, i: number): TextBlock[] {
       else final.push(part);
     }
   }
-  const blocks = final.map((g, id) => this.makeBlock(g, id));
+  const blocks = final.map((g, id) => this.makeBlock(i, g, id));
   this.blockCache.set(i, blocks);
   return blocks;
 }
@@ -198,7 +199,7 @@ export function reflowable(this: PdfEditorEngine, i: number, g: TextLine[]): boo
   return true;
 }
 
-export function makeBlock(this: PdfEditorEngine, g: TextLine[], id: number): TextBlock {
+export function makeBlock(this: PdfEditorEngine, i: number, g: TextLine[], id: number): TextBlock {
   const first = g[0];
   if (g.length === 1) return { ...first, id, lineIds: [first.id] };
   const chars: TextLine["chars"] = [];
@@ -207,9 +208,10 @@ export function makeBlock(this: PdfEditorEngine, g: TextLine[], id: number): Tex
     if (k > 0) {
       const prev = chars[chars.length - 1];
       const nextCh = [...l.text][0] ?? "";
-      // 行尾斷字的連字號（exam- / ple）：合併成一段時拿掉，重排後再看要不要
-      if (prev.ch === "-" && /\p{L}/u.test(chars[chars.length - 2]?.ch ?? "") && /\p{Ll}/u.test(nextCh)) { chars.pop(); hyph[k - 1] = true; }
-      else if (!/\s/.test(prev.ch) && !isCJK(prev.ch) && !isCJK(nextCh)) chars.push({ ch: " ", span: prev.span, sep: true });
+      // 行尾的連字號：斷字的（exam- / ple）合併成一段時拿掉，重排後再看要不要；詞本來就有的（sequence- / aligned）留著
+      const join = prev.ch === "-" ? hyphenBetween(chars.slice(-40).map(c => c.ch).join(""), l.text, () => wordsNear(this.requireDoc(), i, this)) : null;
+      if (join === "join") { chars.pop(); hyph[k - 1] = true; }
+      else if (join !== "keep" && !/\s/.test(prev.ch) && !isCJK(prev.ch) && !isCJK(nextCh)) chars.push({ ch: " ", span: prev.span, sep: true });
     }
     hyph[k] = false;
     starts.push(chars.length);
@@ -293,6 +295,8 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
 
   // 切成不能再分的單位：中日文一個字一個；英文、韓文一個詞；空白；換行
   type Tok = { a: number; e: number; kind: "cjk" | "word" | "space" | "nl"; w: number };
+  // 原本就在詞裡的連字號後面換行（sequence- / aligned）：重排時仍可以在那裡換行
+  const hyphenBreaks = new Set(para.starts.filter(s => s > 0 && A[s - 1] === "-" && (s <= P || s >= A.length - S)).map(s => (s <= P ? s : s + delta)));
   const c0 = reflowAll ? 0 : para.starts[p0];
   const toks: Tok[] = [];
   for (let k = c0; k < B.length;) {
@@ -303,7 +307,7 @@ export function layoutBlock(this: PdfEditorEngine, i: number, b: TextBlock, text
     if (sp(ch)) { while (e < B.length && sp(B[e])) e++; kind = "space"; }
     else if (isHangul(ch)) { e = hangulWordEnd(B, k); kind = "word"; } // 韓文整個詞一起換行（korean-wrap.ts）
     else if (isCJK(ch)) kind = "cjk";
-    else { while (e < B.length && !sp(B[e]) && B[e] !== "\n" && !isCJK(B[e])) e++; kind = "word"; }
+    else { while (e < B.length && !hyphenBreaks.has(e) && !sp(B[e]) && B[e] !== "\n" && !isCJK(B[e])) e++; kind = "word"; }
     toks.push({ a: k, e, kind, w: rangeW(k, e) });
     k = e;
   }
