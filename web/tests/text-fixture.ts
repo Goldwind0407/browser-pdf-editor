@@ -6,7 +6,8 @@ import { PdfEditorEngine } from "../src/core/engine";
 import { fixFontToUnicode } from "../src/core/tounicode";
 
 const FONTS = path.join(__dirname, "../public/fonts");
-export type Item = { text: string; x: number; y: number; size?: number };
+/** turn：往逆時針轉幾度 */
+export type Item = { text: string; x: number; y: number; size?: number; turn?: number };
 
 /** 把字型的空白（或 chars 指定的字）改成 em 寬（例如 DejaVu Sans 的空白是 0.318 em，網站的字型大多是 0.25 上下）：直接改 hmtx 表 */
 export function withSpace(file: string, em: number, chars = " "): Uint8Array {
@@ -42,7 +43,12 @@ export function pdf(file: string | Uint8Array, items: Item[]): Uint8Array {
   ref.resolve().put("ToUnicode", doc.addStream(cmap, {}));
   const fonts = doc.newDictionary(); fonts.put("F1", ref);
   const hex = (s: string) => [...s].map(code).join("");
-  const ops = items.map(l => `BT /F1 ${l.size ?? 12} Tf ${l.x} ${l.y} Td <${hex(l.text)}> Tj ET`).join("\n");
+  const place = (l: Item) => {
+    if (!l.turn) return `${l.x} ${l.y} Td`;
+    const a = l.turn * Math.PI / 180, c = Math.cos(a).toFixed(5), s = Math.sin(a);
+    return `${c} ${s.toFixed(5)} ${(-s).toFixed(5)} ${c} ${l.x} ${l.y} Tm`;
+  };
+  const ops = items.map(l => `BT /F1 ${l.size ?? 12} Tf ${place(l)} <${hex(l.text)}> Tj ET`).join("\n");
   const res = doc.newDictionary(); res.put("Font", fonts);
   doc.insertPage(-1, doc.addPage([0, 0, 612, 792], 0, res, ops));
   doc.subsetFonts();
